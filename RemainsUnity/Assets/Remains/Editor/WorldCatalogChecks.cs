@@ -16,7 +16,11 @@ namespace Remains.Editor
         public static void Run()
         {
             string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.reference/tests/world-catalog",Guid.NewGuid().ToString("N")));
-            var store=new SaveStore(root);var world=new WorldState();WorldHistory.BeginContinuation(world);
+            var store=new SaveStore(root);
+            var empty=store.Catalog.Read();
+            Require(!empty.needsRebuild && empty.entries.Count==0 && empty.readPayloads==0 && !empty.wroteIndex,"Пустая библиотека принята за повреждённую или пишет индекс при просмотре");
+            CheckSummaryIsolation();CheckBrowseDoesNotPrepare(root+"-prepare");
+            var world=new WorldState();WorldHistory.BeginContinuation(world);
             world.extensions=new Dictionary<string,Newtonsoft.Json.Linq.JToken> {{"catalog-check-data",new string('x',8192)}};
             for(int i=0;i<80;i++)
             {
@@ -27,7 +31,9 @@ namespace Remains.Editor
             }
             var current=store.SaveWorld(world);var branch=world.Copy();WorldHistory.BeginContinuation(branch);branch.revision=1;
             var alternative=store.SaveWorld(branch);store.SelectContinuation(current);
-            var cold=store.Catalog.Read();
+            var absent=store.Catalog.Read();
+            Require(absent.needsRebuild && absent.readPayloads==0 && !absent.wroteIndex,"Открытие существующего архива без индекса читает payload или скрывает восстановление");
+            var cold=store.Catalog.Rebuild();
             string index=Path.Combine(store.DirectoryPath,"Library","world-catalog.json");
             byte[] indexBytes=File.ReadAllBytes(index);long indexTicks=File.GetLastWriteTimeUtc(index).Ticks;
             var warm=store.Catalog.Read();
@@ -43,55 +49,107 @@ namespace Remains.Editor
             var archived=Directory.GetFiles(Path.Combine(store.DirectoryPath,"Worlds",world.worldId,"Snapshots"),"*.json");
             Require(archived.Length<=SaveStore.ArchiveKept && archived.Any(file=>Path.GetFileNameWithoutExtension(file)==current.Id) &&
                 archived.Any(file=>Path.GetFileNameWithoutExtension(file)==alternative.Id),$"Ротация архива: копий {archived.Length}, текущая и ветка должны остаться.");
-            Require(cold.readPayloads==cold.inspectedFiles && cold.inspectedFiles>=archived.Length,"Первичная индексация не прочитала архив");
+            Require(cold.readPayloads>0 && cold.readPayloads<=cold.inspectedFiles && cold.inspectedFiles>=archived.Length,"Явная индексация не прочитала неизвестные архивные файлы");
             Require(warm.readPayloads==0,"Повторный список перечитывает полные снимки");
             Require(warm.entries.Count==1 && warm.entries[0].summary.snapshot==alternative.Id,"Предок не скрыт по ancestry");
             Require(warm.selected.snapshot==current.Id,"Описание выбранного мира заменено более поздним архивом");
             Require(warm.entries[0].Load(store.DirectoryPath).Json==alternative.Json,"Полный выбранный пакет изменился");
+            var baseBeforeSave=File.ReadAllBytes(index);long baseBeforeTicks=File.GetLastWriteTimeUtc(index).Ticks;
+            long writeCount=store.Catalog.MetadataWrites,writeBytes=store.Catalog.MetadataBytes;
             var fork=world.Copy();WorldHistory.BeginContinuation(fork);fork.revision=900;
             var divergent=store.SaveWorld(fork);var changed=store.Catalog.Read();
-            Require(changed.wroteIndex && changed.readPayloads==3 && changed.entries.Count==2 &&
+            Require(File.ReadAllBytes(index).SequenceEqual(baseBeforeSave) && File.GetLastWriteTimeUtc(index).Ticks==baseBeforeTicks &&
+                store.Catalog.MetadataWrites-writeCount<=4 && store.Catalog.MetadataBytes-writeBytes<16384,
+                "Локальное сохранение переписало базовый каталог или записало больше своих малых описаний");
+            Require(!changed.needsRebuild && !changed.wroteIndex && changed.readPayloads==0 && changed.entries.Count==2 &&
                 changed.entries.Any(e=>e.summary.snapshot==divergent.Id) && changed.entries.Any(e=>e.summary.snapshot==alternative.Id),
-                "Изменённые файлы/независимые ветви не отражены или перечитан весь архив");
+                "Штатная запись не обновила индекс готовыми описаниями или потеряла независимые ветви");
             string archive=Path.Combine(store.DirectoryPath,"Worlds",fork.worldId,"Snapshots",divergent.Id+".json");
             var held=changed.entries.Single(e=>e.summary.snapshot==divergent.Id);
             string preserved=File.ReadAllText(archive);File.WriteAllText(archive,preserved+" ");
             bool rejected=false;try {held.Load(store.DirectoryPath);} catch(InvalidDataException) {rejected=true;}
             Require(rejected,"Изменённый после открытия пакет не отклонён по хешу");File.WriteAllText(archive,preserved);
             string cache=Path.Combine(store.DirectoryPath,"Library","world-catalog.json");File.WriteAllText(cache,"broken-index");
-            var rebuilt=store.Catalog.Read();
-            Require(rebuilt.readIndex && rebuilt.wroteIndex && rebuilt.warnings.Any(w=>w.Contains("Индекс миров пересобран")) && rebuilt.readPayloads==rebuilt.inspectedFiles &&
+            var damaged=store.Catalog.Read();
+            Require(damaged.needsRebuild && damaged.readPayloads==0 && !damaged.wroteIndex && File.ReadAllText(cache)=="broken-index",
+                "Чтение повреждённого индекса само запустило восстановление");
+            bool deletionRefused=false;try {new WorldLibrary(store).Delete(world.worldId);} catch(InvalidOperationException) {deletionRefused=true;}
+            Require(deletionRefused && File.Exists(archive),"Удаление при неполном индексе переместило часть мира");
+            var rebuilt=store.Catalog.Rebuild();
+            Require(damaged.readIndex && rebuilt.wroteIndex && rebuilt.warnings.Any(w=>w.Contains("Индекс миров требует восстановления")) && rebuilt.readPayloads<=rebuilt.inspectedFiles &&
                 rebuilt.entries.Count==2,"Повреждённый индекс не восстановлен явно из исходников");
             Require(File.ReadAllText(archive)==preserved,"Восстановление индекса изменило снимок");
             string oversized=Path.Combine(store.DirectoryPath,"Worlds","invalid-number.json");
             File.WriteAllText(oversized,"{\"schema\":1,\"worldId\":\""+world.worldId+"\",\"revision\":999999999999999999999999999999999999999}");
-            var invalid=store.Catalog.Read();
+            var external=store.Catalog.Read();
+            Require(external.needsRebuild && external.readPayloads==0 && !external.wroteIndex,"Внешний новый файл прочитан в обычном списке");
+            var beforeCancel=File.ReadAllBytes(cache);var canceled=new System.Threading.CancellationTokenSource();canceled.Cancel();
+            bool stopped=false;try {store.Catalog.Rebuild(canceled.Token);} catch(OperationCanceledException) {stopped=true;}
+            Require(stopped && File.ReadAllBytes(cache).SequenceEqual(beforeCancel),"Отмена rebuild опубликовала частичный индекс");
+            var invalid=store.Catalog.Rebuild();
             Require(invalid.entries.Count==2 && invalid.warnings.Any(w=>w.Contains("invalid-number.json")),
                 "Число вне диапазона остановило весь список или не показало диагностику");
+            CheckCompactionReplay(store);
             new WorldLibrary(store).Delete(world.worldId);
             Require(store.Catalog.Read().entries.Count==0 && store.SelectedSnapshot()==null &&
                 File.Exists(oversized) &&
                 Directory.EnumerateFiles(Path.Combine(store.DirectoryPath,"DeletedWorlds"),"*.json",SearchOption.AllDirectories).Count()>=archived.Length,
                 "Удаление потеряло архивные снимки/ветви или оставило мир в списке");
-            Debug.Log($"Индекс миров: PASS — {cold.inspectedFiles} файлов, повторное чтение payload=0, ancestry/ветви, 3 изменённых файла, строгий выбор, явная пересборка и обратимое удаление.");
+            Debug.Log($"Индекс миров: PASS — {cold.inspectedFiles} файлов, повторное чтение payload=0, ancestry/ветви, штатная запись без payload-read, строгий выбор, отдельная пересборка и обратимое удаление.");
         }
-        public static void BuildAndBenchmark()
+        private static void CheckCompactionReplay(SaveStore store)
+        {
+            // Simulate a crash after atomic base publication and before removal of its incorporated overrides.
+            var world=store.SelectedSnapshot().CreateLiveWorld();world.revision++;
+            store.SaveWorld(world);
+            string directory=Path.Combine(store.WorldDirectoryPath,"Library","world-catalog-records");
+            var previous=Directory.GetFiles(directory,"*.json").ToDictionary(path=>path,File.ReadAllBytes);
+            var expected=store.Catalog.Rebuild().entries.Select(entry=>entry.summary.snapshot).ToArray();
+            foreach(var item in previous) File.WriteAllBytes(item.Key,item.Value);
+            var replay=store.Catalog.Read();
+            Require(!replay.needsRebuild && replay.readPayloads==0 && replay.entries.Select(entry=>entry.summary.snapshot).SequenceEqual(expected),
+                "Повтор metadata после compaction откатил или скрыл опубликованную базу");
+            store.Catalog.Rebuild();
+        }
+        private static void CheckSummaryIsolation()
+        {
+            var state=new WorldState();WorldHistory.BeginContinuation(state);WorldHistory.BeginContinuation(state);
+            var snapshot=RecoverySnapshot.FromWorld(state);var summary=WorldSummary.From(snapshot);long sequence=summary.ancestors[0].sequence;
+            state.ancestors[0].sequence=999;summary.ancestors[0].sequence=888;
+            Require(WorldSummary.From(snapshot).ancestors[0].sequence==sequence,"Малое описание снимка меняется через исходный мир или выданный DTO");
+        }
+        private static void CheckBrowseDoesNotPrepare(string root)
+        {
+            int prepare=0;var catalog=new WorldCatalog(root,null,_=>prepare++,null,()=>prepare==0);
+            Require(catalog.Read().needsRebuild && prepare==0,"Просмотр незаметно запускает перенос библиотеки");
+            Require(!catalog.Rebuild().needsRebuild && prepare==1,"Явное восстановление не подготовило библиотеку");
+        }
+        public static void BenchmarkReadOnly()
         {
             var args=Environment.GetCommandLineArgs();int option=Array.IndexOf(args,"--catalog-source");
             if(option<0 || option+1>=args.Length) throw new InvalidOperationException("Нужен явный --catalog-source для чтения проверяемого профиля.");
             string source=args[option+1];
             string output=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.reference/tests/library-real-profile-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")));Directory.CreateDirectory(output);
             var watch=Stopwatch.StartNew();var catalog=new WorldCatalog(source,Path.Combine(output,"world-catalog.json"));
+            var before=catalog.Read();
+            if(before.readPayloads!=0 || !before.needsRebuild && before.inspectedFiles>0) throw new InvalidOperationException("Холодный browse нарушил контракт индекса.");
+            var rebuilt=catalog.Rebuild();double rebuilding=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var cold=catalog.Read();double initial=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var warm=catalog.Read();double cached=watch.Elapsed.TotalMilliseconds;
             File.WriteAllText(Path.Combine(output,"report.json"),StateJson.ToJson(new Benchmark {source=source,
-                inspectedFiles=cold.inspectedFiles,readPayloads=cold.readPayloads,cachedReads=warm.readPayloads,
-                initialMs=initial,cachedMs=cached,heads=warm.entries.Count,warnings=warm.warnings},true));
+                inspectedFiles=cold.inspectedFiles,readPayloads=cold.readPayloads,cachedReads=warm.readPayloads,rebuildMs=rebuilding,rebuildPayloads=rebuilt.readPayloads,
+                initialMs=initial,cachedMs=cached,heads=warm.entries.Count,warnings=warm.warnings,first=Phase.From(cold),repeated=Phase.From(warm),rebuilding=Phase.From(rebuilt)},true));
             if(warm.readPayloads!=0) throw new InvalidOperationException("Повторный список прочитал тела снимков профиля.");
             Debug.Log($"Профиль прочитан без изменения исходников: файлов={cold.inspectedFiles}, продолжений={warm.entries.Count}, первое чтение={initial:F1} мс, повтор={cached:F1} мс, payload повтор={warm.readPayloads}.");
-            PrototypeBuild.Build();
         }
-        [Serializable] private sealed class Benchmark {public string source;public int inspectedFiles,readPayloads,cachedReads,heads;public double initialMs,cachedMs;public List<string> warnings;}
+        public static void BuildAndBenchmark() {BenchmarkReadOnly();PrototypeBuild.Build();}
+        [Serializable] private sealed class Benchmark {public string source;public int inspectedFiles,readPayloads,cachedReads,rebuildPayloads,heads;public double initialMs,cachedMs,rebuildMs;public List<string> warnings;public Phase first,repeated,rebuilding;}
+        [Serializable] private sealed class Phase
+        {
+            public double totalMs,waitMs,indexMs,scanMs,filterMs,prepareMs;
+            public static Phase From(WorldCatalogResult result)=>new() {totalMs=result.totalMs,waitMs=result.waitMs,indexMs=result.indexMs,
+                scanMs=result.scanMs,filterMs=result.filterMs,prepareMs=result.prepareMs};
+        }
         private static void Require(bool valid,string reason) {if(!valid) throw new InvalidOperationException("Индекс миров: "+reason);}
     }
 }

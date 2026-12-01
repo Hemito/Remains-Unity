@@ -12,6 +12,8 @@ namespace Remains.Runtime
         public static void Prepare(PrototypeRuntime runtime)
         {
             var options=runtime.Options;
+            if(options.Smoke?.StartsWith("grid-door")==true){GridDoorLatencyProbe.Prepare(runtime);return;}
+            if(options.Smoke?.StartsWith("ledge-climb")==true){FactoryProbeWorld.Prepare(runtime);return;}
             if(options.Smoke?.StartsWith("actor-death")==true || options.Smoke?.StartsWith("legacy-doors")==true) return;
             if(options.Smoke is "performance-audit" or "seed104-baseline" or "runtime-catalog-release" || options.Smoke?.StartsWith("office-opening")==true ||
                 options.Smoke?.StartsWith("training")==true || options.Smoke?.StartsWith("shot-spread")==true ||

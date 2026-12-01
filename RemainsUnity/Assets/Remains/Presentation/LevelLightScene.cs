@@ -94,10 +94,10 @@ namespace Remains.Presentation
 
         // Applies a door snapshot; returns the texel rectangles of doors whose blocking or opacity changed (their ids
         // in changedIds). Unchanged doors cost nothing.
-        public List<RectInt> SetDoors(IReadOnlyList<Door> states,List<string> changedIds)
+        public List<RectInt> SetDoors(IReadOnlyList<Door> states,List<string> changedIds,List<string> boundsChangedIds=null)
         {
             if(states==null) throw new ArgumentNullException(nameof(states));
-            changedIds?.Clear();
+            changedIds?.Clear();boundsChangedIds?.Clear();
             var changed=new List<RectInt>();
             var seen=new HashSet<string>(StringComparer.Ordinal);
             foreach(var door in states)
@@ -106,12 +106,12 @@ namespace Remains.Presentation
                 if(doors.TryGetValue(door.Id,out var old) && old.Bounds==door.Bounds && old.Blocks==door.Blocks && old.Opacity==door.Opacity) continue;
                 bool known=doors.ContainsKey(door.Id);
                 if(known && old.Bounds!=door.Bounds) AddChange(old);
-                if(!known || old.Bounds!=door.Bounds) DoorSetRevision++;
+                if(!known || old.Bounds!=door.Bounds){DoorSetRevision++;boundsChangedIds?.Add(door.Id);}
                 doors[door.Id]=door;AddChange(door);
             }
             var removed=new List<string>();
             foreach(var id in doors.Keys) if(!seen.Contains(id)) removed.Add(id);
-            foreach(string id in removed) {AddChange(doors[id]);doors.Remove(id);DoorSetRevision++;}
+            foreach(string id in removed) {AddChange(doors[id]);doors.Remove(id);DoorSetRevision++;boundsChangedIds?.Add(id);}
             if(changed.Count==0) return changed;
             blocking.Clear();foreach(var door in doors.Values) if(door.Blocks) blocking.Add(door);
             using var cmd=Commands("Свет уровня: двери",scene);
@@ -123,7 +123,7 @@ namespace Remains.Presentation
                     var texels=Texels(door.Bounds);
                     if(!texels.Overlaps(rect)) continue;
                     var block=new MaterialPropertyBlock();
-                    block.SetFloat("_Absorption",LightRules.DoorTexelAbsorption(door.Opacity,Math.Min(door.Bounds.width,door.Bounds.height)/Texel));
+                    block.SetFloat("_Absorption",LightRules.DoorRHalfAbsorption(door.Opacity,Math.Min(door.Bounds.width,door.Bounds.height)/Texel));
                     cmd.DrawMesh(quad,Matrix4x4.TRS(new Vector3(WorldRect.x+texels.x*Texel,WorldRect.y+texels.y*Texel,0),Quaternion.identity,new Vector3(texels.width*Texel,texels.height*Texel,1)),material,0,RectPass,block);
                 }
             }

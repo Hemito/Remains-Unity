@@ -5,6 +5,13 @@ namespace Remains.Domain
     public static class HealingRules
     {
         public const float RevivalSeconds=1.5f,Revived=35;
+        public static bool CanRevive(ActorState healer,ActorState target,RoomLayout room)
+            =>CanApply(healer,target,false) && RevivalPathClear(room,healer,target);
+        public static bool RevivalPathClear(RoomLayout room,ActorState healer,ActorState target)
+        {
+            if(room==null) throw new System.ArgumentNullException(nameof(room),"Поднятие союзника требует актуальную геометрию локации.");
+            return RoomVisibility.Clear(room,InventorySource.BodyBounds(healer).center,InventorySource.BodyBounds(target).center);
+        }
         public static bool CanApply(ActorState healer,ActorState target,bool selfHeal)=>Rejection(healer,target,selfHeal)==null;
         // A player heals itself and revives other players; a sapient NPC (a raider) heals itself and revives its own kind —
         // with a medkit either way (user decision 2026-10-31: the actions are shared, NPCs carry medkits).
@@ -31,10 +38,11 @@ namespace Remains.Domain
         // An NPC's full health: its factory level profile; 0 when unknown (outside the factory's scaled placements).
         public static float NpcHealthLimit(ActorState npc)=>npc.factoryEnemy?.maxHealth>0?npc.factoryEnemy.maxHealth:0;
         // Canonical coordinator entry point; legacy local Apply overloads remain available.
-        public static bool ApplyOnce(WorldState world,ActorState healer,ActorState target,bool selfHeal,string itemId,string transaction)
+        public static bool ApplyOnce(WorldState world,ActorState healer,ActorState target,bool selfHeal,string itemId,string transaction,RoomLayout room)
         {
             if(world==null || string.IsNullOrWhiteSpace(transaction) || !world.actors.Contains(healer) || !world.actors.Contains(target)) return false;
             if(world.completedTransactions.Contains(transaction)) return true;
+            if(!selfHeal && (!CanApply(healer,target,false) || !RevivalPathClear(room,healer,target))) return false;
             if(!Apply(healer,target,selfHeal,itemId)) return false;
             world.completedTransactions.Add(transaction);world.revision++;return true;
         }

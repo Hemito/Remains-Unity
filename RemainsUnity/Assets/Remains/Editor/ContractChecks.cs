@@ -23,6 +23,7 @@ namespace Remains.Editor
             DroppedItemShapeChecks.Run();
             CreatureDeathLootChecks.Run();
             PropImpactChecks.Run();
+            PropImpactBatchChecks.Run();
             PropImpactPlausibilityChecks.Run();PropImpactRecoveryChecks.Run();PropImpactIndexChecks.Run();
             InventoryItemActionChecks.Run();InventoryDescriptionChecks.Run();ItemLandingAudioChecks.Run();
             DoorStateChecks.Run();DoorContentChecks.Run();DoorBarrierChecks.Run();DoorDamageRequestChecks.Run();PhysicalContentChecks.Run();ContainerLootChecks.Run();NpcContentChecks.Run();RoomContentChecks.Run();
@@ -267,13 +268,13 @@ namespace Remains.Editor
                 "Сохранение восстанавливает идентичность мира и состояние тела");
             Require(restored.completedTransactions.Contains("claim-1") && File.Exists(Path.Combine(directory,"world.json.previous")),
                 "Сохранение сохраняет транзакцию и предыдущую версию");
-            MovementChecks.Run();
+            MovementChecks.Run();ActorEdgeAssistChecks.Run();
             ActorActivityChecks.Run();
             ValidatedStateCopyChecks.Run();
             SessionChecks.Run();
             MeleeSweepChecks.Run();
             MeleeTerrainOcclusionChecks.Run();
-            AmmunitionChecks.Run(); RecoveryChecks.Run(); RevivalChecks.Run(); GrenadeChecks.Run(); NpcAttackChecks.Run(); NpcPerceptionIntegrationChecks.Run(); ContainerChecks.Run(); StateExtensionChecks.Run(); BodyTopSurfacesChecks.Run(); BodySleepChecks.Run(); BodySupportDoorChecks.Run(); ActorTextChecks.Run(); ActorStreamChecks.Run();
+            AmmunitionChecks.Run(); RecoveryChecks.Run(); RevivalChecks.Run(); RevivalOcclusionChecks.Run(); GrenadeChecks.Run(); NpcAttackChecks.Run(); NpcPerceptionIntegrationChecks.Run(); ContainerChecks.Run(); StateExtensionChecks.Run(); BodyTopSurfacesChecks.Run(); BodySleepChecks.Run(); BodySupportDoorChecks.Run(); ActorTextChecks.Run(); ActorStreamChecks.Run();
             actor.connected=true;actor.down=true;second.connected=false;second.down=false;
             actor.injuries.Add(new InjuryState{id="infection",periodicDamage=true});
             actor.injuries.Add(new InjuryState{id="fracture",periodicDamage=false});

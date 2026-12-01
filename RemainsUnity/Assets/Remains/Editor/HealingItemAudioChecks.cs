@@ -32,7 +32,7 @@ namespace Remains.Editor
                 source.Published+=cue=>{published++;captured=cue;};
                 var earlyWorld=StateJson.Copy(world);
                 Reject(()=>SessionHealingAudio.Capture(world,healer,"uncompleted","heal"),"Capture без completed transaction");
-                Require(HealingRules.ApplyOnce(world,healer,healer,true,kit.id,"heal:once") && healer.health==95 && kit.count==1 &&
+                Require(HealingRules.ApplyOnce(world,healer,healer,true,kit.id,"heal:once",null) && healer.health==95 && kit.count==1 &&
                     healer.lifecycleSequence==8 && world.completedTransactions.Contains("heal:once"),"Фактическое лечение не дало HP60→95/kit2→1");
                 string after=StateJson.ToJson(world);
                 captured=SessionHealingAudio.Capture(world,healer,"heal:once","heal");
@@ -48,7 +48,7 @@ namespace Remains.Editor
                 Debug.Log("Лечебный звук: далее ожидаются две inactive-server Mirror warning detached Publish; доставка проверяется ordinary player отдельно.");
                 source.Publish(healer,"heal:once","heal");
                 Require(published==1,"Успех не опубликовал одну actual cue");
-                Require(HealingRules.ApplyOnce(world,healer,healer,true,kit.id,"heal:once") && StateJson.ToJson(world)==after,"Duplicate изменил HP/kit/life");
+                Require(HealingRules.ApplyOnce(world,healer,healer,true,kit.id,"heal:once",null) && StateJson.ToJson(world)==after,"Duplicate изменил HP/kit/life");
                 source.Publish(healer,"heal:once","heal");Require(published==1,"Duplicate опубликовал вторую cue");
                 CheckReceipts(world,earlyWorld,captured);
                 CheckRejections(source,world,healer,kit,()=>published);
@@ -90,7 +90,7 @@ namespace Remains.Editor
                 if(fault=="full-health")actor.health=100;if(fault=="down")actor.down=true;if(fault=="disconnected")actor.connected=false;
                 if(fault=="reserved")actor.inventoryReservations[kit.id]=kit.count;
                 string before=StateJson.ToJson(world),transaction="rejected:"+fault;int count=published();
-                Require(!HealingRules.ApplyOnce(world,actor,actor,true,fault=="wrong-item"?"absent-kit":kit.id,transaction) &&
+                Require(!HealingRules.ApplyOnce(world,actor,actor,true,fault=="wrong-item"?"absent-kit":kit.id,transaction,null) &&
                     StateJson.ToJson(world)==before && !world.completedTransactions.Contains(transaction),"Rejected heal изменил world: "+fault);
                 Reject(()=>source.Publish(actor,transaction,"heal"),"Rejected Publish: "+fault);
                 Require(published()==count && StateJson.ToJson(world)==before,"Rejected heal опубликовал cue/изменил JSON: "+fault);
@@ -106,15 +106,15 @@ namespace Remains.Editor
             var healer=new ActorState {id="ally",player=true,connected=true,level="hub",x=0};
             var target=new ActorState {id="down",player=true,connected=true,level="hub",x=1,health=0,down=true};
             healer.inventory.Add(new ItemStack {id="revival-kit",definition="heal",count=2});world.actors.Add(healer);world.actors.Add(target);
-            var progress=new RevivalProgress();
-            Require(!progress.Step(healer,target,true,.75f),"Incomplete revival завершилась до timed progress");
+            var progress=new RevivalProgress();var room=new RoomLayout {platforms=Array.Empty<RoomSurface>()};
+            Require(!progress.Step(healer,target,true,.75f,room),"Incomplete revival завершилась до timed progress");
             Reject(()=>SessionHealingAudio.Capture(world,healer,"revive","heal"),"Незавершённое поднятие получило cue");
-            Require(progress.Step(healer,target,true,.75f) && HealingRules.ApplyOnce(world,healer,target,false,"revival-kit","revive") &&
+            Require(progress.Step(healer,target,true,.75f,room) && HealingRules.ApplyOnce(world,healer,target,false,"revival-kit","revive",room) &&
                 target.health==35 && !target.down && InventoryJournal.Count(healer,"heal")==1,"Actual timed revival не дала HP35/kit−1");
             string before=StateJson.ToJson(world);var cue=SessionHealingAudio.Capture(world,healer,"revive","heal");
             Require(cue.actor==healer.id && cue.lifecycle==healer.lifecycleSequence && cue.actor!=target.id && StateJson.ToJson(world)==before,
                 "Revival cue использовала lifetime поднятой цели вместо healer либо изменила state");
-            Require(HealingRules.ApplyOnce(world,healer,target,false,"revival-kit","revive") && StateJson.ToJson(world)==before,
+            Require(HealingRules.ApplyOnce(world,healer,target,false,"revival-kit","revive",room) && StateJson.ToJson(world)==before,
                 "Duplicate revival изменила kit/health/lifecycle");
         }
         private static void CheckDeclaration()

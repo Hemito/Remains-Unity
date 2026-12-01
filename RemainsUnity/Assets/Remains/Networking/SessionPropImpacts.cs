@@ -8,8 +8,6 @@ using UnityEngine;
 
 namespace Remains.Networking
 {
-    public struct PropImpactSampleMessage : NetworkMessage {public string json;}
-    public struct PropImpactSampleAccepted : NetworkMessage {public string json;}
     public struct PropImpactRequest : NetworkMessage {public string prop,sample,target;public int generation,lifecycle;public float targetVx,targetVy;}
     public struct PropImpactAccepted : NetworkMessage {public string json;}
 
@@ -32,9 +30,28 @@ namespace Remains.Networking
         private double nextRetry;
         private Func<ActorState,PropImpactContact,bool> apply;
         private PropImpactPlausibility plausibility;
-        public void PrepareLevel(string level,RoomLayout room)=>plausibility.Prepare(level,room);
+        private readonly PropImpactBatchQueue outgoing;
+        public void PrepareLevel(string level,RoomLayout room)
+        {plausibility.ResetWorld(session.ServerWorld?.worldId);plausibility.Prepare(level,room);}
         public IReadOnlyDictionary<string,PropImpactSample> Samples=>accepted;
         public event Action<PropState> ImpulseAdopted;
+        // Called only with parts already consumed by the canonical tick composer, not a world scan.
+        public void ObserveCanonicalParts(IEnumerable<object> parts)
+        {
+            var world=session.ServerWorld;
+            if(world==null || plausibility==null || parts==null) return;
+            plausibility.ResetWorld(world.worldId);double now=Time.unscaledTimeAsDouble;
+            foreach(var part in parts)
+                if(part is PropState prop && PropImpactRules.IsBox(prop)) plausibility.ObserveCanonical(world.worldId,prop,now);
+        }
+        public void ObserveCanonicalPose(PropState prop)
+        {
+            var world=session.ServerWorld;
+            if(world==null || plausibility==null || prop==null || !PropImpactRules.IsBox(prop)) return;
+            if(!ReferenceEquals(WorldProps.Find(world,prop.id),prop))
+            {Debug.LogWarning($"История Box отклонила неканоническую позу: world={world.worldId}, prop={prop.id}.");return;}
+            plausibility.ObserveCanonical(world.worldId,prop,Time.unscaledTimeAsDouble);
+        }
         public SessionPropImpacts(CoopSession session)
         {
             this.session=session;session.Changed+=()=>
@@ -42,6 +59,8 @@ namespace Remains.Networking
                 if(session.World==null || session.LastChange.Any(WorldChangeKind.Actors|WorldChangeKind.Identity))
                 {Targets.Refresh(session.World,session.LastChangedParts);newSources.DropInactive(Targets.HasLevel);}
             };
+            outgoing=new PropImpactBatchQueue(batch=>session.SendToServer(new PropImpactSampleMessage {batch=batch}),
+                message=>Debug.LogWarning(message),CurrentOutgoing);
         }
         private static void Put(Dictionary<string,Dictionary<string,PropImpactContact>> groups,PropImpactContact contact)
         {
@@ -60,12 +79,28 @@ namespace Remains.Networking
         public void RegisterClient()
         {
             ClientImpulseEpoch=Guid.NewGuid().ToString("N");
+            outgoing.Clear();
             accepted.Clear();Spatial.Clear();expirations.Clear();newSources.Clear();localPending.Clear();clientWorld=null;
-            NetworkClient.RegisterHandler<PropImpactSampleAccepted>(MessageTiming.Client<PropImpactSampleAccepted>(message=>
+            NetworkClient.RegisterHandler<PropImpactSampleAccepted>(MessageTiming.Client<PropImpactSampleAccepted>(message=>ReceiveSamples(message.batch)));
+            NetworkClient.RegisterHandler<PropImpactAccepted>(MessageTiming.Client<PropImpactAccepted>(message=>
             {
-                var sample=StateJson.FromJson<PropImpactSample>(message.json);
-                if(session.World==null || !PropImpactRules.Valid(sample) || sample.world!=session.World.worldId) return;
+                var contact=StateJson.FromJson<PropImpactContact>(message.json);
+                if(session.World==null || contact?.source?.world!=session.World.worldId) return;
                 ResetWorld();
+                var prop=WorldProps.Find(session.World,contact.source.prop);
+                if(PropImpactRules.AdoptImpulse(prop,contact,ClientImpulseEpoch)) ImpulseAdopted?.Invoke(prop);
+                Put(localPending,contact);
+            }));
+        }
+        private void ReceiveSamples(PropImpactBatchData batch)
+        {
+            if(session.World==null || batch.world!=session.World.worldId || !batch.ValidHeader) return;
+            ResetWorld();
+            for(int i=0;i<batch.steps.Length;i++)
+            {
+                var sample=batch.Sample(i);
+                if(!PropImpactRules.Valid(sample))
+                {Debug.LogWarning($"Отклонён подтверждённый шаг Box: prop={batch.prop}, sequence={sample.sequence}.");continue;}
                 if(!accepted.TryGetValue(sample.prop,out var old) || sample.generation>old.generation ||
                     sample.generation==old.generation && PropReplication.IsNewer(sample.sequence,old.sequence))
                 {
@@ -83,16 +118,7 @@ namespace Remains.Networking
                         {prop.impacts.sampleGeneration=sample.generation;prop.impacts.sampleSequence=sample.sequence;}
                     }
                 }
-            }));
-            NetworkClient.RegisterHandler<PropImpactAccepted>(MessageTiming.Client<PropImpactAccepted>(message=>
-            {
-                var contact=StateJson.FromJson<PropImpactContact>(message.json);
-                if(session.World==null || contact?.source?.world!=session.World.worldId) return;
-                ResetWorld();
-                var prop=WorldProps.Find(session.World,contact.source.prop);
-                if(PropImpactRules.AdoptImpulse(prop,contact,ClientImpulseEpoch)) ImpulseAdopted?.Invoke(prop);
-                Put(localPending,contact);
-            }));
+            }
         }
         public string ClientImpulseEpoch {get;private set;}
         private void ResetWorld()
@@ -104,7 +130,21 @@ namespace Remains.Networking
             foreach(var prop in WorldProps.All(session.World)) if(prop.impacts!=null)
                 foreach(var contact in prop.impacts.contacts) Put(localPending,contact);
         }
-        public void Publish(PropImpactSample sample)=>session.SendToServer(new PropImpactSampleMessage {json=StateJson.ToJson(sample)});
+        public void Publish(PropImpactSample sample)
+        {
+            outgoing.Reset(session.World?.worldId,session.LocalOwner);
+            outgoing.Enqueue(sample,Time.unscaledTimeAsDouble);
+        }
+        private bool CurrentOutgoing(PropImpactBatchData batch)
+        {
+            var world=session.World;
+            if(world==null || batch.world!=world.worldId || batch.owner!=session.LocalOwner ||
+                session.LocalActor==null || !session.LocalActor.connected || session.Pause.IsPaused(batch.level) ||
+                !Targets.HasLevel(batch.level)) return false;
+            var prop=WorldProps.Find(world,batch.prop);
+            return prop!=null && prop.owner==batch.owner && prop.level==batch.level && prop.generation==batch.generation &&
+                !prop.held && PropImpactRules.IsBox(prop);
+        }
         public void Report(PropImpactSample sample,ActorState target)=>session.SendToServer(new PropImpactRequest
         {prop=sample.prop,sample=sample.id,target=target.id,generation=target.generation,lifecycle=target.lifecycleSequence,targetVx=target.vx,targetVy=target.vy});
         public void Expire(string level,double now)
@@ -124,20 +164,44 @@ namespace Remains.Networking
         {
             var actor=session.ConnectedActor(connection);var world=session.ServerWorld;
             if(world==null || actor==null) return;
-            var incoming=StateJson.FromJson<PropImpactSample>(message.json);
-            var prop=incoming==null?null:WorldProps.Find(world,incoming.prop);
+            var batch=message.batch;
+            if(!batch.ValidHeader || batch.world!=world.worldId || batch.owner!=actor.owner)
+            {Debug.LogWarning($"Отклонена пачка Box: world={batch.world}, prop={batch.prop}, owner={batch.owner}/{actor.owner}.");return;}
+            var prop=WorldProps.Find(world,batch.prop);
             if(prop==null || !PropPoseScope.CanPublish(world,actor,prop,session.Pause.IsServerPaused(prop.level)) ||
                 !session.LevelTime.HasLocal(prop.level)) return;
-            bool duplicate=prop.impacts?.samples.Exists(value=>value.id==incoming.id)==true;
-            if(!duplicate && !plausibility.Sample(prop,incoming,out string sampleReason))
-            {Debug.LogWarning($"Отклонён неправдоподобный образец Box: prop={prop.id}, owner={actor.owner}, sample={incoming?.id}; {sampleReason}");return;}
-            if(!PropImpactRules.AcceptSample(world,prop,actor.owner,incoming,session.LevelTime.ReadServer(prop.level),out var sample))
-            {Debug.LogWarning($"Отклонён образец Box: id={incoming?.id}, prop={prop.id}, owner={actor.owner}, generation={prop.generation}/{incoming?.generation}.");return;}
-            WorldChanges.Mark(world,prop);
-            if(duplicate) {connection.Send(new PropImpactSampleAccepted {json=StateJson.ToJson(sample)});return;}
-            if(!serverExpirations.TryGetValue(sample.level,out var expiry)) serverExpirations.Add(sample.level,expiry=new Queue<PropImpactSample>());
-            expiry.Enqueue(sample);
-            NetworkServer.SendToAll(new PropImpactSampleAccepted {json=StateJson.ToJson(sample)});
+            var acceptedSteps=new List<PropImpactWireStep>(batch.steps.Length);
+            plausibility.ResetWorld(world.worldId);
+            PropImpactBatchData canonical=default;bool anyNew=false;
+            void Reply()
+            {
+                if(acceptedSteps.Count==0) return;
+                canonical.steps=acceptedSteps.ToArray();var reply=new PropImpactSampleAccepted {batch=canonical};
+                if(anyNew) {WorldChanges.Mark(world,prop);NetworkServer.SendToAll(reply);}
+                else connection.Send(reply);
+                acceptedSteps.Clear();anyNew=false;
+            }
+            for(int i=0;i<batch.steps.Length;i++)
+            {
+                var incoming=batch.Sample(i);
+                bool duplicate=prop.impacts?.samples.Exists(value=>value.id==incoming.id)==true;
+                if(!duplicate && !plausibility.Sample(prop,incoming,Time.unscaledTimeAsDouble,out string sampleReason))
+                {Debug.LogWarning($"Отклонён неправдоподобный образец Box: prop={prop.id}, owner={actor.owner}, sample={incoming.id}; {sampleReason}");continue;}
+                if(!PropImpactRules.AcceptSample(world,prop,actor.owner,incoming,session.LevelTime.ReadServer(prop.level),out var sample))
+                {Debug.LogWarning($"Отклонён образец Box: id={incoming.id}, prop={prop.id}, owner={actor.owner}, generation={prop.generation}/{incoming.generation}.");continue;}
+                // A historical duplicate can retain a different canonical friendly-player flag.
+                if(acceptedSteps.Count>0 && (canonical.width!=sample.width || canonical.height!=sample.height || canonical.anchorHeight!=sample.anchorHeight ||
+                    canonical.mass!=sample.mass || canonical.friendlyPlayers!=sample.friendlyPlayers)) Reply();
+                if(acceptedSteps.Count==0) canonical=PropImpactBatchData.Header(sample);
+                acceptedSteps.Add(PropImpactWireStep.From(sample));
+                if(!duplicate)
+                {
+                    anyNew=true;
+                    if(!serverExpirations.TryGetValue(sample.level,out var expiry)) serverExpirations.Add(sample.level,expiry=new Queue<PropImpactSample>());
+                    expiry.Enqueue(sample);
+                }
+            }
+            Reply();
         }
         private void Contact(NetworkConnectionToClient connection,PropImpactRequest request)
         {
@@ -158,13 +222,15 @@ namespace Remains.Networking
             {Debug.LogWarning($"Отклонён неправдоподобный контакт Box: prop={prop.id}, target={target.id}, sample={sample.id}; {targetReason}");return;}
             var contact=PropImpactRules.Prepare(world,prop,sample,target,profile,targetVelocity,session.LevelTime.ReadServer(prop.level));
             if(contact==null) return;
-            PropImpactRules.Commit(world,prop,target,contact);Put(pending,contact);
+            PropImpactRules.Commit(world,prop,target,contact);ObserveCanonicalPose(prop);Put(pending,contact);
             NetworkServer.SendToAll(new PropImpactAccepted {json=StateJson.ToJson(contact)});
             session.CommitWorldAtFrameEnd();
         }
         private readonly List<string> completed=new();
         public void Step()
         {
+            outgoing.Reset(session.World?.worldId,session.LocalOwner);
+            outgoing.Step(Time.unscaledTimeAsDouble);
             activeLevels.Clear();activeLevels.AddRange(Targets.Levels);
             if(NetworkServer.active && session.ServerWorld!=null)
             {

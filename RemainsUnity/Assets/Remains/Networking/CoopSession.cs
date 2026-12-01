@@ -17,6 +17,7 @@ namespace Remains.Networking
     {
         public WorldState World { get; private set; }
         private WorldState serverWorld;
+        private Remains.Gameplay.SimulationGeometry serverInteractionGeometry;
         private readonly List<ActorState> serverPlayers=new();
         public WorldState ServerWorld
         {
@@ -97,6 +98,9 @@ namespace Remains.Networking
             if(NetworkServer.active) StopHost();else if(NetworkClient.active) StopClient();
         }
         public event Action Changed;
+        // Diagnostic observation of the live change before presentation handlers run.
+        // This is dispatch start, after state application, not raw network packet arrival.
+        public event Action ChangedDispatchStarted;
         // Each subscriber in its own FrameHitchLog section (subscribers rebuild presentation on world changes).
         // What the current Changed notification changed (valid during the handlers; All outside and for every
         // notification that does not know better). A consumer skips work for unchanged parts.
@@ -120,6 +124,7 @@ namespace Remains.Networking
             LastChange=kind;LastChangedParts=kind==WorldChangeKind.All?null:parts;
             try
             {
+                ChangedDispatchStarted?.Invoke();
                 foreach(Action handler in handlers.GetInvocationList())
                 {
                     var method=handler.Method;
@@ -1503,7 +1508,14 @@ namespace Remains.Networking
             var target = ServerWorld.Find(message.target);
             bool current=target!=null && healer.generation==message.healerGeneration && healer.lifecycleSequence==message.healerLifecycle &&
                 healer.damageSequence==message.damageSequence && target.generation==message.targetGeneration && target.lifecycleSequence==message.targetLifecycle;
-            if(!current || !HealingRules.ApplyOnce(ServerWorld,healer,target,message.selfHeal,message.item,message.transaction))
+            RoomLayout revivalRoom=null;
+            if(current && !message.selfHeal && HealingRules.CanApply(healer,target,false))
+            {
+                // The requesting client may still see an open door. This cache is bound to
+                // ServerWorld, never to the receiving client's potentially older world graph.
+                revivalRoom=CurrentServerInteractionRoom(healer.level);
+            }
+            if(!current || !HealingRules.ApplyOnce(ServerWorld,healer,target,message.selfHeal,message.item,message.transaction,revivalRoom))
             {connection.Send(new HealingReplyMessage {transaction=message.transaction,success=false,reason="Лечение отменено: изменилось состояние, расстояние или нет лечебного предмета."});return;}
             BroadcastWorld();
             connection.Send(new HealingReplyMessage {transaction=message.transaction,success=true,
@@ -1601,6 +1613,7 @@ namespace Remains.Networking
             using(Remains.Diagnostics.FrameHitchLog.Section("Тик мира: сборка")) tick=tickComposer.Next(ServerWorld,part=>WorldChanges.IsMarked(ServerWorld,part),slow,recovery!=null,
                 part=>WorldChanges.IsMotionMarked(ServerWorld,part));
             if(tick!=null) tick.recovery=recovery;
+            PropImpacts.ObserveCanonicalParts(tickComposer.Consumed);
             // The composer is the only consumer of marks (every server-world snapshot is composed from its texts).
             if(slow) WorldChanges.ClearState(ServerWorld);
             else foreach(var part in tickComposer.Consumed) WorldChanges.Unmark(ServerWorld,part);
@@ -1683,8 +1696,17 @@ namespace Remains.Networking
             BroadcastWorld();
         }
 
+        internal RoomLayout CurrentServerInteractionRoom(string level)
+        {
+            serverInteractionGeometry??=new Remains.Gameplay.SimulationGeometry(id=>RoomLayout.Load(id,ServerWorld));
+            serverInteractionGeometry.Reconcile(ServerWorld,WorldChangeKind.Doors);
+            var room=serverInteractionGeometry.Get(level);
+            Remains.Gameplay.PlatformSimulation.RestoreSupport(ServerWorld,room,level,LevelTime.ReadServer(level));
+            return room;
+        }
         public override void OnStopServer()
         {
+            serverInteractionGeometry?.Dispose();serverInteractionGeometry=null;
             FlushSaveWrites();
             if(npcHits!=null) {Destroy(npcHits);npcHits=null;}
             Pause.ResetServer();

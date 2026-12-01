@@ -16,7 +16,7 @@ namespace Remains.Editor
         public static void Run()
         {
             Remains.Content.ActorTypes.Load();
-            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();
+            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();var room=new RoomLayout {platforms=Array.Empty<RoomSurface>()};
             var actor=new ActorState {id="player",player=true,connected=true,x=0,y=0};world.actors.Add(actor);
             var container=new ContainerState {id="box",level=actor.level,x=1.5f,y=0};world.containers.Add(container);
             var door=new DoorState {id="door",definition="test",level=actor.level,x=1,y=0,width=.2f,height=2,surfaceTexture="floor"};
@@ -26,8 +26,8 @@ namespace Remains.Editor
             container.x=1;Require(InteractionSelection.Select(world,actor,rules).kind==InteractionKind.Container,"Равная дистанция не сохраняет выбор контейнера.");
             actor.inventory.Add(new ItemStack {id="heal",definition="heal",count=1});
             var ally=new ActorState {id="ally",player=true,connected=true,down=true,x=-1.8f,y=0};world.actors.Add(ally);
-            Require(InteractionSelection.Select(world,actor,rules).kind==InteractionKind.Revival,"Окно или дверь перехватывает поднятие союзника.");
-            var revival=InteractionSelection.Select(world,actor,rules,InventorySource.BodyBounds(ally).center);
+            Require(InteractionSelection.Select(world,actor,rules,room:room).kind==InteractionKind.Revival,"Окно или дверь перехватывает поднятие союзника.");
+            var revival=InteractionSelection.Select(world,actor,rules,InventorySource.BodyBounds(ally).center,room:room);
             Require(revival.kind==InteractionKind.Revival && revival.id==ally.id && revival.bounds==InventorySource.BodyBounds(ally),
                 "Наведение на союзника не выбирает его поднятие или теряет габариты.");
             Require(InteractionSelection.Select(world,actor,rules,((InventorySource)container).Bounds.center).id==container.id,
@@ -44,7 +44,7 @@ namespace Remains.Editor
         }
         private static void CursorSelection()
         {
-            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();
+            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();var room=new RoomLayout {platforms=Array.Empty<RoomSurface>()};
             var actor=new ActorState {id="cursor-player",player=true,connected=true,x=0,y=0};world.actors.Add(actor);
             var near=new ContainerState {id="near",level=actor.level,x=.2f,y=0,width=.3f,height=.3f};
             var chosen=new ContainerState {id="chosen",level=actor.level,x=1.6f,y=0,width=.3f,height=.3f};
@@ -80,7 +80,7 @@ namespace Remains.Editor
         }
         private static void PointerRequired()
         {
-            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();
+            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();var room=new RoomLayout {platforms=Array.Empty<RoomSurface>()};
             var actor=new ActorState {id="pointer-player",player=true,connected=true};world.actors.Add(actor);
             var door=new DoorState {id="pointer-door",definition="check",level=actor.level,x=.5f,width=.2f,height=2,surfaceTexture="floor"};
             world.doors.Add(door);

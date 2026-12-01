@@ -23,6 +23,15 @@ namespace Remains.Persistence
         private readonly string profiles,worlds,initialProfile,ledgerPath,pendingPath;
         private readonly object gate=new();
         private bool complete;
+        // Metadata-only signal for a first legacy import. The browser must not run Ensure implicitly.
+        public bool RequiresPreparation
+        {
+            get
+            {
+                lock(gate) return !complete && !File.Exists(ledgerPath) && Directory.Exists(profiles) &&
+                    Directory.EnumerateDirectories(profiles).Any(profile=>Sources(profile).Any());
+            }
+        }
         public int InspectedSources {get;private set;}
         public int HashedSources {get;private set;}
         public int LedgerPublications {get;private set;}

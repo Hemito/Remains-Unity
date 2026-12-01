@@ -12,6 +12,7 @@ namespace Remains.Content
         public float crouchSpeed,crouchSolidSeconds,crouchPlatformSeconds;
         public float sprintPreparationSeconds;
         public float stepHeight;
+        public float ledgeClimbHeadBand;
         public void Validate()
         {
             foreach(float value in new[]{walkSpeed,runSpeed,climbSpeed,jumpSpeed,dropSpeed,doubleTapSeconds,
@@ -22,6 +23,8 @@ namespace Remains.Content
                 throw new InvalidOperationException("Время подготовки бега должно быть конечным неотрицательным числом.");
             if(!float.IsFinite(stepHeight) || stepHeight<0)
                 throw new InvalidOperationException("Высота перешагивания должна быть конечной и неотрицательной.");
+            if(!float.IsFinite(ledgeClimbHeadBand) || ledgeClimbHeadBand<0)
+                throw new InvalidOperationException("Высотная полоса взбирания должна быть конечной и неотрицательной.");
         }
         public static MovementSettings Load()
         {

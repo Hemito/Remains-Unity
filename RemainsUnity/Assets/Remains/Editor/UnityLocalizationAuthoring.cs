@@ -176,6 +176,7 @@ namespace Remains.Editor
             }
             EditorUtility.SetDirty(russianUi);
             LocalizationContentAuthoring.Register();
+            WorldCatalogUiAuthoring.RegisterStrings();
             LocalizationOwnAuthoring.Apply();
             LocalizationReuseAuthoring.Apply(packs);
             LocalizationOwnAuthoring.ValidateCoverage();

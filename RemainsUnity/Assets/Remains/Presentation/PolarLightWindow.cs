@@ -22,7 +22,7 @@ namespace Remains.Presentation
         public void Prepare(RectInt next,Rect world,int width,int height)
         {
             bool moved=Sum==null || area!=next || Sum.width!=width || Sum.height!=height;
-            if(!moved && revision==direct.Revision)return;
+            if(!moved && revision==direct.DetailRevision && epoch==direct.DetailEpoch)return;
             bool rebuild=moved || epoch!=direct.DetailEpoch;
             if(moved)
             {
@@ -52,7 +52,7 @@ namespace Remains.Presentation
                 if(on==enabled[i])continue;
                 direct.DrawDetail(index,Sum,world,on?0:1);enabled[i]=on;SourceUpdates++;
             }
-            epoch=direct.DetailEpoch;revision=direct.Revision;
+            epoch=direct.DetailEpoch;revision=direct.DetailRevision;
         }
         public void Dispose(){LightTextureBudget.Release(Sum);Sum=null;}
     }

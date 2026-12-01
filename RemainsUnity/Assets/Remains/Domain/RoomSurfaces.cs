@@ -9,6 +9,8 @@ namespace Remains.Domain
     {
         // Call after publication, including explicit in-place geometry edits in tools.
         public static void Prepare(RoomLayout room)=>room.surfaceIndex=new RoomSurfaceIndex(room.platforms);
+        internal static void PrepareAppended(RoomLayout room,RoomSurfaceIndex immutablePrefix)
+            =>room.surfaceIndex=new RoomSurfaceIndex(room.platforms,immutablePrefix);
         public static SurfaceSet All(RoomLayout room,RoomSurface excluded=null)=>new(room,excluded,default,false);
         public static SurfaceSet Near(RoomLayout room,Rect bounds,RoomSurface excluded=null)=>Near(room,bounds,excluded,true);
         public static SurfaceSet NearStatic(RoomLayout room,Rect bounds)=>Near(room,bounds,null,false);

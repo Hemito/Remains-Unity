@@ -82,6 +82,8 @@ namespace Remains.Persistence
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState,ManifestMemory> manifestMemories=new();
         public string WorldId { get; }
         public long Revision { get; }
+        private readonly WorldSummary lineage;
+        internal WorldSummary Summary()=>WorldSummary.Copy(lineage,Id);
         private WorldState preparedLive;
         // The parts this snapshot was composed from (FromWorld on the host): the base or target of a delta.
         public SnapshotPartCache.Composition Composition {get;private set;}
@@ -103,6 +105,7 @@ namespace Remains.Persistence
             this.json = json;
             WorldId = world.worldId;
             Revision = world.revision;
+            lineage=WorldSummary.Capture(world);
             fileId = Fingerprint(json);
             var split=SnapshotPartCache.Split(world);
             parsedManifest=SnapshotManifest.Build(split.Template,split.Lists);
@@ -118,6 +121,7 @@ namespace Remains.Persistence
             this.template=template;this.parts=parts;
             WorldId = world.worldId;
             Revision = world.revision;
+            lineage=WorldSummary.Capture(world);
             composedManifest=new Lazy<SnapshotManifest>(()=>BuildManifest(memory));
             producedHere = true;
         }

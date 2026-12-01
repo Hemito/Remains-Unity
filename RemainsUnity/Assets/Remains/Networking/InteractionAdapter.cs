@@ -76,6 +76,7 @@ namespace Remains.Networking
                 if(prop.held && prop.owner!=actor.owner) {Reject("Объект уже удерживает другой игрок.");return;}
                 prop.owner=actor.owner;prop.generation++;prop.held=true;prop.impactFriendlyPlayers=true;WorldChanges.Mark(session.ServerWorld,prop);
             }
+            session.PropImpacts.ObserveCanonicalPose(prop);
             session.CommitWorld();
         }
         private void Pose(NetworkConnectionToClient connection,PropPoseMessage message)
@@ -83,9 +84,11 @@ namespace Remains.Networking
             var actor=session.ConnectedActor(connection);
             var prop=WorldProps.Find(session.ServerWorld,message.prop);
             if(prop!=null && !PropReplication.CanAcceptPose(prop)) return;
-            if(!PropPoseScope.CanPublish(session.ServerWorld,actor,prop,prop!=null && session.Pause.IsServerPaused(prop.level)) ||
-                !PropReplication.Accept(prop,message.generation,message.sequence,message.x,message.y,message.vx,message.vy)) return;
+            if(!PropPoseScope.CanPublish(session.ServerWorld,actor,prop,prop!=null && session.Pause.IsServerPaused(prop.level))) return;
+            session.PropImpacts.ObserveCanonicalPose(prop);
+            if(!PropReplication.Accept(prop,message.generation,message.sequence,message.x,message.y,message.vx,message.vy)) return;
             prop.impactFriendlyPlayers=message.impactFriendlyPlayers;
+            session.PropImpacts.ObserveCanonicalPose(prop);
             WorldChanges.Mark(session.ServerWorld,prop);
             NetworkServer.SendToAll(message,Channels.Unreliable);
         }
@@ -262,6 +265,7 @@ namespace Remains.Networking
             if(session.SharedHostWorld)
             {
                 if(!PropPoseScope.CanPublish(session.ServerWorld,session.LocalActor,prop,session.Pause.IsServerPaused(prop.level))) return;
+                session.PropImpacts.ObserveCanonicalPose(prop);
                 // A heartbeat repeats the pose the world already holds: nothing for the tick composer to re-serialize.
                 if(newPose) WorldChanges.Mark(session.ServerWorld,prop);
                 session.BroadcastState(message,Channels.Unreliable);

@@ -40,7 +40,7 @@ namespace Remains.Editor
             public ActorState Accept()
             {
                 var actor=Server.actors[0];
-                Require(HealingRules.ApplyOnce(Server,actor,actor,true,"heal-stack",Transaction),"Канонический self-heal не принят.");
+                Require(HealingRules.ApplyOnce(Server,actor,actor,true,"heal-stack",Transaction,null),"Канонический self-heal не принят.");
                 return actor.Copy();
             }
             public bool Apply(ref ActorState incoming)=>Tracker.TryApply(WorldId,Server.completedTransactions,Local,ref incoming,Owner);
@@ -75,7 +75,7 @@ namespace Remains.Editor
             var stale=f.Local.Copy();stale.lifecycleSequence=3;stale.y=8.881229f;stale.inventory[0].count=2;
             Require(f.Tracker.DiscardPreHealingState(WorldId,f.Local,stale,Owner),"Pre-heal full snapshot может откатить life/kit/HP.");
             string once=StateJson.ToJson(f.Server);
-            Require(HealingRules.ApplyOnce(f.Server,f.Server.actors[0],f.Server.actors[0],true,"heal-stack",Transaction) &&
+            Require(HealingRules.ApplyOnce(f.Server,f.Server.actors[0],f.Server.actors[0],true,"heal-stack",Transaction,null) &&
                 StateJson.ToJson(f.Server)==once && InventoryJournal.Count(f.Server.actors[0],"heal")==1,"Дубликат transaction повторно расходовал kit/HP/life.");
         }
         private static void NewOwnerDamage(bool partial)

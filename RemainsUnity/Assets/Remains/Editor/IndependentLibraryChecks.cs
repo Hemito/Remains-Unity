@@ -29,7 +29,9 @@ namespace Remains.Editor
             string oldBeta=File.ReadAllText(Path.Combine(beta.DirectoryPath,"world.json"));
             string corrupt=Path.Combine(alpha.DirectoryPath,"Worlds","damaged.json");File.WriteAllText(corrupt,"повреждённые данные");
             var selected=libraries.ForCharacter("Альфа");var other=libraries.ForCharacter("Бета");
-            var catalog=selected.Catalog.Read();
+            var before=selected.Catalog.Read();
+            Require(before.needsRebuild && before.readPayloads==0,"Просмотр legacy-профилей запустил скрытый перенос");
+            var catalog=selected.Catalog.Rebuild();
             Require(selected.SelectedSnapshot().Id==siblingCopy.Id,"Перенос выбрал чужую ветвь вместо исходного выбора");
             Require(catalog.files.Any(entry=>entry.summary?.snapshot==first.Id) && catalog.files.Any(entry=>entry.summary?.snapshot==divergent.Id),"Перенос потерял точный снимок или независимое продолжение");
             Require(catalog.entries.Count==2 && catalog.entries[0].summary.CompareTo(catalog.entries[1].summary)==WorldRelation.Divergent &&

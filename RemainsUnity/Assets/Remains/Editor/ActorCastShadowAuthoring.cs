@@ -91,11 +91,38 @@ namespace Remains.Editor
                 view.Draw(Vector2.zero,parts,new[]{new ActorShadowSource("weak-flash",new Vector2(2,0),.05f,.01f,true,2.2f)},settings);
                 projected.Clear();view.AppendProjectedLightShadows(projected);
                 Require(projected.Count==1 && Mathf.Abs(projected[0].Opacity-(float)settings.ActorShadowMaxOpacity)<.00001f,"Сила вспышки изменяет покрытие тени вместо силы исходного света.");
+                CheckWallContactProjection(view,parts,settings);
                 CheckWallProjection(view,texture);
                 view.Clear();Require(view.ActiveSourceCount==0,"Clear оставил активную тень.");
                 Debug.Log($"ActorCastShadowAuthoring: GPU union alpha={unionAlpha:F4}; mirror, исходные mesh/матрица и Clear PASS.");
             }
             finally {RenderTexture.active=oldTarget;if(read!=null) UnityEngine.Object.DestroyImmediate(read);UnityEngine.Object.DestroyImmediate(view.gameObject);UnityEngine.Object.DestroyImmediate(mesh);UnityEngine.Object.DestroyImmediate(texture);}
+        }
+        private static void CheckWallContactProjection(ActorCastShadowView view,LightOccluder[] parts,RoomLightingTable settings)
+        {
+            var masks=new System.Collections.Generic.List<ProjectedLightShadow>();
+            foreach(bool transient in new[]{false,true})
+            {
+                // Steady lamps and dynamic horn/fire/shot sources share the same mounting rule.
+                var sources=new[]{new ActorShadowSource(transient?"fire":"lamp",new Vector2(-2,0),.05f,1,transient,2.2f)};
+                view.Draw(Vector2.zero,parts,sources,settings);view.AppendProjectedLightShadows(masks);
+                Require(masks.Count==1,"Проверка настенного крепления потеряла напольную тень.");
+                var floor=masks[0].WorldBounds;masks.Clear();int poseBuilds=view.PoseMaskRebuilds;
+                view.Draw(Vector2.zero,parts,sources,settings,wallMounted:true);view.AppendProjectedLightShadows(masks);
+                Require(masks.Count==1,"Настенный профиль потерял контактную тень.");
+                var wall=masks[0].WorldBounds;
+                // The editor checks the visible 8 cm contract, without relying on runtime internals.
+                Require(wall.center.x>0 && wall.center.x<=.0801f &&
+                    floor.center.x>wall.center.x+.05f && wall.height<floor.height,
+                    $"Настенное крепление не сократило проекцию: transient={transient}, floor={floor}, wall={wall}.");
+                Require(view.PoseMaskRebuilds==poseBuilds,"Монтаж изменил исходную маску предмета.");
+                int rebuilds=view.MaskRebuilds;view.Draw(Vector2.zero,parts,sources,settings,wallMounted:true);
+                Require(view.MaskRebuilds==rebuilds,"Неподвижная контактная тень не использует кеш.");
+                masks.Clear();view.Draw(Vector2.zero,parts,sources,settings);view.AppendProjectedLightShadows(masks);
+                Require(masks.Count==1 && masks[0].WorldBounds==floor,"Настенный профиль изменил обычную напольную проекцию.");
+                masks.Clear();
+            }
+            Debug.Log("Контактная тень стены: PASS — лампа/подвижный источник, направление, короткая глубина, отдельный кеш и неизменность напольной тени.");
         }
         private static void CheckWallProjection(ActorCastShadowView view,Texture texture)
         {

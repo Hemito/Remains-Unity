@@ -16,6 +16,12 @@ namespace Remains.Gameplay
         private readonly SlopeLocomotionPose slopePose=new();
         private readonly SprintPreparation sprintPreparation=new();
         private readonly PassengerMotionRegistry passengers=new();
+        // Gesture memory only: a launched jump cannot receive lip recovery before landing.
+        // This is not a coyote-time timer or a reconstruction of the original jumpnumb.
+        private bool jumpSinceSupport;
+        private string edgeActorId;
+        private long edgeGeneration;
+        private int edgeLifecycle;
         private float? droppedSurface;
         private RoomLadder heldLadder;
         private RoomLadder completedUpwardLadder;
@@ -55,6 +61,9 @@ namespace Remains.Gameplay
             bool wasClimbing=actor.climbing && selected!=null;
             bool detach=jump && input.y<=.1f;
             bool grounded=ActorTerrainMotion.Supported(room,hull,actor.Position) || PassengerMotion.PreviouslySupported(room,hull,actor.Position,dt);
+            if(edgeActorId!=actor.id || edgeGeneration!=actor.generation || edgeLifecycle!=actor.lifecycleSequence || recovered || grounded)
+                jumpSinceSupport=false;
+            edgeActorId=actor.id;edgeGeneration=actor.generation;edgeLifecycle=actor.lifecycleSequence;
             bool endpoint=selected!=null && (actor.y<=selected.bottom+.001f || actor.y>=selected.top-.001f);
             bool stepOff=wasClimbing && (grounded || endpoint) && Mathf.Abs(input.x)>.1f && Mathf.Abs(input.y)<.1f;
             // Unit.checkStairs(2) rejects a solid tile below the feet. A ladder drawn above
@@ -76,6 +85,8 @@ namespace Remains.Gameplay
             actor.vx = HorizontalMotion.Step(actor.vx,input.x,grounded || ladder,sprint,dt,settings,actor.crouched,actor.crouched?dt:accelerationTime);
             if (input.x != 0 && !ladder) actor.facing = input.x > 0 ? 1 : -1;
             bool launched=jump && (grounded || wasClimbing) && !drop && !ladder;
+            if(launched) jumpSinceSupport=true;
+            bool descendingBeforeStep=actor.vy<=0;
             float verticalDistance;
             if (ladder)
             {
@@ -103,6 +114,22 @@ namespace Remains.Gameplay
             if(grounded && !actor.crouched && !ladder && !drop && !launched &&
                 ActorStepMotion.TryMove(room,hull,previous,desired,actor.Position,settings.stepHeight,out var stepped))
                 actor.Position=stepped;
+            else if(actor.player && grounded && !actor.crouched && !ladder && !drop && !launched &&
+                input.y>.1f &&
+                ActorLedgeClimbMotion.TryMove(room,hull,Anatomy.Crouching(actor.anatomy),previous,desired,actor.Position,
+                    settings.ledgeClimbHeadBand,out var climbed))
+            {
+                actor.Position=climbed;
+                // Original W-climb temporarily shrinks the body, then attempts to stand
+                // in the same simulation step. Keep the smaller hull only under a ceiling.
+                actor.crouched=!ActorTerrainMotion.IsClear(room,hull,climbed);
+                hull=Anatomy.Movement(actor);
+            }
+            else if(actor.player && !grounded && !jumpSinceSupport && !actor.crouched && !ladder &&
+                !drop && !droppedSurface.HasValue && !launched && descendingBeforeStep && desired.y<=0 &&
+                (Mathf.Abs(input.x)>.1f || input.y>.1f && Mathf.Abs(actor.vx)>.1f) &&
+                ActorStepMotion.TryAssist(room,hull,previous,desired,actor.Position,settings.stepHeight,out var assisted))
+                actor.Position=assisted;
             if(Mathf.Abs(actor.x-previous.x-desired.x)>.0001f) actor.vx=0;
             if(Mathf.Abs(actor.y-previous.y-desired.y)>.0001f) {actor.vy=0;actor.jumpSupportRemaining=0;}
             if(ladder)
@@ -111,6 +138,7 @@ namespace Remains.Gameplay
                 actor.y=y;
             }
             bool supported=ActorTerrainMotion.Supported(room,hull,actor.Position);
+            if(supported) jumpSinceSupport=false;
             if(ladder && Mathf.Abs(actor.x-selected.x-selected.movementOffset)>=.65f) ladder=false;
             if(ladder && supported && Mathf.Abs(input.y)<.1f &&
                 (actor.y<=selected.bottom+.001f || actor.y>=selected.top-.001f)) ladder=false;

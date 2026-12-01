@@ -60,7 +60,7 @@ namespace Remains.Editor
             Require(records.Count==sourceCount+1,"Предыдущая byte-version source потеряна");
             // Simulate process interruption after durable journal append, before ledger checkpoint.
             // Deletion is a real production operation; replay must not recreate its archives.
-            new WorldLibrary(a).Delete(original.worldId);
+            a.Catalog.Rebuild();new WorldLibrary(a).Delete(original.worldId);
             var pending=(JObject)records.Last.DeepClone();pending["unknown-journal"]=new JObject {{"retained",7}};records.Remove(records.Last);
             File.WriteAllText(ledgerPath,ledger.ToString());
             File.WriteAllText(pendingPath,pending.ToString(Newtonsoft.Json.Formatting.None)+"\n{interrupted");

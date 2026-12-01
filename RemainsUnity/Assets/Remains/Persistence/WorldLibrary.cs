@@ -18,7 +18,7 @@ namespace Remains.Persistence
         public WorldLibrary(SaveStore store)=>this.store=store;
         private Labels Read()
         {
-            store.EnsureWorldLibrary();
+            // Names are local metadata; browsing must not trigger legacy migration.
             using var access=SaveAccess.Enter(store.WorldDirectoryPath);
             return ReadLabels();
         }
@@ -75,6 +75,7 @@ namespace Remains.Persistence
             store.EnsureWorldLibrary();
             using var access=SaveAccess.Enter(store.WorldDirectoryPath);
             var catalog=store.Catalog.Read();
+            if(catalog.needsRebuild) throw new InvalidOperationException($"Удаление мира отменено: индекс библиотеки требует восстановления. world={worldId}; {catalog.rebuildReason}");
             foreach(string warning in catalog.warnings) Debug.LogWarning(warning);
             var paths=catalog.files.Where(entry=>entry.summary?.worldId==worldId)
                 .Select(entry=>WorldCatalog.Resolve(store.WorldDirectoryPath,entry.file)).ToList();
@@ -100,6 +101,7 @@ namespace Remains.Persistence
                 for(int i=moved.Count-1;i>=0;i--) File.Move(moved[i].target,moved[i].source);
                 throw;
             }
+            store.Catalog.RemoveWritten(moved.Select(pair=>Path.GetRelativePath(store.WorldDirectoryPath,pair.source)).ToArray());
         }
     }
 }

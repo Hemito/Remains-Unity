@@ -10,7 +10,11 @@ namespace Remains.Presentation
 {
     public sealed class DoorVisuals : MonoBehaviour
     {
-        private sealed class Entry {public DoorView view;public long revision;public bool open,destroyed,pendingArtwork;}
+        private sealed class Entry
+        {
+            public DoorView view;public long revision;public bool open,destroyed,pendingArtwork;
+            public AudioClip pendingSound;public long soundRevision;public string soundLevel;public Vector2 soundPosition;
+        }
         private readonly Dictionary<string,Entry> views=new(StringComparer.Ordinal);
         private readonly Dictionary<string,DoorView> prefabs=new(StringComparer.Ordinal);
         private CoopSession session;
@@ -21,6 +25,9 @@ namespace Remains.Presentation
         private string worldId,level;
         public int SoundChanges {get;private set;}
         public int PlayedSounds {get;private set;}
+        // Read-only observation of a started voice; observers must not reconcile views here.
+        // The version identifies its transition, including if a later HP-only version arrived.
+        public event Action<string,long> SoundPlayed;
         public int Count=>views.Count;
         public DoorView Find(string id)=>views.TryGetValue(id,out var entry)?entry.view:null;
         // Explicit registration supports startup content/mods and isolated checks.
@@ -40,12 +47,22 @@ namespace Remains.Presentation
         public void PublishPreparedArtwork()
         {
             if(!hasPendingArtwork || canPublishArtwork?.Invoke()==false)return;
-            foreach(var entry in views.Values)
+            foreach(var pair in views)
+            {
+                var entry=pair.Value;
                 if(entry.pendingArtwork)
                 {
                     entry.view.Show(entry.open,entry.destroyed);entry.view.Artwork.enabled=true;entry.pendingArtwork=false;
+                    PlayPendingSound(pair.Key,entry);
                 }
+            }
             hasPendingArtwork=false;
+        }
+        private void PlayPendingSound(string id,Entry entry)
+        {
+            var clip=entry.pendingSound;entry.pendingSound=null;
+            if(clip!=null && playback!=null && playback.PlayContact(clip,entry.soundLevel,entry.soundPosition,1))
+            {PlayedSounds++;SoundPlayed?.Invoke(id,entry.soundRevision);}
         }
         public void SetOrders(WorldVisualOrderTable value)=>orders=value??throw new ArgumentNullException(nameof(value));
         // Door views change only with doors, the visible level or the world (CoopSession.LastChange).
@@ -117,15 +134,21 @@ namespace Remains.Presentation
                 }
                 if(exists && door.revision>entry.revision)
                 {
+                    bool transition=entry.destroyed!=door.Destroyed || entry.open!=door.open;
                     var clip=!entry.destroyed && door.Destroyed?entry.view.Definition.DestroySound:
                         !door.Destroyed && door.open!=entry.open?(door.open?entry.view.Definition.OpenSound:entry.view.Definition.CloseSound):null;
+                    // Only the latest unpublished transition is audible; an obsolete open must
+                    // not play after a newer close/destroy, including transitions without a clip.
+                    if(transition)entry.pendingSound=null;
                     if(clip!=null)
                     {
                         SoundChanges++;
-                        if(playback!=null && playback.PlayContact(clip,door.level,new Vector2(door.x+door.width*.5f,door.y+door.height*.5f),1)) PlayedSounds++;
+                        entry.pendingSound=clip;entry.soundRevision=door.revision;entry.soundLevel=door.level;
+                        entry.soundPosition=new Vector2(door.x+door.width*.5f,door.y+door.height*.5f);
                     }
                 }
                 entry.revision=door.revision;entry.open=door.open;entry.destroyed=door.Destroyed;
+                if(publish)PlayPendingSound(door.id,entry);
             }
         }
         private void Remove(string id)

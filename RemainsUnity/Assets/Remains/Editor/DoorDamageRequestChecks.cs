@@ -21,15 +21,15 @@ namespace Remains.Editor
             public readonly ActorState player=new() {id="player",player=true,connected=true,owner="connection:1",level="factory:0",generation=3,lifecycleSequence=5};
             public readonly DoorState door=new() {id="office-door",definition="base:door",level="factory:0",surfaceTexture="metal",x=2,y=0,width=.4f,height=2.4f,
                 integrity=new DoorIntegrity {maxHealth=100,health=100}};
-            public readonly WeaponDefinition weapon=new() {id="crowbar",damage=14};
+            public readonly WeaponDefinition weapon;
             public readonly DoorDamageAttackLedger ledger=new();
             public readonly DoorDamageRequestData request;
-            public Fixture(bool projectile=false)
+            public Fixture(bool projectile=false,WeaponDefinition configuredWeapon=null)
             {
+                weapon=configuredWeapon??new WeaponDefinition {id=projectile?"pistol":"crowbar",damage=projectile?11:14,projectileSpeed=projectile?25:0};
                 world.actors.Add(player);world.doors.Add(door);
-                var attack=new AttackEvent {id="attack",attacker=player.id,weapon=projectile?"pistol":"crowbar",level=player.level,
+                var attack=new AttackEvent {id="attack",attacker=player.id,weapon=weapon.id,level=player.level,
                     sourceOwner=player.owner,sourcePlayer=true,originX=0,originY=1,endX=4,endY=1,speed=projectile?25:4,radius=projectile?0:.08f};
-                weapon.id=attack.weapon;weapon.projectileSpeed=projectile?25:0;weapon.damage=projectile?11:14;
                 request=new DoorDamageRequestData {world=world.worldId,door=door.id,decisionActor=player.id,
                     decisionGeneration=player.generation,decisionLifecycle=player.lifecycleSequence,sourceGeneration=player.generation,
                     sourceLifecycle=player.lifecycleSequence,attack=attack,contact=new Vector2(2,1),projectileGeneration=projectile?4:0};
@@ -49,6 +49,20 @@ namespace Remains.Editor
                 var f=new Fixture(projectile);change(f);string before=StateJson.ToJson(f.door);
                 Check(f.Apply(out string reason,paused)==DoorChange.Rejected && !string.IsNullOrWhiteSpace(reason),"Некорректный контакт должен иметь явную причину отказа.");
                 Check(before==StateJson.ToJson(f.door),"Отказ не меняет HP, revision, receipts или extensions.");
+            }
+            // Keep the domain entry independent of Unity asset loading: the rule must read
+            // this definition's damage rather than substitute a hard-coded hoof amount.
+            foreach(float damage in new[] {7f,19f})
+            {
+                var punch=new Fixture(configuredWeapon:new WeaponDefinition {id="punch",damage=damage});
+                Check(punch.Apply(out string hoofReason)==DoorChange.Changed && punch.door.integrity.health==100-damage && punch.door.revision==1,
+                    "Штатный удар копытом применяет урон определения: "+hoofReason);
+                Check(punch.Apply(out _,true)==DoorChange.Unchanged && punch.door.integrity.health==100-damage &&
+                    punch.door.revision==1 && punch.door.integrity.resolvedAttacks.Count==1,"Повтор удара копытом не повреждает дверь дважды.");
+                var intact=new Fixture(configuredWeapon:punch.weapon);intact.door.integrity=null;
+                string intactBefore=StateJson.ToJson(intact.door);
+                Check(intact.Apply(out string intactReason)==DoorChange.Rejected && intactReason.Contains("не поддерживает разрушаемую целостность") &&
+                    StateJson.ToJson(intact.door)==intactBefore && intact.door.Blocks,"Неразрушаемая дверь отклоняет удар копытом без изменения и запроса мода.");
             }
             var melee=new Fixture();
             Reject(f=>f.door.integrity.resolvedAttacks=null);

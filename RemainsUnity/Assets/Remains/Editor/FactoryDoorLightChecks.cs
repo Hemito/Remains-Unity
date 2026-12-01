@@ -68,7 +68,7 @@ namespace Remains.Editor
             }
             finally
             {
-                if(visual!=null) UnityEngine.Object.DestroyImmediate(visual);
+                if(visual!=null){visual.GetComponent<FactoryLevelView>()?.Release();UnityEngine.Object.DestroyImmediate(visual);}
                 FactoryContentSources.Clear();
             }
         }

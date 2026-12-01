@@ -16,6 +16,7 @@ namespace Remains.Presentation
     {
         public const float OuterPitch=.05f,OuterFilterWidth=.05f;
         public const long DefaultCacheBytes=64L*1024*1024;
+        public const int MaximumWarmFields=128;
         private const string ComputeResource="Presentation/PolarDirectLight";
         private sealed class Field {public RenderTexture Texture;public bool Stale,Temporary;public LinkedListNode<int> Lru;}
         private sealed class Rebuild
@@ -37,6 +38,54 @@ namespace Remains.Presentation
         private readonly HashSet<int> requested=new(),rejectedRequests=new(),warnedRequests=new();
         private readonly HashSet<int> unpublished=new();
         private readonly List<int> requestOrder=new();
+        private readonly List<int> warmOrder=new();
+        private int warmNext;
+        public bool HasWarmWork=>!disposed && warmNext<warmOrder.Count;
+        public int WarmQueued {get;private set;}
+        // Optional current-geometry fields, local to a changed visible window. Never a publication barrier.
+        public void QueueWarmRegion(RectInt region)
+        {
+            EnsureBuilt();warmOrder.Clear();warmNext=0;
+            var candidates=new List<int>();sources.Overlapping(region,candidates);
+            // A door rebuild composes the union of affected source rectangles. Its unchanged
+            // contributors can lie outside the view: include this ONE composition closure,
+            // without recursively growing the rectangle or scanning all level sources.
+            bool haveComposition=false;RectInt compositionRegion=default;
+            foreach(int i in candidates)if(sources.All[i].Enabled)
+            {compositionRegion=haveComposition?Union(compositionRegion,sources.All[i].Texels):sources.All[i].Texels;haveComposition=true;}
+            if(haveComposition)sources.Overlapping(compositionRegion,candidates);
+            var center=scene.WorldRect.position+new Vector2((region.x+region.width*.5f)*scene.Texel,(region.y+region.height*.5f)*scene.Texel);
+            candidates.Sort((a,b)=>(sources.All[a].Bounds.center-center).sqrMagnitude.CompareTo((sources.All[b].Bounds.center-center).sqrMagnitude));
+            long pinned=0;foreach(int i in requested)pinned+=(long)sources.All[i].Texels.width*sources.All[i].Texels.height*8;
+            long spare=Math.Max(0,cacheBudget-pinned);
+            foreach(int i in candidates)
+            {
+                if(warmOrder.Count==MaximumWarmFields)break;
+                if(!sources.All[i].Enabled || rejectedRequests.Contains(i))continue;
+                long bytes=(long)sources.All[i].Texels.width*sources.All[i].Texels.height*8;
+                if(!requested.Contains(i)){if(bytes>spare)continue;spare-=bytes;}
+                warmOrder.Add(i);if(fields[i]!=null && !fields[i].Stale)Touch(fields[i]);
+            }
+            WarmQueued=warmOrder.Count;
+        }
+        public void StepWarm(int budget)
+        {
+            EnsureBuilt();if(budget<0)throw new ArgumentOutOfRangeException(nameof(budget));
+            while(warmNext<warmOrder.Count)
+            {
+                int i=warmOrder[warmNext];
+                if(!sources.All[i].Enabled){warmNext++;continue;}
+                if(fields[i]!=null && !fields[i].Stale){Touch(fields[i]);warmNext++;continue;}
+                if(budget==0)break;
+                // A changed mandatory shadow request may consume the spare cache after this queue was prepared.
+                long pinned=0;foreach(int id in requested)pinned+=(long)sources.All[id].Texels.width*sources.All[id].Texels.height*8;
+                long bytes=(long)sources.All[i].Texels.width*sources.All[i].Texels.height*8;
+                if(!requested.Contains(i) && bytes>cacheBudget-pinned){warmNext++;continue;}
+                var field=Ensure(i);ReleaseTemporary(field);warmNext++;budget--;
+            }
+            if(!HasWarmWork)for(int n=warmOrder.Count-1;n>=0;n--)
+            {int i=warmOrder[n];if(fields[i]!=null && !fields[i].Stale)Touch(fields[i]);}
+        }
         private Rebuild rebuild;
         private readonly ComputeShader compute,composition;
         private readonly ComputeBuffer samples,marchDistances;
@@ -45,18 +94,30 @@ namespace Remains.Presentation
         private readonly int maximumAngles,maximumRows,maximumSamples;
         private readonly int detailKernel,detailFlashKernel;
         private readonly float marchStep,maximumRadius;
-        private readonly ComputeBuffer transientSamples;
+        // Small command parameters, copied by Unity for each dispatch. Updating a shared
+        // StructuredBuffer here can wait for all prior GPU readers, even at a new offset.
+        private readonly Vector4[] transientPoints=new Vector4[16];
         private RenderTexture map,sum;
         private long cacheBytes;
         private bool built,building,disposed;
-        private const int TransientSlots=16;
-        private int transientSlot;
-        public Texture Sum=>sum;
+        private bool detailedInitialization,coarseSumAvailable;
+        // Availability is separate from freshness (HasPendingPublication). Runtime detail-only
+        // preparation must not expose the constructor's uninitialized coarse allocation as light.
+        public bool CoarseSumAvailable=>coarseSumAvailable;
+        public Texture Sum
+        {
+            get
+            {
+                if(detailedInitialization && !coarseSumAvailable)
+                    throw new InvalidOperationException("Полярный свет: грубая сумма ещё не опубликована; требуется явный BuildAll или завершённый Step.");
+                return sum;
+            }
+        }
         public LevelLightScene Scene=>scene;
         public LevelLightSources Sources=>sources;
         public long CacheBytes=>cacheBytes;
         public long SumBytes=>sum==null?0:(long)sum.width*sum.height*16;
-        public long ScratchBytes=>map==null?0:(long)maximumAngles*maximumRows*maximumSamples*4+maximumRows*4L+samples.count*16L+DirectLight.MaximumSamples*TransientSlots*16L+(rebuild?.Texture==null?0:(long)rebuild.Texture.width*rebuild.Texture.height*16);
+        public long ScratchBytes=>map==null?0:(long)maximumAngles*maximumRows*maximumSamples*4+maximumRows*4L+samples.count*16L+(rebuild?.Texture==null?0:(long)rebuild.Texture.width*rebuild.Texture.height*16);
         public long GpuBytes=>disposed?0:SumBytes+CacheBytes+ScratchBytes+DetailMapBytes;
         public float MaximumRadius=>maximumRadius;
         public int LastMapAngles {get;private set;}
@@ -111,7 +172,6 @@ namespace Remains.Presentation
                 clearWorkKernel=compute.FindKernel("ClearWork");addWorkKernel=compute.FindKernel("AddWork");
                 removeKernel=compute.FindKernel("RemoveField");detailKernel=compute.FindKernel("Detail");detailFlashKernel=compute.FindKernel("DetailFlash");
                 clearKernel=composition.FindKernel("ClearRect");addKernel=composition.FindKernel("AddField");
-                transientSamples=new ComputeBuffer(DirectLight.MaximumSamples*TransientSlots,16);
                 samples=new ComputeBuffer(Math.Max(1,points.Count),16);
                 if(points.Count>0)samples.SetData(points);else samples.SetData(new[]{Vector4.zero});
                 var distances=new float[maximumRows];float at=marchStep*.5f;
@@ -134,6 +194,18 @@ namespace Remains.Presentation
             catch{Dispose();throw;}
         }
 
+        // Detailed camera preparation deliberately leaves a complete coarse rebuild pending.
+        // The ordinary Step/BuildAll APIs can still publish that sum explicitly; no fake ready sum.
+        public void InitializeDetailed()
+        {
+            EnsureAlive();if(built || building)throw new InvalidOperationException("Полярный свет: повторная инициализация подробного режима.");
+            ResetMetrics();detailedInitialization=true;coarseSumAvailable=false;
+            ReleaseRebuild();pendingRegions.Clear();unpublished.Clear();
+            ReleaseDetailMaps();warmOrder.Clear();warmNext=0;WarmQueued=0;
+            foreach(var field in fields)if(field!=null)field.Stale=true;
+            for(int i=0;i<sources.Count;i++)unpublished.Add(i);
+            pendingRegions.Add(new RectInt(0,0,scene.Width,scene.Height));built=true;building=false;
+        }
         public IEnumerator BuildAllSteps()
         {
             EnsureAlive();ResetMetrics();built=false;building=true;ReleaseRebuild();pendingRegions.Clear();unpublished.Clear();
@@ -148,6 +220,7 @@ namespace Remains.Presentation
             for(int i=0;i<sources.Count;i++)publishedEnabled[i]=sources.All[i].Enabled;
             built=true;building=false;LastComposedRect=all;LastAffectedSources=sources.Count;Revision++;
             while(HasWork){Step(1);yield return null;}
+            coarseSumAvailable=true;
         }
         public void BuildAll()
         {
@@ -166,6 +239,7 @@ namespace Remains.Presentation
         {
             EnsureAlive();if(index<0 || index>=sources.Count)throw new ArgumentOutOfRangeException(nameof(index));
             ResetMetrics();LastAffectedSources=1;
+            DetailRevision++;
             if(built || building){unpublished.Add(index);QueueRegion(sources.All[index].Texels);}
         }
         // Only an OFF transition with a fully published geometry/sum may remove its existing contribution.
@@ -191,7 +265,7 @@ namespace Remains.Presentation
             }
             finally {ReleaseTemporary(field);}
             publishedEnabled[index]=false;unpublished.Remove(index);LastComposedRect=rect;
-            FastRemovals++;Recompositions++;Revision++;Recomposed?.Invoke(rect);
+            FastRemovals++;Recompositions++;Revision++;DetailRevision++;Recomposed?.Invoke(rect);
         }
         // Caller first applies exactly the same door event to Scene.SetDoors. Unrelated source maps are not stale.
         public virtual void OccludersChanged(IReadOnlyList<string> ids,IReadOnlyList<RectInt> rectangles)
@@ -225,16 +299,12 @@ namespace Remains.Presentation
                 if(pendingRegions[i].Overlaps(region)){region=Union(region,pendingRegions[i]);pendingRegions.RemoveAt(i);}
             pendingRegions.Add(region);
         }
-        public bool Step(int maxBuilds)
+        public bool Step(int maxBuilds)=>StepCore(maxBuilds,true);
+        public bool StepPublication(int maxBuilds)=>StepCore(maxBuilds,false);
+        private bool StepCore(int maxBuilds,bool serveRequests)
         {
             EnsureBuilt();if(maxBuilds<=0)throw new ArgumentOutOfRangeException(nameof(maxBuilds));
             int budget=maxBuilds;
-            foreach(int index in requestOrder)
-            {
-                if(budget==0)break;
-                if(!requested.Contains(index) || !sources.All[index].Enabled || fields[index]!=null && !fields[index].Stale)continue;
-                var field=Ensure(index);ReleaseTemporary(field);budget--;
-            }
             while(rebuild!=null || pendingRegions.Count>0)
             {
                 if(rebuild==null)
@@ -265,7 +335,34 @@ namespace Remains.Presentation
                 ReleaseRebuild();LastComposedRect=complete;Recompositions++;Revision++;Recomposed?.Invoke(complete);
                 if(budget==0)break;
             }
-            return HasWork;
+            if(serveRequests)foreach(int index in requestOrder)
+            {
+                if(budget==0)break;
+                if(!requested.Contains(index) || !sources.All[index].Enabled || fields[index]!=null && !fields[index].Stale)continue;
+                var field=Ensure(index);ReleaseTemporary(field);budget--;
+            }
+            if(rebuild==null && pendingRegions.Count==0)coarseSumAvailable=true;
+            return serveRequests?HasWork:HasPendingPublication;
+        }
+        public bool PublicationFits(long maximumBuildTexels,long maximumAddTexels)
+        {
+            EnsureBuilt();if(rebuild!=null)return false;
+            long builds=0,adds=0;int additions=0;var nearby=new List<int>();
+            foreach(var region in pendingRegions)
+            {
+                if((long)region.width*region.height>=(long)scene.Width*scene.Height)return false;
+                sources.Overlapping(region,nearby);
+                foreach(int index in nearby)
+                {
+                    if(!sources.All[index].Enabled)continue;
+                    if(++additions>128)return false;
+                    var rect=sources.All[index].Texels;var clip=Intersect(region,rect);
+                    adds+=(long)clip.width*clip.height;
+                    if(fields[index]==null || fields[index].Stale)builds+=(long)rect.width*rect.height;
+                    if(builds>maximumBuildTexels || adds>maximumAddTexels)return false;
+                }
+            }
+            return true;
         }
         public void Request(IReadOnlyCollection<string> ids)
         {
@@ -320,8 +417,7 @@ namespace Remains.Presentation
                 throw new ArgumentException($"Полярный transient {source.Id}: дальность {source.Reach} вне резерва {OuterPitch}…{maximumRadius} м.");
             if(source.Texels.width>target.width || source.Texels.height>target.height)
                 throw new ArgumentException($"Полярный transient {source.Id}: поле {source.Texels.width}×{source.Texels.height} больше цели {target.width}×{target.height}.");
-            int offset=transientSlot*DirectLight.MaximumSamples;transientSlot=(transientSlot+1)%TransientSlots;
-            transientSamples.SetData(source.Samples,0,offset,source.Samples.Length);Configure(source,transientSamples,offset);
+            Configure(source,null,0);
             compute.Dispatch(buildKernel,(Angles(source)+63)/64,source.Samples.Length,1);
             compute.SetTexture(fieldKernel,"_Field",target);compute.Dispatch(fieldKernel,(source.Texels.width+7)/8,(source.Texels.height+7)/8,1);TransientBuilds++;
         }
@@ -355,7 +451,21 @@ namespace Remains.Presentation
         private void Configure(LevelLightSource source,ComputeBuffer points,int offset)
         {
             var texels=source.Texels;
-            compute.SetBuffer(buildKernel,"_Samples",points);compute.SetBuffer(fieldKernel,"_Samples",points);compute.SetBuffer(exactKernel,"_Samples",points);
+            bool transient=points==null;
+            compute.SetInt("_UseTransientSamples",transient?1:0);
+            if(transient)
+            {
+                if(source.Samples==null || source.Samples.Length==0 || source.Samples.Length>DirectLight.MaximumSamples || source.Samples.Length>transientPoints.Length)
+                    throw new ArgumentException("Полярные параметры transient: неверное число точек источника "+source.Id);
+                Array.Copy(source.Samples,transientPoints,source.Samples.Length);
+                Array.Clear(transientPoints,source.Samples.Length,transientPoints.Length-source.Samples.Length);
+                using(Remains.Diagnostics.FrameHitchLog.Section("Подробный свет: параметры transient"))
+                    compute.SetVectorArray("_TransientSamples",transientPoints);
+            }
+            // Bind the declared structured resource in both shader branches; transient
+            // sampling uses the fixed uniform array, never this dummy static binding.
+            var boundPoints=points??samples;
+            compute.SetBuffer(buildKernel,"_Samples",boundPoints);compute.SetBuffer(fieldKernel,"_Samples",boundPoints);compute.SetBuffer(exactKernel,"_Samples",boundPoints);
             LastMapAngles=Angles(source);LastMapRows=Rows(source);LastMapSamples=source.Samples.Length;
             compute.SetInt("_SampleOffset",offset);compute.SetInt("_SampleCount",source.Samples.Length);
             compute.SetInt("_Angles",Angles(source));compute.SetInt("_RadialSamples",Rows(source));
@@ -482,10 +592,10 @@ namespace Remains.Presentation
         {
             if(disposed)return;disposed=true;
             ReleaseDetailMaps();
-            ReleaseRebuild();pendingRegions.Clear();requested.Clear();
+            ReleaseRebuild();pendingRegions.Clear();requested.Clear();warmOrder.Clear();warmNext=0;
             foreach(var field in fields)if(field!=null)LightTextureBudget.Release(field.Texture);
             LightTextureBudget.Release(map);LightTextureBudget.Release(sum);map=sum=null;cacheBytes=0;CachedFields=0;lru.Clear();
-            samples?.Dispose();marchDistances?.Dispose();transientSamples?.Dispose();DestroyOwned(compute);DestroyOwned(composition);
+            samples?.Dispose();marchDistances?.Dispose();DestroyOwned(compute);DestroyOwned(composition);
         }
         private static void DestroyOwned(Object value){if(value==null)return;if(Application.isPlaying)Object.Destroy(value);else Object.DestroyImmediate(value);}
     }

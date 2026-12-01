@@ -160,7 +160,9 @@ namespace Remains.Content
             inputs.Add("Rules/actor-body-support","sampled-centres-v1");
             inputs.Add("Rules/grenade-flight","fixed-120hz-v2|contacts-in-feet-space|body-tops-excluded");
             inputs.Add("Rules/active-reload","v1|one-attempt|miss-restarts-without-window|owner-local-timing");
-            inputs.Add("Rules/prop-impacts","multi-victim-v2|level-clock|live-impulse-epoch|canonical-admission-v1|transient-source-history");
+            inputs.Add("Rules/revival","v2|body-centre-visibility|continuous-player-npc-path|canonical-host-door-platforms");
+            inputs.Add("Rules/prop-impacts","multi-victim-v3|level-clock|live-impulse-epoch|canonical-admission-v2|axis-swept-step-path|transient-source-history");
+            inputs.Add("Rules/player-edge-assist","v1|descending|0.2m|max-step-height|jump-gesture-until-support");
             inputs.Add("Rules/factory-enemy-scaling","floor-v3|unit:hp=.11,damage=.07,protection=.05|turret:hp=.20,damage=.12,protection=.10|mine:after10=.10|saved-baseline-v1");
             foreach(string path in new[]{"Content/anatomy","Content/movement","Content/telekinesis","Content/active-reload","Content/standing-edge-poses",SlopePoseCatalog.Resource,"Original/Training/artwork","Original/Pony/pony","Original/Pony/motion-frames"})
             {

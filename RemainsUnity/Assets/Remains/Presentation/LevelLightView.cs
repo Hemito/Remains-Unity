@@ -85,9 +85,9 @@ namespace Remains.Presentation
             int flashCount=flashes?.Count??0;
             if(worldLights?.Count>0 && worldFields==null)throw new InvalidOperationException("Динамическое освещение окружения требует полярный backend.");
             if(flashCount>0 && (flashIds==null || flashIds.Count!=flashCount)) throw new ArgumentException("Количество ID источников не совпадает с количеством вспышек.");
-            // An event is published atomically: never combine a new direct sum with the preceding fill state.
-            // Keep the already resolved camera buffers until the queued direct/fill stages have all finished.
-            if(light.UsesGridFill && light.HasPendingPublication)
+            // Keep the resolved camera buffers until required fill work is coherent with current geometry.
+            // Polar detailed direct reads Scene; its unused derived coarse sum is not a view barrier.
+            if(light.UsesGridFill && light.HasPendingPresentation)
             {
                 // A one-frame flash must not persist for the duration of an unrelated queued door/light event.
                 // Its baseline was resolved with the same direct/fill revision before the flash was added.
@@ -99,8 +99,9 @@ namespace Remains.Presentation
                 if(Compositions>0)Publish();
                 return;
             }
-            bool moved=Place(view);
-            var hash=new HashCode();hash.Add(area);hash.Add(light.Direct.Revision);
+            bool moved;
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: размещение буферов")) moved=Place(view);
+            var hash=new HashCode();hash.Add(area);hash.Add(polar?.DetailRevision??light.Direct.Revision);
             if(light.UsesGridFill){hash.Add(light.Fill.Revision);hash.Add(fillGain);}
             hash.Add(worldFields?.GeometryRevision??0);
             if(masks!=null) foreach(var m in masks)
@@ -110,14 +111,19 @@ namespace Remains.Presentation
             if(!moved && flashCount==0 && !flashShown && hasSignature && next==signature){Publish();return;}
             Remains.Diagnostics.FrameHitchLog.Gpu("Свет: камера (тени и вспышки)");
             using var section=Remains.Diagnostics.FrameHitchLog.Section("Свет: камера (тени и вспышки)");
-            if(polar!=null)detailed.Prepare(area,WorldArea,front.width,front.height);
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: подробная статическая сумма"))
+                if(polar!=null)detailed.Prepare(area,WorldArea,front.width,front.height);
             var sum=polar==null?light.Direct.Sum:detailed.Sum;
             // Explicit format conversion: a FP32 source sum cannot use CopyTexture into the FP16 camera buffers.
-            int copy=polar==null?copyKernel:copyDetailedKernel;
-            compute.SetTexture(copy,"_DirectIn",sum);compute.SetTexture(copy,"_Front",front);compute.SetTexture(copy,"_Back",back);
-            compute.SetInts("_AreaOrigin",area.x,area.y);compute.SetInts("_AreaSize",area.width,area.height);compute.SetInts("_OutputSize",front.width,front.height);
-            compute.Dispatch(copy,(front.width+7)/8,(front.height+7)/8,1);
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: копирование суммы"))
+            {
+                int copy=polar==null?copyKernel:copyDetailedKernel;
+                compute.SetTexture(copy,"_DirectIn",sum);compute.SetTexture(copy,"_Front",front);compute.SetTexture(copy,"_Back",back);
+                compute.SetInts("_AreaOrigin",area.x,area.y);compute.SetInts("_AreaSize",area.width,area.height);compute.SetInts("_OutputSize",front.width,front.height);
+                compute.Dispatch(copy,(front.width+7)/8,(front.height+7)/8,1);
+            }
             composed.Clear();
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: тени источников"))
             if(masks!=null) foreach(var m in masks)
             {
                 if(composed.Contains(m.SourceId) || IsFlash(m.SourceId,flashIds)) continue;
@@ -138,6 +144,7 @@ namespace Remains.Presentation
                 DrawMask(masks,m.SourceId);
                 Apply(subtractKernel,field,texels);
             }
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: динамические источники"))
             if(worldFields!=null)
             {
                 worldFields.Begin();
@@ -150,6 +157,7 @@ namespace Remains.Presentation
                 worldFields.End();
             }
             if(light.UsesGridFill && flashCount>0)CaptureFlashBaseline();
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: вспышки"))
             for(int i=0;i<flashCount;i++)
             {
                 if(!TryFlashSource(flashes[i],flashIds[i],out var source)) continue;
@@ -230,6 +238,7 @@ namespace Remains.Presentation
         }
         private void DrawMask(IReadOnlyList<ProjectedLightShadow> masks,string id)
         {
+            using var timing=Remains.Diagnostics.FrameHitchLog.Section("Камера света: маска источника");
             var world=WorldArea;
             commands.Clear();commands.SetRenderTarget(mask);commands.ClearRenderTarget(false,true,Color.clear);
             commands.SetViewProjectionMatrices(Matrix4x4.identity,GL.GetGPUProjectionMatrix(Matrix4x4.Ortho(world.xMin,world.xMax,world.yMin,world.yMax,-1,1),false));
@@ -242,7 +251,7 @@ namespace Remains.Presentation
                 var bounds=shadow.WorldBounds;
                 commands.DrawMesh(quad,Matrix4x4.TRS(new Vector3(bounds.x,bounds.y,0),Quaternion.identity,new Vector3(bounds.width,bounds.height,1)),maskMaterial,0,ShadowMaskPass,block);
             }
-            Graphics.ExecuteCommandBuffer(commands);
+            using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: отправка маски")) Graphics.ExecuteCommandBuffer(commands);
         }
         private void Apply(int kernel,Texture field,RectInt texels)
         {
@@ -282,6 +291,7 @@ namespace Remains.Presentation
         private void ResolveGridFill()=>ResolveGridFill(front,back);
         private void ResolveGridFill(RenderTexture targetFront,RenderTexture targetBack)
         {
+            using var timing=Remains.Diagnostics.FrameHitchLog.Section("Камера света: разрешение заполнения");
             var fill=light.Fill.Texture;
             if(fill==null || fill.width!=light.Scene.Width || fill.height!=light.Scene.Height)
                 throw new InvalidOperationException($"Свет над камерой: заполнение не совпадает с fine-сценой {light.Scene.Width}×{light.Scene.Height}, поле={fill}.");
@@ -298,6 +308,7 @@ namespace Remains.Presentation
 
         private void Publish()
         {
+            using var timing=Remains.Diagnostics.FrameHitchLog.Section("Камера света: публикация globals");
             if(!shader.IsActive) return;
             var scene=light.Scene;var world=WorldArea;
             Shader.SetGlobalTexture("_RemainsRadiance",front);

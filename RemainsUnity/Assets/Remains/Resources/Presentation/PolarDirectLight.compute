@@ -13,6 +13,10 @@
 
 Texture2D<float> _Scene;
 StructuredBuffer<float4> _Samples;
+// Transient points are command-snapshotted constants, not a CPU-written GPU buffer.
+// Keep static source catalogs on their structured path; the public sample limit stays unchanged.
+float4 _TransientSamples[16];
+int _UseTransientSamples;
 StructuredBuffer<float> _MarchDistances;
 RWTexture2DArray<float> _MapOut;
 Texture2DArray<float> _Map;
@@ -39,6 +43,11 @@ bool InEmitterBounds(float2 world){return all(world>=_SourceBounds.xy) && all(wo
 // The angular box is one bin wide; atan2 supplies [0,N), so only the adjacent
 // seam bins -1/N can escape. Avoid two integer divisions per prefix lookup.
 int Wrap(int angle){return angle<0?angle+_Angles:(angle>=_Angles?angle-_Angles:angle);}
+float4 SourceSample(int index)
+{
+    [branch] if(_UseTransientSamples!=0)return _TransientSamples[index];
+    return _Samples[_SampleOffset+index];
+}
 
 [numthreads(64,1,1)]
 void BuildMaps(uint3 id:SV_DispatchThreadID)
@@ -46,7 +55,7 @@ void BuildMaps(uint3 id:SV_DispatchThreadID)
     if(id.x>=uint(_Angles) || id.y>=uint(_SampleCount))return;
     float angle=(id.x+.5)*Tau/_Angles;
     float2 direction=float2(cos(angle),sin(angle));
-    float2 from=_Samples[_SampleOffset+id.y].xy;
+    float2 from=SourceSample(id.y).xy;
     float transmission=1;bool stopped=false,leaving=true;
     [loop] for(int row=0;row<_RadialSamples;row++)
     {
@@ -111,7 +120,7 @@ float3 Irradiance(float2 target,bool exact)
     float3 light=0;
     [loop] for(int pointIndex=0;pointIndex<_SampleCount;pointIndex++)
     {
-        float4 source=_Samples[_SampleOffset+pointIndex];float2 delta=target-source.xy;float d=length(delta);
+        float4 source=SourceSample(pointIndex);float2 delta=target-source.xy;float d=length(delta);
         float edge=LightRangeWeight(d,_Radius);
         if(edge<=0)continue;
         ActiveSample=pointIndex;

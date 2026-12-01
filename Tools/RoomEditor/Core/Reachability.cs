@@ -18,7 +18,7 @@ public sealed class MovementProfile
   var settings=new MovementSettings{
    walkSpeed=N("walkSpeed"),runSpeed=N("runSpeed"),climbSpeed=N("climbSpeed"),jumpSpeed=N("jumpSpeed"),dropSpeed=N("dropSpeed"),doubleTapSeconds=N("doubleTapSeconds"),
    groundAcceleration=N("groundAcceleration"),groundBraking=N("groundBraking"),airAcceleration=N("airAcceleration"),airBraking=N("airBraking"),climbDownMultiplier=N("climbDownMultiplier"),
-   actorGravity=N("actorGravity"),jumpSupportSeconds=N("jumpSupportSeconds"),crouchSpeed=N("crouchSpeed"),crouchSolidSeconds=N("crouchSolidSeconds"),crouchPlatformSeconds=N("crouchPlatformSeconds"),sprintPreparationSeconds=N("sprintPreparationSeconds"),stepHeight=N("stepHeight")};
+   actorGravity=N("actorGravity"),jumpSupportSeconds=N("jumpSupportSeconds"),crouchSpeed=N("crouchSpeed"),crouchSolidSeconds=N("crouchSolidSeconds"),crouchPlatformSeconds=N("crouchPlatformSeconds"),sprintPreparationSeconds=N("sprintPreparationSeconds"),stepHeight=N("stepHeight"),ledgeClimbHeadBand=N("ledgeClimbHeadBand")};
   settings.Validate();
   var entries=JsonText.Parse(anatomy,"anatomy.json").Get("anatomies").Items;
   var pony=entries.Single(a=>a.Get("id").AsString("id")=="pony").Get("movement");

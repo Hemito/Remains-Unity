@@ -30,6 +30,7 @@ namespace Remains.Presentation
         private RoomLightingTable table;
         private BrokenLampArt brokenLampArt;
         private readonly HashSet<string> warnedLampArt=new(StringComparer.Ordinal);
+        private readonly HashSet<string> warnedShadowSources=new(StringComparer.Ordinal);
         private GameObject terrain,ambient;
         private SortingGroup sorting;
         private RectInt windowRooms=new RectInt(-1,-1,0,0);
@@ -83,11 +84,20 @@ namespace Remains.Presentation
                 return output;
             };
         }
-        // Whether every source of a selection can cast its shadow now (its direct field exists; a source that emits
-        // nothing never gets one and does not hold the selection back).
+        // Legacy shadows need coarse fields; polar shadows draw current detail maps directly.
         public bool ActorShadowFieldsReady(IReadOnlyList<ActorShadowSource> sources)
         {
             if(!IsReady || levelLight==null) return false;
+            if(levelLight.Direct is PolarDirectLight)
+            {
+                // Polar masks read current detail maps, not the unrelated coarse field cache.
+                for(int i=0;i<sources.Count;i++)if(!levelLight.Sources.TryGet(sources[i].Id,out _))
+                {
+                    if(warnedShadowSources.Add(sources[i].Id))Debug.LogWarning($"Тень персонажа: неизвестный источник {sources[i].Id}, уровень {Room.id}.",this);
+                    return false;
+                }
+                return true;
+            }
             for(int i=0;i<sources.Count;i++) if(!levelLight.Direct.ReadyOrNone(sources[i].Id)) return false;
             return true;
         }
@@ -96,6 +106,7 @@ namespace Remains.Presentation
         public void PrepareActorShadowFields(IReadOnlyCollection<string> ids)
         {
             if(!IsReady || levelLight==null) return;
+            if(levelLight.Direct is PolarDirectLight)return;
             levelLight.Direct.Request(ids);
             StartLightWork();
         }
@@ -143,7 +154,9 @@ namespace Remains.Presentation
                 }
                 levelLight.SetDark(emittingDarkLamps);ShadowSourceRevision++;StartLightWork();
             }
-            if(levelLight==null || !levelLight.HasPendingPublication)ApplyLampArtwork();
+            // Runtime artwork commits with the actual camera frame, not merely a finished solve.
+            // Editor tools without frames retain their synchronous publication path.
+            if(levelLight==null || !Application.isPlaying && !levelLight.HasPendingPresentation)ApplyLampArtwork();
             PresentationChanged?.Invoke(this);
         }
         // Large/overlapping events remain queued. Their picture changes with the ready light, never several frames earlier.
@@ -173,7 +186,7 @@ namespace Remains.Presentation
 
         public RoomLayout Room {get;private set;}
         public Exception Failure {get;private set;}
-        public bool IsUpdating=>false; // Explicit synchronous rebuilds publish before returning.
+        public bool IsUpdating=>levelLight?.HasPendingPresentation==true;
         public long AppliedOcclusionRevision=>AppliedDoorRevision;
         public event Action<IRoomLighting> PresentationChanged;
         public event Action<IRoomLighting,Exception> PresentationFailed;
@@ -210,7 +223,7 @@ namespace Remains.Presentation
             try
             {
                 lightView.Present(viewArea,emissions,masks,sourceIds,worldLights);
-                if(!levelLight.HasPendingPublication)
+                if(!levelLight.HasPendingPresentation)
                 {
                     PresentedDoorRevision=AppliedDoorRevision;ApplyLampArtwork();
                 }
@@ -249,7 +262,13 @@ namespace Remains.Presentation
                 nextLight.Add(new LevelLightScene.Door(door.id,new Rect((Vector2)transform.TransformPoint(door.Bounds.position),door.Bounds.size),opacity,door.Blocks));
             }
             doors.Clear();doors.AddRange(next);lightDoors.Clear();lightDoors.AddRange(nextLight);
-            if(levelLight!=null) {levelLight.SetDoors(lightDoors);StartLightWork();}
+            if(levelLight!=null)
+            {
+                bool idle=!levelLight.HasPendingPresentation;
+                levelLight.SetDoors(lightDoors);
+                if(Application.isPlaying && IsReady && idle)levelLight.TryCompleteDoorChange(presentationOnly:true);
+                StartLightWork();
+            }
             AppliedDoorRevision=revision;
             ShadowSourceRevision++;
             using(Remains.Diagnostics.FrameHitchLog.Section("Свет: событие PresentationChanged")) PresentationChanged?.Invoke(this);
@@ -258,7 +277,7 @@ namespace Remains.Presentation
         // Event work over frames; tools without frames (checks, previews) finish it at once.
         private void StartLightWork()
         {
-            if(levelLight==null || !levelLight.HasWork) return;
+            if(levelLight==null || (!HasScheduledLightWork && !HasWarmLightWork)) return;
             if(!Application.isPlaying)
             {
                 int steps=0;
@@ -268,12 +287,27 @@ namespace Remains.Presentation
             if(!isActiveAndEnabled)return;
             lightWork??=StartCoroutine(RunLightWork());
         }
+        private bool HasScheduledLightWork=>levelLight!=null && (levelLight.PresentationOnly?levelLight.HasPendingPresentation:levelLight.HasWork);
+        private bool HasWarmLightWork=>levelLight?.PresentationOnly==false && levelLight.Direct is PolarDirectLight polar && polar.HasWarmWork;
         private System.Collections.IEnumerator RunLightWork()
         {
-            while(levelLight!=null && levelLight.HasWork)
+            while(levelLight!=null && (HasScheduledLightWork || HasWarmLightWork))
             {
                 Exception failure=null;
-                try{using(Remains.Diagnostics.FrameHitchLog.Section("Свет: события по кадрам")) levelLight.Step(FieldBuildsPerFrame,FillStagesPerFrame);}
+                try
+                {
+                    using(Remains.Diagnostics.FrameHitchLog.Section("Свет: события по кадрам"))
+                    {
+                        int before=levelLight.Direct.Builds;
+                        if(HasScheduledLightWork)
+                        {
+                            if(levelLight.PresentationOnly)levelLight.StepPresentation(FillStagesPerFrame);
+                            else levelLight.Step(FieldBuildsPerFrame,FillStagesPerFrame);
+                        }
+                        int spare=Math.Max(0,FieldBuildsPerFrame-(levelLight.Direct.Builds-before));
+                        if(spare>0 && HasWarmLightWork && levelLight.Direct is PolarDirectLight polar)polar.StepWarm(spare);
+                    }
+                }
                 catch(Exception error){failure=error;}
                 if(failure!=null){lightWork=null;ReportFailure(failure);yield break;}
                 yield return null;
@@ -389,7 +423,19 @@ namespace Remains.Presentation
                 SetViewArea(new Rect(world-DefaultView*.5f,DefaultView));
             }
             var rooms=WindowFor(world);
-            if(rooms!=windowRooms) ShowWindow(rooms);
+            if(rooms!=windowRooms)
+            {
+                ShowWindow(rooms);
+                if(Application.isPlaying && !levelLight.PresentationOnly && levelLight.Direct is PolarDirectLight polar)
+                {
+                    var nearby=new Rect(world-viewArea.size*.5f,viewArea.size);
+                    nearby.xMin-=4;nearby.yMin-=4;nearby.xMax+=4;nearby.yMax+=4;
+                    polar.QueueWarmRegion(levelLight.Scene.Texels(nearby));
+                    // Entry already permits a synchronous build; include the nearby reusable fields.
+                    if(first)while(polar.HasWarmWork)polar.StepWarm(FieldBuildsPerFrame);
+                    else StartLightWork();
+                }
+            }
             // The first light is shown at once; afterwards the frame's presentation composes it (with shadows).
             if(first) lightView.Present(viewArea,null,null,null);
         }
@@ -427,7 +473,8 @@ namespace Remains.Presentation
             var built=Create(legacyLightingForChecks?DirectLight.DefaultCacheBytes:PolarDirectLight.DefaultCacheBytes,out var walls,shadows,!legacyLightingForChecks);
             try
             {
-                built.BuildAll();
+                if(Application.isPlaying && built.UsesGridFill && built.Direct is PolarDirectLight)built.BuildPresentation();
+                else built.BuildAll();
                 shaderContext.Activate();
                 var view=new LevelLightView(built,shaderContext);
                 levelLight=built;lightView=view;
@@ -627,6 +674,7 @@ namespace Remains.Presentation
 
         public void Release()
         {
+            warnedShadowSources.Clear();
             if(lightWork!=null) {StopCoroutine(lightWork);lightWork=null;}
             lightView?.Dispose();lightView=null;
             levelLight?.Dispose();levelLight=null;

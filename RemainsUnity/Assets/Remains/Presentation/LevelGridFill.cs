@@ -12,6 +12,7 @@ namespace Remains.Presentation
     public sealed class LevelGridFill : IDisposable
     {
         private const int Divisor=2,TileSize=128;
+        public const int PreparedFineTexelBudget=256*1024;
         private readonly LevelLightScene fine;
         private readonly LevelLightSources liveSources;
         private readonly HashSet<int> changedSources=new();
@@ -22,8 +23,11 @@ namespace Remains.Presentation
         private readonly Dictionary<string,GridLightSeed[]> seedsBySource;
         private readonly GridFillReconstruction reconstruction;
         private GridLightTexture gridTexture;
+        private CoarseAbsorptionMap absorptionMap;
         private long sourceArrayBytes;
         private bool built,disposed,diagnosticsPending;
+        private bool localPipelinePrepared;
+        public double InitialLocalWarmupMs {get;private set;}
         public LevelLightScene CoarseScene {get;private set;}
         public LevelLightSources Sources {get;private set;}
         public GridLightField Field {get;private set;}
@@ -40,9 +44,12 @@ namespace Remains.Presentation
         public int FastSourceUpdates {get;private set;}
         public int LastFastSourceCount {get;private set;}
         public long LastFastFineTexels {get;private set;}
+        public int LastStepCoarseUpdates {get;private set;}
+        public int LastStepReconstructionCommands {get;private set;}
+        public long LastStepFineTexels {get;private set;}
         public bool HasWork=>!disposed && (changedSources.Count>0 || changedGeometry.Count>0 || coarseWork.Count>0 || fineWork.Count>0);
         public long GpuBytes=>disposed?0:CoarseScene.Bytes+(gridTexture?.Bytes??0)+(long)fine.Width*fine.Height*8;
-        public long CpuBytes=>disposed?0:Field.AllocatedBytes+Absorption.LongLength*4+sourceArrayBytes+seedsBySource.Values.Sum(s=>s.LongLength*20);
+        public long CpuBytes=>disposed?0:Field.AllocatedBytes+Absorption.LongLength*4+(absorptionMap?.CpuBytes??0)+sourceArrayBytes+seedsBySource.Values.Sum(s=>s.LongLength*20);
 
         public LevelGridFill(LevelLightScene scene,LevelLightSources sources)
         {
@@ -58,7 +65,8 @@ namespace Remains.Presentation
                 for(int y=0;y<height;y++)for(int x=0;x<width;x++)walls[x,y]=baseAbsorption[y*width+x];
                 CoarseScene=new LevelLightScene(walls,fine.WorldRect.position,fine.Resolution/Divisor,Array.Empty<LevelLightScene.ObjectSprite>());
                 CoarseScene.SetDoors(fine.Doors.Values.ToArray(),null);
-                Absorption=GridLightTexture.ReadAbsorption(CoarseScene,1,all);
+                absorptionMap=new CoarseAbsorptionMap(CoarseScene,baseAbsorption);
+                Absorption=new float[width*height];absorptionMap.Patch(Absorption,all);
                 var clones=new List<LevelLightSource>(sources.Count);
                 foreach(var source in sources.All)
                 {
@@ -82,14 +90,32 @@ namespace Remains.Presentation
             EnsureAlive();built=false;ResetMetrics();
             ApplyPending();coarseWork.Clear();fineWork.Clear();
             Field.Solve(SeedIndex.Query(new RectInt(0,0,Field.Width,Field.Height)));
+            long solvedCells=Field.RecomputedCells;
             if(gridTexture==null)gridTexture=new GridLightTexture(Field);else gridTexture.Update(Field,new RectInt(0,0,Field.Width,Field.Height));
-            LastGridCells=Field.RecomputedCells;LastChangedRect=new RectInt(0,0,Field.Width,Field.Height);
+            PrepareLocalPipeline();
+            LastGridCells=solvedCells;LastChangedRect=new RectInt(0,0,Field.Width,Field.Height);
             BeginDiagnostics();EnqueueTiles(new RectInt(0,0,fine.Width,fine.Height));yield return null;
             while(fineWork.Count>0){Reconstruct(fineWork.Dequeue());yield return null;}
             built=true;FinishDiagnostics();Revision++;
         }
         public void BuildAll()
         {var steps=BuildAllSteps();try{while(steps.MoveNext()){}}finally{(steps as IDisposable)?.Dispose();}}
+        private void PrepareLocalPipeline()
+        {
+            if(localPipelinePrepared || CoarseScene.Doors.Count==0)return;
+            // Move first-use local-solver/upload work into explicit level preparation.
+            // Same geometry and seeds: the published solution remains identical.
+            foreach(var door in CoarseScene.Doors.Values)
+            {
+                var dirty=CoarseScene.Texels(door.Bounds);
+                if(dirty.width==0 || dirty.height==0)continue;
+                var affected=Field.AffectedRegion(dirty);
+                if((long)affected.width*affected.height>32768)continue;
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                var updated=Field.Update(SeedIndex.Query(affected),dirty);gridTexture.Update(Field,updated);
+                InitialLocalWarmupMs=clock.Elapsed.TotalMilliseconds;localPipelinePrepared=true;break;
+            }
+        }
         // Enabled has already changed in the live catalog; repeated events collapse to its latest state.
         public void SourceChanged(int index)
         {
@@ -160,28 +186,109 @@ namespace Remains.Presentation
             }
             return true;
         }
-        public bool Step(int budget)
+        public bool DoorWorkFits(string doorId,int maximumCoarseCells,long maximumFineTexels)
+        {
+            if(!built || changedGeometry.Count!=1 || changedSources.Count>0 || coarseWork.Count>0 || fineWork.Count>0)return false;
+            var r=changedGeometry[0];int x=r.xMin/Divisor,y=r.yMin/Divisor;
+            var coarse=new RectInt(x,y,(r.xMax+Divisor-1)/Divisor-x,(r.yMax+Divisor-1)/Divisor-y);
+            if(!fine.Doors.TryGetValue(doorId,out var door))return false;
+            coarse=Union(coarse,CoarseScene.Texels(door.Bounds));
+            Sources.Overlapping(coarse,nearbySources);
+            var world=new Rect(CoarseScene.WorldRect.x+coarse.x*CoarseScene.Texel,CoarseScene.WorldRect.y+coarse.y*CoarseScene.Texel,coarse.width*CoarseScene.Texel,coarse.height*CoarseScene.Texel);
+            var seedRegion=coarse;
+            foreach(int index in nearbySources)
+            {
+                var source=Sources.All[index];var form=source.Bounds;
+                form.xMin-=CoarseScene.Texel;form.yMin-=CoarseScene.Texel;form.xMax+=CoarseScene.Texel;form.yMax+=CoarseScene.Texel;
+                if(!form.Overlaps(world))continue;
+                // GridLightPlacement restricts every new seed to form +/- one coarse cell.
+                seedRegion=Union(seedRegion,CoarseScene.Texels(form));
+                if(SeedIndex.TryBounds(source.Id,out var old))seedRegion=Union(seedRegion,old);
+            }
+            var affected=Field.AffectedRegion(seedRegion);if((long)affected.width*affected.height>maximumCoarseCells)return false;
+            var fineRect=ReconstructionRect(affected);
+            long width=((fineRect.xMax+TileSize-1)/TileSize-fineRect.xMin/TileSize)*(long)TileSize;
+            long height=((fineRect.yMax+TileSize-1)/TileSize-fineRect.yMin/TileSize)*(long)TileSize;
+            return width*height<=maximumFineTexels;
+        }
+        // Finish only reconstruction already backed by a complete coarse solution. No solver work,
+        // no whole-level update: one bounded region dispatch replaces queued small tile dispatches.
+        public bool TryCompletePreparedReconstruction(long maximumFineTexels)
+        {
+            EnsureAlive();
+            if(maximumFineTexels<=0)throw new ArgumentOutOfRangeException(nameof(maximumFineTexels));
+            if(!TryPlanPreparedRegion(maximumFineTexels,true,out var region,out int count))return false;
+            if(count==0)return true;
+            BeginDiagnostics();Reconstruct(region);fineWork.Clear();FinishDiagnostics();Revision++;
+            return true;
+        }
+        private bool TryPlanPreparedRegion(long maximumFineTexels,bool requireAll,out RectInt region,out int count)
+        {
+            region=default;count=0;
+            if(!built || changedGeometry.Count>0 || changedSources.Count>0 || coarseWork.Count>0 || requireAll && fineWork.Count>64)return false;
+            foreach(var tile in fineWork)
+            {
+                if(count==64)break;
+                if(!requireAll && count>0 && !Touches(region,tile))break;
+                var next=Union(region,tile);long area=(long)next.width*next.height;
+                if(area>maximumFineTexels || area>=(long)fine.Width*fine.Height)
+                {if(requireAll || count==0)return false;break;}
+                region=next;count++;
+            }
+            return !requireAll || count==fineWork.Count;
+        }
+        public bool Step(int budget)=>Step(budget,true);
+        public bool Step(int budget,bool commitPreparedRegions)
         {
             EnsureAlive();if(!built)throw new InvalidOperationException("Заполнение уровня: шаг до начальной сборки.");
             if(budget<=0)throw new ArgumentOutOfRangeException(nameof(budget));
+            LastStepCoarseUpdates=LastStepReconstructionCommands=0;LastStepFineTexels=0;
             if(!HasWork)return false;
             BeginDiagnostics();ApplyPending();
+            long fineRemaining=PreparedFineTexelBudget;
             while(budget>0 && coarseWork.Count>0)
             {
                 var dirty=coarseWork.Dequeue();var affected=Field.Update(SeedIndex.Query(Field.AffectedRegion(dirty)),dirty);
                 gridTexture.Update(Field,affected);LastGridCells+=Field.RecomputedCells;LastChangedRect=Union(LastChangedRect,affected);
-                EnqueueTiles(ReconstructionRect(affected));budget--;
+                LastStepCoarseUpdates++;
+                var output=ReconstructionRect(affected);long area=(long)output.width*output.height;
+                // An intermediate region stays behind HasWork. Later overlapping coarse updates
+                // rewrite their entire reconstruction support before the frame can be published.
+                if(commitPreparedRegions && area>0 && area<=fineRemaining && area<(long)fine.Width*fine.Height)
+                    CommitStepRegion(output,ref fineRemaining);
+                else EnqueueTiles(output);
+                budget--;
             }
-            // All coarse changes precede reconstruction, so every tile reads one coherent latest fill/geometry.
-            if(coarseWork.Count==0)while(budget>0 && fineWork.Count>0){Reconstruct(fineWork.Dequeue());budget--;}
+            if(coarseWork.Count==0)while(budget>0 && fineWork.Count>0)
+            {
+                if(commitPreparedRegions && fineRemaining<=0)break;
+                if(commitPreparedRegions && TryPlanPreparedRegion(fineRemaining,false,out var region,out int count) && count>0)
+                {
+                    CommitStepRegion(region,ref fineRemaining);
+                    for(int i=0;i<count;i++)fineWork.Dequeue();
+                }
+                else
+                {
+                    var tile=fineWork.Peek();long area=(long)tile.width*tile.height;
+                    if(commitPreparedRegions && area>fineRemaining)break;
+                    fineWork.Dequeue();CommitStepRegion(tile,ref fineRemaining);
+                }
+                budget--;
+            }
             if(!HasWork){FinishDiagnostics();Revision++;}
             return HasWork;
+        }
+        private void CommitStepRegion(RectInt region,ref long remaining)
+        {
+            Reconstruct(region);long area=(long)region.width*region.height;remaining-=area;
+            LastStepFineTexels+=area;LastStepReconstructionCommands++;
         }
         private void ApplyPending()
         {
             if(changedGeometry.Count>0)
             {
-                var changedIds=new List<string>();var coarseRects=CoarseScene.SetDoors(fine.Doors.Values.ToArray(),changedIds);
+                var boundsChangedIds=new List<string>();var coarseRects=CoarseScene.SetDoors(fine.Doors.Values.ToArray(),null,boundsChangedIds);
+                absorptionMap.DoorsChanged(boundsChangedIds);
                 // Include both old/new caller rectangles when a known door moved or was removed.
                 foreach(var fineRect in changedGeometry)
                 {
@@ -191,7 +298,7 @@ namespace Remains.Presentation
                 }
                 foreach(var dirty in coarseRects)
                 {
-                    GridLightTexture.PatchAbsorption(Absorption,Field.Width,dirty,GridLightTexture.ReadAbsorption(CoarseScene,1,dirty));
+                    absorptionMap.Patch(Absorption,dirty);
                     // A closed door may cover a seed. Re-place only emitting forms touching the changed patch.
                     Sources.Overlapping(dirty,nearbySources);
                     var dirtyWorld=new Rect(CoarseScene.WorldRect.x+dirty.x*CoarseScene.Texel,CoarseScene.WorldRect.y+dirty.y*CoarseScene.Texel,dirty.width*CoarseScene.Texel,dirty.height*CoarseScene.Texel);
@@ -257,7 +364,7 @@ namespace Remains.Presentation
         {if(a.width<=0 || a.height<=0)return b;if(b.width<=0 || b.height<=0)return a;int x=Math.Min(a.xMin,b.xMin),y=Math.Min(a.yMin,b.yMin);return new RectInt(x,y,Math.Max(a.xMax,b.xMax)-x,Math.Max(a.yMax,b.yMax)-y);}
         public void Dispose()
         {
-            if(disposed)return;disposed=true;reconstruction?.Dispose();gridTexture?.Dispose();CoarseScene?.Dispose();
+            if(disposed)return;disposed=true;reconstruction?.Dispose();gridTexture?.Dispose();absorptionMap?.Dispose();CoarseScene?.Dispose();
             coarseWork.Clear();fineWork.Clear();changedSources.Clear();changedGeometry.Clear();
             fastSourceRegions.Clear();fastFineRegions.Clear();
         }

@@ -27,6 +27,7 @@ namespace Remains.Editor
             try
             {
                 ActorCastShadowAuthoring.Check();
+                CheckWallMountedProfiles();
                 var layout=RoomLayout.Load("hub");room=AuthoredRoomVisual.Create("hub",layout);
                 var level=room.GetComponent<FactoryLevelView>();level.Focus(new Vector2(10,5));
                 var lights=new List<ActorShadowSource>();Vector2 position=default;
@@ -73,9 +74,28 @@ namespace Remains.Editor
             finally
             {
                 presentation?.Dispose();
+                if(room!=null)room.GetComponent<FactoryLevelView>()?.Release();
                 foreach(var obj in new UnityEngine.Object[]{actorObject,runnerObject,room,sprite,texture})
                     if(obj!=null) UnityEngine.Object.DestroyImmediate(obj);
             }
+        }
+        private static void CheckWallMountedProfiles()
+        {
+            var catalog=AssetDatabase.LoadAssetAtPath<FactoryLootCatalog>(FactoryLootAuthoring.CatalogPath)
+                ??throw new InvalidOperationException("Нет исходного каталога креплений контейнеров.");
+            int wall=0,floor=0;
+            foreach(var definition in catalog.definitions)
+            {
+                var profile=definition.physical?.Prefab?.ContainerArtwork;
+                if(profile==null) continue;
+                var xml=System.Xml.Linq.XElement.Parse(definition.rawXml);
+                bool mounted=int.TryParse((string)xml.Attribute("wall"),out int value) && value>0;
+                if(profile.WallMounted!=mounted)
+                    throw new InvalidOperationException($"Крепление контейнера расходится с исходными данными: type={definition.id}, wall={mounted}, profile={profile.WallMounted}.");
+                if(mounted)wall++;else floor++;
+            }
+            if(wall==0 || floor==0) throw new InvalidOperationException("Проверка креплений не покрывает настенные и напольные контейнеры.");
+            Debug.Log($"Крепления контейнеров: PASS — настенных {wall}, напольных {floor}; профиль соответствует исходному wall.");
         }
         private static void CheckBodyStack(FactoryLevelView level,RoomLayout layout,InteractionVisuals visuals,
             ActorShadowPresentation presentation,Sprite flashSprite)
@@ -177,7 +197,7 @@ namespace Remains.Editor
                 EditorApplication.Exit(0);
             }
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
-            finally {if(room!=null) UnityEngine.Object.DestroyImmediate(room);}
+            finally {if(room!=null){room.GetComponent<FactoryLevelView>()?.Release();UnityEngine.Object.DestroyImmediate(room);}}
         }
     }
     // Editor-only fixture: the supplied sprite is the actual drawn pose.

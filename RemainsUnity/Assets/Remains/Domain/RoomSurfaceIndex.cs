@@ -10,12 +10,27 @@ namespace Remains.Domain
         internal const float CellSize=4;
         internal readonly RoomSurface[] Source;
         private readonly Dictionary<(int x,int y),int[]> cells=new();
+        private readonly RoomSurfaceIndex prefix;
+        // Build diagnostics, not geometry state. Only the appended tail gets new spatial buckets.
+        public int IndexedSurfaceCount {get;}
+        public int ReusedSurfaceCount=>prefix?.Source.Length??0;
         public float MaximumSlopeGradient {get;}
-        public RoomSurfaceIndex(RoomSurface[] surfaces)
+        public RoomSurfaceIndex(RoomSurface[] surfaces):this(surfaces,null) {}
+        // The caller owns this immutable authored prefix and appends surfaces in the same order.
+        // Explicit RoomSurfaces.Prepare still replaces the entire index after in-place tool edits.
+        internal RoomSurfaceIndex(RoomSurface[] surfaces,RoomSurfaceIndex prefix)
         {
             Source=surfaces??throw new ArgumentNullException(nameof(surfaces));
+            if(prefix!=null && (prefix.prefix!=null || prefix.Source.Length>surfaces.Length))
+                throw new InvalidOperationException("Индекс поверхностей: некорректная авторская основа составного индекса.");
+            this.prefix=prefix;
+            int start=prefix?.Source.Length??0;IndexedSurfaceCount=surfaces.Length-start;
+            for(int i=0;i<start;i++)
+                if(!ReferenceEquals(surfaces[i],prefix.Source[i]))
+                    throw new InvalidOperationException($"Индекс поверхностей: нарушен неизменяемый авторский префикс, index={i}.");
+            MaximumSlopeGradient=prefix?.MaximumSlopeGradient??0;
             var building=new Dictionary<(int x,int y),List<int>>();
-            for(int i=0;i<surfaces.Length;i++)
+            for(int i=start;i<surfaces.Length;i++)
             {
                 var s=surfaces[i];
                 if(s==null || !float.IsFinite(s.x) || !float.IsFinite(s.y) || !float.IsFinite(s.width) ||
@@ -36,6 +51,10 @@ namespace Remains.Domain
         // is preserved, duplicates disappear, and nested queries remain independent.
         internal int Next(int after,int left,int right,int bottom,int top)
         {
+            int inherited=prefix!=null && after<prefix.Source.Length-1?prefix.Next(after,left,right,bottom,top):-1;
+            // Every authored index precedes every appended door index. Exhaust the
+            // prefix first rather than querying both cell maps for each authored hit.
+            if(inherited>=0 || cells.Count==0)return inherited;
             int next=int.MaxValue;
             for(int y=bottom;y<=top;y++) for(int x=left;x<=right;x++)
             {

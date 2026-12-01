@@ -90,12 +90,19 @@ namespace Remains.Presentation
                 {
                     float maximum=0;
                     for(int dy=0;dy<divisor && y*divisor+dy<image.height;dy++) for(int dx=0;dx<divisor && x*divisor+dx<image.width;dx++) maximum=Mathf.Max(maximum,raw[(y*divisor+dy)*image.width+x*divisor+dx]);
-                    result[y*region.width+x]=maximum>=GridLightField.OpaqueThreshold?1:
-                        Mathf.Min((float)LightRules.MaxObjectTexelAbsorption,1-Mathf.Pow(1-Mathf.Clamp01(maximum),divisor));
+                    result[y*region.width+x]=TransformAbsorption(maximum,divisor);
                 }
                 return result;
             }
             finally {RenderTexture.active=previous;Destroy(image);}
+        }
+        // Shared by GPU readback and the CPU coarse-scene mirror. RHalf quantization
+        // precedes this conversion; opaque walls and partial objects keep distinct rules.
+        public static float TransformAbsorption(float maximum,int divisor)
+        {
+            if(divisor<=0)throw new ArgumentOutOfRangeException(nameof(divisor));
+            return maximum>=GridLightField.OpaqueThreshold?1:
+                Mathf.Min((float)LightRules.MaxObjectTexelAbsorption,1-Mathf.Pow(1-Mathf.Clamp01(maximum),divisor));
         }
         public static RectInt CoarseRect(LevelLightScene scene,int divisor,Rect world)
         {

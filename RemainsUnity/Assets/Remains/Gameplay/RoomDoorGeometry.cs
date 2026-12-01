@@ -12,6 +12,7 @@ namespace Remains.Gameplay
         public RoomLayout Room {get;}
         public long OcclusionRevision {get;private set;}
         private readonly RoomSurface[] authored;
+        private RoomSurfaceIndex authoredIndex,publishedIndex;
         private (float x,float y,float width,float height)[] publishedSolids;
         private (string id,bool blocks,float x,float y,float width,float height,string texture)[] previous;
         public RoomDoorGeometry(RoomLayout room)
@@ -19,6 +20,7 @@ namespace Remains.Gameplay
             Room=room??throw new ArgumentNullException(nameof(room));
             authored=room.platforms??throw new ArgumentException("У комнаты нет поверхностей.");
             RoomSurfaces.Prepare(Room);
+            authoredIndex=publishedIndex=Room.surfaceIndex;
             publishedSolids=SolidShape(authored);   // authored surfaces carry no door ID: empty
         }
         public bool Reconcile(IReadOnlyList<DoorState> doors,string level)
@@ -34,8 +36,12 @@ namespace Remains.Gameplay
             }
             var shape=selected.Select(d=>(d.id,d.Blocks,d.x,d.y,d.width,d.height,d.surfaceTexture)).ToArray();
             if(previous!=null && previous.SequenceEqual(shape)) return false;
+            // A tool may explicitly rebuild after editing authored surfaces in place. Do not
+            // retain the old authored buckets across that publication, even if refs are stable.
+            if(!ReferenceEquals(Room.surfaceIndex,publishedIndex)) authoredIndex=new RoomSurfaceIndex(authored);
             using(Remains.Diagnostics.FrameHitchLog.Section("Двери: состав поверхностей")) Room.platforms=selected.Count==0?authored:DoorGeometry.Compose(authored,selected,level);
-            using(Remains.Diagnostics.FrameHitchLog.Section("Двери: индекс поверхностей")) RoomSurfaces.Prepare(Room);
+            using(Remains.Diagnostics.FrameHitchLog.Section("Двери: индекс поверхностей")) RoomSurfaces.PrepareAppended(Room,authoredIndex);
+            publishedIndex=Room.surfaceIndex;
             previous=shape;
             (float x,float y,float width,float height)[] solids;
             using(Remains.Diagnostics.FrameHitchLog.Section("Двери: сравнение препятствий")) solids=SolidShape(Room.platforms);

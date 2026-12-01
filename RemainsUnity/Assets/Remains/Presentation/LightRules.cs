@@ -24,6 +24,11 @@ namespace Remains.Presentation
             return opacity>=1?1:(float)Math.Min(MaxObjectTexelAbsorption,1-Math.Pow(1-opacity,1/Math.Max(1,thicknessTexels)));
         }
 
+        // Canonical RHalf input for both GPU Max blending and its CPU mirror. Supplying
+        // an exactly representable half avoids device-specific float-to-target rounding.
+        public static float DoorRHalfAbsorption(double opacity,double thicknessTexels)
+            =>Mathf.HalfToFloat(Mathf.FloatToHalf(DoorTexelAbsorption(opacity,thicknessTexels)));
+
         // Flatland: fluence 1 m away ≈ radiance × apparent width; width = diameter of the disk with the silhouette's
         // area, so every lamp sends the table's power whatever its shape.
         public static double EmitterWidth(double silhouetteArea,double texel)=>Math.Max(texel,2*Math.Sqrt(silhouetteArea/Math.PI));

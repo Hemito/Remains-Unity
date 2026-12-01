@@ -29,7 +29,7 @@ namespace Remains.Persistence
             Directory.CreateDirectory(CharacterDirectoryPath);
             Directory.CreateDirectory(WorldDirectoryPath);
             this.migration=migration;
-            Catalog=new WorldCatalog(WorldDirectoryPath,null,EnsureWorldLibrary,()=>LibraryWarnings);
+            Catalog=new WorldCatalog(WorldDirectoryPath,null,EnsureWorldLibrary,()=>LibraryWarnings,()=>migration?.RequiresPreparation==true);
         }
         public void EnsureWorldLibrary(System.Threading.CancellationToken cancellation=default)=>migration?.Ensure(cancellation);
 
@@ -121,7 +121,9 @@ namespace Remains.Persistence
 
         public List<RecoverySnapshot> Continuations()
         {
+            // This API explicitly loads full copies for lobby admission, unlike catalog browsing.
             var catalog=Catalog.Read();
+            if(catalog.needsRebuild) catalog=Catalog.Rebuild();
             foreach(string warning in catalog.warnings) Debug.LogWarning(warning);
             var copies=new List<RecoverySnapshot>();
             foreach(var entry in catalog.entries)
@@ -147,6 +149,9 @@ namespace Remains.Persistence
             _=snapshot.Manifest;
             EnsureWorldLibrary();
             using var access=SaveAccess.Enter(WorldDirectoryPath);
+            bool initializeEmpty=Catalog.CanInitializeEmpty();
+            var written=new List<(string File,RecoverySnapshot Snapshot)>();
+            var removed=new List<string>();
             // Keep every distinct payload, including branches with identical revision numbers.
             string archive=Path.Combine("Worlds",snapshot.WorldId,"Snapshots",snapshot.Id+".json");
             string path=Path.Combine(WorldDirectoryPath,archive);
@@ -155,15 +160,16 @@ namespace Remains.Persistence
                 if(!snapshot.MatchesFile(path))
                     throw new InvalidDataException($"Повреждён архив снимка: {path}.");
             }
-            else {WriteWorld(archive,snapshot);PruneArchive(snapshot.WorldId);}
-            PreserveExistingWorld("world.json");
-            PreserveExistingWorld(Path.Combine("Worlds",snapshot.WorldId+".json"));
+            else {WriteWorld(archive,snapshot);written.Add((archive,snapshot));PruneArchive(snapshot.WorldId,removed);}
+            PreserveExistingWorld("world.json",written);
+            PreserveExistingWorld(Path.Combine("Worlds",snapshot.WorldId+".json"),written);
             string flat=Path.Combine("Worlds",snapshot.WorldId+".json");
-            WriteWorld(flat,snapshot);RememberWorldFile(flat,snapshot);
-            WriteWorld("world.json",snapshot);RememberWorldFile("world.json",snapshot);
+            WriteWorld(flat,snapshot);RememberWorldFile(flat,snapshot);written.Add((flat,snapshot));
+            WriteWorld("world.json",snapshot);RememberWorldFile("world.json",snapshot);written.Add(("world.json",snapshot));
+            Catalog.UpdateWritten(written,removed,initializeEmpty);
         }
 
-        private void PreserveExistingWorld(string filename)
+        private void PreserveExistingWorld(string filename,List<(string File,RecoverySnapshot Snapshot)> written)
         {
             string path=Path.Combine(WorldDirectoryPath,filename);
             if(!File.Exists(path)) return;
@@ -185,13 +191,13 @@ namespace Remains.Persistence
                 return;
             }
             string archive=Path.Combine("Worlds",previous.WorldId,"Snapshots",previous.Id+".json");
-            if(!File.Exists(Path.Combine(WorldDirectoryPath,archive))) WriteWorld(archive,previous);
+            if(!File.Exists(Path.Combine(WorldDirectoryPath,archive))) {WriteWorld(archive,previous);written.Add((archive,previous));}
         }
         // Archive rotation (2026-10-14): every checkpoint (3 s and shared actions) is a distinct ~1.25 MB payload, and
         // keeping all of them grew a factory world to 1.2 GB. The newest ArchiveKept copies of the world stay; the
         // newest is the one just written, which a pending recovery pair refers to.
         public const int ArchiveKept=10;
-        private void PruneArchive(string worldId)
+        private void PruneArchive(string worldId,List<string> removed)
         {
             var directory=new DirectoryInfo(Path.Combine(WorldDirectoryPath,"Worlds",worldId,"Snapshots"));
             if(!directory.Exists) return;
@@ -200,7 +206,7 @@ namespace Remains.Persistence
             Array.Sort(files,(a,b)=>b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
             for(int i=ArchiveKept;i<files.Length;i++)
             {
-                try {files[i].Delete();}
+                try {files[i].Delete();removed.Add(Path.GetRelativePath(WorldDirectoryPath,files[i].FullName));}
                 catch(IOException error) {Debug.LogWarning($"Ротация архива мира {worldId}: не удалён {files[i].FullName}: {error.Message}");}
             }
         }

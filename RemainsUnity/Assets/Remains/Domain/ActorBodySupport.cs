@@ -218,7 +218,7 @@ namespace Remains.Domain
             private Surface[] surfaces;
             private Edge[][] edges;
             private readonly Dictionary<int,int[]> bins=new();
-            private int[] query,marks,queue;private bool[] eligible;
+            private int[] query,marks,queue,eligible;
             private int mark,queryCount,staticCount,dynamicCount;
             private DynamicSurfaceFrame dynamicFrame;private long dynamicTopology;
             public PreparedRoom(RoomLayout layout) {Layout=layout;Rebuild();}
@@ -247,10 +247,17 @@ namespace Remains.Domain
                 // Same objects with the same values: a surface edited in place must be prepared (and validated) again.
                 for(int k=0;sameAuthored && k<authored;k++) sameAuthored=ReferenceEquals(source[k],next[k]) && authoredValues[k].Equals(Values(next[k]));
                 if(!sameAuthored) PrepareAuthored(next,authored);
+                int priorStatic=staticCount,priorTotal=staticCount+dynamicCount;
                 source=next;staticCount=next.Length;dynamicFrame=Layout.dynamicSurfaces;
                 dynamicCount=dynamicFrame?.Count??0;dynamicTopology=dynamicFrame?.TopologyVersion??0;
-                surfaces=new Surface[staticCount+dynamicCount];edges=new Edge[staticCount][];
-                query=new int[surfaces.Length];marks=new int[surfaces.Length];queue=new int[surfaces.Length];eligible=new bool[surfaces.Length];
+                int total=staticCount+dynamicCount;
+                Grow(ref surfaces,total);Grow(ref edges,staticCount);
+                Grow(ref query,total);Grow(ref marks,total);Grow(ref queue,total);Grow(ref eligible,total);
+                // Removed tail entries must not retain old strings/edge arrays. Query buffers
+                // keep their peak capacity; publication still invalidates all old query stamps.
+                if(priorTotal>total)Array.Clear(surfaces,total,priorTotal-total);
+                if(priorStatic>staticCount)Array.Clear(edges,staticCount,priorStatic-staticCount);
+                Array.Clear(marks,0,marks.Length);Array.Clear(eligible,0,eligible.Length);
                 mark=0;
                 Array.Copy(authoredSurfaces,surfaces,authored);
                 bins.Clear();foreach(var pair in authoredBins) bins.Add(pair.Key,pair.Value);
@@ -394,10 +401,12 @@ namespace Remains.Domain
                 if(!MatchesTopology)
                     throw new InvalidOperationException($"Геометрия опоры тела изменилась без InvalidateRoom: room={Layout.id}, revision={Revision}.");
             }
+            private static void Grow<T>(ref T[] buffer,int count)
+            {if(buffer==null || buffer.Length<count)buffer=new T[count];}
             public int Query(double left,double right)
             {
-                queryCount=0;if(++mark==int.MaxValue) {Array.Clear(marks,0,marks.Length);mark=1;}
-                Array.Clear(eligible,0,eligible.Length);
+                queryCount=0;if(++mark==int.MaxValue)
+                {Array.Clear(marks,0,marks.Length);Array.Clear(eligible,0,eligible.Length);mark=1;}
                 for(int bin=Bin(left);bin<=Bin(right);bin++) if(bins.TryGetValue(bin,out var indices))
                     foreach(int index in indices)
                         if(marks[index]!=mark && surfaces[index].Right>=left && surfaces[index].Left<=right)
@@ -416,22 +425,22 @@ namespace Remains.Domain
                 return queryCount;
             }
             public Surface QuerySurface(int index)=>surfaces[query[index]];
-            public bool Eligible(int index)=>eligible[query[index]];
+            public bool Eligible(int index)=>eligible[query[index]]==mark;
             public void CollectNeighborhood(int primary,double left,double right,int count)
             {
-                int read=0,write=1;queue[0]=query[primary];eligible[queue[0]]=true;
+                int read=0,write=1;queue[0]=query[primary];eligible[queue[0]]=mark;
                 while(read<write)
                 {
                     int at=queue[read++];
                     if(at<staticCount) foreach(var edge in edges[at])
-                        if(marks[edge.Target]==mark && !eligible[edge.Target] && edge.Right>=left && edge.Left<=right)
-                        {eligible[edge.Target]=true;queue[write++]=edge.Target;}
+                        if(marks[edge.Target]==mark && eligible[edge.Target]!=mark && edge.Right>=left && edge.Left<=right)
+                        {eligible[edge.Target]=mark;queue[write++]=edge.Target;}
                     // Only the small published dynamic set needs scalar adjacency at query time.
                     for(int j=0;j<count;j++)
                     {
-                        int candidate=query[j];if(eligible[candidate] || at<staticCount && candidate<staticCount) continue;
+                        int candidate=query[j];if(eligible[candidate]==mark || at<staticCount && candidate<staticCount) continue;
                         if(Join(surfaces[at],surfaces[candidate],out double joinLeft,out double joinRight) && joinRight>=left && joinLeft<=right)
-                        {eligible[candidate]=true;queue[write++]=candidate;}
+                        {eligible[candidate]=mark;queue[write++]=candidate;}
                     }
                 }
             }
@@ -442,7 +451,7 @@ namespace Remains.Domain
                 for(int i=0;i<count;i++)
                 {
                     int index=query[i];var surface=surfaces[index];
-                    if(eligible[index] || surface.OneWay || anchor.x+hull.width*.5<=surface.Left+Inset || anchor.x-hull.width*.5>=surface.Right-Inset) continue;
+                    if(eligible[index]==mark || surface.OneWay || anchor.x+hull.width*.5<=surface.Left+Inset || anchor.x-hull.width*.5>=surface.Right-Inset) continue;
                     // Existing side penetration is not repaired by this derived placement. Only
                     // newly crossed lower/upper hull strips may veto the vertical displacement.
                     bool newUpper=body.y>anchor.y && anchor.y+hull.height<=surface.Y+Inset && upper>surface.Y+Inset;

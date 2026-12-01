@@ -26,7 +26,7 @@ namespace Remains.Editor
         public static void Run()
         {
             Anatomy.Load();ActorTypes.Load();WeaponCatalog.Load();PropCatalog.Load();PropImpactCatalog.Load();
-            UnitsAndProfiles();AuthorityAndRecovery();MultipleVictims();SpatialAndScheduling();FullFactoryBudget();
+            UnitsAndProfiles();FastBoxSweep();AuthorityAndRecovery();MultipleVictims();SpatialAndScheduling();FullFactoryBudget();
             Debug.Log("PropImpactChecks: PASS — исходные единицы/пороги/две скорости, player-victim и Box-owner authority, source journal, epoch, cooldown, повтор/смена владельца/recovery, spatial pruning и неактивный уровень.");
         }
         private static void Require(bool value,string reason)
@@ -76,6 +76,76 @@ namespace Remains.Editor
             Require(testedSlime,"Не найден represented slime для fixed-state проверки");
             var loose=new ContainerState {id="loose",definition="loose-item",presentationItem="item:ammo10mm",mass=.1f};
             Require(!PropImpactRules.IsBox(loose),"Loose Loot получил Box damage");
+        }
+        private static void FastBoxSweep()
+        {
+            var room=new RoomLayout {left=-10,right=10,bottom=-4,top=8,platforms=Array.Empty<RoomSurface>()};
+            var world=World();var box=world.props[0];var player=world.Find("player");
+            world.actors.Add(new ActorState {id="source-player",player=true,connected=true,owner=box.owner,level=box.level,x=-4,health=100});
+            var context=new FreePropMotionContext(trackSupport:true);
+            const float dt=1f/30;
+            void Launch()
+            {
+                box.x=-1.5f;box.y=.3f;box.width=box.height=.5f;box.vx=90;box.vy=0;
+                FreePropMotion.Step(world,box.owner,dt,_=>room,_=>false,null,null,context);
+            }
+            Launch();
+            Require(context.ImpactSources.Count==1,"Быстрый ящик не передал фактический путь движения");
+            var motion=context.ImpactSources[0];var request=Source(world);
+            request.path=new PropImpactPath {startX=motion.origin.x,startY=motion.origin.y,cornerY=motion.corner.y,seconds=motion.seconds};
+            var admission=new PropImpactPlausibility(12,14,_=>room);
+            Require(admission.Sample(box,request,out _),"Хост отклонил штатный путь быстрого ящика");
+            Require(PropImpactRules.AcceptSample(world,box,box.owner,request,10,out var source),"Хост не зарегистрировал быстрый путь");
+            var point=StateJson.Copy(source);point.path=null;
+            Require(!PropImpactRules.Contact(point,player) && PropImpactRules.Contact(source,player),
+                "Быстрый ящик должен попасть между начальной и конечной позами");
+            var index=new PropImpactSpatialIndex();index.Add(source);
+            var found=new List<PropImpactSample>();index.Query(player.level,new Rect(-.5f,0,1,1),found);
+            Require(found.Count==1 && found[0]==source,"Индекс источников пропустил пересекающий игрока путь");
+            var targets=new PropImpactTargetIndex();targets.Refresh(world);
+            var candidates=new List<ActorState>();targets.Query(source.level,source.Bounds,candidates);
+            Require(candidates.Contains(player),"Индекс целей пропустил игрока внутри пути");
+            player.y=2;Require(!PropImpactRules.Contact(source,player),"Ящик попал в цель вне траектории");player.y=0;
+            var elbow=StateJson.Copy(source);elbow.path.startY=3;elbow.path.cornerY=3;
+            Require(elbow.Bounds.Overlaps(new Rect(-.5f,0,1,1)) && !PropImpactRules.Contact(elbow,player),
+                "Широкая AABB пути засчитала непройденный диагональный срез");
+            var malformed=StateJson.Copy(request);malformed.path.startX=-8;
+            Require(!admission.Sample(box,malformed,out _),"Хост принял неправдоподобно длинный путь");
+            malformed=StateJson.Copy(request);malformed.path.seconds=0;
+            Require(!admission.Sample(box,malformed,out _),"Хост принял путь с нулевым временем");
+            var friendly=StateJson.Copy(source);friendly.friendlyPlayers=true;
+            Require(!PropImpactRules.Contact(friendly,player),"Путь обошёл фильтр защищённых игроков");
+            Require(!PropImpactRules.CanReport(source,player,box.owner) && PropImpactRules.CanReport(source,player,player.owner),
+                "Решение контакта игрока должно остаться у владельца жертвы");
+            var contact=PropImpactRules.Prepare(world,box,source,player,new PropImpactBody(50,1,20d/30),Vector2.zero,10);
+            Require(contact!=null && contact.damage>0,"Принятый путь не подготовил урон");
+            PropImpactRules.Commit(world,box,player,contact);
+            var receiver=new DamageReceiver(new NeverWeapon(),null,new NoProtection());
+            Require(receiver.ApplyPhysical(player,contact) && player.health<1000 && !receiver.ApplyPhysical(player,contact),
+                "Урон быстрого ящика должен применяться один раз");
+            PropImpactRules.Validate(StateJson.Copy(contact));
+            player.health=1000;player.down=false;
+            room.platforms=new[]{new RoomSurface {x=-.8f,y=-1,width=.1f,height=3}};
+            Launch();
+            Require(context.ImpactSources.Count==1,"Стена остановила весь опасный участок проверочного движения");
+            motion=context.ImpactSources[0];var blocked=StateJson.Copy(source);blocked.x=motion.position.x;blocked.y=motion.position.y;
+            blocked.path=new PropImpactPath {startX=motion.origin.x,startY=motion.origin.y,cornerY=motion.corner.y,seconds=motion.seconds};
+            Require(box.x<-.8f && !PropImpactRules.Contact(blocked,player),"Путь ящика прошёл через остановившую его стену");
+            room.platforms=Array.Empty<RoomSurface>();box.x=-1.5f;box.y=.3f;box.vx=30;box.vy=0;
+            bool highRateHit=false;
+            for(int step=0;step<24;step++)
+            {
+                FreePropMotion.Step(world,box.owner,1f/240,_=>room,_=>false,null,null,context);
+                foreach(var segment in context.ImpactSources)
+                {
+                    var swept=StateJson.Copy(source);swept.x=segment.position.x;swept.y=segment.position.y;
+                    swept.path=new PropImpactPath {startX=segment.origin.x,startY=segment.origin.y,cornerY=segment.corner.y,seconds=segment.seconds};
+                    highRateHit|=PropImpactRules.Contact(swept,player);
+                }
+            }
+            Require(highRateHit,"Фактические шаги 240 Гц оставили дыру в траектории ящика");
+            Require(System.Text.Encoding.UTF8.GetByteCount(StateJson.ToJson(source))<1024,"Один sweep-размер источника неожиданно вырос до килобайта");
+            Debug.Log("Быстрый Box: PASS — путь из физики, broad phase, точное пересечение, стена, admission, authority и однократный урон.");
         }
         private static void AuthorityAndRecovery()
         {

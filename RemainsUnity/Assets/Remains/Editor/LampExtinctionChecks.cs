@@ -38,6 +38,7 @@ namespace Remains.Editor
         private static readonly SpriteEmission[] NoFlashes=Array.Empty<SpriteEmission>();
         private static readonly ProjectedLightShadow[] NoMasks=Array.Empty<ProjectedLightShadow>();
         private static readonly string[] NoIds=Array.Empty<string>();
+        private static bool Pending()=>view.Light.PresentationOnly?view.Light.HasPendingPresentation:view.Light.HasWork;
         [Serializable] private sealed class Report
         {
             public bool success;
@@ -50,7 +51,7 @@ namespace Remains.Editor
         {
             public string scenario,stage,sprite;
             public int step,unityFrame,changedPixels;
-            public bool pending,artChanged;
+            public bool pending,coarsePending,artChanged;
             public int fastUpdates,fastFillUpdates,sourceBuilds;
             public long fineTexels;
             public double eventMilliseconds;
@@ -84,15 +85,15 @@ namespace Remains.Editor
                 if(phase==1 || phase==4 || phase==7)
                 {
                     step++;view.RenderMuzzleFlashes(NoFlashes,NoMasks,NoIds);
-                    Observe("queued",step<3 || !view.Light.HasPendingPublication && settled==0);
-                    if(view.Light.HasWork){settled=0;return;}
+                    Observe("queued",step<3 || !view.Light.HasPendingPresentation && settled==0);
+                    if(Pending()){settled=0;return;}
                     if(++settled<3)return;
                     if(phase==7){Finish();return;}
                     if(phase==4){view.SyncLamps(NoIds,++lampRevision);phase=5;return;}
                     view.SyncLamps(NoIds,++lampRevision);phase=2;return;
                 }
-                if(phase==2 && !view.Light.HasWork)phase=3;
-                if(phase==5 && !view.Light.HasWork)phase=6;
+                if(phase==2 && !Pending())phase=3;
+                if(phase==5 && !Pending())phase=6;
                 if(phase==6)
                 {
                     step=settled=0;view.RenderMuzzleFlashes(NoFlashes,NoMasks,NoIds);before=Read();Observe("before",true);
@@ -132,7 +133,7 @@ namespace Remains.Editor
             if(nonEmitting.Key!=null)
             {
                 view.SyncLamps(new[]{nonEmitting.Key},++lampRevision,new[]{nonEmitting.Key});
-                if(view.Light.HasWork)throw new InvalidOperationException("Разбитая неизлучающая лампа поставила лишний пересчёт.");
+                if(Pending())throw new InvalidOperationException("Разбитая неизлучающая лампа поставила лишний пересчёт.");
                 view.SyncLamps(NoIds,++lampRevision);report.nonEmittingChecked=true;
             }
             Debug.Log($"Лампа Play Mode: {lamp}, {report.definition}, позиция={placement.Bounds.center}; режим={Application.isPlaying}, async очередь 2/2.");
@@ -142,7 +143,7 @@ namespace Remains.Editor
             var pixels=Read();int changed=0;double energy=0;
             for(int i=0;i<pixels.Length;i++){if(!pixels[i].Equals(before[i]))changed++;energy+=pixels[i].r+pixels[i].g+pixels[i].b;}
             var sample=new Frame{scenario=phase<3?"no-flash":phase<5?"flash":"batch",stage=stage,step=step,unityFrame=Time.frameCount,
-                sprite=picture.sprite.name,artChanged=picture.sprite!=litSprite,pending=view.Light.HasPendingPublication,
+                sprite=picture.sprite.name,artChanged=picture.sprite!=litSprite,pending=view.Light.HasPendingPresentation,coarsePending=view.Light.HasPendingPublication,
                 directRevision=view.Light.Direct.Revision,fillRevision=view.Light.Fill.Revision,changedPixels=changed,radiance=energy};
             sample.fastUpdates=view.Light.FastLampUpdates;sample.fastFillUpdates=view.Light.Fill.FastSourceUpdates;
             sample.sourceBuilds=((PolarDirectLight)view.Light.Direct).LastBuilds;sample.fineTexels=view.Light.Fill.LastFastFineTexels;
