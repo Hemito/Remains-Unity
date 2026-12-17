@@ -30,7 +30,7 @@ namespace Remains.Content
             return new MineLayout {patch=level+":"+content.patch,level=level,expansion=ContentExpansionRules.InLevel(content.expansion,level),
                 mines=room.GetComponentsInChildren<RoomMinePlacement>(true).Where(room.Included).Select(p=>p.Read(room,level)).ToArray()};
         }
-        private void OnValidate() {if(string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия расстановки мин.",this);}
+        private void OnValidate() {if(!GeneratedRoomComponent.Adding(this) && string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия расстановки мин.",this);}
     }
 
     public sealed class RoomMinePlacement : MonoBehaviour
@@ -117,7 +117,7 @@ namespace Remains.Content
                 random.Add(encounter.LocalId);count++;
             }
             // A world of v1 gets only the random mines; without any, the layout is v1 as before.
-            var content=root.gameObject.AddComponent<RoomMineContent>();content.Configure(random.Count>0?Patch:PatchV1);
+            var content=GeneratedRoomComponent.Add<RoomMineContent>(root.gameObject);content.Configure(random.Count>0?Patch:PatchV1);
             if(random.Count>0) content.ConfigureExpansion(new ContentExpansion {previousPatch=PatchV1,additions=random.ToArray()});
             Debug.Log($"Завод {root.Prepared.Physics.id}: случайных мин поставлено {random.Count}.");
             return count;

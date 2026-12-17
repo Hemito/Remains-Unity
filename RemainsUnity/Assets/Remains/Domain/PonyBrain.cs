@@ -127,7 +127,7 @@ namespace Remains.Domain
                 case PonyIntentKind.Notice:
                     Face();break;   // stands while it takes in what it saw
                 case PonyIntentKind.Calm:
-                    if(--p.calm<=0) {p.idle=!s.stroll || Range(2)==0;p.calm=Range(50)+40;}
+                    if(--p.calm<=0) {p.idle=!RaiderBrain.CanStroll(s,room,actor) || Range(2)==0;p.calm=Range(50)+40;}
                     if(!p.idle && RaiderLegs.Stroll(m,actor,room,hull,stay,wallAhead,random,ref intent,ref jump) && Chance(.1)) p.idle=true;
                     break;
                 case PonyIntentKind.Search:

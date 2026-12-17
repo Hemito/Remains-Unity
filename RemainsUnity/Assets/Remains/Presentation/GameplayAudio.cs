@@ -29,6 +29,7 @@ namespace Remains.Presentation
         private CoopSession session;
         private LooseItemPickup pickup;
         private ItemPickupAudioCatalog pickupSounds;
+        public ItemPickupAudioCatalog ItemContacts=>pickupSounds;
         private WeaponReloadController reload;
         private readonly Dictionary<string,SoundEntry> sounds=new();
         private readonly List<Voice> voices=new();
@@ -37,6 +38,9 @@ namespace Remains.Presentation
         private readonly HashSet<string> fireIds=new(StringComparer.Ordinal);
         private FireVisuals fireVisuals;
         private AudioClip fireCrackle;
+        public VortexHum Vortex {get;private set;}
+        public void ObserveVortex()=>Vortex??=new VortexHum(gameObject,mix);
+        public void ApplyVortex(ActorState listener)=>Vortex.Apply(session.World,listener,view.transform.position.x,Volume,session.Pause.IsPaused(listener.level));
         private readonly HashSet<string> seen=new(),missing=new();
         private readonly Queue<string> recent=new();
         // Presentation randomness must not advance a gameplay random sequence.
@@ -62,33 +66,52 @@ namespace Remains.Presentation
         public void SetOfflineCapture(bool enabled)
         {
             offlineCapture=enabled;
+            Vortex?.SetMuted(Application.isBatchMode && !enabled);
             foreach(var voice in voices)
                 if(voice.source!=null) voice.source.mute=Application.isBatchMode && !offlineCapture;
         }
         public void Initialize(CoopSession session,WeaponReloadController reload,Camera camera)
         {
+            PrepareImpactSurfaces();
             this.session=session;this.reload=reload;
             mix=AudioMixSettings.Load();view=camera;Volume=BaseVolume;
             var asset=GameAssets.Load<TextAsset>("Presentation/combat-audio");
             if(asset==null) throw new InvalidOperationException("Отсутствует Presentation/combat-audio.");
-            var catalog=JsonUtility.FromJson<SoundCatalog>(asset.text);
-            if(catalog?.entries==null) throw new InvalidOperationException("Не заданы записи звуков боя.");
-            foreach(var entry in catalog.entries)
-            {
-                if(string.IsNullOrEmpty(entry.weapon) || string.IsNullOrEmpty(entry.clip) || entry.kind is not ("shot" or "melee" or "explosion" or "reload") ||
-                    !float.IsFinite(entry.minGain) || !float.IsFinite(entry.maxGain) || entry.minGain<=0 || entry.maxGain<entry.minGain || entry.maxGain>1)
-                    throw new InvalidOperationException($"Некорректная звуковая привязка: weapon={entry.weapon}, clip={entry.clip}, kind={entry.kind}.");
-                // A Resources key under Original/Audio, or an original sound of the content package (AudioClipSource).
-                entry.audio=entry.clip.StartsWith(AudioClipSource.ExportedPrefix,StringComparison.Ordinal)?AudioClipSource.Load(entry.clip):Load(entry.clip);
-                // A weapon has one attack sound and at most one reload sound.
-                if(entry.kind=="reload") reloads.Add(entry.weapon,entry.audio);
-                else sounds.Add(entry.weapon,entry);
-            }
+            LoadCatalog(asset.text,sounds,reloads);
 
             if(camera.GetComponent<AudioListener>()==null) camera.gameObject.AddComponent<AudioListener>();
             session.ReloadAudio.Received+=RemoteReload;
             session.AttackReceived+=Attack;reload.Started+=ReloadStarted;reload.Finished+=ReloadFinished;
         }
+#if UNITY_EDITOR
+        public static void ValidateCatalog(string json)
+            => LoadCatalog(json,new Dictionary<string,SoundEntry>(),new Dictionary<string,AudioClip>());
+#endif
+        private static void LoadCatalog(string json,Dictionary<string,SoundEntry> sounds,Dictionary<string,AudioClip> reloads)
+        {
+            var catalog=JsonUtility.FromJson<SoundCatalog>(json);
+            if(catalog?.entries==null) throw new InvalidOperationException("Не заданы записи звуков боя.");
+            foreach(var entry in catalog.entries)
+            {
+                if(entry==null) throw new InvalidOperationException("Пустая запись в Presentation/combat-audio.");
+                if(string.IsNullOrWhiteSpace(entry.weapon) || string.IsNullOrWhiteSpace(entry.clip) || entry.kind is not ("shot" or "melee" or "explosion" or "reload") ||
+                    !float.IsFinite(entry.minGain) || !float.IsFinite(entry.maxGain) || entry.minGain<=0 || entry.maxGain<entry.minGain || entry.maxGain>1)
+                    throw new InvalidOperationException($"Некорректная звуковая привязка: weapon={entry.weapon}, clip={entry.clip}, kind={entry.kind}.");
+                // A Resources key under Original/Audio, or an original sound of the content package (AudioClipSource).
+                try
+                {
+                    entry.audio=entry.clip.StartsWith(AudioClipSource.ExportedPrefix,StringComparison.Ordinal)?AudioClipSource.Load(entry.clip):Load(entry.clip);
+                }
+                catch(InvalidOperationException error)
+                {
+                    throw new InvalidOperationException($"Ошибка звука боя: weapon={entry.weapon}, kind={entry.kind}, clip={entry.clip}. {error.Message}",error);
+                }
+                // A weapon has one attack sound and at most one reload sound.
+                if(entry.kind=="reload") reloads.Add(entry.weapon,entry.audio);
+                else sounds.Add(entry.weapon,entry);
+            }
+        }
+
         private static AudioClip Load(string key)
         {
             var clip=GameAssets.Load<AudioClip>("Original/Audio/"+key);
@@ -111,7 +134,10 @@ namespace Remains.Presentation
             }
             if(PlayContact(clip,actor.level,actor.BodyPosition,1))PickupSounds++;
         }
-        public static float Attenuation(float distance)=>Mathf.Clamp01(1-Mathf.Max(0,distance-2)/23);
+        public const float AudibleRadius=25f;
+        private const float FullVolumeRadius=2f;
+        public static float Attenuation(float distance)=>
+            Mathf.Clamp01(1-Mathf.Max(0,distance-FullVolumeRadius)/(AudibleRadius-FullVolumeRadius));
         public void ObserveFire(FireVisuals source)
         {
             if(fireVisuals!=null) throw new InvalidOperationException("Звук горения уже подключён.");
@@ -156,6 +182,32 @@ namespace Remains.Presentation
             }
         }
 
+        public event Action<string,Vector2> ObjectContact;
+        private readonly Dictionary<string,string> impactSurfaces=new(StringComparer.Ordinal);
+        private void PrepareImpactSurfaces()
+        {
+            foreach(var form in FactoryCatalogAsset.Load().Definitions.Items.Values)
+            {
+                if(form.Kind is not (Remains.RoomFormat.RoomDefinitionKind.Solid or Remains.RoomFormat.RoomDefinitionKind.Platform or Remains.RoomFormat.RoomDefinitionKind.Stairs))continue;
+                string group=form.MainTexture switch
+                {
+                    "texture:tWood" or "texture:tWoodBeam"=>"door:wood",
+                    "texture:tRoof"=>"door:metal",
+                    "texture:tStones" or "texture:tBrick2"=>"Hub/concrete",
+                    _=>form.MovementSound switch {"metal"=>"door:metal","normal"=>"Hub/concrete",_=>null}
+                };
+                if(group==null){Debug.LogWarning($"Не задан материал контакта для {form.Id}, текстура {form.MainTexture}.",this);continue;}
+                impactSurfaces[form.Id]=group;
+                if(!string.IsNullOrEmpty(form.MainTexture))impactSurfaces[form.MainTexture]=group;
+            }
+        }
+        internal string ContactSurface(string id)=>id!=null && impactSurfaces.TryGetValue(id,out var group)?group:id;
+        internal bool PlayObjectContact(AudioClip clip,string level,Vector2 position,float gain)
+        {
+            if(session.LocalActor?.level!=level || session.Pause.IsPaused(level))return false;
+            ObjectContact?.Invoke(level,position);
+            return PlayContact(clip,level,position,gain);
+        }
         public bool PlayContact(AudioClip clip,string level,Vector2 position,float gain)
         {
             if(session.LocalActor?.level!=level || session.Pause.IsPaused(level) ||
@@ -277,6 +329,7 @@ namespace Remains.Presentation
         }
         private void OnDestroy()
         {
+            Vortex?.Stop();
             if(fireVisuals!=null) fireVisuals.AudioFrame-=UpdateFireVoices;
             if(pickup!=null)pickup.Confirmed-=PickupConfirmed;
             if(session!=null) {session.AttackReceived-=Attack;session.ReloadAudio.Received-=RemoteReload;}

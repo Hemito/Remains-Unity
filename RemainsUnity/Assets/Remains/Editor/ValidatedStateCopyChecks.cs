@@ -21,6 +21,8 @@ namespace Remains.Editor
         public static void Run()
         {
             var actor=new ActorState {
+                progression=new CharacterProgression {skillPoints=1,skills={{"repair",2}},perks={{"levitation",1}},
+                    learnedModels={"blueprint-a","blueprint-b"},installedModules={"module-a"},stimulants=new Stimulants()},
                 id="check:copy",appearance=new CharacterAppearance(),hold=new ActorHoldState(),
                 weaponContent=new Remains.Content.ContentManifest(),weaponRecoil=new WeaponRecoilPose(),
                 cosmeticEquipment=new CosmeticEquipmentState(),
@@ -56,6 +58,8 @@ namespace Remains.Editor
                 "Копия перенесла несериализуемое состояние.");
             AssertDetached(actor,copy,"actor",0);
             // Mutate both directions; cached canonical state and an independently produced live copy stay intact.
+            copy.progression.skills.Clear();copy.progression.perks.Clear();
+            copy.progression.learnedModels.Remove("blueprint-a");copy.progression.installedModules.Add("module-b");
             copy.inventory[0].count=99;copy.inventory[0].weaponState.extensions["mod"]["count"]=12;
             copy.weaponContent.packs[0].dependencies[0]="changed";copy.inventoryAliases["old"]="changed";
             copy.extensions["mod"]["array"][4]["flag"]=false;copy.perception.remainingSeconds=40;
@@ -67,8 +71,39 @@ namespace Remains.Editor
             bool rejected=false;
             try {ValidatedStateCopy.Copy<object>(new object());} catch(InvalidOperationException) {rejected=true;}
             Require(rejected,"Неподдерживаемый объект скопирован без явного отказа.");
+            CheckInventoryTick();
             CheckImpactContactTick();
             Debug.Log("Копирование проверенного состояния: PASS — JSON-контракт, вложенные объекты, числовые extensions, transient defaults, изоляция.");
+        }
+
+        private static void CheckInventoryTick()
+        {
+            var host=new WorldState {worldId="check:inventory-tick"};
+            var actor=new ActorState {id="owner",player=true,progression=new CharacterProgression()};
+            host.actors.Add(actor);
+            WorldChanges.Track(host);
+            var composer=new Remains.Persistence.WorldTickComposer();
+            composer.Next(host,part=>WorldChanges.IsMarked(host,part));
+            var client=StateJson.Copy(host);
+            actor.inventory.Add(SharedInventory.Create("item:impl_mrech",1));
+            actor.revision++;host.revision++;WorldChanges.Mark(host,actor);
+            var tick=composer.Next(host,part=>WorldChanges.IsMarked(host,part));
+            var parsed=Remains.Persistence.WorldTickApplier.Parse(client,tick);
+            ActorState LiveCopy()
+            {
+                var live=Remains.Persistence.WorldTickLists.ShallowCopy(client);
+                Remains.Persistence.WorldTickApplier.Apply(live,parsed,ValidatedStateCopy.Copy);
+                return live.actors[0];
+            }
+            var first=LiveCopy();
+            Require(StateJson.ToJson(first)==StateJson.ToJson(actor),"Тик игрока изменил данные инвентаря.");
+            var second=LiveCopy();
+            first.inventory.Clear();
+            ManaHealth.Spend(first.progression,1000);
+            ManaHealth.Spend(second.progression,1000);
+            Require(ManaHealth.Current(first.progression)==0 && ManaHealth.Current(second.progression)==1 &&
+                second.inventory.Count==1 && client.actors[0].inventory.Count==0 && StateJson.ToJson(LiveCopy())==StateJson.ToJson(actor),
+                "Эффект предмета потерян или привязан к инвентарю другой копии тика.");
         }
 
         // A box that hit someone keeps the contact in its journal; the next world tick carries it to every client.

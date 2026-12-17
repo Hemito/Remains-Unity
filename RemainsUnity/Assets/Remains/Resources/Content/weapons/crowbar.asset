@@ -16,6 +16,7 @@ MonoBehaviour:
     id: crowbar
     damageType: physical
     damage: 14
+    wallBlockDamage: 80
     speedDamage: 0
     maxSpeedDamage: 0
     range: 1.2
@@ -82,7 +83,7 @@ MonoBehaviour:
       rest: 1
     holdingArea:
       version: 1
-      radius: 1.2
+      radius: 2.8
       climbingRadius: 1.2
     stopAtFirstActor: 0
     stopAtTerrain: 1

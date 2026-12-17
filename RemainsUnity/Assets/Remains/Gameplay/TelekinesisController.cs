@@ -1,4 +1,5 @@
 using Remains.Domain;
+using Remains.Content;
 using Remains.Networking;
 using UnityEngine;
 
@@ -26,6 +27,19 @@ namespace Remains.Gameplay
             bodies=new BodyTelekinesisController(session,geometry);mines=new MineTelekinesis(session,geometry);
             grenades=new GrenadeTelekinesis(session,adapter,geometry,flights);
         }
+        public bool TryPowerThrow()
+        {
+            if(bodies.TryPowerThrow() || grenades.TryPowerThrow()) return true;
+            var actor=session.LocalActor;
+            if(selected==null || actor==null || session.Rules.Telekinesis is not MassLimitedTelekinesisRule rule) return false;
+            var prop=WorldProps.Find(session.World,selected);
+            if(prop==null || !prop.held || prop.owner!=actor.owner) return false;
+            if(!ProgressionCatalog.MagicBlockedByTrauma(actor.progression) &&
+                (ProgressionCatalog.Original.TelekineticThrow(actor.progression).impulseSpeed<=0 ||
+                    rule.Rejection(actor,prop,true)!=null)) return false;
+            adapter.PowerThrowProp(prop);
+            return true;
+        }
         public void Step(bool held,Vector2 aim,float dt)
         {
             var actor=session.LocalActor;
@@ -47,9 +61,7 @@ namespace Remains.Gameplay
                 else if(target?.Prop!=null)
                 {
                     var nearest=target.Value.Prop;
-                    string rejection=rules.Rejection(actor,nearest,false);
-                    if(rejection==null && rules is ITelekinesisSightRule sight)
-                        rejection=sight.SightRejection(actor,nearest,geometry.Get(actor.level));
+                    string rejection=TelekinesisGrab.Rejection(rules,actor,nearest,geometry.Get);
                     if(rejection!=null) session.ShowNotice(rejection);
                     else if(nearest.held && nearest.owner!=actor.owner) session.ShowNotice(Remains.Content.GameLocalization.UiText("source.TelekinesisController.f86bc0cc93d8b548", "Объект уже удерживает другой игрок.", "RemainsUnity/Assets/Remains/Gameplay/TelekinesisController.cs"));
                     else {selected=nearest.id;adapter.GrabProp(selected,false);}
@@ -71,6 +83,7 @@ namespace Remains.Gameplay
                 actor.revision++;session.PublishActor(actor);
             }
             wasHeld=held;
+            float previousMana=actor.mana;
             float bodyCost=bodies.Step(held,aim,dt,publish,out bool holding);
             float grenadeCost=grenades.Step(actor,held,aim,dt,out bool holdingGrenade);
             holding|=holdingGrenade;
@@ -90,7 +103,8 @@ namespace Remains.Gameplay
                     if(props?.World!=session.World) props=new WorldPropView(session.World);
                     Vector2 target=rules.Target(actor,aim);
                     var previous=prop.Position;
-                    PropMotion.Step(prop,geometry.Get(prop.level),dt,target,props,null,hull);
+                    var limits=TelekinesisFollow.Limits(rules,actor);
+                    PropMotion.StepHeld(prop,geometry.Get(prop.level),dt,target,props,hull,limits.responseScale,limits.axisSpeed);
                     adapter.NotifyPropMotion(prop,previous);
                     actor.mana=Mathf.Max(0,actor.mana-rules.ManaPerSecond(actor,prop)*dt);
                     actor.revision++;
@@ -98,8 +112,11 @@ namespace Remains.Gameplay
                     if(publish) adapter.SendProp(prop);
                 }
             }
+            // 1000 original action units per 100 here. Normal difficulty costs .5 × .04,
+            // tripled when holding an object without using self-levitation.
+            ManaHealth.OwnerSpend(actor,(previousMana-actor.mana)*(actor.spendingMovementMana ? .2f : .6f));
             if(rules is ITelekinesisRecoveryRule recoveryRule &&
-                recovery.Step(actor,holding,recoveryRule.RecoveryAcceleration(actor),dt))
+                recovery.Step(actor,holding || actor.spendingMovementMana,recoveryRule.RecoveryAcceleration(actor),dt))
             {actor.revision++;statsDirty=true;}
             if(!publish) return;
             if(statsDirty && Time.unscaledTime>=nextStats)

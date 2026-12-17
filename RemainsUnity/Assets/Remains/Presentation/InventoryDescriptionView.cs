@@ -57,10 +57,10 @@ namespace Remains.Presentation
             }
             finally {measuring=false;}
         }
-        public void Validate()
+        public void Validate(int minimumFontSize=16)
         {
             if(Scroll==null || Scroll.gameObject!=gameObject || Viewport==null || Viewport.parent!=transform ||
-                Content==null || Content.transform.parent!=Viewport || Content.font==null || Content.fontSize<16 ||
+                Content==null || Content.transform.parent!=Viewport || Content.font==null || Content.fontSize<minimumFontSize ||
                 Scroll.viewport!=Viewport || Scroll.content!=Content.rectTransform || Scroll.horizontal ||
                 Scroll.movementType!=ScrollRect.MovementType.Clamped || Scroll.inertia ||
                 Scroll.verticalScrollbar!=Scrollbar || Scrollbar==null || Scrollbar.handleRect==null || Scrollbar.transform.parent!=transform ||

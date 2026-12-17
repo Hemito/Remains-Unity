@@ -23,7 +23,7 @@ namespace Remains.Networking
                 angle=launch.angle,mirrored=launch.mirrored,
                 angularVelocity=GrenadeLaunch.AngularVelocity(velocity,actor.facing,WeaponCatalog.Get(stack?.definition??"grenade"))};
         }
-        public static bool Matches(ActorState actor,ThrowRequest request)=>actor!=null && !actor.down &&
+        public static bool Matches(ActorState actor,ThrowRequest request)=>actor!=null && !actor.down && !Stimulants.AttackBlocked(actor) &&
             !string.IsNullOrWhiteSpace(request.transaction) && !string.IsNullOrWhiteSpace(request.item) && actor.level==request.level &&
             actor.generation==request.generation && actor.lifecycleSequence==request.lifecycle &&
             float.IsFinite(request.originX) && float.IsFinite(request.originY) &&

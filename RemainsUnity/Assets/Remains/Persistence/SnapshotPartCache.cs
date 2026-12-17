@@ -49,7 +49,7 @@ namespace Remains.Persistence
             // The whole text; built on demand (RecoverySnapshot keeps it lazy, off the game thread where possible).
             public string Json=>Splice(Template,Lists);
         }
-        public static readonly string[] ListNames={"containers","props","lamps","doors","actors","factories","projectiles","mines","hazards"};
+        public static readonly string[] ListNames={"containers","props","lamps","doors","actors","factories","projectiles","mines","hazards","wallBlocks","paintPages"};
         // Flight progress changes without marks. Actors use object identity + revision + explicit pose/hold marks;
         // a rolling audit detects a missing mutation signal, just as for other tracked world parts.
         internal static bool AlwaysSerialized(string list)=>list=="projectiles";
@@ -57,11 +57,11 @@ namespace Remains.Persistence
         internal static string PartId(object item)=>item switch
         {
             PropState body=>body.id,LampState lamp=>lamp.id,DoorState door=>door.id,ActorState actor=>actor.id,WorldFactory factory=>factory.level,
-            ProjectileState flight=>flight.launch?.id,MineState mine=>mine.id,HazardState hazard=>hazard.id,_=>null
+            ProjectileState flight=>flight.launch?.id,MineState mine=>mine.id,HazardState hazard=>hazard.id,WallBlockState block=>block.id,PaintPage page=>page.id,_=>null
         };
         internal static string ListName(Type type)=>type==typeof(ContainerState)?"containers":type==typeof(PropState)?"props":type==typeof(LampState)?"lamps":
             type==typeof(DoorState)?"doors":type==typeof(ActorState)?"actors":type==typeof(WorldFactory)?"factories":type==typeof(ProjectileState)?"projectiles":type==typeof(MineState)?"mines":type==typeof(HazardState)?"hazards":
-            throw new ArgumentException("Тип не является частью мира: "+type.Name);
+            type==typeof(WallBlockState)?"wallBlocks":type==typeof(PaintPage)?"paintPages":throw new ArgumentException("Тип не является частью мира: "+type.Name);
         public static string Marker(string list)=>""+list+"";
 
         // Receives the spliced text in order (Splice builds the string, Fingerprint hashes it without building it).
@@ -127,8 +127,36 @@ namespace Remains.Persistence
         // The template with empty lists: the strict check of everything outside the parts.
         public static string Skeleton(string template)
         {
-            foreach(string name in ListNames) template=template.Replace(Marker(name),"[]");
-            return template;
+            var sets=Array.ConvertAll(ListNames,name=>new PartSet(name,Array.Empty<string>(),Array.Empty<string>()));
+            return OrderLists(template,sets,true);
+        }
+
+        // Raw U+0001 can only occur in a converter marker. Serialized string values escape it.
+        // Reorder only the caller's array, never a PartSet shared with a pending write.
+        internal static string OrderLists(string template,PartSet[] sets,bool buildSkeleton=false)
+        {
+            const char delimiter='\u0001';
+            var output=buildSkeleton?new System.Text.StringBuilder(template.Length):null;
+            int at=0;
+            for(int i=0;i<sets.Length;i++)
+            {
+                int start=template.IndexOf(delimiter,at);
+                if(start<0)throw new System.IO.InvalidDataException("В шаблоне мира отсутствует метка списка "+sets[i].Name+".");
+                int end=template.IndexOf(delimiter,start+1);
+                if(end<0)throw new System.IO.InvalidDataException("Незакрытая метка списка мира в позиции "+start+".");
+                int slot=i;
+                for(;slot<sets.Length;slot++)
+                {
+                    string name=sets[slot].Name;
+                    if(name.Length==end-start-1 && string.CompareOrdinal(template,start+1,name,0,name.Length)==0)break;
+                }
+                if(slot==sets.Length)throw new System.IO.InvalidDataException("Неизвестная или повторная метка списка мира в позиции "+start+".");
+                if(slot!=i)(sets[i],sets[slot])=(sets[slot],sets[i]);
+                output?.Append(template,at,start-at).Append("[]");
+                at=end+1;
+            }
+            if(template.IndexOf(delimiter,at)>=0)throw new System.IO.InvalidDataException("Лишняя метка списка в шаблоне мира.");
+            return output?.Append(template,at,template.Length-at).ToString();
         }
 
         public static Composition Compose(WorldState world)
@@ -144,10 +172,10 @@ namespace Remains.Persistence
                     new PartList<LampState>(next,audit,memory,remembered),new PartList<DoorState>(next,audit,memory,remembered),
                     new PartList<ActorState>(next,audit,memory,remembered),new PartList<WorldFactory>(next,audit,memory,remembered),
                     new PartList<ProjectileState>(next,audit,memory,remembered),new PartList<MineState>(next,audit,memory,remembered),
-                    new PartList<HazardState>(next,audit,memory,remembered)};
+                    new PartList<HazardState>(next,audit,memory,remembered),new PartList<WallBlockState>(next,audit,memory,remembered),
+                    new PartList<PaintPage>(next,audit,memory,remembered)};
                 string template;
                 using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: части")) template=StateJson.ToJson(world,lists);
-                using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: скелет")) StateJson.FromJson<WorldState>(Skeleton(template));   // strict outside the parts
                 int parts=0,parsed=0;var report=new System.Text.StringBuilder("снимок: изменено");
                 var sets=new PartSet[lists.Length];
                 for(int i=0;i<lists.Length;i++)
@@ -156,7 +184,8 @@ namespace Remains.Persistence
                     sets[i]=list.Set;
                 }
                 // Marker order in the template follows WorldState field order; Splice expects the same order.
-                Array.Sort(sets,(a,b)=>template.IndexOf(Marker(a.Name),StringComparison.Ordinal).CompareTo(template.IndexOf(Marker(b.Name),StringComparison.Ordinal)));
+                using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: скелет"))
+                    StateJson.FromJson<WorldState>(OrderLists(template,sets,true));
                 LastUnmarked=audit.Unmarked;
                 report.Append(audit.Verify?"; сверка всех частей":"; готовых текстов "+audit.Reused+", сверено "+audit.Verified);
                 if(audit.Unmarked>0) report.Append("; непомеченных изменений ").Append(audit.Unmarked).Append(" [").Append(audit.Example).Append(']');
@@ -174,11 +203,12 @@ namespace Remains.Persistence
         {
             if(world==null) throw new ArgumentNullException(nameof(world));
             var lists=new JsonConverter[] {new PlainList<ContainerState>(),new PlainList<PropState>(),new PlainList<LampState>(),
-                new PlainList<DoorState>(),new PlainList<ActorState>(),new PlainList<WorldFactory>(),new PlainList<ProjectileState>(),new PlainList<MineState>(),new PlainList<HazardState>()};
+                new PlainList<DoorState>(),new PlainList<ActorState>(),new PlainList<WorldFactory>(),new PlainList<ProjectileState>(),new PlainList<MineState>(),
+                new PlainList<HazardState>(),new PlainList<WallBlockState>(),new PlainList<PaintPage>()};
             string template=StateJson.ToJson(world,lists);
             var sets=new PartSet[lists.Length];
             for(int i=0;i<lists.Length;i++) sets[i]=((IPlainList)lists[i]).Set;
-            Array.Sort(sets,(a,b)=>template.IndexOf(Marker(a.Name),StringComparison.Ordinal).CompareTo(template.IndexOf(Marker(b.Name),StringComparison.Ordinal)));
+            OrderLists(template,sets);
             return (template,sets);
         }
         private interface IPlainList {PartSet Set {get;}}

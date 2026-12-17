@@ -25,8 +25,9 @@ namespace Remains.Editor
             Add("ladder_down",ladder.Frames.Skip(1).Reverse(),ladder,"ladder",true);
             var edge=Take(clips,"body_shield",44);
             // body_shield is the donor's scrub section over body_stay source frames 27..70, not a shield animation.
+            // Bank names describe the supporting feet. Match standing-edge-poses.json sourceFrame 27, 38, 49, 60.
             int at=0;
-            foreach(string id in new[]{"edge_stand_front","edge_stand_back","edge_crouch_front","edge_crouch_back"})
+            foreach(string id in new[]{"edge_stand_back","edge_stand_front","edge_crouch_back","edge_crouch_front"})
             {Add(id,edge.Frames.Skip(at).Take(11),edge,"edge",false);at+=11;}
             for(int type=1;type<=3;type++)
             {

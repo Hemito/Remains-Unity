@@ -32,6 +32,8 @@ namespace Remains.Domain
             }
         }
         // LevelActivity.HasConnectedPlayer for the refreshed world. Unconscious connected players count.
+        public int LevelCount=>levels.Count;
+        internal HashSet<string>.Enumerator EnumerateLevels()=>levels.GetEnumerator();
         public bool OnLevel(string level)=>levels.Contains(level);
     }
 }

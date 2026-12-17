@@ -78,6 +78,8 @@ namespace Remains.Gameplay
             var attacker=settings.attacker==RaiderAttacker.Ranged && settings.Touches && NpcWeaponActions.Spent(actor)?RaiderAttacker.Teeth:settings.attacker;
             bool weapon=false;float bodyHit=0;
             bool sapient=!settings.zombie && SapientPonies.Is(actor);
+            bool robotHit=settings.robot && entry.damageSeen>=0 && actor.damageSequence>entry.damageSeen;
+            if(settings.robot) entry.damageSeen=actor.damageSequence;
             var friend=sapient && ally!=null?new PonyAlly(true,ally.Position,InventoryJournal.Count(actor,"heal")>0):PonyAlly.None;
             if(sapient)
             {
@@ -100,6 +102,12 @@ namespace Remains.Gameplay
                     sapient?PonyBrain.Tick(entry.pony,entry.mind,settings,actor,room,senses,wall,random,attacker,friend):
                     RaiderBrain.Tick(entry.mind,settings,actor,room,senses,wall,random,attacker);
                 weapon|=intent.shoot || intent.swing;bodyHit=Mathf.Max(bodyHit,intent.bodyHit);
+                // One boost per AI frame. The imported speed is already one quarter of move.jump.
+                if(settings.hoverDescent && intent.jump>0)
+                {
+                    if(actor.vy<4*settings.jumpSpeed) actor.vy+=settings.jumpSpeed*intent.jump;
+                    intent.jump=0;
+                }
                 // One-shot parts wait for the movement step; the steady ones are the latest decision.
                 if(entry.intent.jump>0 && intent.jump<=0) {intent.jump=entry.intent.jump;intent.jumpPush=entry.intent.jumpPush;}
                 if(entry.intent.pushX!=0 && intent.pushX==0) intent.pushX=entry.intent.pushX;
@@ -107,6 +115,17 @@ namespace Remains.Gameplay
             }
             var decided=entry.intent;
             bool changed=sapient && UpdateFiringStance(entry,actor,target,sees,attacker,room,actors,frames);
+            if(!settings.zombie && (frames>0 || robotHit))
+            {
+                bool alarm=robotHit || entry.mind.alert>=RaiderBrain.MaxAlert ||
+                    memory.securityAlert && entry.mind.alert>0;
+                if(memory.securityAlert!=alarm)
+                {
+                    memory.securityAlert=alarm;
+                    actor.revision++;
+                    changed=true;
+                }
+            }
             if(ActorPose.IsTacticallyProne(actor))
             {
                 actor.vx=0;
@@ -131,13 +150,13 @@ namespace Remains.Gameplay
             entry.settings.runSpeed=settings.RunSpeed*(decided.charge?1.5f:decided.slowRun?.6f:1);
             bool launch=decided.jump>0;
             entry.movement.Step(actor,new Vector2(decided.move,decided.climb),launch,dt,sprint:decided.run,
-                lookAtX:actor.climbing?(float?)null:actor.x+entry.mind.facing,dropThrough:decided.dropThrough);
+                lookAtX:actor.climbing?(float?)null:actor.x+entry.mind.facing,dropThrough:decided.dropThrough,
+                trot:settings.zombie && entry.mind.state==RaiderState.Search);
+            if(settings.hoverDescent && actor.vy<0)actor.vy*=Mathf.Pow(.9f,dt*30);
             if(launch && decided.jumpPush!=0 && actor.vy>0) actor.vx+=decided.jumpPush;
             entry.intent.jump=0;entry.intent.jumpPush=0;entry.intent.pushX=0;
             if(Levitated(actor)) WeaponPose.HoldAt(actor,WeaponPose.Origin(actor)+Vector2.right*(entry.mind.facing*HoldAhead));
             else NpcWeaponAim.Apply(actor,sees?target.BodyPosition+Vector2.up*.55f:memory.hasKnownPosition?memory.KnownPosition+Vector2.up*.55f:null,room);
-            // UnitZombie.animate: trot while searching on the move.
-            if(settings.zombie && entry.mind.state==RaiderState.Search && actor.pose is "walk" or "run") ActorPose.Select(actor,"trot");
             return new RaiderActions(weapon,bodyHit,changed,Revive(entry,actor,ally,decided.revive,dt,room),Heal(entry,actor,decided.heal),
                 decided.grenade && sees && GrenadeItems.Next(actor) is { } grenade?
                     GrenadeAim.Plan(room,actor.BodyPosition+Vector2.up*ThrowLift,actor.BodyPosition,target.BodyPosition,decided.grenadeError,random,grenade.definition):default);
@@ -170,7 +189,7 @@ namespace Remains.Gameplay
         public void Heard(AttackEvent attack)
         {
             bool blast=WeaponCatalog.IsExplosive(attack.weapon);
-            float reach=blast?WeaponCatalog.Get(attack.weapon).range+NearShotDistance:NearShotDistance;
+            float reach=blast?ExplosionRules.Radius(attack)+NearShotDistance:NearShotDistance;
             foreach(var entry in entries.Values)
             {
                 var actor=entry.actor;

@@ -42,7 +42,8 @@ namespace Remains.Presentation
         private bool hasArea,hasSignature,flashShown,hasFlashBaseline,disposed;
         private int signature;
         private float fillGain=.08f;
-        private readonly HashSet<string> composed=new(StringComparer.Ordinal),warned=new(StringComparer.Ordinal);
+        private readonly ProjectedShadowGroups shadows=new();
+        private readonly HashSet<string> warned=new(StringComparer.Ordinal);
         public RectInt Area=>area;
         public Rect WorldArea=>hasArea?new Rect(light.Scene.WorldRect.x+area.x*light.Scene.Texel,light.Scene.WorldRect.y+area.y*light.Scene.Texel,area.width*light.Scene.Texel,area.height*light.Scene.Texel):default;
         public int Compositions {get;private set;}
@@ -122,17 +123,17 @@ namespace Remains.Presentation
                 compute.SetInts("_AreaOrigin",area.x,area.y);compute.SetInts("_AreaSize",area.width,area.height);compute.SetInts("_OutputSize",front.width,front.height);
                 compute.Dispatch(copy,(front.width+7)/8,(front.height+7)/8,1);
             }
-            composed.Clear();
+            shadows.Prepare(masks,flashIds);
             using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: тени источников"))
-            if(masks!=null) foreach(var m in masks)
+            for(int i=0;i<shadows.Count;i++)
             {
-                if(composed.Contains(m.SourceId) || IsFlash(m.SourceId,flashIds)) continue;
-                composed.Add(m.SourceId);
+                var m=shadows[i];
+                if(shadows.IsFlash(m.SourceId)) continue;
                 if(polar!=null)
                 {
                     if(!light.Sources.TryGet(m.SourceId,out int index) || !light.Sources.All[index].Enabled)continue;
-                    DrawMask(masks,m.SourceId);
-                    polar.DrawDetail(index,back,WorldArea,2,mask,MaskBounds(masks,m.SourceId));
+                    DrawMask(m);
+                    polar.DrawDetail(index,back,WorldArea,2,mask,m.Bounds);
                     continue;
                 }
                 if(!light.Direct.TryGetField(m.SourceId,out var field,out var texels))
@@ -141,7 +142,7 @@ namespace Remains.Presentation
                         Debug.LogWarning($"Свет над камерой: прямой свет {m.SourceId} ещё не построен; тень от него пропущена до подготовки поля.");
                     continue;
                 }
-                DrawMask(masks,m.SourceId);
+                DrawMask(m);
                 Apply(subtractKernel,field,texels);
             }
             using(Remains.Diagnostics.FrameHitchLog.Section("Камера света: динамические источники"))
@@ -152,7 +153,7 @@ namespace Remains.Presentation
                 {
                     if(e.Gain<=0 || !WorldArea.Overlaps(Rect.MinMaxRect(e.Bounds.xMin-e.Reach,e.Bounds.yMin-e.Reach,e.Bounds.xMax+e.Reach,e.Bounds.yMax+e.Reach)))continue;
                     var field=worldFields.Get(e);if(field==null)continue;
-                    DrawMask(masks,e.Id);AddWorldLight(field,e);
+                    DrawMask(shadows.Find(e.Id));AddWorldLight(field,e);
                 }
                 worldFields.End();
             }
@@ -161,7 +162,7 @@ namespace Remains.Presentation
             for(int i=0;i<flashCount;i++)
             {
                 if(!TryFlashSource(flashes[i],flashIds[i],out var source)) continue;
-                DrawMask(masks,flashIds[i]);
+                DrawMask(shadows.Find(flashIds[i]));
                 if(polar!=null)polar.DrawDetailTransient(source,front,back,WorldArea,mask);
                 else {light.Direct.BuildTransient(source,flash);Apply(addFlashKernel,flash,source.Texels);}
             }
@@ -169,12 +170,6 @@ namespace Remains.Presentation
             flashShown=flashCount>0;signature=next;hasSignature=true;Compositions++;
             Publish();
         }
-        private static bool IsFlash(string id,IReadOnlyList<string> flashIds)
-        {
-            if(flashIds!=null) for(int i=0;i<flashIds.Count;i++) if(flashIds[i]==id) return true;
-            return false;
-        }
-
         // The area follows the camera: it moves (snapped to texels) only when the view leaves its inner part.
         private bool Place(Rect view)
         {
@@ -229,24 +224,16 @@ namespace Remains.Presentation
             return true;
         }
 
-        private static Rect MaskBounds(IReadOnlyList<ProjectedLightShadow> masks,string id)
-        {
-            bool found=false;Rect result=default;
-            foreach(var m in masks)if(m.SourceId==id)
-            {var b=m.WorldBounds;result=found?Rect.MinMaxRect(Mathf.Min(result.xMin,b.xMin),Mathf.Min(result.yMin,b.yMin),Mathf.Max(result.xMax,b.xMax),Mathf.Max(result.yMax,b.yMax)):b;found=true;}
-            return result;
-        }
-        private void DrawMask(IReadOnlyList<ProjectedLightShadow> masks,string id)
+        private void DrawMask(ProjectedShadowGroups.Group group)
         {
             using var timing=Remains.Diagnostics.FrameHitchLog.Section("Камера света: маска источника");
             var world=WorldArea;
             commands.Clear();commands.SetRenderTarget(mask);commands.ClearRenderTarget(false,true,Color.clear);
             commands.SetViewProjectionMatrices(Matrix4x4.identity,GL.GetGPUProjectionMatrix(Matrix4x4.Ortho(world.xMin,world.xMax,world.yMin,world.yMax,-1,1),false));
-            if(masks!=null) foreach(var shadow in masks)
+            if(group!=null) foreach(var shadow in group.masks)
             {
-                if(shadow.SourceId!=id) continue;
                 if(shadow.Mask==null || !float.IsFinite(shadow.Opacity) || shadow.Opacity<0 || shadow.Opacity>1 || shadow.WorldBounds.width<=0 || shadow.WorldBounds.height<=0)
-                    throw new ArgumentException($"Некорректная маска тени источника {id}.");
+                    throw new ArgumentException($"Некорректная маска тени источника {group.SourceId}.");
                 block.Clear();block.SetTexture("_MainTex",shadow.Mask);block.SetVector("_SpriteUvRect",new Vector4(0,0,1,1));block.SetFloat("_OccluderOpacity",shadow.Opacity);
                 var bounds=shadow.WorldBounds;
                 commands.DrawMesh(quad,Matrix4x4.TRS(new Vector3(bounds.x,bounds.y,0),Quaternion.identity,new Vector3(bounds.width,bounds.height,1)),maskMaterial,0,ShadowMaskPass,block);
@@ -267,8 +254,16 @@ namespace Remains.Presentation
         private void AddWorldLight(WorldLightFields.Field field,WorldLightEmission emission)
         {
             var world=WorldArea;var b=field.World;float sx=front.width/world.width,sy=front.height/world.height;
-            int x0=Mathf.Clamp(Mathf.FloorToInt((b.xMin-world.xMin)*sx),0,front.width),y0=Mathf.Clamp(Mathf.FloorToInt((b.yMin-world.yMin)*sy),0,front.height);
-            int x1=Mathf.Clamp(Mathf.CeilToInt((b.xMax-world.xMin)*sx),0,front.width),y1=Mathf.Clamp(Mathf.CeilToInt((b.yMax-world.yMin)*sy),0,front.height);
+            var clip=b;
+            // The texture reserves both legs of a bounce. Only composite the remaining range.
+            if(emission.Incident.z>0)
+            {
+                float radius=emission.Reach+light.Scene.Texel;
+                clip=Rect.MinMaxRect(emission.Bounds.xMin-radius,emission.Bounds.yMin-radius,
+                    emission.Bounds.xMax+radius,emission.Bounds.yMax+radius);
+            }
+            int x0=Mathf.Clamp(Mathf.FloorToInt((clip.xMin-world.xMin)*sx),0,front.width),y0=Mathf.Clamp(Mathf.FloorToInt((clip.yMin-world.yMin)*sy),0,front.height);
+            int x1=Mathf.Clamp(Mathf.CeilToInt((clip.xMax-world.xMin)*sx),0,front.width),y1=Mathf.Clamp(Mathf.CeilToInt((clip.yMax-world.yMin)*sy),0,front.height);
             if(x1<=x0 || y1<=y0)return;int kernel=worldLightKernel;
             compute.SetTexture(kernel,"_Front",front);compute.SetTexture(kernel,"_Back",back);compute.SetTexture(kernel,"_Mask",mask);compute.SetTexture(kernel,"_FieldIn",field.Texture);
             compute.SetInts("_OutputSize",front.width,front.height);compute.SetInts("_Clip",x0,y0,x1,y1);

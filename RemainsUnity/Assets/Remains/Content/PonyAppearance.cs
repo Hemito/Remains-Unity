@@ -23,8 +23,9 @@ namespace Remains.Content
             if(value==null) return;
             value.Validate(context);
             var library=PonyAnimationData.Library??throw new InvalidOperationException("Каталог внешности не подготовлен.");
-            if(value.hairStyle>library.hairStyles || value.eyeStyle>library.eyeStyles)
-                throw new InvalidOperationException($"Внешность {context}: формы отсутствуют в каталоге, hair={value.hairStyle}/{library.hairStyles}, eyes={value.eyeStyle}/{library.eyeStyles}.");
+            int maxHair=value.version==1?library.hairStyles:RaiderHair.Last;
+            if(value.hairStyle>maxHair || value.eyeStyle>library.eyeStyles)
+                throw new InvalidOperationException($"Внешность {context}: формы отсутствуют в каталоге, hair={value.hairStyle}/{maxHair}, eyes={value.eyeStyle}/{library.eyeStyles}.");
             if(!PonyHeadCatalog.TryGet(value.headStyleId,out _))
                 throw new InvalidOperationException($"Внешность {context}: форма головы отсутствует в каталоге, head={value.headStyleId}, source={PonyHeadCatalog.Resource}.");
         }

@@ -165,6 +165,12 @@ namespace Remains.Persistence
                 throw new System.IO.InvalidDataException(
                     "Некорректные часы восстановительного снимка: мир="+world.worldId+". "+error.Message,error);
             }
+            try {WallBlockState.ValidateWorld(world);}
+            catch(InvalidOperationException error)
+            {
+                throw new System.IO.InvalidDataException("Некорректные разрушаемые блоки снимка: мир="+world.worldId+". "+error.Message,error);
+            }
+            PaintPage.ValidateWorld(world);
             try {MechanismPersistence.ValidateWorld(world);}
             catch(InvalidOperationException error)
             {

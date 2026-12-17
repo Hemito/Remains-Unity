@@ -33,13 +33,38 @@ namespace Remains.Persistence
         }
         public void EnsureWorldLibrary(System.Threading.CancellationToken cancellation=default)=>migration?.Ensure(cancellation);
 
-        public WorldState LoadWorld(bool prepareForPlay=true)
+        // The lobby and server inspect one isolated graph. Only the matching file
+        // may supply migration backups, and only one live session can take this graph.
+        public sealed class Selection
+        {
+            public RecoverySnapshot Snapshot {get;}
+            private WorldState state;
+            public Selection(RecoverySnapshot snapshot)
+            {
+                Snapshot=snapshot??throw new ArgumentNullException(nameof(snapshot));
+                state=snapshot.CreateLiveWorld();
+            }
+            public Remains.Content.ContentManifest Content=>State.weaponContent?.Copy();
+            private WorldState State=>state??throw new InvalidOperationException("Состояние выбранного мира уже передано игре.");
+            internal WorldState Take(string path)
+            {
+                var world=State;
+                if(!File.Exists(path) || !Snapshot.MatchesFile(path))
+                    throw new InvalidDataException($"Выбранный мир изменился до запуска: {path}, снимок {Snapshot.Id}.");
+                state=null;
+                return world;
+            }
+        }
+
+        public WorldState LoadWorld(bool prepareForPlay=true)=>LoadWorld(prepareForPlay,null);
+        public WorldState LoadSelection(Selection selection)=>LoadWorld(true,selection??throw new ArgumentNullException(nameof(selection)));
+        private WorldState LoadWorld(bool prepareForPlay,Selection selection)
         {
             EnsureWorldLibrary();
             using var access=SaveAccess.Enter(WorldDirectoryPath);
             string path = Path.Combine(WorldDirectoryPath, "world.json");
-            if (!File.Exists(path)) return null;
-            var world = JsonUtility.FromJson<WorldState>(File.ReadAllText(path));
+            if (selection==null && !File.Exists(path)) return null;
+            var world = selection!=null?selection.Take(path):JsonUtility.FromJson<WorldState>(File.ReadAllText(path));
             if (world == null || world.schema != 1) throw new InvalidDataException($"Неподдерживаемый сейв: {path}");
             if(!prepareForPlay) return world;
             world.containers ??= new List<ContainerState>();
@@ -111,12 +136,14 @@ namespace Remains.Persistence
             SaveRecovery(snapshot);return snapshot;
         }
 
-        public RecoverySnapshot SelectedSnapshot()
+        public RecoverySnapshot SelectedSnapshot()=>SelectedSnapshot(null);
+        public RecoverySnapshot SelectedSnapshot(RecoverySnapshot candidate)
         {
             EnsureWorldLibrary();
             using var access=SaveAccess.Enter(WorldDirectoryPath);
             string path=Path.Combine(WorldDirectoryPath,"world.json");
-            return File.Exists(path)?new RecoverySnapshot(File.ReadAllText(path)):null;
+            if(!File.Exists(path))return null;
+            return candidate!=null && candidate.MatchesFile(path)?candidate:new RecoverySnapshot(File.ReadAllText(path));
         }
 
         public List<RecoverySnapshot> Continuations()
@@ -135,7 +162,7 @@ namespace Remains.Persistence
             return copies;
         }
 
-        public void SelectContinuation(RecoverySnapshot snapshot) => SaveRecovery(snapshot);
+        public void SelectContinuation(RecoverySnapshot snapshot) => SaveRecovery(snapshot,snapshot);
         // Browsing must remain possible when the active file is corrupt. Loading stays strict.
         public RecoverySnapshot SelectedSnapshotForListing()
         {
@@ -144,7 +171,8 @@ namespace Remains.Persistence
             {Debug.LogWarning($"Выбранное сохранение не показано в списке: {WorldDirectoryPath}/world.json. {error.Message}");return null;}
         }
 
-        public void SaveRecovery(RecoverySnapshot snapshot)
+        public void SaveRecovery(RecoverySnapshot snapshot)=>SaveRecovery(snapshot,null);
+        private void SaveRecovery(RecoverySnapshot snapshot,RecoverySnapshot candidate)
         {
             _=snapshot.Manifest;
             EnsureWorldLibrary();
@@ -161,26 +189,33 @@ namespace Remains.Persistence
                     throw new InvalidDataException($"Повреждён архив снимка: {path}.");
             }
             else {WriteWorld(archive,snapshot);written.Add((archive,snapshot));PruneArchive(snapshot.WorldId,removed);}
-            PreserveExistingWorld("world.json",written);
-            PreserveExistingWorld(Path.Combine("Worlds",snapshot.WorldId+".json"),written);
             string flat=Path.Combine("Worlds",snapshot.WorldId+".json");
-            WriteWorld(flat,snapshot);RememberWorldFile(flat,snapshot);written.Add((flat,snapshot));
-            WriteWorld("world.json",snapshot);RememberWorldFile("world.json",snapshot);written.Add(("world.json",snapshot));
+            bool keepActive=PreserveExistingWorld("world.json",written,candidate);
+            bool keepFlat=PreserveExistingWorld(flat,written,candidate);
+            if(!keepFlat)WriteWorld(flat,snapshot);
+            RememberWorldFile(flat,snapshot);written.Add((flat,snapshot));
+            if(!keepActive)WriteWorld("world.json",snapshot);
+            RememberWorldFile("world.json",snapshot);written.Add(("world.json",snapshot));
             Catalog.UpdateWritten(written,removed,initializeEmpty);
         }
 
-        private void PreserveExistingWorld(string filename,List<(string File,RecoverySnapshot Snapshot)> written)
+        // Only a continuation with identical file bytes may keep its existing file.
+        // The archive has already been checked and the catalog is refreshed in either case.
+        private bool PreserveExistingWorld(string filename,List<(string File,RecoverySnapshot Snapshot)> written,RecoverySnapshot candidate)
         {
             string path=Path.Combine(WorldDirectoryPath,filename);
-            if(!File.Exists(path)) return;
+            if(!File.Exists(path)) return false;
             RecoverySnapshot previous;
             try
             {
                 var info=new FileInfo(path);
                 var known=filename=="world.json"?knownActive:knownFlat;
                 // The file this store last wrote: identified by its bytes' hash, without reading it into a string.
-                if(known!=null && string.Equals(known.path,SavePath.Absolute(path),StringComparison.OrdinalIgnoreCase) &&
-                    known.length==info.Length && known.ticks==info.LastWriteTimeUtc.Ticks && TextSha256.OfFile(path)==known.snapshot.Id)
+                bool comparable=known!=null && string.Equals(known.path,SavePath.Absolute(path),StringComparison.OrdinalIgnoreCase) &&
+                    known.length==info.Length && known.ticks==info.LastWriteTimeUtc.Ticks;
+                string hash=candidate!=null || comparable?TextSha256.OfFile(path):null;
+                if(candidate!=null && hash==candidate.Id)return true;
+                if(comparable && hash==known.snapshot.Id)
                 {previous=known.snapshot;ReusedWorldPayloads++;}
                 else previous=new RecoverySnapshot(File.ReadAllText(path));
             }
@@ -188,10 +223,11 @@ namespace Remains.Persistence
             {
                 string backup=PreserveSource(filename);
                 Debug.LogWarning($"Повреждённое сохранение сохранено перед заменой: source={path}, backup={backup}. {error.Message}");
-                return;
+                return false;
             }
             string archive=Path.Combine("Worlds",previous.WorldId,"Snapshots",previous.Id+".json");
             if(!File.Exists(Path.Combine(WorldDirectoryPath,archive))) {WriteWorld(archive,previous);written.Add((archive,previous));}
+            return false;
         }
         // Archive rotation (2026-10-14): every checkpoint (3 s and shared actions) is a distinct ~1.25 MB payload, and
         // keeping all of them grew a factory world to 1.2 GB. The newest ArchiveKept copies of the world stay; the
@@ -229,6 +265,7 @@ namespace Remains.Persistence
         {
             if(actor==null) throw new ArgumentNullException(nameof(actor));
             Remains.Content.PonyAppearance.ValidateSettings(actor.appearance,actor.id);
+            actor.progression?.Validate();
             var saved=actor.Copy();
             CosmeticEquipment.Validate(saved);
             ContentProvenance.Record(ref saved.weaponContent,ref saved.weaponContentHistory);

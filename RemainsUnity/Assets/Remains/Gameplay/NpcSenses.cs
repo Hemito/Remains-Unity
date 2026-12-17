@@ -10,9 +10,15 @@ namespace Remains.Gameplay
     public sealed class NpcSenses
     {
         private readonly CoopSession session;
+        private static readonly bool traceHearing=Array.IndexOf(Environment.GetCommandLineArgs(),"-remainsHearing")>=0;
         private readonly SimulationGeometry geometry;
         private readonly Dictionary<string,NpcPerception> policies=new(StringComparer.Ordinal);
         private readonly Dictionary<string,float> elapsed=new(StringComparer.Ordinal);
+        private readonly Dictionary<string,(string level,int lifecycle,double expires)> reveals=new(StringComparer.Ordinal);
+        private IReadOnlyCollection<PropState> heldProps;
+        private readonly HashSet<(string level,string owner)> propHolders=new();
+        private readonly HashSet<(string level,string actor)> throwableHolders=new();
+        private const float RevealDecayPerSecond=150f; // Unit: five points per source tick at 30 Hz.
         private readonly HashSet<string> noLightWarned=new(StringComparer.Ordinal);
         private readonly Func<ActorState,float> brightness;
         // How lit a point of a level is on this computer, null without the light of that level.
@@ -31,7 +37,10 @@ namespace Remains.Gameplay
             string world=session.World?.worldId,owner=session.LocalOwner;
             bool same=initialized && reconciledWorld==world && reconciledOwner==owner;
             initialized=true;reconciledWorld=world;reconciledOwner=owner;
-            if(!same) elapsed.Clear();
+            if(!same) {elapsed.Clear();reveals.Clear();}
+            heldProps=session.HeldBodiesForRefresh();
+            if(!same || session.LastChange.Any(WorldChangeKind.Skeleton|WorldChangeKind.Mines))
+                ReconcileThrowableHolders(session.World);
             if(same && session.World!=null && session.LastChangedParts!=null && !session.LastChange.Any(WorldChangeKind.Identity))
             {
                 foreach(string part in session.LastChangedParts)
@@ -54,13 +63,70 @@ namespace Remains.Gameplay
             foreach(var actor in session.World.actors)
                 PreparePolicy(actor);
         }
+        private void ReconcileThrowableHolders(WorldState world)
+        {
+            throwableHolders.Clear();
+            if(world==null) return;
+            foreach(var mine in world.mines)
+                if(mine.holder!=null) throwableHolders.Add((mine.level,mine.holder));
+            foreach(var grenade in world.grenades)
+                if(grenade.holder!=null) throwableHolders.Add((grenade.level,grenade.holder));
+        }
+
+        public void UpdatePlayerReveal(IReadOnlyList<ActorState> players)
+        {
+            propHolders.Clear();
+            foreach(var prop in heldProps)
+                if(prop.held && prop.movable && prop.hasPhysicalBody && prop.owner!=null)
+                    propHolders.Add((prop.level,prop.owner));
+            foreach(var player in players)
+            {
+                float reveal=MovementReveal(player.vx,player.vy);
+                if(reveal>0f && EquippedArmorProtection.Profile(player) is { } armor)
+                    reveal=MovementReveal(player.vx,player.vy,armor.Sneak);
+                if(HasObjectHold(player)) reveal=Mathf.Max(reveal,200f);
+                if(reveal>0f) RaiseReveal(player,reveal);
+            }
+        }
+
+        private bool HasObjectHold(ActorState player)
+            =>player.connected && !player.down && (propHolders.Contains((player.level,player.owner)) ||
+                throwableHolders.Contains((player.level,player.id)));
+
+        public static float MovementReveal(float vx,float vy,float armorSneak=0f)
+        {
+            const float threshold=10f*30f/50f;
+            return Mathf.Abs(vx)>threshold || Mathf.Abs(vy)>threshold?200f*(1f-armorSneak):0f;
+        }
+
+        public void UpdateBodyHoldReveal(ActorState body)
+        {
+            var holder=BodyRevealSource(session.World,body);
+            if(holder!=null) RaiseReveal(holder,200f);
+        }
+
+        public static ActorState BodyRevealSource(WorldState world,ActorState body)
+        {
+            if(!ActorHoldRules.Active(body) || !ActorPresence.IsPresent(body)) return null;
+            var holder=world.Find(body.hold.holder);
+            return holder!=null && holder.player && holder.connected && !holder.down && holder.level==body.level
+                ? holder : null;
+        }
+
+        private void RaiseReveal(ActorState source,float amount)
+        {
+            if(session.Pause.IsPaused(source.level) || !session.LevelTime.HasLocal(source.level)) return;
+            double expiry=session.LevelTime.ReadLocal(source.level)+Mathf.Max(amount,CurrentReveal(source))/RevealDecayPerSecond;
+            reveals[source.id]=(source.level,source.lifecycleSequence,expiry);
+        }
         private void PreparePolicy(ActorState actor)
         {
             if(actor==null || actor.player || policies.ContainsKey(actor.actorType)) return;
             var definition=ActorTypes.Get(actor.actorType);
             if(definition.combatAi) policies.Add(definition.id,new NpcPerception(definition.perception));
         }
-        public void Step(ActorState actor,float dt,IReadOnlyList<ActorState> players=null)
+        private readonly List<ActorState> nearby=new();
+        public void Step(ActorState actor,float dt,IReadOnlyList<ActorState> players=null,ActorFrameIndex index=null)
         {
             elapsed.TryGetValue(actor.id,out float seconds);seconds+=dt;
             if(seconds<.1f) {elapsed[actor.id]=seconds;return;}
@@ -68,10 +134,24 @@ namespace Remains.Gameplay
             if(!policies.TryGetValue(actor.actorType,out var perception))
                 throw new InvalidOperationException($"Нет политики восприятия: actor={actor.id}, type={actor.actorType}.");
             string previous=actor.target;
+            bool knewPosition=actor.perception.hasKnownPosition;
             var room=geometry.Get(actor.level);
+            if(actor.turretControl==TurretControl.Allied)
+            {
+                if(index==null) throw new InvalidOperationException("Нет индекса целей турели "+actor.id);
+                index.NearbyNpcs(actor,ActorTypes.Get(actor.actorType).perception.sightDistance,nearby);
+                players=nearby;
+            }
             perception.Step(actor,actor.perception,players??session.World.actors,(from,to)=>RoomVisibility.Clear(room,from,to),seconds,
-                NpcCreatureBehaviours.Mechanical(ActorTypes.Get(actor.actorType).behavior)?null:brightness);
-            if(previous!=actor.target) {actor.revision++;session.PublishActor(actor);}
+                NpcCreatureBehaviours.Mechanical(ActorTypes.Get(actor.actorType).behavior)?null:brightness,
+                (subject,distance)=>
+                {
+                    float radius=ProgressionCatalog.Original.FootstepNoiseRadius(subject.progression,subject.vx);
+                    return radius>0f && distance<=radius*radius &&
+                        ActorTerrainMotion.Supported(room,Anatomy.Movement(subject),subject.Position)?radius:0f;
+                },CurrentReveal,room.TurretSightScale(actor));
+            if(previous!=actor.target || knewPosition!=actor.perception.hasKnownPosition)
+            {actor.revision++;session.PublishActor(actor);}
         }
         // The owner of an NPC plays near it, so its computer has that light. Without it the NPC sees as in full light.
         private float Brightness(ActorState subject)
@@ -95,13 +175,36 @@ namespace Remains.Gameplay
             // A volley is one sound: its pellets leave from one point (attack.volley names the first shot).
             if(attack.volley!=null || source==null || !source.player || !source.connected || session.Pause.IsPaused(attack.level) ||
                 WeaponCatalog.Get(attack.weapon).projectileSpeed<=0) return;
-            foreach(var actor in session.World.actors)
+            float reveal=ProgressionCatalog.Original.ShotReveal(attack.weapon);
+            if(reveal>0f && source.level==attack.level) RaiseReveal(source,reveal);
+            EmitNoise(attack.id,attack.level,new Vector2(attack.originX,attack.originY),false);
+        }
+
+        public void EmitNoise(string eventId,string level,Vector2 origin,bool siren,IReadOnlyList<ActorState> listeners=null,bool laser=false)
+        {
+            var room=geometry.Find(level);
+            if(room==null) return; // No active simulation on this level.
+            foreach(var actor in listeners??session.World.actors)
             {
-                if(actor.player || actor.owner!=session.LocalOwner || !policies.TryGetValue(actor.actorType,out var perception)) continue;
-                // This prototype knows the emitted sound's point, never the hidden player's subsequent position.
-                if(perception.Hear(actor,actor.perception,attack.level,new Vector2(attack.originX,attack.originY)))
-                {actor.revision++;session.PublishActor(actor);}
+                if(actor.player || actor.level!=level || actor.owner!=session.LocalOwner ||
+                    !policies.TryGetValue(actor.actorType,out var perception)) continue;
+                var result=perception.ListenToBroadcast(room,actor,eventId,level,origin,siren,laser);
+                if(traceHearing)
+                    Debug.Log($"Слух NPC: событие={eventId}, уровень={level}, слушатель={actor.id}, тип={actor.actorType}, расстояние={Vector2.Distance(origin,actor.Position):F2}, результат={result}.");
+                if(result==HearingResult.New) {actor.revision++;session.PublishActor(actor);}
             }
+        }
+
+        private float CurrentReveal(ActorState source)
+        {
+            if(!reveals.TryGetValue(source.id,out var reveal)) return 0f;
+            if(reveal.level==source.level && reveal.lifecycle==source.lifecycleSequence && session.LevelTime.HasLocal(source.level))
+            {
+                double seconds=reveal.expires-session.LevelTime.ReadLocal(source.level);
+                if(seconds>0d) return (float)(seconds*RevealDecayPerSecond);
+            }
+            reveals.Remove(source.id);
+            return 0f;
         }
     }
 }

@@ -39,8 +39,16 @@ namespace Remains.Presentation
         public bool TryGet(string id,out Sprite sprite)
         {
             sprite=null;if(id==null)return false;
+            id=Remains.Domain.ModelParts.Artwork(id);
             if(sprites.TryGetValue(id,out sprite))return true;
-            if(!WeaponArtwork.TryGet(id,out sprite) && !exported.TryIcon(id,0,out sprite))return false;
+            if(id=="item:tlevit" && sprites.TryGetValue("tlevit",out sprite))return true;
+            if(!WeaponArtwork.TryGet(id,out sprite) && !exported.TryIcon(id,0,out sprite))
+            {
+                string category=id.StartsWith("item:potion_",StringComparison.Ordinal)?"item:potion_stim":
+                    id=="item:rollup"?"item:cigars":id=="item:detoxin"?"item:medx":null;
+                if(category==null || !exported.TryIcon(category,0,out sprite)) return false;
+                if(missing.Add(id)) Debug.LogWarning($"Нет собственного кадра {id}, показан значок категории {category}.");
+            }
             SpriteArtworkMaterial.Prepare(sprite);sprites.Add(id,sprite);return true;
         }
         public Sprite Require(string id)=>TryGet(id,out var sprite)?sprite:

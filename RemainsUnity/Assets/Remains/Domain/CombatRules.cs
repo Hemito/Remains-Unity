@@ -4,6 +4,67 @@ using Remains.Content;
 
 namespace Remains.Domain
 {
+    [System.Serializable]
+    public struct ProjectileAccuracyProfile
+    {
+        public float precision,nearRange,originX,originY;
+    }
+
+    [System.Serializable]
+    public struct WeaponImpactProfile
+    {
+        public float knockback,stunSeconds;
+    }
+
+    public static class ProjectileAccuracy
+    {
+        private const float SourcePixelsPerMetre=50f;
+
+        // Bullet.accuracy and Unit.udarBullet. Distances travel in world metres,
+        // while the imported prec and antiprec values are in source pixels.
+        public static float HitChance(float precision,float nearRange,float traveledMetres,float dexterity,float extraDexterity=0f)
+        {
+            if(dexterity<=0f || precision<=0f) return 1f;
+            float distance=traveledMetres*SourcePixelsPerMetre;
+            float accuracy=nearRange>0f && distance<nearRange
+                ? .25f+.75f*distance/nearRange
+                : distance>0f?precision/distance:float.PositiveInfinity;
+            return Mathf.Clamp01(accuracy/(dexterity+extraDexterity+.05f));
+        }
+
+        public static bool AllowsContact(AttackEvent attack,ActorState target,float fraction)
+            =>!attack.projectileAccuracy.HasValue || AllowsContact(attack,target.id,fraction,
+                ProgressionCatalog.Original.TargetDexterity(target));
+
+        public static bool AllowsContact(AttackEvent attack,string targetId,float fraction,float dexterity)
+        {
+            if(attack.projectileAccuracy is not { } accuracy) return true;
+            var contact=Vector2.Lerp(attack.Origin,attack.End,fraction);
+            float traveled=Vector2.Distance(new Vector2(accuracy.originX,accuracy.originY),contact);
+            float chance=HitChance(accuracy.precision,accuracy.nearRange,traveled,dexterity);
+            return EquippedArmorProtection.Roll("projectile-accuracy-v1",attack.id,targetId)<chance;
+        }
+
+        public static float ShooterMultiplier(float vx,float vy,bool grounded,bool facingBack,bool bypass,
+            float runPenalty,float jumpPenalty,float backPenalty,float stayBonus)
+        {
+            if(bypass) return 1f;
+            const float SourceTickSpeed=30f/SourcePixelsPerMetre;
+            float multiplier=1f;
+            if(Mathf.Abs(vx)>10f*SourceTickSpeed || Mathf.Abs(vy)>10f*SourceTickSpeed) multiplier*=1f-runPenalty;
+            if(!grounded) multiplier*=1f-jumpPenalty;
+            else if(Mathf.Abs(vx)<SourceTickSpeed) multiplier*=1f+stayBonus;
+            if(facingBack) multiplier*=1f-backPenalty;
+            return multiplier;
+        }
+    }
+
+    [System.Serializable]
+    public struct CriticalHitProfile
+    {
+        public float chance,multiplier;
+    }
+
     public interface IDamageRule
     {
         float Calculate(string weapon, float contactSpeed);
@@ -21,6 +82,7 @@ namespace Remains.Domain
     public sealed class DamageReceiver
     {
         public event System.Action<DamageResult> Applied;
+        public System.Func<string,double> LevelSeconds {get;set;}
         private readonly IDamageRule rules;
         private readonly IKnockdownRule knockdown;
         private readonly IHitProtectionRule protection;
@@ -44,15 +106,121 @@ namespace Remains.Domain
             bool naturalContact=NpcNaturalAttack.IsNatural(attack);
             if(naturalContact) NpcNaturalAttack.ValidateEvent(attack);
             if(naturalContact && actor.id!=attack.naturalAttackTarget) return false;
+            if(DashEvades(actor,attack,naturalContact)) return RecordMiss(actor,attack.id);
+            string region=null;
+            if(attack.projectileAccuracy.HasValue)
+            {
+                region=Anatomy.Contact(actor,attack,out float fraction);
+                if(region==null)
+                {
+                    // The owner may receive an already accepted contact after the target moved.
+                    var segment=attack.End-attack.Origin;
+                    fraction=segment.sqrMagnitude>0f
+                        ? Mathf.Clamp01(Vector2.Dot(actor.Position-attack.Origin,segment)/segment.sqrMagnitude):0f;
+                }
+                if(!ProjectileAccuracy.AllowsContact(attack,actor,fraction))
+                    return RecordMiss(actor,attack.id);
+            }
             float amount=naturalContact?natural.Calculate(attack.naturalAttackType)*(1+attack.naturalAttackVariation):rules.Calculate(attack.weapon,attack.speed);
-            if(Remains.Content.WeaponCatalog.IsExplosive(attack.weapon))
-                amount=ExplosionRules.Damage(amount,Remains.Content.WeaponCatalog.Get(attack.weapon).range,
+            if(amount>0 || naturalContact || !WeaponCatalog.Contains(attack.weapon) || string.IsNullOrEmpty(WeaponCatalog.Get(attack.weapon).impactBlast))
+                amount+=attack.progressionFlatDamage??0f;
+            if(WeaponCatalog.IsExplosive(attack.weapon))
+            {
+                amount=ExplosionRules.Damage(amount,ExplosionRules.Radius(attack),
                     blastDistance??Anatomy.BlastDistance(actor,attack.End),attack.id,actor.id);
+                if(attack.sourcePlayer && actor.player && actor.progression!=null)
+                    amount*=ProgressionCatalog.Original.FriendlyExplosionDamageScale(actor.progression);
+            }
+            var variant=AmmoVariants.Find(attack.ammoVariant);
+            amount*=variant?.damage??1;
+            if(variant?.retained>0 && attack.precedingContacts>0)amount*=Mathf.Pow(variant.retained,attack.precedingContacts);
             amount*=FactoryEnemyScaling.AttackFactor(attack);
+            amount*=attack.progressionDamageMultiplier??1;
             if(float.IsNaN(amount) || float.IsInfinity(amount) || amount<0)
                 throw new System.InvalidOperationException($"Правило урона вернуло некорректное значение: actor={actor.id}, attack={attack.id}, damage={amount}.");
-            amount=protection.Resolve(actor,attack,amount);
-            return ApplyAmount(actor,attack.id,amount,naturalContact:naturalContact);
+            amount=protection is TypeHitProtectionRule typed
+                ?typed.ResolveAccepted(actor,attack,amount):protection.Resolve(actor,attack,amount);
+            if(attack.criticalHit is { } critical &&
+                EquippedArmorProtection.Roll("critical-hit-v1",attack.id,actor.id)<critical.chance)
+                amount*=critical.multiplier;
+            if(attack.sneakCriticalHit) amount*=2f;
+            if(attack.disintegrationChance is float chance && amount>0f && previousHealth<=amount*10f &&
+                DamageTypes.Of(attack) is (DamageTypes.Laser or DamageTypes.Plasma) &&
+                EquippedArmorProtection.Roll("disintegration-v1",attack.id,actor.id)<chance)
+                amount*=12f;
+            if(attack.weaponImpact is { } impact && amount>0f)
+            {
+                impact.knockback*=variant?.knock??1;
+                ApplyWeaponImpact(actor,attack,impact,amount);
+            }
+            if(!naturalContact && amount>0 && amount<actor.health && WeaponCatalog.Contains(attack.weapon))
+            {
+                var effect=WeaponCatalog.Get(attack.weapon);
+                if(effect.freezeSeconds>0) actor.stunRemaining=Mathf.Max(actor.stunRemaining,effect.freezeSeconds);
+                if(effect.acidPulses>1 || effect.igniteChance>0 || variant?.fire>0)
+                {
+                    if(LevelSeconds==null) throw new System.InvalidOperationException("Не подключены часы уровня для эффекта "+attack.weapon);
+                    var now=LevelSeconds(actor.level);
+                    if(effect.acidPulses>1)
+                    {
+                        actor.pulseDamageType=effect.damageType;
+                        actor.acidLevel=actor.level;
+                        actor.acidNext=now+1d/3;
+                        actor.acidPulses=effect.acidPulses-1;
+                        actor.acidDamage=Mathf.Min(amount,effect.damage);
+                    }
+                    if(variant?.fire>0)FireRules.IgniteActor(actor,now,7,variant.fire);
+                    else if(effect.igniteChance>0 && EquippedArmorProtection.Roll("ignite-v1",attack.id,actor.id)<effect.igniteChance)
+                        FireRules.IgniteActor(actor,now,7,effect.damage);
+                }
+            }
+            string type=actor.player && amount>0?DamageTypes.Of(attack):null;
+            if(type!=null && type!=DamageTypes.Explosion && !blastDistance.HasValue && !naturalContact)
+                region??=Anatomy.Contact(actor,attack.Origin,attack.End,attack.radius,out _);
+            else region=null;
+            return ApplyAmount(actor,attack.id,amount,naturalContact:naturalContact,damageType:type,region:region);
+        }
+
+        private static bool DashEvades(ActorState actor,AttackEvent attack,bool naturalContact)
+        {
+            float evasion=(PlayerStamina.DashEvasionActive(actor)?1f:0f)+Stimulants.Add(actor.progression,"dodgePlus");
+            if(evasion<=0) return false;
+            if(naturalContact)
+            {
+                float chance=evasion-NpcNaturalAttack.Definition(attack.naturalAttackType).bypassDodge;
+                return chance>=1 || chance>0 && EquippedArmorProtection.Roll("dash-contact-dodge-v1",attack.id,actor.id)<chance;
+            }
+            // WClub sets Bullet.tipBullet=1. WKick and ordinary projectiles leave it at zero.
+            return WeaponCatalog.Get(attack.weapon) is {meleeMotion:not null,projectileSpeed:<=0} &&
+                (evasion>=1 || EquippedArmorProtection.Roll("meal-contact-dodge-v1",attack.id,actor.id)<evasion);
+        }
+
+        private static bool RecordMiss(ActorState actor,string attackId)
+        {
+            actor.resolvedAttacks.Add(attackId);
+            actor.revision++;
+            return true;
+        }
+
+        private static void ApplyWeaponImpact(ActorState actor,AttackEvent attack,WeaponImpactProfile impact,float damage)
+        {
+            var type=ActorTypes.Get(actor.actorType);
+            if(impact.knockback>0f && type.bodyMassKg>0f && !NpcCreatureBehaviours.Immobile(type.behavior))
+            {
+                float massFactor=Mathf.Min(3f,(.8f+.4f*(float)EquippedArmorProtection.Roll("weapon-impulse-v1",attack.id,actor.id))
+                    *50f/type.bodyMassKg);
+                actor.Velocity+=(attack.End-attack.Origin).normalized*(impact.knockback*.6f*massFactor);
+                actor.climbing=false;
+            }
+            if(impact.stunSeconds<=0f || actor.down || damage>=actor.health ||
+                type.hitMaterial=="metal" || (!actor.player && ProgressionCatalog.Original.IsRobotActorType(actor.actorType)))
+                return;
+            float maximum=ProgressionCatalog.Original.WeaponStunHealth(actor);
+            if(maximum>0f && EquippedArmorProtection.Roll("weapon-stun-v1",attack.id,actor.id)<damage/maximum)
+            {
+                actor.stunRemaining=Mathf.Max(actor.stunRemaining,impact.stunSeconds);
+                if(!actor.player && actor.attackBusy) NpcAttackRules.Cancel(actor);
+            }
         }
         public bool ApplyPhysical(ActorState actor,PropImpactContact contact)
         {
@@ -61,9 +229,14 @@ namespace Remains.Domain
                 actor.lifecycleSequence!=contact.lifecycle || actor.health<=0 || actor.resolvedAttacks.Contains(contact.id)) return false;
             if(protection is not IPhysicalHitProtectionRule physical)
                 throw new System.InvalidOperationException("Правило защиты не поддерживает физический контакт Box: "+actor.id);
-            float amount=protection is IPhysicalContactProtectionRule typed?typed.ResolvePhysicalContact(actor,contact):physical.ResolvePhysical(actor,contact.damage);
+            float amount=protection switch
+            {
+                TypeHitProtectionRule builtIn=>builtIn.ResolveAcceptedContact(actor,DamageTypes.Physical,contact.damage,contact.id),
+                IPhysicalContactProtectionRule typed=>typed.ResolvePhysicalContact(actor,contact),
+                _=>physical.ResolvePhysical(actor,contact.damage)
+            };
             // Capture body placement before momentum changes and possible knockdown, just as ordinary damage does.
-            bool applied=ApplyAmount(actor,contact.id,amount);
+            bool applied=ApplyAmount(actor,contact.id,amount,damageType:DamageTypes.Physical);
             if(applied)
             {
                 if(!contact.targetFixed) {actor.vx=contact.targetVx;actor.vy=contact.targetVy;actor.climbing=false;}
@@ -83,7 +256,9 @@ namespace Remains.Domain
                 throw new System.InvalidOperationException($"Некорректный урон контакта: actor={actor.id}, contact={contactId}, damage={amount}.");
             if(protection is not ITypedContactProtectionRule typed)
                 throw new System.InvalidOperationException("Правило защиты не поддерживает типизированный контакт: "+actor.id);
-            return ApplyAmount(actor,contactId,typed.ResolveContact(actor,damageType,amount,contactId));
+            float resolved=typed is TypeHitProtectionRule builtIn?builtIn.ResolveAcceptedContact(actor,damageType,amount,contactId):
+                typed.ResolveContact(actor,damageType,amount,contactId);
+            return ApplyAmount(actor,contactId,resolved,damageType:damageType);
         }
         // A creature destroying itself (UnitMsp.control → die() next to its target): its remaining health, no protection;
         // the death then takes the ordinary accepted path (death voice, its deathExplosion).
@@ -91,6 +266,21 @@ namespace Remains.Domain
         {
             if(actor==null || actor.player || actor.down || actor.health<=0 || string.IsNullOrWhiteSpace(id) || actor.resolvedAttacks.Contains(id)) return false;
             return ApplyAmount(actor,id,actor.health);
+        }
+        internal void PoisonTick(ActorState actor,float amount)
+        {
+            if(protection is not ITypedContactProtectionRule typed)
+                throw new System.InvalidOperationException("Правило защиты не поддерживает отравление "+actor.id);
+            string id="poison:"+actor.id+":"+(actor.damageSequence+1);
+            float loss=typed.ResolveContact(actor,DamageTypes.Poison,amount,id);
+            ApplyAmount(actor,id,loss,record:false,damageType:DamageTypes.Poison);
+        }
+
+        public bool Suffocate(ActorState actor,float seconds)
+        {
+            if(!actor.player || actor.down || actor.health<=0 || seconds<=0)return false;
+            float loss=PlayerRadiation.FullHealth(actor)*(30f/500f)*seconds;
+            return ApplyAmount(actor,"suffocation:"+actor.id+":"+(actor.damageSequence+1),loss,record:false);
         }
         // A player's health above its radiation limit (PlayerRadiation.HealthLimit) drops to it, as the loss of a hit
         // (knockdown at 0) but with no attack to record: the owner calls it as the radiation grows.
@@ -100,15 +290,17 @@ namespace Remains.Domain
             float limit=PlayerRadiation.HealthLimit(actor);
             return actor.health>limit && ApplyAmount(actor,"radiation:"+actor.id+":"+(actor.damageSequence+1),actor.health-limit,record:false);
         }
-        private bool ApplyAmount(ActorState actor,string attackId,float amount,bool record=true,bool naturalContact=false)
+        private bool ApplyAmount(ActorState actor,string attackId,float amount,bool record=true,bool naturalContact=false,string damageType=null,string region=null)
         {
             var bodyPosition=actor.BodyPosition;float previousHealth=actor.health;bool previouslyDown=actor.down;
             if(!float.IsFinite(amount) || amount<0)
                 throw new System.InvalidOperationException($"Правило защиты вернуло некорректный урон: actor={actor.id}, attack={attackId}, damage={amount}.");
             float remaining=Mathf.Max(0,previousHealth-amount);
-            float lost=previousHealth-remaining;
             float restore=ActorTypes.Get(actor.actorType).restoreHealthAfterHit;
-            bool enter=restore<=0 && knockdown.ShouldEnter(new KnockdownContext(previousHealth,remaining,actor.player));
+            bool exhausted=restore<=0 && damageType!=null && OrganHealth.Damage(actor,attackId,damageType,region,amount);
+            if(exhausted) remaining=0;
+            float lost=previousHealth-remaining;
+            bool enter=exhausted || restore<=0 && knockdown.ShouldEnter(new KnockdownContext(previousHealth,remaining,actor.player));
             if(record) actor.resolvedAttacks.Add(attackId);
             actor.health=restore>0?restore:remaining;
             if(lost>0) actor.damageSequence++;
@@ -116,6 +308,8 @@ namespace Remains.Domain
             actor.revision++;
             if (actor.down)
             {
+                actor.stunRemaining=0f;
+                actor.pendingSelfHealing=0f;
                 ActorPose.Select(actor,"down");
                 if(!actor.player)
                 {

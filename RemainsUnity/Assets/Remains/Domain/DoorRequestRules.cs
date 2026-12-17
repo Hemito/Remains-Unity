@@ -23,7 +23,7 @@ namespace Remains.Domain
                 reason="Состояние персонажа изменилось. Взаимодействие с дверью отменено.";
             else if(paused) reason="Локация на паузе: взаимодействие с дверью недоступно.";
             if(reason!=null) return DoorChange.Rejected;
-            var door=world.doors.Find(d=>d.id==doorId);
+            var door=world.FindDoor(doorId);
             bool occupied=door!=null && door.open && !open && DoorOccupancy.IsOccupied(world,door);
             var change=DoorOperations.SetOpen(door,actor,revision,open,access,occupied,out reason);
             if(change==DoorChange.Changed) WorldChanges.Mark(world,door);

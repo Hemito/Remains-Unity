@@ -56,7 +56,11 @@ namespace Remains.Domain
             bool Chance(double p)=>random.NextDouble()<p;
             int Range(int n)=>(int)Math.Floor(random.NextDouble()*n);
             float dx=m.point.x-actor.x;
-            if(m.vertical<0 && m.jumpDelay<=0 && cadence%2==1 && CanJump(room,actor,m.facing)) jump=1;
+            if(s.hoverDescent)
+            {
+                if(m.state==RaiderState.Search && m.vertical<0) jump=1;
+            }
+            else if(m.vertical<0 && m.jumpDelay<=0 && cadence%2==1 && CanJump(room,actor,m.facing)) jump=1;
             if(cadence%15==1 && Chance(.5))
             {
                 if(dx>100*Px) m.direction=m.wantedFacing=1;
@@ -98,6 +102,8 @@ namespace Remains.Domain
         public static void Jump(RaiderMind m,RaiderSettings s,bool stay,bool climbing,float jump,System.Random random,ref RaiderIntent intent)
         {
             if(s.jumpSpeed<=0 || jump<=0) return;
+            // UnitGutsy.jump adds a quarter impulse even in midair, without a ground push.
+            if(s.hoverDescent) {intent.jump=jump;return;}
             m.jumpDelay=(int)Math.Floor(random.NextDouble()*50)+30;
             if(stay || climbing) {intent.jump=jump;if(stay) intent.jumpPush=m.facing*s.acceleration*2;}
         }

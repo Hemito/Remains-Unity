@@ -93,7 +93,9 @@ namespace Remains.Editor
             {
                 // Inactive real session: no sockets, admission, world or profile writes.
                 var session=owner.AddComponent<CoopSession>();geometry=new SimulationGeometry(session);
-                var staged=geometry.PrepareEntry(LegacyFactoryFixture.Create(),"hub");
+                var world=LegacyFactoryFixture.Create();
+                RoomContentInstaller.Apply(world,RoomContentBatch.Read(RoomAuthoring.Load("hub",world),"hub"));
+                var staged=geometry.PrepareEntry(world,"hub");
                 geometry.MarkEntryPrepared(staged);
                 var image=ui.GetComponent<Image>();
                 preparation=new EntryRoomPreparation(session,session,geometry,(light,room,pending)=>

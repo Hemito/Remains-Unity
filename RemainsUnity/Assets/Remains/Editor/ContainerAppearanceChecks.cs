@@ -4,6 +4,7 @@ using Newtonsoft.Json.Linq;
 using Remains.Content;
 using Remains.Domain;
 using Remains.Persistence;
+using Remains.Networking;
 using Remains.Presentation;
 using Remains.Serialization;
 using UnityEngine;
@@ -12,10 +13,166 @@ namespace Remains.Editor
 {
     public static class ContainerAppearanceChecks
     {
+        public static void CheckFactoryEncounters()
+        {
+            var art=new InventoryArtwork();
+            foreach(string id in new[]{"item:tlevit","item:detoxin"})
+                if(!art.TryGet(id,out _) || !DroppedItemShapeCatalog.TryGet(id,out _))
+                    throw new InvalidOperationException("Нет изображения или формы "+id);
+            foreach(string category in new[]{"food","fridge","bloat","safe"})
+            {
+                var world=new WorldState {worldId="encounter-"+category,seed=104};
+                var viewer=new ActorState {id="viewer",owner="viewer",player=true,connected=true,level="factory:0",health=100};
+                world.actors.Add(viewer);
+                var box=new ContainerState {id="box",level=viewer.level,lootCategory=category,appearance=new ContainerAppearanceState {version=1}};
+                string type=category=="safe"?"bloat0":null;
+                FactoryLootRules.Generate(category,1,1,50,()=>0,r=>{
+                    if(r.pool=="food")box.items.Add(SharedInventory.Create("caps",1));
+                    return true;
+                },reason=>throw new InvalidOperationException(reason),id=>type=id);
+                if(type==null || ((category=="food" || category=="fridge") && box.items.Count==0))
+                    throw new InvalidOperationException("Встреча потеряла лут или существо "+category);
+                box.extensions=new System.Collections.Generic.Dictionary<string,JToken>{{"factoryEncounter",type}};
+                box=StateJson.Copy(box);
+                world.containers.Add(box);
+                if(category=="safe")
+                {
+                    viewer.inventory.Add(SharedInventory.Create("caps",2));
+                    box.items.Add(SharedInventory.Create("caps",3));
+                    box.signalTrap=true;
+                    box.mineLevel=1;
+                    CheckProtectedEncounter(world,viewer,box,FactoryPanel.SignalText());
+                    box.mineLevel=0;
+                    box.extensions["sourceLockType"]=LockSkillRules.Mechanical;
+                    box.lockLevel=1;
+                    CheckProtectedEncounter(world,viewer,box,NearbyLootRule.LockActionText());
+                    box.lockLevel=0;
+                }
+                int before=box.items.Count;
+                var guest=StateJson.Copy(world);
+                var receiver=new WorldTickReceiver();
+                receiver.Reset(WorldTickLists.ShallowCopy(guest),0);
+                var recovery=new WorldTickTexts(guest);
+                var composer=new WorldTickComposer();
+                if(composer.Next(world,_=>true)!=null)throw new InvalidOperationException("Ошибка исходного снимка "+category);
+                WorldChanges.ClearState(world);
+                var request=new ContainerInspectionContext(guest,guest.Find(viewer.id),guest.containers.Single());
+                string message=StateJson.ToJson(request);
+                var fork=StateJson.Copy(world);
+                fork.branchId=Guid.NewGuid().ToString("N");
+                var forkViewer=fork.Find(viewer.id);
+                string unchanged=StateJson.ToJson(fork);
+                if(ContainerInspectionRules.Apply(fork,forkViewer,StateJson.FromJson<ContainerInspectionContext>(message),
+                    false,new NearbyLootRule(),new NearbyDepositRule(),out _)!=ContainerInspectChange.Rejected ||
+                    unchanged!=StateJson.ToJson(fork))
+                    throw new InvalidOperationException("Осмотр перенёс встречу между ветками "+category);
+                if(ContainerInspectionRules.Apply(fork,forkViewer,new ContainerInspectionContext(fork,forkViewer,fork.containers.Single()),
+                    false,new NearbyLootRule(),new NearbyDepositRule(),out _)!=ContainerInspectChange.Changed)
+                    throw new InvalidOperationException("Новый осмотр отклонён в собственной ветке "+category);
+                for(int i=0;i<2;i++)
+                    if(ContainerInspectionRules.Apply(world,viewer,StateJson.FromJson<ContainerInspectionContext>(message),
+                        false,new NearbyLootRule(),new NearbyDepositRule(),out _,out _,out long revision)==ContainerInspectChange.Rejected ||
+                        revision!=box.appearance.revision)
+                        throw new InvalidOperationException("Отказ или неверная ревизия при открытии "+category);
+                if(world.actors.Select(a=>a.id).Distinct().Count()!=world.actors.Count ||
+                    world.actors.Count!=(category=="safe"?5:2) || box.items.Count!=before)
+                    throw new InvalidOperationException("Повтор встречи или потеря лута "+category);
+                var tick=composer.Next(world,part=>WorldChanges.IsMarked(world,part));
+                if(tick==null)throw new InvalidOperationException("Нет обновления встречи "+category);
+                var result=WorldTickReceiver.Result.Pending;
+                int chunks=0;
+                WorldTickSender.Send(WorldTickSender.Encode(tick),tick,256,part=>{
+                    chunks++;
+                    result=receiver.Receive(part,out _);
+                });
+                if(result!=WorldTickReceiver.Result.Applied)
+                    throw new InvalidOperationException($"Не принят тик встречи {category}, seq={tick.seq}, результат={result}");
+                WorldTickApplier.Apply(guest,receiver.LastParsed,ValidatedStateCopy.Copy);
+                recovery.Apply(StateJson.FromJson<WorldTick>(StateJson.ToJson(tick)));
+                string expected=StateJson.ToJson(world);
+                string json=recovery.Composition(WorldTickLists.Template(guest)).Json;
+                if(StateJson.ToJson(guest)!=expected || StateJson.ToJson(receiver.Canonical)!=expected || json!=expected)
+                    throw new InvalidOperationException("Встреча разошлась у гостя или в восстановлении "+category);
+                var restored=StateJson.FromJson<WorldState>(json);
+                if(ContainerInspectionRules.Apply(restored,restored.Find(viewer.id),request,false,
+                    new NearbyLootRule(),new NearbyDepositRule(),out _)!=ContainerInspectChange.Unchanged ||
+                    StateJson.ToJson(restored)!=expected)
+                    throw new InvalidOperationException("Повтор встречи после восстановления "+category);
+                Debug.Log($"Встреча PASS {category}, существ {guest.actors.Count-1}, частей {chunks}, лут {before}");
+            }
+        }
+
+        private static void CheckProtectedEncounter(WorldState world,ActorState viewer,ContainerState box,string reason)
+        {
+            string snapshot=StateJson.ToJson(world);
+            var request=new ContainerInspectionContext(world,viewer,box);
+            if(ContainerInspectionRules.Apply(world,viewer,request,false,new NearbyLootRule(),new NearbyDepositRule(),out var inspection)
+                !=ContainerInspectChange.Rejected || inspection!=reason)
+                throw new InvalidOperationException($"Осмотр защищённого сейфа {box.id}, причина {inspection}, ожидалась {reason}, актёров {world.actors.Count}");
+            if(new SharedInventory(world).PrepareClaim("take",box.id,box.items[0].id,viewer,out var take) || take!=reason ||
+                new SharedDeposits(world).Prepare("put",viewer,box.id,viewer.inventory[0].id,1,out var put) || put!=reason ||
+                StateJson.ToJson(world)!=snapshot)
+                throw new InvalidOperationException($"Изменение защищённого сейфа {box.id}, ожидался отказ {reason}");
+        }
+
+        public static void CheckTrashEncounterIndependence()
+        {
+            var world=new WorldState {worldId="trash-independence",seed=104};
+            var viewer=new ActorState {id="viewer",owner="viewer",player=true,connected=true,level="factory:0",health=100};
+            world.actors.Add(viewer);
+            var container=new ContainerState {level=viewer.level,x=0,lootCategory="trash",appearance=new ContainerAppearanceState {version=1}};
+            var basic=SharedInventory.Create("caps",1);
+            var bonus=SharedInventory.Create("caps",1);bonus.requiredLootPerk="sparepart";
+            container.items.Add(basic);container.items.Add(bonus);
+            world.containers.Add(container);
+            ActorState encounter=null;
+            for(int i=0;i<64 && encounter==null;i++)
+            {
+                container.id="trash:"+i;
+                encounter=FactoryContainerLoot.PrepareTrashEncounter(world,container,viewer);
+            }
+            if(encounter==null) throw new InvalidOperationException("Не найдена встреча в тестовых контейнерах.");
+            viewer.progression=new CharacterProgression {perks={["sparepart"]=1}};
+            var withPerk=FactoryContainerLoot.PrepareTrashEncounter(world,container,viewer);
+            if(withPerk?.id!=encounter.id || withPerk.actorType!=encounter.actorType)
+                throw new InvalidOperationException("Перк изменил появление существа из мусора.");
+            ContainerInspectChange Inspect(WorldState state,ActorState player,ContainerState source)
+                =>ContainerInspectionRules.Apply(state,player,new ContainerInspectionContext(state,player,source),
+                    false,new NearbyLootRule(),new NearbyDepositRule(),out _);
+            if(Inspect(world,viewer,container)!=ContainerInspectChange.Changed || world.Find(encounter.id)==null ||
+                container.items.Count!=2 || !container.items.Contains(basic) || !container.items.Contains(bonus))
+                throw new InvalidOperationException("Открытие с живностью должно сохранять обычный и бонусный лут.");
+            var restored=StateJson.Copy(world);
+            if(Inspect(restored,restored.Find(viewer.id),restored.containers[0])!=ContainerInspectChange.Unchanged ||
+                restored.actors.Count!=2)
+                throw new InvalidOperationException("Повторный осмотр после загрузки не должен создавать вторую встречу.");
+            Debug.Log("Проверка мусора пройдена: встреча не зависит от перка и сохраняется вместе с добычей.");
+        }
+
+        public static void CheckInspectionExperience()
+        {
+            var world=new WorldState {worldId="inspection-experience"};
+            var actor=new ActorState {id="viewer",owner="viewer",player=true,connected=true,level="factory:0",health=100};
+            var container=new ContainerState {id="safe",level=actor.level,x=0,lockLevel=3,inspectionExperience=200,
+                appearance=new ContainerAppearanceState {version=1}};
+            world.actors.Add(actor);world.containers.Add(container);
+            ContainerInspectChange Inspect(out int amount)=>ContainerInspectionRules.Apply(world,actor,
+                new ContainerInspectionContext(world,actor,container),false,new NearbyLootRule(),new NearbyDepositRule(),out _,out amount);
+            if(Inspect(out int locked)==ContainerInspectChange.Rejected || locked!=0 || container.inspectionExperience!=200)
+                throw new InvalidOperationException("Осмотр закрытого контейнера не должен расходовать награду.");
+            container.lockLevel=0;
+            if(Inspect(out int unlocked)!=ContainerInspectChange.Changed || unlocked!=200 ||
+                Inspect(out int repeated)!=ContainerInspectChange.Unchanged || repeated!=0 ||
+                StateJson.Copy(world).containers[0].inspectionExperience!=0)
+                throw new InvalidOperationException("Награда за осмотр должна выдаваться однократно и переживать сохранение.");
+            Debug.Log("Проверка XP за контейнер пройдена: закрытый замок, подтверждённый осмотр и повтор.");
+        }
+
         public static void Run()
         {
+            CheckFactoryEncounters();CheckTrashEncounterIndependence();
             int conditions=RunDomain();ContainerArtworkAuthoring.Check();RunNative();
-            Debug.Log($"Вид контейнеров: PASS — {conditions} доменных условий, первый общий просмотр, миграция/backup/unknowns, дубликаты/отказы, сохранённый opened, 26 профилей и кэш свечения.");
+            Debug.Log($"Вид контейнеров: PASS — {conditions} доменных условий, первый общий просмотр, миграция/backup/unknowns, дубликаты/отказы, сохранённый opened, профили и кэш свечения.");
         }
         public static int RunDomain()
         {
@@ -123,10 +280,11 @@ namespace Remains.Editor
                 finally {UnityEngine.Object.DestroyImmediate(view.gameObject);}
             }
             var factoryLoot=GameAssets.Load<FactoryLootCatalog>("Content/FactoryLoot");
-            int newStatics=factoryLoot==null?0:factoryLoot.definitions.Where(entry=>entry.physical!=null &&
-                UnityEditor.AssetDatabase.GetAssetPath(entry.physical).StartsWith("Assets/Remains/FactoryLoot/",StringComparison.Ordinal)).Count();
+            var added=factoryLoot.definitions.Where(entry=>entry.physical!=null &&
+                UnityEditor.AssetDatabase.GetAssetPath(entry.physical).StartsWith("Assets/Remains/FactoryLoot/",StringComparison.Ordinal)).ToArray();
+            int newStatics=added.Count(e=>e.physical.Prefab.ContainerArtwork.Mode==ContainerArtworkMode.Static);
             // 15 static: the 14 before plus the factory radioactive barrel (FactoryRadBarrelAuthoring, 2026-10-30).
-            if(pairs!=12 || statics!=15+newStatics) throw new InvalidOperationException($"Неверное покрытие каталога контейнеров: pair={pairs}, static={statics}, новых исходных статических типов={newStatics}.");
+            if(pairs!=12+added.Length-newStatics || statics!=15+newStatics) throw new InvalidOperationException($"Неверное покрытие каталога контейнеров: pair={pairs}, static={statics}, новых исходных статических типов={newStatics}.");
         }
     }
 }

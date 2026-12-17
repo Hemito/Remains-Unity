@@ -19,11 +19,42 @@ namespace Remains.Presentation
             (renderers.opened.gameObject.activeInHierarchy?renderers.opened:renderers.closed):null;
         private CoopSession session;
         private PlatformSimulation simulation;
+        private SimulationGeometry geometry;
+        private RoomLayout visibleRoom;
+        private readonly List<LiftFlowView> flows=new();
+        private void RefreshFlows()
+        {
+            if(flows.Count==0)return;
+            bool paused=session.Pause.IsPaused(level);
+            foreach(var flow in flows)flow.Refresh(paused);
+        }
+        private void BindFlows(RoomLayout room)
+        {
+            if(ReferenceEquals(room,visibleRoom))return;
+            foreach(var flow in flows)Remove(flow.gameObject);
+            flows.Clear();
+            visibleRoom=room;
+            if(room==null || (room.lifts.Length==0 && room.portals.Length==0))return;
+            var prefab=GameAssets.Load<LiftFlowView>(LiftFlowView.Resource);
+            if(prefab==null)throw new InvalidOperationException("Нет префаба потока "+LiftFlowView.Resource);
+            foreach(var field in room.lifts)
+            {
+                var flow=Instantiate(prefab,transform,false);
+                flow.Bind(field);
+                flows.Add(flow);
+            }
+            foreach(var portal in room.portals)
+            {
+                var flow=Instantiate(prefab,transform,false);
+                flow.Bind(portal);
+                flows.Add(flow);
+            }
+        }
         private WorldVisualOrderTable orders;
         private string worldId,level;
         private WorldState boundWorld;
-        public void Initialize(CoopSession value,PlatformSimulation poses,WorldVisualOrderTable orderTable)
-        {session=value;simulation=poses;orders=orderTable??throw new ArgumentNullException(nameof(orderTable));session.Changed+=Reconcile;Reconcile();}
+        public void Initialize(CoopSession value,PlatformSimulation poses,WorldVisualOrderTable orderTable,SimulationGeometry rooms)
+        {session=value;simulation=poses;geometry=rooms;session.Pause.Changed+=RefreshFlows;orders=orderTable??throw new ArgumentNullException(nameof(orderTable));session.Changed+=Reconcile;Reconcile();}
         private void Reconcile()
         {
             var world=session.World;string visible=session.LocalActor?.level;
@@ -31,8 +62,10 @@ namespace Remains.Presentation
             boundWorld=world;
             if(worldId!=world?.worldId || level!=visible) {Clear();worldId=world?.worldId;level=visible;}
             if(world==null || visible==null) return;
+            BindFlows(geometry.Find(visible));
+            RefreshFlows();
             var selectedPlatforms=world.movingPlatforms.Where(p=>!p.removed && p.level==visible).ToArray();
-            var selectedButtons=world.mechanismButtons.Where(b=>!b.removed && !b.IsArea && b.level==visible).ToArray();
+            var selectedButtons=world.mechanismButtons.Where(b=>!b.removed && !b.IsArea && b.trial?.action!="generator" && b.level==visible).ToArray();
             foreach(string id in platforms.Keys.Where(id=>!selectedPlatforms.Any(p=>p.id==id)).ToArray())
             {Remove(platforms[id]);platforms.Remove(id);}
             foreach(string id in buttons.Keys.Where(id=>!selectedButtons.Any(b=>b.id==id)).ToArray())
@@ -44,10 +77,11 @@ namespace Remains.Presentation
             {
                 if(!buttons.TryGetValue(button.id,out var view))
                 {
-                    var type=catalog.Button(button.definition);
+                    var type=catalog.Button(MechanismCatalogAsset.ArtworkId(button));
                     view=(Create(type.ClosedPrefab,"Кнопка: "+button.id,WorldVisualKind.Button,button.id),Create(type.OpenedPrefab,"Подсветка кнопки: "+button.id,WorldVisualKind.Button,button.id));buttons.Add(button.id,view);
                     var closed=view.closed.GetComponentInChildren<Renderer>(true);var opened=view.opened.GetComponentInChildren<Renderer>(true);
                     if(closed==null || opened==null) throw new InvalidOperationException("Кнопка без renderer: "+button.id);
+                    closed.gameObject.layer=opened.gameObject.layer=ExplorationMemory.DetailLayer;
                     buttonRenderers.Add(button.id,(closed,opened));
                 }
                 view.closed.transform.localPosition=view.opened.transform.localPosition=new Vector3(button.x,button.y,0);
@@ -72,7 +106,7 @@ namespace Remains.Presentation
         }
         private static void Remove(GameObject view) {view.SetActive(false);Destroy(view);}
         private void Clear()
-        {foreach(var view in platforms.Values) Remove(view);foreach(var view in buttons.Values) {Remove(view.closed);Remove(view.opened);}platforms.Clear();buttons.Clear();buttonRenderers.Clear();}
-        private void OnDestroy() {if(session!=null) session.Changed-=Reconcile;}
+        {BindFlows(null);foreach(var view in platforms.Values) Remove(view);foreach(var view in buttons.Values) {Remove(view.closed);Remove(view.opened);}platforms.Clear();buttons.Clear();buttonRenderers.Clear();}
+        private void OnDestroy() {if(session!=null){session.Changed-=Reconcile;session.Pause.Changed-=RefreshFlows;}}
     }
 }

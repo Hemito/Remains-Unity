@@ -16,9 +16,9 @@ namespace Remains.Presentation
     public static class RoomTerrainView
     {
         // Draw order inside the room's SortingGroup, original display list bottom-up: backdrop, back
-        // walls, decor of layers ≤ 0 (backBmp), rear materials, decor of layers > 0 (backBmp2), objects,
+        // walls, decor of layers ≤ 0 (backBmp), rear materials, decor of layers > 0 (backBmp2), rear platforms, objects,
         // front terrain. Gaps leave room for the decor layers and objects (RoomDecorView).
-        public const int BackdropOrder=-300,BackOrder=-290,DecorBackOrder=-280,RearOrder=-60,DecorFrontOrder=-55,RearSpriteOrder=-50,ObjectOrder=-45,
+        public const int BackdropOrder=-300,BackOrder=-290,DecorBackOrder=-280,RearOrder=-60,DecorFrontOrder=-55,PlatformOrder=-51,RearSpriteOrder=-50,ObjectOrder=-45,
             FrontOrder=-40,BorderOrder=-30,FloorOrder=-20,FrontSpriteOrder=10;
         private const string ShaderResource="Presentation/WorldTerrain",SpriteShaderResource="Presentation/WorldSprite";
 
@@ -27,7 +27,7 @@ namespace Remains.Presentation
         // bottom-left offset in the level; null = the room itself is one backdrop.
         // ownSortingGroup: false when the caller's object already sorts the terrain together with room decor
         // (a composed level: decor of installed room prefabs interleaves with the walls by sorting order).
-        public static GameObject Build(RoomFile room,RoomDefinitionCatalog definitions,RoomLandCatalog lands,RoomTileArtAsset art,Vector2 origin,double litEdge,Transform parent=null,IReadOnlyList<(RoomFile options,Vector2 offset)> backdrops=null,bool ownSortingGroup=true)
+        public static GameObject Build(RoomFile room,RoomDefinitionCatalog definitions,RoomLandCatalog lands,RoomTileArtAsset art,Vector2 origin,double litEdge,Transform parent=null,IReadOnlyList<(RoomFile options,Vector2 offset)> backdrops=null,bool ownSortingGroup=true,Action<Action<IReadOnlyDictionary<Vector2Int,bool>>> bindChanges=null)
         {
             if(room==null || definitions==null || lands==null || art==null) throw new ArgumentNullException(room==null?nameof(room):definitions==null?nameof(definitions):lands==null?nameof(lands):nameof(art));
             var shader=GameAssets.Load<Shader>(ShaderResource)??throw new InvalidOperationException("Нет шейдера "+ShaderResource);
@@ -42,7 +42,8 @@ namespace Remains.Presentation
             RoomTerrainShapes shapes;
             using(Remains.Diagnostics.FrameHitchLog.Section("Тайлы: формы углов")) shapes=RoomTerrainShapes.Compute(room);
             if(litEdge>room.Cell) Debug.LogWarning($"{room.Template}: кромка {litEdge} м больше клетки {room.Cell} м — свет лампы заходит в стену не глубже одной клетки.");
-            var edges=litEdge>0?EdgeMap(RoomShadowShapes.Edges(RoomGeometryBuilder.Build(room,definitions)),room.Cell,lifetime):null;
+            var edgeCells=litEdge>0?RoomShadowShapes.Edges(RoomGeometryBuilder.Build(room,definitions)):null;
+            var edges=edgeCells!=null?EdgeMap(edgeCells,room.Cell,lifetime):null;
             var builder=new Builder(room,definitions,art,shader,root.transform,lifetime,quarter,origin,edges,(float)litEdge,shapes);
             if(backdrops==null) builder.Backdrop(lands,room,Vector2.zero);
             else foreach(var (options,offset) in backdrops) builder.Backdrop(lands,options,offset);
@@ -63,6 +64,11 @@ namespace Remains.Presentation
                     if(stairs?.FrontSprite!=null) builder.Sprite(stairs,x,y);
                 }
             builder.PublishTiles();
+            if(bindChanges!=null)
+            {
+                var original=(string[])room.Layers[RoomLayers.Solid].Clone();
+                bindChanges(changes=>builder.Refresh(changes,original,edgeCells));
+            }
             return root;
         }
 
@@ -79,7 +85,7 @@ namespace Remains.Presentation
                     pixels[y*width+x]=e.Wall?new Color32((byte)e.Open,255,(byte)Math.Round(255*e.Height/cell),0):new Color32(0,0,0,0);
                 }
             texture.SetPixels32(pixels);
-            texture.Apply(false,true);
+            texture.Apply(false,false);
             lifetime.Textures.Add(texture);
             return texture;
         }
@@ -168,12 +174,13 @@ namespace Remains.Presentation
             // Solid or platform material: main, border and floor layers (Material.as order).
             public void Material(RoomDefinition definition,int x,int y,int height)
             {
-                int order=definition.Rear?RearOrder:FrontOrder;
+                int rearOrder=definition.Kind==RoomDefinitionKind.Platform?PlatformOrder:RearOrder;
+                int order=definition.Rear?rearOrder:FrontOrder;
                 Cell(definition,"основа",order,x,y,height,false);
                 if(definition.BorderTexture!=null && definition.BorderMask!=null)
-                    Layer(definition,"бордюр",definition.BorderTexture,definition.BorderMask,definition.Rear?RearOrder:BorderOrder,x,y,height,false,false);
+                    Layer(definition,"бордюр",definition.BorderTexture,definition.BorderMask,definition.Rear?rearOrder:BorderOrder,x,y,height,false,false);
                 if(definition.FloorTexture!=null && definition.FloorMask!=null)
-                    Layer(definition,"пол",definition.FloorTexture,definition.FloorMask,definition.Rear?RearOrder:FloorOrder,x,y,height,false,true);
+                    Layer(definition,"пол",definition.FloorTexture,definition.FloorMask,definition.Rear?rearOrder:FloorOrder,x,y,height,false,true);
             }
 
             public void Cell(RoomDefinition definition,string part,int order,int x,int y,int height,bool back)
@@ -239,12 +246,57 @@ namespace Remains.Presentation
                 using var section=Remains.Diagnostics.FrameHitchLog.Section("Тайлы: публикация пакетов");
                 foreach(var pair in tiles)
                 {
+                    if(pair.Value.Count==0)continue;
                     var changes=new TileChangeData[pair.Value.Count];
                     pair.Value.Values.CopyTo(changes,0);
                     pair.Key.SetTiles(changes,true);
+                    pair.Value.Clear();
                     foreach(var change in changes)
                         if(((Tile)change.tile).flags!=TileFlags.None)pair.Key.SetTileFlags(change.position,TileFlags.None);
                 }
+            }
+
+            public void Refresh(IReadOnlyDictionary<Vector2Int,bool> changes,string[] original,WallEdge[,] edgeCells)
+            {
+                var rows=room.Layers[RoomLayers.Solid];
+                var dirty=new HashSet<Vector2Int>();
+                foreach(var change in changes)
+                {
+                    var p=change.Key;
+                    int row=room.Height-1-p.y;
+                    char key=change.Value?original[row][p.x]:RoomFile.Empty;
+                    if(rows[row][p.x]==key)continue;
+                    var chars=rows[row].ToCharArray();chars[p.x]=key;rows[row]=new string(chars);
+                    if(edgeCells!=null)edgeCells[p.x,p.y]=change.Value?
+                        new WallEdge {Wall=true,Height=room.Cell*(4-Height(p.x,p.y))/4}:default;
+                    for(int i=Math.Max(0,p.x-1);i<=Math.Min(room.Width-1,p.x+1);i++)
+                    for(int j=Math.Max(0,p.y-1);j<=Math.Min(room.Height-1,p.y+1);j++)dirty.Add(new Vector2Int(i,j));
+                }
+                if(dirty.Count==0)return;
+                foreach(var p in dirty)
+                {
+                    int x=p.x,y=p.y;
+                    shapes.Refresh(room,x,y,x+1,y+1);
+                    foreach(var layer in layers.Values)
+                    for(int i=0;i<4;i++)
+                    {
+                        var pos=new Vector3Int(2*x+i%2,2*y+i/2,0);
+                        if(layer.Map.HasTile(pos))layer.Map.SetTile(pos,null);
+                    }
+                    int height=Height(x,y);
+                    var back=Definition(RoomLayers.Back,x,y);
+                    if(back!=null)Cell(back,"задняя стена",BackOrder,x,y,0,true);
+                    var solid=Definition(RoomLayers.Solid,x,y);
+                    if(solid!=null)Material(solid,x,y,height);
+                    var shelf=Definition(RoomLayers.Platform,x,y);
+                    if(shelf!=null)Material(shelf,x,y,height);
+                    if(edgeCells==null)continue;
+                    RoomShadowShapes.Refresh(edgeCells,x,y,room.Cell);
+                    var edge=edgeCells[x,y];
+                    edges.SetPixel(x,y,edge.Wall?new Color32((byte)edge.Open,255,(byte)Math.Round(255*edge.Height/room.Cell),0):new Color32(0,0,0,0));
+                }
+                PublishTiles();
+                if(edges!=null)edges.Apply(false,false);
             }
 
             public void Sprite(RoomDefinition definition,int x,int y)
@@ -291,6 +343,7 @@ namespace Remains.Presentation
                 // Original bitmap fill starts at the room's top-left corner.
                 material.SetVector("_MaterialOrigin",new Vector4(origin.x,origin.y+room.Height*(float)room.Cell,0,0));
                 material.SetFloat("_TexelsPerMeter",(float)(art.Manifest.CellPixels/room.Cell));
+                lifetime.BindTerrain(material,textureId);
                 lifetime.Materials.Add(key,material);
                 return material;
             }

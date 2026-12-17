@@ -46,7 +46,7 @@ namespace Remains.Editor
                     Require(world.mechanismButtons.Count==before,"повторная установка удвоила механизмы");
                     Operate(world);
                 }
-                Require(platforms>0 && buttons>0 && driven>0,"за 4 мира нет механизмов:"+counts);
+                Require(platforms>0 && buttons>0 && areas>0 && driven>0,"за 4 мира нет механизмов:"+counts);
                 Debug.Log("Механизмы завода: PASS —"+counts);
             }
             finally {FactoryContentSources.Clear();}
@@ -65,14 +65,26 @@ namespace Remains.Editor
                 Require(doors.All(door=>WorldChanges.IsMarked(world,door)),"тик и подготовка входа не увидят двери кнопки");
                 world.actors.Remove(actor);
             }
-            var area=world.mechanismButtons.FirstOrDefault(b=>b.IsArea);
-            if(area!=null)
+            foreach(var area in world.mechanismButtons.Where(b=>b.IsArea))
             {
                 var changed=area.doors.Select(id=>world.doors.Find(d=>d.id==id)).Where(door=>!door.open).ToArray();
                 WorldChanges.ClearState(world);
-                Require(operations.OpenArea(area) && area.doors.All(id=>world.doors.Find(d=>d.id==id).open),"область не открыла группу");
+                int awards=0;
+                void Award(string level,int amount,string source)
+                {
+                    Require(level==area.level && amount==area.objectiveExperience && source==area.id,"неверная область "+source);
+                    awards++;
+                }
+                var first=new ActorState {id="first",player=true,connected=true,level="hub",x=area.x,y=area.y};
+                var second=new ActorState {id="second",player=true,connected=false,level=area.level,x=area.x,y=area.y};
+                var players=new[]{first,second};
+                Require(!operations.StepAreas(players,Award) && awards==0 && !area.pressed,"сработала область без игроков");
+                first.level=area.level;second.connected=true;
+                Require(operations.StepAreas(players,Award) && awards==1 && area.doors.All(id=>world.doors.Find(d=>d.id==id).open),"область не открыла группу");
                 Require(changed.All(door=>WorldChanges.IsMarked(world,door)),"тик и подготовка входа не увидят двери области");
-                Require(!operations.OpenArea(area),"область сработала дважды");
+                Require(!operations.StepAreas(players,Award) && awards==1,"область сработала дважды");
+                var restored=Remains.Serialization.StateJson.Copy(world);
+                Require(!new MechanismOperations(restored).StepAreas(players,Award) && awards==1,"область сработала после восстановления");
             }
         }
         private static void Require(bool value,string message) {if(!value) throw new InvalidOperationException("Механизмы завода: "+message);}

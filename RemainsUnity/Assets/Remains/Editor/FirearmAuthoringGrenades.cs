@@ -23,6 +23,7 @@ namespace Remains.Editor
     // the dynamite's fuse hiss (snd shoot dinamit_f), knock and destroy; grenades with gas, acid, ice and impulse.
     public static partial class FirearmAuthoring
     {
+        internal static readonly string[] CraftedGrenades={"acidgr","cryogr","dbomb","bomb"};
         internal static readonly string[] PlainGrenades={"dinamit","hgren","plagr","spgren"};
         // Burning droplets (FireSplash): the molotov (a bottle, bumc) and the incendiary grenade (a fuse, radial).
         internal static readonly string[] FireGrenades={"fgren","molotov"};
@@ -33,10 +34,10 @@ namespace Remains.Editor
         {
             string id="item:"+wid;
             var character=root.Element("char");
-            if(character==null || root.Attribute("throwtip")!=null) return "не ручная граната (нет char или throwtip)";
+            if(character==null || root.Attribute("throwtip")!=null && (string)root.Attribute("throwtip")!="2") return "не ручная граната (нет char или throwtip)";
             // Fire (tipdam 3, dop igni, pulses explkol) is splashed as burning droplets; other effects come later.
             bool fire=(string)root.Element("dop")?.Attribute("effect")=="igni" && (int)Num(character,"tipdam",0)==3;
-            if(!fire && (character.Attribute("explkol")!=null || character.Attribute("expltip")!=null || root.Element("dop")!=null)) return "граната с эффектом";
+            if(!fire && !ExtraGrenades.Contains(wid) && !CraftedGrenades.Contains(wid) && (character.Attribute("explkol")!=null || character.Attribute("expltip")!=null || root.Element("dop")!=null)) return "граната с эффектом";
             if(!exported.TryItem(id,out _)) return "предмет "+id+" не импортирован";
             string Binding(string role)=>graphics.FirstOrDefault(b=>(string)b["role"]==role)?["resource"]?.ToString();
             string appearance=Binding("appearance-grade-0"),projectile=Binding("projectile-grade-0");
@@ -46,9 +47,11 @@ namespace Remains.Editor
             catch(InvalidDataException error) {return error.Message;}
 
             var definition=StateJson.Copy(baseGrenade);
-            definition.id=id;definition.damageType=DamageTypes.FromOriginal((int)Num(character,"tipdam",4));
+            definition.id=id;definition.dropOnly=(string)root.Attribute("throwtip")=="2";definition.damageType=DamageTypes.FromOriginal((int)Num(character,"tipdam",4));
             definition.damage=Num(character,"damexpl");definition.range=Num(character,"expl")/PixelsPerMetre;
             definition.grenadeFuseSeconds=Num(character,"time",75)/FramesPerSecond;
+            if(wid is "acidgr" or "gasgr") definition.acidPulses=(int)Num(character,"explkol");
+            if(wid=="cryogr") definition.freezeSeconds=1.5f;
             if(fire)
             {
                 // Bullet.explRun every explPeriod 10 frames, explkol times; Effect burning t=7 with dop damage a second.

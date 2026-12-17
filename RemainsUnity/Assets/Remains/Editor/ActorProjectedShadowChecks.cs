@@ -79,6 +79,39 @@ namespace Remains.Editor
                     if(obj!=null) UnityEngine.Object.DestroyImmediate(obj);
             }
         }
+        public static void CheckLocalLighting()
+        {
+            CheckWallMountedProfiles();
+            var room=AuthoredRoomVisual.Create("hub",RoomLayout.Load("hub"));
+            try
+            {
+                var travel=new TravelPointVisuals();
+                travel.Bind(room);
+                travel.Bind(room);
+                var lights=new List<WorldLightEmission>();
+                travel.AppendMapLights(lights,null);
+                if(lights.Count!=1)throw new InvalidOperationException($"Карта хаба: ожидался один источник, получено {lights.Count}.");
+                var map=lights[0];
+                if(!(map.Reach>0 && map.Reach<=Mathf.Max(map.Bounds.width,map.Bounds.height)
+                    && map.Radiance.maxColorComponent>0 && map.Radiance.maxColorComponent<=.15f && map.Samples.Length>0))
+                    throw new InvalidOperationException($"Карта {map.Id}: неверная подсветка {map.Radiance}, радиус {map.Reach}, границы {map.Bounds}.");
+                lights.Clear();
+                var area=map.Bounds;
+                area.x+=area.width+map.Reach+1;
+                travel.AppendMapLights(lights,area);
+                travel.Bind(null);
+                travel.AppendMapLights(lights,null);
+                if(lights.Count!=0)throw new InvalidOperationException("Свет карты остаётся вне зоны обзора или после выхода из хаба.");
+                const string path="Assets/Remains/Rooms/Original/room-lighting.json";
+                var table=Remains.RoomFormat.RoomLightingTable.Read(File.ReadAllText(path),path);
+                foreach(var id in new[]{"term","term1","term2","term3","termh"})
+                    if(!table.Glow.TryGetValue("remains:obj:"+id,out var glow) || !(glow.Gain>0 && glow.Threshold>0 && glow.Threshold<1))
+                        throw new InvalidOperationException($"Нет действующего профиля свечения {id} в {path}.");
+                Debug.Log($"Подсветка: PASS — карта {map.Id}, радиус {map.Reach}, цвет {map.Radiance}, пять профилей терминалов.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(room);}
+        }
+
         private static void CheckWallMountedProfiles()
         {
             var catalog=AssetDatabase.LoadAssetAtPath<FactoryLootCatalog>(FactoryLootAuthoring.CatalogPath)
@@ -111,6 +144,7 @@ namespace Remains.Editor
             var start=new Vector2(5,2);
             var fromLight=start+new Vector2(-2,2*wood.height+ammo.height+.4f);
             level.SetViewArea(new Rect(start-new Vector2(4,1),new Vector2(8,6)));
+            var shadowIndex=(BodyShadowIndex)typeof(InteractionVisuals).GetField("bodyShadows",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(visuals);
             var bodies=new PropView[stack.Length];
             var states=new PropState[stack.Length];
             for(int i=0;i<bodies.Length;i++)
@@ -124,6 +158,7 @@ namespace Remains.Editor
                 states[i]=state;view.DrawMotion(state,"local",false,0);
                 var field=typeof(InteractionVisuals).GetField(i==2?"containers":"props",BindingFlags.Instance|BindingFlags.NonPublic);
                 ((Dictionary<string,PropView>)field.GetValue(visuals)).Add(id,view);bodies[i]=view;
+                shadowIndex.Track(view,i==2?WorldVisualKind.Container:WorldVisualKind.Prop,id);
             }
             var actors=new Dictionary<string,ActorVisual>();
             var flash=new SpriteEmission(flashSprite,Matrix4x4.Translate(fromLight),8);
@@ -144,6 +179,7 @@ namespace Remains.Editor
             if(!masks.Select(mask=>mask.Revision).SequenceEqual(original.Select(mask=>mask.Revision)))
                 throw new InvalidOperationException("Неподвижная стопка перестроила маски.");
             states[1].x+=.4f;bodies[1].DrawMotion(states[1],"local",false,0);
+            shadowIndex.Track(bodies[1],WorldVisualKind.Prop,states[1].id);
             presentation.Present(level,actors,visuals,emissions,ids);presentation.CollectProjectedLightShadows(masks);
             if(masks.Count!=3 || masks[1].WorldBounds.center.x<=original[1].WorldBounds.center.x+.3f || masks[1].Revision<=original[1].Revision)
                 throw new InvalidOperationException("Проекция осталась на старом месте после движения ящика.");

@@ -29,7 +29,7 @@ namespace Remains.Editor
             Anatomy.Load();WeaponCatalog.Load();ShotArtwork.Prepare();CasingEffectCatalog.Load();
             var catalog=GameAssets.Load<WeaponAssetCatalog>("Content/WeaponCatalog");
             var generated=catalog.AllAssets().Where(a=>a.Id.StartsWith(ExportedWeaponItems.Prefix,StringComparison.Ordinal) && !a.Id.StartsWith("weapon:turret",StringComparison.Ordinal) &&
-                !FirearmAuthoring.CreatureGuns.Any(gun=>a.Id==$"weapon:{gun}:grade:0") && !WeaponCatalog.IsExplosive(a.Id) && !WeaponCatalog.IsMelee(a.Id)).ToArray();   // turret and creature guns: CreatureChecks
+                !FirearmAuthoring.CreatureGuns.Any(gun=>a.Id==$"weapon:{gun}:grade:0") && !WeaponCatalog.IsExplosive(a.Id) && !WeaponCatalog.IsMelee(a.Id) && !WeaponCatalog.Get(a.Id).CastFromHorn).ToArray();   // turret and creature guns: CreatureChecks
             Require(generated.Length>=50,"подключено меньше 50 определений: "+generated.Length);
             string audio=GameAssets.Load<TextAsset>("Presentation/combat-audio").text;
             var exported=ExportedContentCatalog.Load();
@@ -37,7 +37,10 @@ namespace Remains.Editor
             {
                 var weapon=WeaponCatalog.Get(asset.Id);
                 Require(ExportedWeaponItems.Working(asset.Id) && exported.TryItem(asset.Id,out _),"нет предмета "+asset.Id);
-                Require(weapon.projectileSpeed>0 && weapon.damage>0 && weapon.cooldown>0 && weapon.magazineSize>0 &&
+                // An explosive round can deliver all damage through its impact profile.
+                bool damagesOnImpact=!string.IsNullOrEmpty(weapon.impactBlast) && WeaponCatalog.IsExplosive(weapon.impactBlast) &&
+                    WeaponCatalog.Get(weapon.impactBlast).damage>0;
+                Require(weapon.projectileSpeed>0 && (weapon.damage>0 || damagesOnImpact) && weapon.cooldown>0 && weapon.magazineSize>0 &&
                     weapon.meleeMotion==null && (weapon.rechargeSeconds>0?string.IsNullOrEmpty(weapon.ammo):weapon.ammo.StartsWith("item:",StringComparison.Ordinal) && exported.TryItem(weapon.ammo,out _)),"числа или патрон "+asset.Id);
                 var rig=WeaponRigs.Get(asset.Id);
                 Require(rig.HasMuzzle && WeaponRigs.PresentationId(asset.Id)==asset.Id,"нет дула или графики "+asset.Id);
@@ -70,9 +73,10 @@ namespace Remains.Editor
             CheckAmmunition(exported,hunt);
 
             // Formal stacks saved before the weapon was connected.
-            var items=new List<ItemStack> {new() {id="a",definition="weapon:hunt:grade:0",count=2},new() {id="b",definition="weapon:lsword:grade:0",count=1}};
-            Require(ExportedWeaponItems.Needed(items) && ExportedWeaponItems.Activate(items)==1 && items.Count==3 &&
-                items.Take(2).All(i=>i.count==1 && i.weaponState!=null && i.weaponState.rounds==0) && items[1].id=="a:2" && items[2].weaponState==null &&
+            var items=new List<ItemStack> {new() {id="a",definition="weapon:hunt:grade:0",count=2},new() {id="b",definition="weapon:lsword:grade:0",count=1},
+                new() {id="unconnected",definition="weapon:check-unconnected:grade:0",count=1}};
+            Require(ExportedWeaponItems.Needed(items) && ExportedWeaponItems.Activate(items)==2 && items.Count==4 &&
+                items.Take(3).All(i=>i.count==1 && i.weaponState!=null && i.weaponState.rounds==0) && items[1].id=="a:2" && items[2].id=="b" && items[3].weaponState==null &&
                 !ExportedWeaponItems.Needed(items) && WeaponInventory.IsEquippable(items[0]),"формальные стволы становятся рабочими по одному");
             // A split copy skips IDs taken by inventory aliases and keeps the stack's extensions.
             var aliased=new List<ItemStack> {new() {id="c",definition="weapon:hunt:grade:0",count=3,extensions=new Dictionary<string,Newtonsoft.Json.Linq.JToken> {["mod"]="x"}}};
@@ -107,8 +111,16 @@ namespace Remains.Editor
             foreach(var asset in melee)
             {
                 var weapon=WeaponCatalog.Get(asset.Id);
-                Require(ExportedWeaponItems.Working(asset.Id) && exported.TryItem(asset.Id,out _) && !WeaponRigs.Get(asset.Id).HasMuzzle && weapon.meleeAroundHold &&
-                    weapon.damage>0 && weapon.cooldown>0 && weapon.range>0 && weapon.magazineSize==0 && string.IsNullOrEmpty(weapon.ammo) && !weapon.stopAtFirstActor,"ближнее оружие "+asset.Id);
+                Require(exported.TryItem(asset.Id,out var source),"нет описания "+asset.Id);
+                var original=System.Xml.Linq.XElement.Parse(source.rawXml);
+                bool powered=(string)original.Attribute("mtip")=="2";
+                bool supply=powered
+                    ?weapon.magazineSize>0 && weapon.ammoPerShot>0 && weapon.reloadSeconds>0 &&
+                        weapon.ammo=="item:"+original.Element("a")?.Value.Trim() && exported.TryItem(weapon.ammo,out _) &&
+                        weapon.meleeContactStart==0 && weapon.meleeContactEnd==1
+                    :weapon.magazineSize==0 && string.IsNullOrEmpty(weapon.ammo);
+                Require(ExportedWeaponItems.Working(asset.Id) && !WeaponRigs.Get(asset.Id).HasMuzzle && weapon.meleeAroundHold &&
+                    weapon.damage>0 && weapon.cooldown>0 && weapon.range>0 && supply && !weapon.stopAtFirstActor,"ближнее оружие "+asset.Id);
                 Require(audio.Contains("{\"weapon\":\""+asset.Id+"\",\"clip\":\"exported:"),"нет звука взмаха "+asset.Id);
             }
             Require(WeaponCatalog.Get("spear").meleeAroundHold==false && !WeaponCatalog.Contains("weapon:spear:grade:0"),"ручное копьё не заменено");

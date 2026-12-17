@@ -107,7 +107,7 @@ namespace Remains.Editor
                 FactoryPreparation.Create(world,catalog,0);
                 FactoryContentSources.Prepare(world,"factory:0");
                 var source=RoomAuthoring.Load("factory:0",world);
-                DoorContentInstaller.Apply(world,RoomDoorContent.Read(source,"factory:0"));
+                Remains.Editor.RegionWallChecks.InstallObstacles(world,source,"factory:0");
                 var room=source.CreateLayout(false);
                 visual=AuthoredRoomVisual.Create("factory:0",room,world);
                 var view=visual.GetComponent<FactoryLevelView>();

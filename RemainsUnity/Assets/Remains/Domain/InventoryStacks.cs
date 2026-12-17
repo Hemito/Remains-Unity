@@ -13,7 +13,9 @@ namespace Remains.Domain
         public static bool Compatible(ItemStack first,ItemStack second)
         {
             if(first==null || second==null || first.weaponState!=null || second.weaponState!=null ||
-                first.definition!=second.definition) return false;
+                first.armorGrade!=0 || second.armorGrade!=0 || first.armorDurability.HasValue || second.armorDurability.HasValue ||
+                first.definition!=second.definition || first.requiredLootPerk!=second.requiredLootPerk ||
+                first.requiredLootItem!=second.requiredLootItem || first.requiredLootPerkRank!=second.requiredLootPerkRank) return false;
             int fields=first.extensions?.Count??0;
             if(fields!=(second.extensions?.Count??0)) return false;
             if(fields==0) return true;
@@ -38,7 +40,12 @@ namespace Remains.Domain
             string current=ResolveId(aliases,id);
             return items.Find(item=>item.id==current);
         }
-        public static ItemStack Add(ActorState actor,ItemStack item)=>Add(actor.inventory,actor.inventoryAliases,item);
+        public static ItemStack Add(ActorState actor,ItemStack item)
+        {
+            var result=Add(actor.inventory,actor.inventoryAliases,item);
+            CarriedItems.Bind(actor,true);
+            return result;
+        }
         public static ItemStack Add(ContainerState container,ItemStack item)=>Add(container.items,container.itemAliases,item);
         public static ItemStack Add(List<ItemStack> items,Dictionary<string,string> aliases,ItemStack item)
         {
@@ -97,7 +104,7 @@ namespace Remains.Domain
         private static void ValidateItem(ItemStack item)
         {
             if(item==null || string.IsNullOrEmpty(item.id) || string.IsNullOrEmpty(item.definition) || item.count<=0 ||
-                item.weaponState!=null && item.count!=1)
+                item.weaponState!=null && item.count!=1 || item.armorDurability < -1)
                 throw new InvalidDataException($"Некорректная стопка: item={item?.id}, definition={item?.definition}, count={item?.count}.");
         }
     }

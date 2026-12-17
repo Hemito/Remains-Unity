@@ -12,6 +12,7 @@ namespace Remains.Domain
             if(!supplies)return;
             if(random()<.25)emit(LightTestItems.Stick,1+(int)(random()*3));
             if(random()<.08)emit(LightTestItems.Ball,1);
+            if(category is ("instr" or "instr2") && random()<.08)emit(LightTestItems.Penlight,1);
         }
     }
 }

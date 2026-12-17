@@ -84,9 +84,38 @@ namespace Remains.Domain
             var sample=Resolve(actor,hull,pose,frame,profile,binding);
             binding.Key=key;binding.Sample=sample;binding.HasSample=true;return sample;
         }
+        // A stopped grip uses the resting climb frame. Keep the simulation anchor on the
+        // ladder and lift the shared body only by the penetration of that frame's feet.
+        public static bool TryGripPosition(ActorState actor,RoomLayout room,out Vector2 body)
+        {
+            body=actor.Position;
+            if(!ActorPose.StationaryClimb(actor) || actor.pose!="climb" ||
+                !Anatomy.TrySupportContacts(actor,out var contacts))return false;
+            float y=actor.y;
+            foreach(var local in contacts)
+            {
+                float x=actor.x+local.x*actor.facing;
+                if(local.y>=0)continue;
+                foreach(var surface in RoomSurfaces.NearStatic(room,Rect.MinMaxRect(x,actor.y+local.y-.0001f,x,actor.y+RoomSupport.ContactTolerance)))
+                {
+                    if(surface.oneWay || !RoomSupport.ContainsX(surface,x))continue;
+                    float top=RoomSupport.Top(surface,x);
+                    if(top<=actor.y+RoomSupport.ContactTolerance)y=Mathf.Max(y,top-local.y);
+                }
+            }
+            if(y<=actor.y)return true;
+            var target=new Vector2(actor.x,y);
+            if(!ActorTerrainMotion.IsClear(room,Anatomy.Movement(actor),target))return false;
+            body=target;
+            return true;
+        }
+
         private static ActorBodySupportSample Resolve(ActorState actor,MovementHull hull,string pose,int frame,bool profile,Binding binding)
         {
             var room=binding.Room;var anchor=actor.Position;
+            if(profile && actor.climbing && !ActorHoldRules.Active(actor) && !binding.Dropping &&
+                TryGripPosition(actor,room.Layout,out var grip))
+                return new ActorBodySupportSample(true,true,false,false,anchor,grip,pose,frame,actor.facing,room.Revision,ActorBodySupportOutcome.Suspended);
             bool suspended=actor.climbing || ActorSessionRules.IsPassive(actor) || BedRest.Active(actor) || ActorHoldRules.Active(actor) || binding.Dropping || actor.vy!=0;
             FootSupportFrame feet=profile && BedRest.HasFootSupport(pose)?FootSupportCatalog.Get(actor.anatomy,pose,frame):null;
             double reach=feet==null?hull.width*.5:Math.Max(hull.width*.5,Math.Max(Math.Abs(feet.Bounds.MinimumX),Math.Abs(feet.Bounds.MaximumX)));
@@ -469,8 +498,18 @@ namespace Remains.Domain
             private static bool Join(Surface a,Surface b,out double left,out double right)
             {
                 left=Math.Max(a.Left,b.Left);right=Math.Min(a.Right,b.Right);if(left>right) return false;
+                // Overlapping flights on the same side of a landing meet in a point,
+                // but the return flight is not a continuation under the other hooves.
+                // Keep end-to-end peaks and valleys connected.
+                if(a.Direction*b.Direction<0 && right-left>Inset && (a.OneWay || b.OneWay)) return false;
                 double m=a.Gradient-b.Gradient,c=a.Intercept-b.Intercept,tolerance=RoomSupport.ContactTolerance;
                 if(m==0) return Math.Abs(c)<=tolerance;
+                // Support continuity is directional. A ramp can lead onto its landing,
+                // but a flat support may trace back only down a ramp from its upper lip.
+                // Entering from below belongs to the movement solver (W or a required ramp).
+                // Otherwise a hoof reaching across the junction lifts the whole body.
+                if(a.Direction==0 && b.Direction!=0 && b.OneWay &&
+                    Math.Abs(a.Y+a.HeightSize-(b.Y+b.HeightSize))>tolerance) return false;
                 double x1=(-tolerance-c)/m,x2=(tolerance-c)/m;
                 left=Math.Max(left,Math.Min(x1,x2));right=Math.Min(right,Math.Max(x1,x2));return left<=right;
             }

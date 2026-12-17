@@ -14,9 +14,34 @@ namespace Remains.Editor
     // Also the natural touch spread at its upper bound (review 2026-10-31, finding 3).
     public static class PonyStrikeChecks
     {
+        public static void CheckKickWallBlocks()
+        {
+            WeaponCatalog.Load();
+            var kick=WeaponCatalog.Get(PonyStrikeRules.Kick);
+            var player=new ActorState {id="p",player=true,actorType="pony",level="l",facing=1};
+            var room=new RoomLayout {id="l",left=-5,right=5,bottom=-2,top=3,platforms=new[]
+            {
+                new RoomSurface {x=-1.3f,y=0,width=.1f,height=2,sourceWallBlockId="rear"},
+                new RoomSurface {x=-.85f,y=0,width=.1f,height=2,sourceWallBlockId="front"}
+            }};
+            RoomSurfaces.Prepare(room);
+            var blocks=PonyStrikeRules.ContactedWallBlocks(room,player,kick,MeleeSweep.ContactRadius);
+            Require(blocks.SetEquals(new[]{"front"}),"оба сегмента пинка выбирают один ближний блок, задний экранирован");
+            var block=new WallBlockState {id="front",level="l",maxHealth=80,health=80,damageThreshold=50};
+            var catalog=ProgressionCatalog.Original;
+            var progress=new CharacterProgression {perks={["powerkick"]=1}};
+            Require(catalog.KickDestruction(null)==30 && catalog.KickDestruction(progress)==80 &&
+                block.ApplyContact("ordinary",catalog.KickDestruction(null))==WallBlockDamageResult.BelowThreshold &&
+                block.ApplyContact("perk",catalog.KickDestruction(progress))==WallBlockDamageResult.Destroyed &&
+                block.ApplyContact("perk",catalog.KickDestruction(progress))==WallBlockDamageResult.Duplicate,
+                "порог блока и повтор принимают исходную силу разрушения 30/80");
+            Debug.Log("Проверка пинка по блокам пройдена: первая преграда, порог и повтор.");
+        }
+
         public static void Run()
         {
             Anatomy.Load();WeaponCatalog.Load();
+            CheckKickWallBlocks();
             var punch=WeaponCatalog.Get(PonyStrikeRules.Punch);var kick=WeaponCatalog.Get(PonyStrikeRules.Kick);
             Require(WeaponCatalog.IsStrike(punch.id) && WeaponCatalog.IsStrike(kick.id) && !WeaponCatalog.IsMelee(punch.id) &&
                 Mathf.Approximately(punch.damage,25) && Mathf.Approximately(kick.damage,50) && punch.damageType==DamageTypes.Physical &&

@@ -17,7 +17,7 @@ namespace Remains.Content
     // A template object (AllData obj) and the creatures it becomes; several = the original's random variant.
     [Serializable] public sealed class CreatureObjectRule
     {
-        public const string RaiderVariants="raider",ZombieVariants="zombie";
+        public const string RaiderVariants="raider",SlaverVariants="slaver",ZombieVariants="zombie",RobotVariants="robot";
         [InspectorName("ID объекта шаблона")] public string objectId;
         [InspectorName("Типы персонажей (варианты)")] public string[] actorTypes=Array.Empty<string>();
         // Set: the variant follows the room's danger (Location.randomCid) and the weapon its list (Unit.getXmlWeapon);
@@ -81,9 +81,17 @@ namespace Remains.Content
             int cid=rule.variantRule switch
             {
                 CreatureObjectRule.RaiderVariants=>profile?.RaiderVariant(danger,random)??Remains.Domain.RandomEncounterRules.RaiderVariant(danger,random),
+                CreatureObjectRule.SlaverVariants=>1+(int)(random()*(danger>=18?6:danger>=15?5:4)),
+                CreatureObjectRule.RobotVariants=>0,
                 CreatureObjectRule.ZombieVariants=>Remains.Domain.RandomEncounterRules.ZombieVariant(danger,random),
                 _=>throw new InvalidOperationException($"Объект {rule.objectId}: неизвестный выбор варианта {rule.variantRule}.")
             };
+            return SelectVariant(rule,cid,danger,random,out reason,profile);
+        }
+
+        public static string SelectVariant(CreatureObjectRule rule,int cid,double danger,Func<double> random,out string reason,Remains.Domain.FactoryProfile profile)
+        {
+            reason=null;
             CreatureVariant variant=null;
             foreach(var candidate in rule.variants) if(candidate.cid==cid) variant=candidate;
             if(variant==null) {reason=$"нет варианта {rule.objectId}{cid}";return null;}
@@ -101,19 +109,26 @@ namespace Remains.Content
             reason=$"{variant.unit}: без оружия (рукопашный без оружия ещё не реализован)";return null;
         }
 
-        // Confirmed factory thresholds: a bloat is bloat0 before danger 2, and scorp2 starts at danger 5.
-        // Keep the existing stable selection above these thresholds; full randomCid probability parity is separate.
+        // Location.randomCid for the current regions. Bit zero already determines facing.
         public string ChooseStableVariant(CreatureObjectRule rule,double danger,int placementHash)
         {
             if(rule.actorTypes==null || rule.actorTypes.Length==0)
                 throw new InvalidOperationException("Объект "+rule.objectId+": нет подключённых вариантов.");
-            string required=rule.objectId=="bloat" && danger<2?"bloat0":rule.objectId=="scorp" && danger<5?"scorp1":null;
+            int roll=(int)((uint)placementHash>>1);
+            string required=rule.objectId switch
+            {
+                "bloat"=>"bloat"+(roll%(danger<2?1:danger<4?3:danger<10?4:5)),
+                "wturret"=>"turret2-"+(1+roll%(danger<10?3:danger<15?5:7)),
+                "ant" when danger<3=>"ant1",
+                "scorp" when danger<5=>"scorp1",
+                _=>null
+            };
             if(required!=null)
             {
-                foreach(string actorType in rule.actorTypes)if(Require(actorType).sourceId==required)return actorType;
+                foreach(string actorType in rule.actorTypes)if(actorType==required || Require(actorType).sourceId==required)return actorType;
                 throw new InvalidOperationException($"Объект {rule.objectId}: не подключён вариант {required} для опасности {danger}.");
             }
-            return rule.actorTypes[(int)((uint)placementHash>>1)%rule.actorTypes.Length];
+            return rule.actorTypes[roll%rule.actorTypes.Length];
         }
 
         public string GapReason(string sourceId)

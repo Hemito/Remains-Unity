@@ -15,13 +15,17 @@ namespace Remains.Content
         [SerializeField,InspectorName("Размер области взаимодействия")] private Vector2 size;
         [SerializeField,Min(.1f),InspectorName("Дальность взаимодействия")] private float range=1.3f;
         [SerializeField,InspectorName("Место прибытия к этой точке")] private Vector2 arrival;
+        private string trialId;
+        private int liftBand;
         public string StableId=>stableId;
-        public void Configure(string id,TravelPointKind role,string label,string target,string targetPoint,Vector2 bounds,Vector2 spawn)
-        {stableId=id;kind=role;title=label;destination=target;arrivalPoint=targetPoint;size=bounds;arrival=spawn;}
+        public bool IsTrialFinish=>kind==TravelPointKind.TrialFinish;
+        public bool IsMap=>kind==TravelPointKind.Map;
+        public void Configure(string id,TravelPointKind role,string label,string target,string targetPoint,Vector2 bounds,Vector2 spawn,string trial=null,int band=0)
+        {liftBand=band;trialId=trial;stableId=id;kind=role;title=label;destination=target;arrivalPoint=targetPoint;size=bounds;arrival=spawn;}
         public TravelPoint Read(RoomAuthoring room,string level)
         {
             var rect=RoomAuthoring.ReadRect(transform,room.transform);
-            var result=new TravelPoint {id=stableId,kind=kind,title=title,level=level,destination=destination,arrivalPoint=arrivalPoint,
+            var result=new TravelPoint {id=stableId,kind=kind,title=title,trialId=trialId,liftBand=liftBand,level=level,destination=destination,arrivalPoint=arrivalPoint,
                 x=rect.x-size.x*rect.width*.5f,y=rect.y,width=size.x*rect.width,height=size.y*rect.height,range=range,
                 arrivalX=arrival.x,arrivalY=arrival.y};
             result.Validate();return result;
@@ -41,6 +45,27 @@ namespace Remains.Content
                 var point=component.Read(room,level);
                 if(!ids.Add(point.id)) throw new InvalidOperationException("Повтор точки перехода: "+point.id);
                 points.Add(point);
+            }
+            if(room.TryGetComponent<FactoryLevelRoot>(out var root))
+            {
+                var links=root.Prepared.Interiors;
+                foreach(var obj in root.Objects)
+                {
+                    if(!links.TryDestination(obj.Id,out string other))continue;
+                    if(!ids.Add(obj.Id))throw new InvalidOperationException("Повтор точки перехода: "+obj.Id);
+                    var cell=(float)obj.Room.Template.Cell;
+                    float width=root.Catalog.Definitions.Require(obj.Source.Type,obj.Id).ObjectSize*cell;
+                    var landing=FactoryArrival.InteriorLanding(root.Prepared.Physics,obj,out float dropClearance);
+                    var point=new TravelPoint
+                    {
+                        id=obj.Id,level=level,kind=TravelPointKind.Interior,title="Открыть дверь",
+                        destination=links.DestinationLevel(obj.Id),arrivalPoint=other,
+                        x=obj.Position.x-width*.5f,y=obj.Position.y,width=width,height=3*cell,
+                        range=1.3f,dropClearance=dropClearance,arrivalX=landing.x,arrivalY=landing.y
+                    };
+                    point.Validate();
+                    points.Add(point);
+                }
             }
             return points.ToArray();
         }

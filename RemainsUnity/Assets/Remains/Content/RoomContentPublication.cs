@@ -51,6 +51,7 @@ namespace Remains.Content
                 new AppendTail<MechanismButtonState>(live.mechanismButtons,staged.mechanismButtons,()=>live.mechanismButtons,()=>staged.mechanismButtons,"mechanismButtons"),
                 new AppendTail<MineState>(live.mines,staged.mines,()=>live.mines,()=>staged.mines,"mines"),
                 new AppendTail<HazardState>(live.hazards,staged.hazards,()=>live.hazards,()=>staged.hazards,"hazards"),
+                new AppendTail<WallBlockState>(live.wallBlocks,staged.wallBlocks,()=>live.wallBlocks,()=>staged.wallBlocks,"wallBlocks"),
                 new AppendTail<string>(live.contentPatches,staged.contentPatches,()=>live.contentPatches,()=>staged.contentPatches,"contentPatches")
             };
             // Compare normalized staging JSON, never the pre-copy live JSON.

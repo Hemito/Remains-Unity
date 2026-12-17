@@ -25,6 +25,7 @@ namespace Remains.Domain
                 if(remaining==0) break;
             }
             if(!Apply(actor.inventory,actor.inventoryAliases,use)) return false;
+            CarriedItems.Bind(actor,true);
             actor.inventoryUses.Add(use);
             CosmeticEquipment.ReconcileInventory(actor);
             return true;
@@ -38,7 +39,33 @@ namespace Remains.Domain
             if(source==null || InventoryAvailability.Count(actor,source)<count) return false;
             var use=new InventoryUse {id=transaction,debits=new List<ItemDebit> {new() {item=item,count=count}}};
             if(!Apply(actor.inventory,actor.inventoryAliases,use)) return false;
+            CarriedItems.Bind(actor,true);
             actor.inventoryUses.Add(use);CosmeticEquipment.ReconcileInventory(actor);return true;
+        }
+
+        internal static bool Exchange(ActorState actor,InventoryUse use,ItemStack result,ItemStack returned=null)
+        {
+            if(actor.inventoryUses.Exists(previous=>previous.id==use.id)) return false;
+            CosmeticEquipment.Validate(actor);
+            var inventory=actor.inventory.Select(item=>item.Copy()).ToList();
+            var aliases=new Dictionary<string,string>(actor.inventoryAliases);
+            if(!Apply(inventory,aliases,use)) return false;
+            if(result!=null)
+            {
+                if(inventory.Exists(i=>InventoryStacks.Compatible(i,result) && i.count>int.MaxValue-result.count)) return false;
+                InventoryStacks.Add(inventory,aliases,result);
+            }
+            if(returned!=null)
+            {
+                if(inventory.Exists(i=>InventoryStacks.Compatible(i,returned) && i.count>int.MaxValue-returned.count)) return false;
+                InventoryStacks.Add(inventory,aliases,returned);
+            }
+            actor.inventory=inventory;
+            CarriedItems.Bind(actor);
+            actor.inventoryAliases=aliases;
+            actor.inventoryUses.Add(use);
+            CosmeticEquipment.ReconcileInventory(actor);
+            return true;
         }
 
         // Rebase owner debits on the authoritative inventory, preserving concurrent grants.

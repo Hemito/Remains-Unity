@@ -64,13 +64,16 @@ namespace Remains.Content
                     foreach(var source in clip.frames[f].parts)
                     {
                         var part=headResolver.Resolve(appearance.HeadStyleId,clip.id,f,source);
-                        if(part.visible && !hidden.Contains(part.sourceIndex) && PonyAppearance.Matches(part.hairStyle,part.eyeStyle,part.slot,appearance.HairStyle,appearance.EyeStyle,appearance.SecondaryEnabled))
-                            list.Add((part,baseOrder==null?new[]{part.drawOrder}:baseOrder[part.sourceIndex].path));
+                        if(part.visible && !hidden.Contains(part.sourceIndex) && PonyAppearance.Matches(part.hairStyle,part.eyeStyle,part.slot,RaiderHair.Selector(appearance.HairStyle),appearance.EyeStyle,appearance.SecondaryEnabled))
+                        {
+                            part=RaiderHair.Resolve(appearance,part,clip.frames[f].parts);
+                            if(part!=null)list.Add((part,baseOrder==null?new[]{part.drawOrder}:baseOrder[part.sourceIndex].path));
+                        }
                     }
                     foreach(var equipped in equippedClips) foreach(var source in equipped.frames[f].parts)
                     {
                         var part=headResolver.ResolveWearable(appearance.HeadStyleId,clip.id,f,source);
-                        if(part.visible && PonyAppearance.Matches(part.hairStyle,part.eyeStyle,part.slot,appearance.HairStyle,appearance.EyeStyle,appearance.SecondaryEnabled)) list.Add((part,part.orderPath));
+                        if(part.visible && PonyAppearance.Matches(part.hairStyle,part.eyeStyle,part.slot,RaiderHair.Selector(appearance.HairStyle),appearance.EyeStyle,appearance.SecondaryEnabled)) list.Add((part,part.orderPath));
                     }
                     list.Sort((a,b)=>ComparePath(a.order,b.order));
                     if(list.Count==0) throw new InvalidOperationException($"Пустой составной рисунок: clip={clip.id}, frame={f}.");
@@ -86,7 +89,7 @@ namespace Remains.Content
                 }
                 values.Add(clip.id,result);allBounds.Add(clip.id,frameBounds);
             }
-            if(equipment.Count==0) envelope=bareCameraEnvelope;
+            if(equipment.Count==0 && appearance.HairStyle<RaiderHair.First) envelope=bareCameraEnvelope;
             else
             {
                 float x=Mathf.Max(Mathf.Abs(envelope.min.x),Mathf.Abs(envelope.max.x));

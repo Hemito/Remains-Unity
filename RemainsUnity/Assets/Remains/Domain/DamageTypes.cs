@@ -75,7 +75,7 @@ namespace Remains.Domain
         {
             if(attack==null) throw new ArgumentNullException(nameof(attack));
             string type=NpcNaturalAttack.IsNatural(attack)?NpcNaturalAttack.Definition(attack.naturalAttackType).damageType:
-                Remains.Content.WeaponCatalog.Get(attack.weapon).damageType;
+                AmmoVariants.Find(attack.ammoVariant)?.type??Remains.Content.WeaponCatalog.Get(attack.weapon).damageType;
             Validate(type);return type;
         }
         private static string BuiltinName(string type)

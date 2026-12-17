@@ -60,7 +60,7 @@ namespace Remains.Presentation
         {int shift=(2-channel)*8;SetColor((Color()&~(255<<shift))|(value<<shift));}
         private void Form(bool hair,int change)
         {
-            int count=hair?PonyAnimationData.Library.hairStyles:PonyAnimationData.Library.eyeStyles;
+            int count=hair?RaiderHair.Last:PonyAnimationData.Library.eyeStyles;
             if(hair) preview.appearance.hairStyle=(preview.appearance.hairStyle-1+change+count)%count+1;
             else preview.appearance.eyeStyle=(preview.appearance.eyeStyle-1+change+count)%count+1;
             Refresh();
@@ -76,7 +76,7 @@ namespace Remains.Presentation
         {
             view.Portrait.Show(preview,artwork);
             view.HeadLabel.text=Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.9bafd1899fb4ca8d", "Форма головы\n", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs")+PonyHeadCatalog.Get(preview.appearance.headStyleId).label;
-            view.HairLabel.text=Remains.Content.GameLocalization.Format("source.CharacterEditorPanel.a8d0a2611cf63b8a", $"Причёска {preview.appearance.hairStyle} / {PonyAnimationData.Library.hairStyles}", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs");
+            view.HairLabel.text=Remains.Content.GameLocalization.Format("source.CharacterEditorPanel.a8d0a2611cf63b8a", $"Причёска {preview.appearance.hairStyle} / {RaiderHair.Last}", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs");
             view.EyeLabel.text=Remains.Content.GameLocalization.Format("source.CharacterEditorPanel.f59ae91b970d0d90", $"Глаза {preview.appearance.eyeStyle} / {PonyAnimationData.Library.eyeStyles}", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs");
             string[] names={Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.a195613dd396f885", "Шерсть", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs"),Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.148b7f0158f5d678", "Грива", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs"),Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.4f0a2f8cd516c50d", "Второй цвет гривы", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs"),Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.21993a6953734cc4", "Глаза", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs"),Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.9aa7f8a76001e0cb", "Магия", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs")};view.ColorLabel.text=names[slot];
             int[] colors={preview.appearance.fur,preview.appearance.hair,preview.appearance.secondaryHair,preview.appearance.eyes,preview.appearance.magic};
@@ -97,6 +97,7 @@ namespace Remains.Presentation
             {
                 CharacterName.ValidateNew(view.Name.text);
                 actor=new ActorState {id="player:"+view.Name.text,character=view.Name.text,player=true,level="hub",appearance=Remains.Serialization.StateJson.Copy(preview.appearance),controlStateVersion=1};
+                actor.progression=new CharacterProgression();
                 PlayerStarterInventory.Give(actor);actor.weaponContent=WeaponCatalog.ManifestCopy();
             }
             catch(Exception error) {view.Status.text=error.Message;return;}

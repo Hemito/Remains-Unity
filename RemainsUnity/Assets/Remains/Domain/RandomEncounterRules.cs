@@ -122,11 +122,10 @@ namespace Remains.Domain
         // UnitZombie(dif): a digger with the chance min(dif / 20 + 0.25, 0.75) — buried where it is created on the ground.
         public static bool ZombieDigs(double danger,Func<double> random)=>random()<Math.Min(danger/20+.25,.75);
 
-        // Location.createHidden on an ordinary point: a buried zombie (dig 2), a robot cell or an alarm (not ported:
-        // its reinforcements are not part of the seamless world), a trap point for zebras. "" = nothing.
+        // Location.createHidden on an ordinary point: a buried zombie (dig 2), a robot cell or an alarm, a trap point for zebras. "" = nothing.
         public static string Hidden(int enemyType)=>enemyType switch
         {
-            0=>"zombie",2=>"robocell",6=>"lov",_=>""
+            0=>"zombie",1 or 3=>"alarm",2=>"robocell",6=>"lov",_=>""
         };
     }
 }

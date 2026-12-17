@@ -13,6 +13,11 @@ namespace Remains.Domain
         // Which grenade (WeaponCatalog.IsGrenade): its flight, fuse and blast. Older saves hold the hand-made grenade.
         public string weapon="grenade";
         public bool sourcePlayer;
+        public bool contactFuse;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public float? progressionDamageMultiplier;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public float? blastRadiusMultiplier;
         public int generation;
         public uint sequence;
         public float x,y,vx,vy,remaining;
@@ -27,7 +32,8 @@ namespace Remains.Domain
         public Vector2 Velocity {get=>new(vx,vy);set {vx=value.x;vy=value.y;}}
         public GrenadeState Copy()=>JsonUtility.FromJson<GrenadeState>(JsonUtility.ToJson(this));
         public AttackEvent Attack()=>new() {id=id,attacker=attacker,level=level,sourceOwner=owner,sourcePlayer=sourcePlayer,
-            weapon=weapon,originX=x,originY=y,endX=x,endY=y};
+            weapon=weapon,originX=x,originY=y,endX=x,endY=y,progressionDamageMultiplier=progressionDamageMultiplier,
+            blastRadiusMultiplier=blastRadiusMultiplier};
     }
     [Serializable]
     public struct GrenadeCoverVolume
@@ -44,9 +50,13 @@ namespace Remains.Domain
         public bool friendlyFire;
         // A mine's blast: its position is the recorded attack end, not a locally simulated flight.
         public bool stationary;
+        public bool hostGrenadeContact;
         public int generation;
         public List<string> players=new();
         public List<string> enemies=new();
+        // Host snapshot at contact. Only NPCs with a non-neutral bonus need an entry.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Dictionary<string,float> npcDamageMultipliers;
         // Frozen by the host before publishing the grenade detonation. Null is a legacy or non-grenade blast.
         public GrenadeCoverVolume[] grenadeCover;
     }
@@ -54,10 +64,11 @@ namespace Remains.Domain
     // its own contact; the host lists the non-player actors it hit.
     public static class ExplosionRules
     {
+        public static float Radius(AttackEvent blast)
+            => Remains.Content.WeaponCatalog.Get(blast.weapon).range*(blast.blastRadiusMultiplier??1f);
         // Bullet.explGas: the blast's damage × 0.7–1.3, whole within half the radius, falling linearly to nothing at the
         // radius (user 2026-11-01: as the original's). The spread is a stable roll of the blast and the victim, so every
-        // peer that applies it gets the same number. Not ported, by the same decision: the quarter damage to the
-        // thrower's own faction and the player's own-blast perk (autoExpl).
+        // peer that applies it gets the same number. Personal autoExpl protection is applied by DamageReceiver.
         public static float Damage(float damage,float radius,float distance,string blast,string victim)
         {
             if(!(distance<radius) || radius<=0) return 0;
@@ -79,13 +90,38 @@ namespace Remains.Domain
             var explosion=new ExplosionState {attack=attack,friendlyFire=world.friendlyFire,stationary=stationary,generation=generation};
             explosion.players=world.actors.Where(a=>a.player && ActorPresence.IsPresent(a) && a.level==attack.level).Select(a=>a.id).ToList();
             var hits=new HashSet<string>(enemyHits??Array.Empty<string>(),StringComparer.Ordinal);
-            explosion.enemies=world.actors.Where(a=>!a.player && a.level==attack.level && hits.Contains(a.id)).Select(a=>a.id).ToList();
+            var progress=attack.sourcePlayer && hits.Count>0 && world.Find(attack.attacker) is {player:true} source
+                ? source.progression : null;
+            foreach(var target in world.actors)
+            {
+                if(target.player || target.level!=attack.level || !hits.Contains(target.id)) continue;
+                explosion.enemies.Add(target.id);
+                if(progress==null) continue;
+                float bonus=Remains.Content.ProgressionCatalog.Original.NpcDamageMultiplier(progress,target.actorType);
+                if(bonus!=1f) (explosion.npcDamageMultipliers??=new(StringComparer.Ordinal))[target.id]=bonus;
+            }
             world.explosions.Add(explosion);
             return explosion;
         }
     }
     public static class GrenadeRules
     {
+        public static float? SensorContact(WorldState world,GrenadeState grenade,Vector2 end,bool openSky=false)
+        {
+            if((!grenade.contactFuse && !openSky) || grenade.holder!=null) return null;
+            Vector2 start=grenade.Position;
+            float? first=null;
+            foreach(var actor in world.actors)
+            {
+                if(actor.player || actor.health<=0 || actor.level!=grenade.level ||
+                    !ActorPresence.IsPresent(actor) || ActorPresence.Hidden(actor)) continue;
+                var hull=Anatomy.Movement(actor);
+                var bounds=new Rect(actor.Position-Vector2.right*(hull.width*.5f),new Vector2(hull.width,hull.height));
+                float? entry=SurfaceContact.Entry(bounds,start,end);
+                if(entry.HasValue && (!first.HasValue || entry.Value<first.Value)) first=entry;
+            }
+            return first;
+        }
         public const double SimulationStep=1d/120;
         private const float BottleRest=.25f;   // m/s: a bottle this slow on the ground lies still
         private static readonly MovementHull Hull=new() {width=.2f,height=.2f};
@@ -102,16 +138,28 @@ namespace Remains.Domain
             grenade.holder=actor.id;grenade.owner=actor.owner;grenade.Velocity=Vector2.zero;grenade.angularVelocity=0;
             grenade.generation++;grenade.sequence=0;
         }
+        public static bool TryPowerThrow(GrenadeState flight,ActorState actor,int generation,MassLimitedTelekinesisRule rule)
+        {
+            if(flight==null || actor==null || flight.generation!=generation || flight.remaining<=0 ||
+                string.IsNullOrEmpty(flight.holder) || flight.holder!=actor.id || flight.owner!=actor.owner ||
+                !TelekineticThrowRules.TrySpend(actor,new TelekinesisTarget(TelekinesisBody(flight)),rule,out var impulse))
+                return false;
+            flight.Velocity+=impulse;
+            ReleaseHold(flight);
+            return true;
+        }
         public static void ReleaseHold(GrenadeState grenade)
         {grenade.holder=null;grenade.generation++;grenade.sequence=0;}
         public static void MoveHeld(GrenadeState grenade,RoomLayout room,Vector2 target,float dt)
+            =>MoveHeld(grenade,room,target,dt,1f,float.PositiveInfinity);
+
+        public static void MoveHeld(GrenadeState grenade,RoomLayout room,Vector2 target,float dt,float responseScale,float axisSpeed)
         {
             if(grenade.holder==null || dt<=0 || grenade.remaining<=0) return;
             var start=grenade.Position;
-            var delta=Vector2.ClampMagnitude(TelekinesisFollow.Displacement(start,target,dt),10*dt);
             var feet=start-Vector2.up*.1f;
-            grenade.Position=ActorTerrainMotion.Move(room,Hull,feet,delta,ignoreOneWay:delta.y<0,bodyTops:false)+Vector2.up*.1f;
-            grenade.Velocity=(grenade.Position-start)/dt;
+            grenade.Position=BodyMotion.Follow(room,Hull,feet,start,target,dt,HoldMotion.Throwable,responseScale,axisSpeed).AtAnchor(.1f);
+            grenade.Velocity=BodyMotion.Velocity(start,grenade.Position,dt);
         }
         public static void BeginSession(WorldState world)
         {
@@ -146,29 +194,19 @@ namespace Remains.Domain
         {
             float impact=0;
             var previous=state.Position;
-            var acceleration=Vector2.down*definition.grenadeGravity;
-            var delta=state.Velocity*dt+acceleration*(.5f*dt*dt);
-            state.Velocity+=acceleration*dt;var incoming=state.Velocity;
+            var incoming=state.Velocity;
+            var delta=BodyMotion.Ballistic(ref incoming,definition.grenadeGravity,dt);
+            state.Velocity=incoming;
             var startFeet=previous-Vector2.up*.1f;
-            var expectedFeet=startFeet+delta;
             // Body tops are actor supports only (BodyTopSurfaces); a grenade landing on them hovered and crept (TD-16).
-            var movedFeet=ActorTerrainMotion.Move(room,Hull,startFeet,delta,false,bodyTops:false);
-            state.Position=movedFeet+Vector2.up*.1f;
+            var sweep=BodyMotion.Sweep(room,Hull,startFeet,delta,false,false,.00001f);
+            state.Position=sweep.AtAnchor(.1f);
             GrenadeRotation.Advance(state,dt);
-            bool collided=false,ground=false;
-            // Compare in Move's own coordinate system. Subtracting the previous world position after the move
-            // amplified float rounding at factory coordinates into phantom impacts (PT-20261103-08).
-            if(Mathf.Abs(movedFeet.x-expectedFeet.x)>.00001f)
-            {impact=Mathf.Abs(state.vx);state.vx=-state.vx*definition.grenadeRestitution;collided=true;}
-            if(Mathf.Abs(movedFeet.y-expectedFeet.y)>.00001f)
+            if(sweep.BlockedX || sweep.BlockedY)
             {
-                impact=Mathf.Max(impact,Mathf.Abs(state.vy));
-                if(state.vy<0) {state.vx*=definition.grenadeGroundRetention;ground=true;}
-                state.vy=-state.vy*definition.grenadeRestitution;
-                collided=true;
-            }
-            if(collided)
-            {
+                bool ground=sweep.BlockedY && incoming.y<0;
+                impact=sweep.NormalSpeed(incoming);
+                state.Velocity=sweep.Bounce(incoming,definition.grenadeRestitution,definition.grenadeGroundRetention);
                 state.angularVelocity*=definition.grenadeAngularRetention;
                 // A bottle may break by its speed into the surface; it then ends at once with the velocity it hit with.
                 if(definition.fire!=null && definition.fire.shatter && FireRules.Shatters(definition.fire,impact,state.id,state.impacts++))
@@ -203,7 +241,8 @@ namespace Remains.Domain
         public static ExplosionState Detonate(WorldState world,GrenadeState grenade,IEnumerable<string> enemyHits)
             =>Detonate(world,grenade,enemyHits,null);
 
-        public static ExplosionState Detonate(WorldState world,GrenadeState grenade,IEnumerable<string> enemyHits,RoomLayout room)
+        public static ExplosionState Detonate(WorldState world,GrenadeState grenade,IEnumerable<string> enemyHits,RoomLayout room,
+            bool hostGrenadeContact=false)
         {
             if(!world.grenades.Contains(grenade) || grenade.remaining>0) return null;
             var attack=grenade.Attack();
@@ -211,13 +250,14 @@ namespace Remains.Domain
             world.grenades.Remove(grenade);
             var explosion=ExplosionRules.Record(world,attack,enemyHits,false,grenade.generation);
             explosion.grenadeCover=cover;
+            explosion.hostGrenadeContact=hostGrenadeContact;
             return explosion;
         }
 
-        private static GrenadeCoverVolume[] CaptureCover(RoomLayout room,WorldState world,AttackEvent attack)
+        public static GrenadeCoverVolume[] CaptureCover(RoomLayout room,WorldState world,AttackEvent attack)
         {
             const float inset=.0001f;
-            float radius=Remains.Content.WeaponCatalog.Get(attack.weapon).range;
+            float radius=ExplosionRules.Radius(attack);
             var area=new Rect(attack.End-Vector2.one*radius,Vector2.one*(radius*2));
             var cover=new List<GrenadeCoverVolume>();
             void Include(Rect bounds)
@@ -247,11 +287,14 @@ namespace Remains.Domain
             if(!ActorPresence.IsPresent(actor) || actor.resolvedExplosions.Contains(explosion.attack.id) ||
                 !(actor.player?explosion.players:explosion.enemies).Contains(actor.id)) return false;
             var attack=JsonUtility.FromJson<AttackEvent>(JsonUtility.ToJson(explosion.attack));
+            if(!actor.player && explosion.npcDamageMultipliers!=null &&
+                explosion.npcDamageMultipliers.TryGetValue(actor.id,out float bonus))
+                attack.progressionDamageMultiplier=(attack.progressionDamageMultiplier??1f)*bonus;
             attack.endX=localPosition.x;attack.endY=localPosition.y;
             float? blastDistance=explosion.grenadeCover==null?null:
                 Anatomy.BlastDistance(actor,localPosition,point=>BlastClear(explosion.grenadeCover,explosion.attack.End,point));
             bool contact=blastDistance.HasValue
-                ? blastDistance.Value<Remains.Content.WeaponCatalog.Get(attack.weapon).range
+                ? blastDistance.Value<ExplosionRules.Radius(attack)
                 : !actor.player || HitGeometry.Contacts(actor,attack);
             if(AttackScope.CanAffect(attack,actor,explosion.friendlyFire)) damage.Apply(actor,attack,contact,blastDistance);
             // A miss is also a final victim decision. Returning later cannot turn it into a hit.

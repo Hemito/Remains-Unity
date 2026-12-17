@@ -34,6 +34,7 @@ Shader "Remains/WorldTerrain"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_local _ REMAINS_BEAM
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
 
             struct Attributes
@@ -142,7 +143,17 @@ Shader "Remains/WorldTerrain"
                 half mask=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv).a;
                 // Bitmap rows run down from the origin; Unity v runs up: v = (y - top) * density / height.
                 float2 texel=(i.world-_MaterialOrigin.xy)*_TexelsPerMeter;
+                #ifdef REMAINS_BEAM
+                // The painted strip occupies only the centre of its transparent sheet.
+                // Repeat at the top of each grid row. Sample gradients before wrapping.
+                float2 tile=float2(texel.x*_MaterialTex_TexelSize.x,(_MaterialOrigin.y-i.world.y)/_EdgeCell);
+                float2 span=float2(.966,-.51/(.525/.8));
+                float2 uv=float2(.017,.756)+frac(tile)*span;
+                mask*=step(frac(tile.y),.525/.8);
+                half4 main=SAMPLE_TEXTURE2D_GRAD(_MaterialTex,sampler_MaterialTex,uv,ddx(tile)*span,ddy(tile)*span)*i.color;
+                #else
                 half4 main=SAMPLE_TEXTURE2D(_MaterialTex,sampler_MaterialTex,texel*_MaterialTex_TexelSize.xy)*i.color;
+                #endif
                 main.a*=mask*RemainsEraseKeep(i.world,_EraseAffected);
                 if(main.a<=0) discard;
                 half4 light=_ReceiveProjectedShadow>0.5?RemainsSampleBackgroundLamp(i.world):LampLight(i.world);

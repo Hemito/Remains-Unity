@@ -20,6 +20,33 @@ namespace Remains.Editor
             Debug.Log($"Преграды ближнего удара: PASS — {cases} наборов, реальные поздние сегменты, 30/60/144 FPS, контакт двери, текущая локальная цель, открытие и пробивание.");
         }
 
+        public static void CheckProgressionReach()
+        {
+            WeaponCatalog.Load();
+            const string knife="weapon:knife:grade:0";
+            var novice=new ActorState {id="novice",player=true,weapon=knife};
+            var trained=new ActorState {id="trained",player=true,weapon=knife,
+                progression=new CharacterProgression {skills={["melee"]=20}}};
+            var weapon=WeaponCatalog.Get(trained.weapon);
+            float radius=WeaponPose.MeleeReachLimit(trained);
+            Require(Mathf.Abs(radius-weapon.holdingArea.radius*2.5f)<.001f,"Пятый ранг должен расширить радиус удержания в 2,5 раза.");
+            var swing=new MeleeSweep(weapon.id,Vector2.zero,Vector2.right,radius,null,1f,radius);
+            int sampled=0,outsideNoviceReach=0;
+            swing.Advance(Vector2.zero,swing.Duration,segment=>
+            {
+                var attack=new AttackEvent {id="trained-swing",attacker=trained.id,weapon=weapon.id,
+                    originX=segment.start.x,originY=segment.start.y,endX=segment.end.x,endY=segment.end.y,
+                    meleeAnchor=segment.Anchor(),radius=MeleeSweep.ContactRadius};
+                Require(MeleeTerrainOcclusion.ValidatePlayerReach(trained,weapon,attack,out var reason),reason);
+                if(!MeleeTerrainOcclusion.ValidatePlayerReach(novice,weapon,attack,out _)) outsideNoviceReach++;
+                sampled++;
+            });
+            Require(sampled>0 && outsideNoviceReach>0,"Нужен реальный сегмент, допустимый только при повышенном ранге.");
+            trained.climbing=true;
+            Require(WeaponPose.MeleeReachLimit(trained)==weapon.holdingArea.RadiusFor(true),"Навык изменил ограничение на лестнице.");
+            Debug.Log("Проверка прогрессии ближнего боя пройдена: радиус, реальные сегменты замаха и ограничение на лестнице.");
+        }
+
         // Also callable in a managed harness with the real catalog/anatomy data loaded.
         public static int RunDomain()
         {

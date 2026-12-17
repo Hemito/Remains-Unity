@@ -26,9 +26,11 @@ namespace Remains.Domain
         // writers only; NpcController continues to use NpcActivity's gameplay rectangle.
         public void SetVisibleArea(string level,Rect area) {visibleLevel=level;visibleArea=area;}
         public bool InVisibleArea(ActorState actor)=>visibleLevel==null || actor.level==visibleLevel && visibleArea.Contains(actor.Position);
-        public bool Active(ActorState actor)=>ActorPresence.IsPresent(actor) && connected.OnLevel(actor.level) &&
-            (actor.player || ActorSessionRules.IsPassive(actor) || ActorHoldRules.Active(actor) || NpcActivity.Awake(connected.Players,actor) ||
-                actor.level==visibleLevel && visibleArea.Contains(actor.Position));
+        private bool InSimulation(ActorState actor)=>actor.player || ActorSessionRules.IsPassive(actor) ||
+            ActorHoldRules.Active(actor) || NpcActivity.Awake(connected.Players,actor);
+        public bool Simulated(ActorState actor)=>ActorPresence.IsPresent(actor) && connected.OnLevel(actor.level) && InSimulation(actor);
+        public bool Active(ActorState actor)=>Simulated(actor) || (ActorPresence.IsPresent(actor) && connected.OnLevel(actor.level) &&
+            actor.level==visibleLevel && visibleArea.Contains(actor.Position));
         // Remember activity until the next transport cadence, even when the actor/player crosses the room boundary
         // in this frame. The final real pose is sent once; its sleeping successors do not advance transport clocks.
         public void ObserveSimulation(ActorState actor)=>pendingPoses.Add(actor.id);

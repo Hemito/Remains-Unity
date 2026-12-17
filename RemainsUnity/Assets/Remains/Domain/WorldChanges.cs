@@ -29,6 +29,9 @@ namespace Remains.Domain
             marks.GetValue(world,_=>new HashSet<object>(ByReference.Instance)).Add(part);
         }
 
+        public static bool IsOnlyMarked(WorldState world,object part)=>world!=null && part!=null &&
+            marks.TryGetValue(world,out var set) && set.Count==1 && set.Contains(part);
+
         public static bool IsMarked(WorldState world,object part)=>world!=null && part!=null &&
             marks.TryGetValue(world,out var set) && set.Contains(part);
 

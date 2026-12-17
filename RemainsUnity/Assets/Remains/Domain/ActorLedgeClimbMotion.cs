@@ -2,18 +2,23 @@ using UnityEngine;
 
 namespace Remains.Domain
 {
-    // Deliberate grounded climb using a reduced hull. The head-height band is
+    // Deliberate climb from support or the waterline using a reduced hull. The head-height band is
     // authored movement data; this does not reconstruct the old tile-grid phase.
     public static class ActorLedgeClimbMotion
     {
         private const float Epsilon=.0001f;
         public static bool TryMove(RoomLayout room,MovementHull standing,MovementHull crouching,
-            Vector2 start,Vector2 delta,Vector2 blocked,float headBand,out Vector2 result)
+            Vector2 start,Vector2 delta,Vector2 blocked,float headBand,out Vector2 result,bool fromWater=false)
         {
             result=blocked;
+            if(fromWater)
+            {
+                if(room.water?.AtSurface(start,standing.height)!=true)return false;
+                delta.y=0;
+            }
             if(!float.IsFinite(headBand) || headBand<=0 || Mathf.Abs(delta.x)<Epsilon || delta.y>0 ||
                 Mathf.Abs(blocked.x-start.x-delta.x)<Epsilon ||
-                !ActorTerrainMotion.Supported(room,standing,start) ||
+                !fromWater && !ActorTerrainMotion.Supported(room,standing,start) ||
                 !ActorTerrainMotion.IsClear(room,crouching,start)) return false;
             float half=standing.width*.5f,nextX=start.x+delta.x;
             bool right=delta.x>0;

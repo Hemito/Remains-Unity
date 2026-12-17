@@ -9,7 +9,7 @@ namespace Remains.Gameplay
     // Fire (FireRules) for the actors this peer simulates: a pulse of a fire hurts an actor touching any of its patches
     // once and sets it burning; burning hurts every second until it ends or the actor leaves the level. The host removes
     // burnt-out fires. Each fire's patches are flown once per peer and kept. Cost: nothing without fires; with fires, a
-    // pass over the owned actors of their levels.
+    // query of occupied cells around patches plus actors with ongoing effects.
     public sealed class FireController
     {
         private readonly CoopSession session;
@@ -30,7 +30,7 @@ namespace Remains.Gameplay
             return patches[fire.id]=FireRules.Patches(fire,room);
         }
 
-        public void Step(ActorFrameIndex actors=null)
+        public void Step(ActorFrameIndex actors)
         {
             var world=session.World;
             if(world==null) return;
@@ -38,21 +38,26 @@ namespace Remains.Gameplay
                 FireRules.Expire(session.ServerWorld,level=>session.LevelTime.ReadServer(level))) session.CommitWorld();
             live.Clear();foreach(var fire in world.fires) live.Add(fire.id);
             if(patches.Count>live.Count) {var gone=new List<string>();foreach(var id in patches.Keys) if(!live.Contains(id)) gone.Add(id);foreach(var id in gone) patches.Remove(id);}
-            var candidates=world.actors;
-            if(actors!=null && world.fires.Count==0)
+            if(world.fires.Count==0) actors.CollectBurning(burningActors);
+            else
             {
-                actors.CollectBurning(burningActors);
-                candidates=burningActors;
+                actors.BeginFireContacts();
+                foreach(var fire in world.fires)
+                    if(session.LevelTime.HasLocal(fire.level) && !session.Pause.IsPaused(fire.level) &&
+                        Patches(fire) is { } area) actors.IncludeFireContacts(fire,area);
+                actors.CollectFireContacts(burningActors);
             }
-            foreach(var actor in candidates)
+            foreach(var actor in burningActors)
             {
                 if(actor.owner!=session.LocalOwner || !ActorPresence.IsPresent(actor) || actor.health<=0 || session.Pause.IsPaused(actor.level) ||
                     !session.LevelTime.HasLocal(actor.level)) continue;
                 double now=session.LevelTime.ReadLocal(actor.level);
                 bool changed=Burn(actor,now);
-                foreach(var fire in world.fires)
+                if(actor.health>0 && actor.acidPulses>0) changed|=Corrode(actor,now);
+                var sources=world.fires.Count>0?actors.NearbyFires(actor):Array.Empty<FireState>();
+                for(int source=0;source<sources.Count;source++)
                 {
-                    if(fire.level!=actor.level) continue;
+                    var fire=sources[source];
                     int pulse=FireRules.Pulse(fire,now);if(pulse<0) continue;
                     string contact="fire:"+fire.id+":"+pulse;
                     if(actor.resolvedAttacks.Contains(contact) || Patches(fire) is not { } burning) continue;
@@ -61,9 +66,9 @@ namespace Remains.Gameplay
                     if(!Touching(burning,actor,now-fire.start,pulseAge,fire.torch?fire.fuel:profile.PatchSeconds)) continue;
                     if(!combat.ApplyContact(actor,contact,DamageTypes.Fire,profile.pulseDamage)) continue;
                     Hits++;changed=true;
-                    if(profile.igniteDamage>0 && profile.igniteSeconds>0) Ignite(actor,now,profile);
+                    if(profile.igniteDamage>0 && profile.igniteSeconds>0) FireRules.IgniteActor(actor,now,profile.igniteSeconds,profile.igniteDamage);
                 }
-                if(changed) session.PublishActor(actor);
+                if(changed) {actors.Observe(actor);session.PublishActor(actor);}
             }
         }
         private static bool Touching(IReadOnlyList<FirePatch> burning,ActorState actor,double age,double pulseAge,double seconds)
@@ -72,12 +77,20 @@ namespace Remains.Gameplay
                 if(pulseAge>=patch.landedAt && patch.IsBurning(age,seconds) && FireRules.Touches(patch,actor)) return true;
             return false;
         }
-        // Unit.damage → addEffect("burning", dopDamage): the longer and the stronger of the old and the new burning.
-        private static void Ignite(ActorState actor,double now,FireSplash profile)
+        private bool Corrode(ActorState actor,double now)
         {
-            if(actor.burnLevel!=actor.level || actor.burnUntil<=now) {actor.burnLevel=actor.level;actor.burnNext=now+1;actor.burnDamage=0;}
-            actor.burnUntil=Math.Max(actor.burnUntil,now+profile.igniteSeconds);actor.burnDamage=Math.Max(actor.burnDamage,profile.igniteDamage);
+            if(actor.acidLevel!=actor.level) actor.acidPulses=0;
+            else
+            {
+                if(now<actor.acidNext) return false;
+                string id="acid:"+actor.id+":"+actor.acidNext.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
+                actor.acidNext+=1d/3;
+                actor.acidPulses--;
+                combat.ApplyContact(actor,id,actor.pulseDamageType??DamageTypes.Acid,actor.acidDamage);
+            }
+            if(actor.acidPulses==0) {actor.acidLevel=null;actor.pulseDamageType=null;actor.acidDamage=0;actor.acidNext=0;}
             actor.revision++;
+            return true;
         }
         // Effect.secEffect "burning": its damage once a second while it lasts; gone on another level or when over.
         private bool Burn(ActorState actor,double now)

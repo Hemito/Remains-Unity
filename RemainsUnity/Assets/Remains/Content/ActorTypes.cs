@@ -8,11 +8,24 @@ namespace Remains.Content
     {
         public string id,presentation,artwork;
         public bool combatAi,hasWeapon,bodyInventory;
+        [InspectorName("Аликорн (цель для бонуса урона)")] public bool alicorn;
         [InspectorName("Оружие на точке кадра атласа")] public bool atlasWeaponSocket;
         [InspectorName("Может пользоваться дверями")] public bool canUseDoors;
         [Min(0),InspectorName("Масса тела, кг")] public float bodyMassKg;
         [InspectorName("Разрешён перенос телекинезом")] public bool telekinesisMovable;
         public float restoreHealthAfterHit;
+        [Serializable] public struct DamageFactor
+        {
+            [InspectorName("Тип урона")] public string type;
+            [Min(0),InspectorName("Множитель урона")] public float factor;
+        }
+        [InspectorName("Уязвимости и сопротивления")] public DamageFactor[] damageFactors;
+        public float DamageMultiplier(string damageType)
+        {
+            if(damageFactors!=null)
+                foreach(var entry in damageFactors)if(entry.type==damageType)return entry.factor;
+            return 1f;
+        }
         [Min(0),InspectorName("Поглощение урона от попадания")] public float hitProtection;
         [InspectorName("Восприятие (для боевого AI)")] public Remains.Domain.NpcPerceptionSettings perception;
         [SerializeReference,InspectorName("Естественная атака (пусто — оружейный AI)")] public Remains.Domain.NaturalAttackDefinition naturalAttack;
@@ -57,6 +70,13 @@ namespace Remains.Content
         }
         internal static void Validate(ActorTypeDefinition definition)
         {
+            if(definition?.damageFactors!=null)
+            {
+                var seen=new HashSet<string>(StringComparer.Ordinal);
+                foreach(var entry in definition.damageFactors)
+                    if(string.IsNullOrEmpty(entry.type) || !seen.Add(entry.type) || !float.IsFinite(entry.factor) || entry.factor<0)
+                        throw new InvalidOperationException($"Некорректный множитель урона {definition.id}, тип {entry.type}, значение {entry.factor}.");
+            }
             if(definition==null || string.IsNullOrWhiteSpace(definition.id) || string.IsNullOrWhiteSpace(definition.presentation) ||
                 !float.IsFinite(definition.restoreHealthAfterHit) || definition.restoreHealthAfterHit<0 ||
                 !float.IsFinite(definition.hitProtection) || definition.hitProtection<0 ||
@@ -86,7 +106,10 @@ namespace Remains.Content
                 if((definition.behavior==Remains.Domain.NpcCreatureBehaviours.Zombie)!=(definition.raider?.zombie==true))
                     throw new InvalidOperationException($"Тип {definition.id}: ИИ зомби (RaiderSettings.zombie) — только у зомби.");
                 // A zombie fights with its body alone (attKorp); its weapon super powers are stage 2.
-                if(!definition.combatAi || !definition.hasWeapon && definition.behavior!=Remains.Domain.NpcCreatureBehaviours.Zombie || definition.naturalAttack!=null || definition.raider==null)
+                bool bodyOnly=definition.behavior==Remains.Domain.NpcCreatureBehaviours.Raider &&
+                    definition.raider is {attacker:Remains.Domain.RaiderAttacker.Teeth or Remains.Domain.RaiderAttacker.Thrower,bodyHit:not null} &&
+                    !definition.atlasWeaponSocket;
+                if(!definition.combatAi || !definition.hasWeapon && !bodyOnly && definition.behavior!=Remains.Domain.NpcCreatureBehaviours.Zombie || definition.naturalAttack!=null || definition.raider==null)
                     throw new InvalidOperationException($"Тип {definition.id}: рейдер требует боевой ИИ с оружием (зомби — без) и настройки рейдера.");
                 definition.raider.Validate(definition.id);
             }
@@ -115,6 +138,8 @@ namespace Remains.Content
                 if(!definition.combatAi || definition.hasWeapon || definition.atlasWeaponSocket)
                     throw new InvalidOperationException("Естественная атака требует безоружный боевой тип: "+definition.id);
                 definition.naturalAttack.Validate(definition.id);
+                if((definition.naturalAttack.approachSpeed==0)!=(definition.behavior==Remains.Domain.NpcCreatureBehaviours.Nest))
+                    throw new InvalidOperationException("Неверная скорость сближения для типа "+definition.id);
             }
         }
     }

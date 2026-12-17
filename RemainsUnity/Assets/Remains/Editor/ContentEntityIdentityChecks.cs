@@ -170,6 +170,13 @@ namespace Remains.Editor
                 case ContentEntityKind.Door:DoorContentInstaller.Apply(world,Doors(id));break;
                 case ContentEntityKind.Mine:MineContentInstaller.Apply(world,new MineLayout {patch=Level+":test-mines",level=Level,mines=new[]{Mine(MinePrefix),Mine(id)}});break;
                 case ContentEntityKind.Hazard:HazardContentInstaller.Apply(world,new HazardLayout {patch=Level+":test-hazards",level=Level,hazards=new[]{Hazard(HazardPrefix),Hazard(id)}});break;
+                case ContentEntityKind.WallBlock:
+                    ContentEntityIds.Preflight(world,new[]
+                    {
+                        new ContentEntityIdentity(kind,PrefixFor(kind)),
+                        new ContentEntityIdentity(kind,id)
+                    },"проверка ID блока");
+                    break;
                 default:MechanismContentInstaller.Apply(world,Mechanisms(kind,id));break;
             }
         }
@@ -187,6 +194,7 @@ namespace Remains.Editor
                     var button=Button(id,link);button.removed=true;button.revision=8;world.mechanismButtons.Add(button);break;
                 case ContentEntityKind.Mine:var mine=Mine(id);mine.triggered=true;mine.remaining=.25f;world.mines.Add(mine);break;
                 case ContentEntityKind.Hazard:var hazard=Hazard(id);hazard.closed=true;hazard.health=3;world.hazards.Add(hazard);break;
+                case ContentEntityKind.WallBlock:world.wallBlocks.Add(new WallBlockState {id=id,level=Level,maxHealth=5,health=2});break;
             }
         }
         private static MineState Mine(string id)=>new() {id=id,level=Level,definition="hmine",side=MineRules.LevelSide,x=1,y=0};
@@ -195,7 +203,8 @@ namespace Remains.Editor
         {ContentEntityKind.Actor=>world.actors.Single(a=>a.id==id),ContentEntityKind.Prop=>world.props.Single(p=>p.id==id),
             ContentEntityKind.Container=>world.containers.Single(c=>c.id==id),ContentEntityKind.Door=>world.doors.Single(d=>d.id==id),
             ContentEntityKind.MovingPlatform=>world.movingPlatforms.Single(p=>p.id==id),ContentEntityKind.Mine=>world.mines.Single(m=>m.id==id),
-            ContentEntityKind.Hazard=>world.hazards.Single(h=>h.id==id),_=>world.mechanismButtons.Single(b=>b.id==id)};
+            ContentEntityKind.Hazard=>world.hazards.Single(h=>h.id==id),ContentEntityKind.WallBlock=>world.wallBlocks.Single(b=>b.id==id),
+            _=>world.mechanismButtons.Single(b=>b.id==id)};
         private static void SetNull(WorldState world,ContentEntityKind kind,bool list)
         {
             void Change<T>(ref List<T> entries) where T:class {if(list) entries=null;else entries.Add(null);}
@@ -203,7 +212,8 @@ namespace Remains.Editor
             {case ContentEntityKind.Actor:Change(ref world.actors);break;case ContentEntityKind.Prop:Change(ref world.props);break;
                 case ContentEntityKind.Container:Change(ref world.containers);break;case ContentEntityKind.Door:Change(ref world.doors);break;
                 case ContentEntityKind.MovingPlatform:Change(ref world.movingPlatforms);break;case ContentEntityKind.MechanismButton:Change(ref world.mechanismButtons);break;
-                case ContentEntityKind.Mine:Change(ref world.mines);break;case ContentEntityKind.Hazard:Change(ref world.hazards);break;}
+                case ContentEntityKind.Mine:Change(ref world.mines);break;case ContentEntityKind.Hazard:Change(ref world.hazards);break;
+                case ContentEntityKind.WallBlock:Change(ref world.wallBlocks);break;}
         }
         private static void RejectUnchanged(WorldState world,Action action,string reason)
         {

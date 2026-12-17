@@ -197,8 +197,15 @@ namespace Remains.Content
             if(!float.IsFinite(weapon.meleeContactStart) || !float.IsFinite(weapon.meleeContactEnd) ||
                 weapon.meleeContactStart<0 || weapon.meleeContactEnd>1 || weapon.meleeContactStart>=weapon.meleeContactEnd)
                 throw new InvalidDataException($"Некорректное окно контакта ближнего оружия: источник={source}, id={weapon.id}.");
-            foreach(float value in new[]{weapon.damage,weapon.speedDamage,weapon.maxSpeedDamage,weapon.range,weapon.cooldown,weapon.manaCost,weapon.reloadSeconds,weapon.projectileSpeed,weapon.projectileSpeedVariation,weapon.projectileLifetime})
+            if(!float.IsFinite(weapon.wallBlockDamage) || weapon.wallBlockDamage<0 ||
+                weapon.wallBlockDamage>0 && !(weapon.explosive && !weapon.IsFire && weapon.range>0 ||
+                    !weapon.explosive && (weapon.projectileSpeed>0 || weapon.meleeMotion is {Length:>0} || weapon.strike?.Configured==true) && weapon.stopAtTerrain && !weapon.IsThrowableLight))
+                throw new InvalidDataException($"Урон по блокам требует взрыва либо останавливаемого преградой снаряда или замаха: источник={source}, id={weapon.id}, урон={weapon.wallBlockDamage}.");
+            foreach(float value in new[]{weapon.flightGravity,weapon.flightAcceleration,weapon.preparationSeconds,weapon.damage,weapon.speedDamage,weapon.maxSpeedDamage,weapon.range,weapon.cooldown,weapon.manaCost,weapon.manaHealthCost,weapon.reloadSeconds,weapon.projectileSpeed,weapon.projectileSpeedVariation,weapon.projectileLifetime})
                 if(!float.IsFinite(value) || value<0) throw new InvalidDataException($"Некорректное число оружия: источник={source}, id={weapon.id}.");
+            if(weapon.CastFromHorn && (weapon.manaCost<=0 || weapon.projectileSpeed<=0 || weapon.UsesMagazine ||
+                weapon.magazineSize!=0 || weapon.meleeMotion!=null || weapon.explosive))
+                throw new InvalidDataException($"Для магии с рога нужны обе цены и снаряд без магазина: источник={source}, id={weapon.id}.");
             if(weapon.unlimitedReserve && (!string.IsNullOrEmpty(weapon.ammo) || weapon.magazineSize<=0 || weapon.ammoPerShot<=0 || weapon.ammoPerShot>weapon.magazineSize || weapon.reloadSeconds<=0))
                 throw new InvalidDataException($"Бесконечный запас требует магазин без патронов: источник={source}, weapon={weapon.id}.");
             if(!float.IsFinite(weapon.rechargeSeconds) || weapon.rechargeSeconds<0 || weapon.rechargeSeconds>0 &&
@@ -232,7 +239,8 @@ namespace Remains.Content
             if(weapon.mine!=null && weapon.mine.Configured)
             {
                 var mine=weapon.mine;
-                if(!weapon.explosive || !float.IsFinite(mine.sensitivity) || !float.IsFinite(mine.delaySeconds) || mine.delaySeconds<=0 ||
+                if(!weapon.explosive || !float.IsFinite(mine.sensitivity) || mine.sensitivity<0 || !float.IsFinite(mine.delaySeconds) || mine.delaySeconds<=0 ||
+                    !float.IsFinite(mine.health) || mine.health<=0 ||
                     !float.IsFinite(mine.visibility) || mine.visibility<=0 || !float.IsFinite(mine.width) || mine.width<=0 ||
                     !float.IsFinite(mine.height) || mine.height<=0 || !float.IsFinite(mine.mass) || mine.mass<=0 || string.IsNullOrEmpty(mine.artwork) || string.IsNullOrEmpty(mine.beepSound) ||
                     string.IsNullOrEmpty(mine.defuseSound))

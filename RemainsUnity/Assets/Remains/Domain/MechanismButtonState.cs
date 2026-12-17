@@ -21,6 +21,12 @@ namespace Remains.Domain
         // player walks in (Area.as). An area has no picture and no use key; pressed stays on, as the original's fires once.
         public List<string> doors=new();
         public float areaWidth,areaHeight;
+        public int objectiveExperience;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public TrialSwitch trial;
+        public double RepairDuration(double standard)=>trial?.action=="generator"?1.5:standard;
+        public bool Spent()=>pressed && (trial?.action is "wave" or "generator" or "shoot");
+        public bool DirectControl=>trial!=null || DrivesDoors;
         public bool DrivesDoors=>doors?.Count>0;
         public bool IsArea=>areaWidth>0;
         public void Validate()=>Validate(MechanismRepairStates.BuiltIn);
@@ -30,7 +36,8 @@ namespace Remains.Domain
         {
             if(supportedRepairState==null) throw new ArgumentNullException(nameof(supportedRepairState));
             MechanismStateValidation.Placement(schema,id,definition,level,roomId,groupId,revision);
-            if(DrivesDoors)
+            trial?.Validate(id);
+            if(DirectControl)
             {
                 MechanismStateValidation.Require(platformId==null,"кнопка дверей не ведёт платформу",id);
                 foreach(string door in doors) MechanismStateValidation.Require(MechanismStateValidation.ScopedId(door,level),"дверь группы не принадлежит level",id);
@@ -38,6 +45,7 @@ namespace Remains.Domain
             else MechanismStateValidation.Require(MechanismStateValidation.ScopedId(platformId,level),"platformId не принадлежит level",id);
             MechanismStateValidation.Require(float.IsFinite(areaWidth) && float.IsFinite(areaHeight) && areaWidth>=0 && areaHeight>=0 &&
                 (areaWidth>0)==(areaHeight>0) && (areaWidth==0 || DrivesDoors),"area",id);
+            MechanismStateValidation.Require(objectiveExperience>=0 && (objectiveExperience==0 || IsArea),"objectiveExperience",id);
             MechanismStateValidation.Require(float.IsFinite(x) && float.IsFinite(y),"button position",id);
             if(string.IsNullOrWhiteSpace(repairState) || !supportedRepairState(repairState))
                 throw new InvalidOperationException($"Кнопка {id}: неизвестное состояние ремонта '{repairState ?? "<нет>"}', definition={definition}, level={level}, room={roomId}, group={groupId}.");
@@ -46,7 +54,7 @@ namespace Remains.Domain
         public void ValidateLink(MovingPlatformState platform,Func<string,bool> supportedRepairState)
         {
             Validate(supportedRepairState);
-            if(DrivesDoors) return;
+            if(DirectControl) return;
             if(platform==null) throw new InvalidOperationException($"Кнопка {id}: отсутствует платформа {platformId}.");
             platform.Validate();
             MechanismStateValidation.Require(platformId==platform.id &&

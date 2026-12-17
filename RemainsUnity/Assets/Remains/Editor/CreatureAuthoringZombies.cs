@@ -15,12 +15,12 @@ namespace Remains.Editor
     // (Location.randomCid, biome 0 — the factory: 0–4), each on ZombieBrain over the raiders' mind. Values are AllData
     // (unit zombie and its variant: phis, move speed/run/jump/accel, comb hp/damage/armor/raddamage, un ss/glow) on the
     // original raster sheet sprZombieN (BlitAnim rows: stay, trot, run, jump by vertical speed, die, dig, walk). The
-    // glowing ghoul (ss 5) radiates (radioactiv 1 within 120 px, its flare 20 within 1200 px). Variants 5 and 6 belong to
+    // glowing ghoul (ss 5) radiates (radioactiv 1 within 120 px, its flare 20 within 1200 px). Variants 5 and 6 are placed explicitly in trials and
     // other biomes; the other super powers are stage 2.
     public static partial class CreatureAuthoring
     {
         private const string ZombieClass="UnitZombie";
-        private static readonly int[] FactoryZombies={0,1,2,3,4};
+        private static readonly int[] FactoryZombies={0,1,2,3,4,5,6};
         // UnitZombie.jump stab: frame = (dy × 0.6 + 8) / 16 of 16, dy in px a frame down — vy 8 m/s up is the first frame.
         private static readonly MotionFramePoint[] ZombieJumpFrames={new() {velocity=-8,frame=15},new() {velocity=8,frame=0}};
 
@@ -30,7 +30,9 @@ namespace Remains.Editor
             try {RunZombies();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
-        public static void RunZombies()
+        public static void RunZombies()=>GenerateZombies(false);
+        public static void RunTrialZombies()=>GenerateZombies(true);
+        static void GenerateZombies(bool trialOnly)
         {
             var catalog=JObject.Parse(File.ReadAllText(ContentPackage.Catalog));
             var rows=((JArray)catalog["definitions"]).OfType<JObject>().ToArray();
@@ -40,10 +42,13 @@ namespace Remains.Editor
             var owned=new HashSet<string>(previous.Creatures.Select(c=>c.actorType),StringComparer.Ordinal);
             var template=CreatureSources.FactoryObjects(catalog).Single(o=>o.className==ZombieClass && o.problem==null);
             var made=new List<CreatureEntry>();
+            if(trialOnly)made.AddRange(previous.Creatures.Where(c=>c.family==NpcCreatureBehaviours.Zombie &&
+                c.sourceId!="zombie5" && c.sourceId!="zombie6"));
             var rule=Zombies(template,rows,resources,owned,made);
             var entries=previous.Creatures.Where(c=>c.family!=NpcCreatureBehaviours.Zombie).Concat(made).ToArray();
             var rules=previous.Objects.Where(r=>r.objectId!=template.objectId).Append(rule).ToArray();
             var gaps=previous.Gaps.Where(g=>g.sourceId!=template.objectId).ToArray();
+            if(trialOnly)made.RemoveAll(c=>c.sourceId!="zombie5" && c.sourceId!="zombie6");
             var generated=made.Select(e=>e.actorType).ToHashSet(StringComparer.Ordinal);
             WriteAnatomy(generated,owned,generated);
             WriteDeathAudio(made,owned,partial:true);
@@ -59,7 +64,7 @@ namespace Remains.Editor
             {
                 int cid=int.Parse(unitId.Substring("zombie".Length));
                 var variant=new CreatureVariant {unit=unitId,cid=cid};variants.Add(variant);
-                if(!FactoryZombies.Contains(cid)) {variant.gap="на заводе не встречается (биом 0: zombie0–4)";continue;}
+                if(!FactoryZombies.Contains(cid)) {variant.gap="неизвестный вариант зомби";continue;}
                 var made=entries.FirstOrDefault(e=>e.sourceId==unitId);
                 if(made!=null) {variant.actorType=made.actorType;continue;}
                 string reason=Select(unitId,ZombieClass,rows,resources,out var source,NpcCreatureBehaviours.Zombie);

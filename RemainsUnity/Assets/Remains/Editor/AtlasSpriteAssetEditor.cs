@@ -39,14 +39,22 @@ namespace Remains.Editor
             }
             string path=AssetDatabase.GetAssetPath(asset);
             if(string.IsNullOrEmpty(path)) throw new InvalidOperationException("Сначала сохраните атлас в проект.");
+            var packed=EmpaluAtlas.Find(data);
+            if(packed==null && asset.PackedTexture!=null)
+                throw new InvalidDataException("Нет данных для пересборки упакованной текстуры "+path);
+            if(packed!=null)texture=packed.Texture;
             var existing=AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().ToDictionary(sprite=>sprite.name);
             var frames=new List<Sprite>();
             foreach(var clip in data.clips)
             for(int index=0;index<clip.count;index++)
             {
                 string id=clip.pose+":"+index;
-                var sprite=Sprite.Create(texture,new Rect((clip.column+index)*data.cellWidth,data.height-(clip.row+1)*data.cellHeight,data.cellWidth,data.cellHeight),
-                    new Vector2(data.pivotX,data.pivotY),data.pixelsPerUnit);sprite.name=id;
+                var region=packed?.frames[frames.Count];
+                var sprite=region!=null
+                    ?Sprite.Create(texture,region.Rect,region.Pivot,data.pixelsPerUnit*packed.scale,0,SpriteMeshType.FullRect)
+                    :Sprite.Create(texture,new Rect((clip.column+index)*data.cellWidth,data.height-(clip.row+1)*data.cellHeight,data.cellWidth,data.cellHeight),
+                        new Vector2(data.pivotX,data.pivotY),data.pixelsPerUnit);
+                sprite.name=id;
                 if(existing.TryGetValue(id,out var saved))
                 {EditorUtility.CopySerialized(sprite,saved);UnityEngine.Object.DestroyImmediate(sprite);sprite=saved;EditorUtility.SetDirty(sprite);}
                 else AssetDatabase.AddObjectToAsset(sprite,asset);
@@ -63,7 +71,7 @@ namespace Remains.Editor
                     bounds.Add(MeasureOpaqueVerticalBounds(pixels,readable.width,sprite.rect,sprite.pivot.y,sprite.pixelsPerUnit));
             }
             finally {UnityEngine.Object.DestroyImmediate(readable);}
-            asset.SetFrames(frames.ToArray());asset.SetOpaqueVerticalBounds(bounds.ToArray());EditorUtility.SetDirty(asset);AssetDatabase.SaveAssets();
+            asset.SetFrames(frames.ToArray(),packed?.Texture);asset.SetOpaqueVerticalBounds(bounds.ToArray());EditorUtility.SetDirty(asset);AssetDatabase.SaveAssets();
             Debug.Log($"Атлас {asset.name}: сохранено кадров {frames.Count}.",asset);
         }
         public static Vector2 MeasureOpaqueVerticalBounds(Color32[] pixels,int width,Rect rect,float pivotY,float pixelsPerUnit)

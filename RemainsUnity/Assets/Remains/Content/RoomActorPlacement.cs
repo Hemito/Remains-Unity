@@ -16,12 +16,28 @@ namespace Remains.Content
         public void SetSpawn(NpcSpawnAsset value)=>spawn=value;
         // A zombie placed buried (UnitZombie.setPos → zakop at the level's creation): its first state is hidden.
         [SerializeField,InspectorName("Зомби закопан (zakop)")] private bool buried;
+        private bool concealedSlime;
+        [NonSerialized] internal float healthMultiplier=1f;
+        public void SetConcealedSlime()=>concealedSlime=true;
         public void SetBuried(bool value)=>buried=value;
-        public ContainerLootTable ReadInventory()=>spawn==null?null:spawn.ReadInventory();
+        [NonSerialized] internal ContainerLootEntry[] placedItems;
+        public ContainerLootTable ReadInventory()
+        {
+            var table=spawn?.ReadInventory();
+            if(placedItems==null || placedItems.Length==0)return table;
+            if(table==null)throw new InvalidOperationException($"Нет исходной таблицы для вложений NPC {stableId}");
+            int count=table.entries.Length;
+            Array.Resize(ref table.entries,count+placedItems.Length);
+            placedItems.CopyTo(table.entries,count);
+            table.Validate();
+            return table;
+        }
         public Remains.Domain.ActorState ReadNpc(RoomAuthoring room,string level)
         {
             if(fixedPlacement || spawn==null) throw new InvalidOperationException("Для NPC нужна обычная расстановка и начальное состояние: "+name);
             var actor=spawn.Create(Read(room),level);
+            actor.health*=healthMultiplier;
+            if(concealedSlime) Remains.Domain.ConcealedSlime.Initialize(actor);
             if(buried) actor.creature=new Remains.Domain.NpcCreatureState {mode=Remains.Domain.ZombieBrain.BuriedMode};
             return actor;
         }

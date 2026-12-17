@@ -81,13 +81,12 @@ namespace Remains.Persistence
                 var watch=System.Diagnostics.Stopwatch.StartNew();
                 if(diagnostics!=null) result.warnings.AddRange(diagnostics());
                 if(requiresPreparation?.Invoke()==true) NeedRebuild(result,"Старые профили ещё не перенесены в общую библиотеку миров.");
-                var prior=ReadRecords(result,out bool validCache);
+                var known=ReadRecords(result,out bool validCache,cancellation);
                 result.indexMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
-                var known=prior.entries.ToDictionary(entry=>entry.file,StringComparer.OrdinalIgnoreCase);
-                foreach(string path in Files())
+                foreach(var info in Files())
                 {
                     cancellation.ThrowIfCancellationRequested();result.inspectedFiles++;
-                    string relative=Path.GetRelativePath(directory,path);var info=new FileInfo(path);
+                    string path=info.FullName,relative=Path.GetRelativePath(directory,path);
                     if(validCache && known.Remove(relative,out var entry) && entry.length==info.Length && entry.ticks==info.LastWriteTimeUtc.Ticks)
                         result.files.Add(CopyEntry(entry));
                     else NeedRebuild(result,$"Нет актуального описания файла {relative}.");
@@ -113,13 +112,13 @@ namespace Remains.Persistence
                 var result=new WorldCatalogResult {waitMs=total.Elapsed.TotalMilliseconds-prepareMs,prepareMs=prepareMs};
                 var watch=System.Diagnostics.Stopwatch.StartNew();
                 if(diagnostics!=null) result.warnings.AddRange(diagnostics());
-                var prior=ReadRecords(result,out bool validCache);bool changed=!validCache || result.needsRebuild || Directory.Exists(OverrideDirectory) && Directory.EnumerateFiles(OverrideDirectory,"*.json").Any();
+                var known=ReadRecords(result,out bool validCache,cancellation);bool changed=!validCache || result.needsRebuild || Directory.Exists(OverrideDirectory) && Directory.EnumerateFiles(OverrideDirectory,"*.json").Any();
                 result.indexMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
-                var records=new Records();var known=prior.entries.ToDictionary(entry=>entry.file,StringComparer.OrdinalIgnoreCase);
-                foreach(string path in Files())
+                var records=new Records();
+                foreach(var info in Files())
                 {
                     cancellation.ThrowIfCancellationRequested();result.inspectedFiles++;
-                    string relative=Path.GetRelativePath(directory,path);var info=new FileInfo(path);
+                    string path=info.FullName,relative=Path.GetRelativePath(directory,path);
                     WorldCatalogEntry entry;
                     if(known.TryGetValue(relative,out var cached) && cached.length==info.Length && cached.ticks==info.LastWriteTimeUtc.Ticks) entry=CopyEntry(cached);
                     else
@@ -133,7 +132,7 @@ namespace Remains.Persistence
                 }
                 cancellation.ThrowIfCancellationRequested();
                 result.scanMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
-                if(changed || records.entries.Count!=prior.entries.Count)
+                if(changed || records.entries.Count!=known.Count)
                 {
                     Publish(records,cancellation);result.wroteIndex=true;
                     // Publishing first makes interruption safe: replaying the same overrides is idempotent.
@@ -222,17 +221,20 @@ namespace Remains.Persistence
             AtomicSaveFile.Write(cachePath,StateJson.ToJson(new Cache {payload=body,hash=RecoverySnapshot.Fingerprint(body)}),uniqueTemporary:true,cancellation:cancellation);
             Remember(records);memory.warnedIncomplete=false;
         }
-        private Records ReadRecords(WorldCatalogResult result,out bool valid)
+        private Dictionary<string,WorldCatalogEntry> ReadRecords(WorldCatalogResult result,out bool valid,CancellationToken cancellation)
         {
             var baseline=ReadCache(result,out valid);
             var records=baseline.entries.ToDictionary(entry=>entry.file,StringComparer.OrdinalIgnoreCase);
             var retained=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if(Directory.Exists(OverrideDirectory)) foreach(string path in Directory.EnumerateFiles(OverrideDirectory,"*.json"))
+            var overrides=new DirectoryInfo(OverrideDirectory);
+            if(overrides.Exists) foreach(var info in overrides.EnumerateFiles("*.json"))
             {
+                cancellation.ThrowIfCancellationRequested();
+                string path=info.FullName;
                 retained.Add(path);
                 try
                 {
-                    var info=new FileInfo(path);Override value;
+                    Override value;
                     if(memory.overrides.TryGetValue(path,out var cached) && cached.length==info.Length && cached.ticks==info.LastWriteTimeUtc.Ticks) value=cached.value;
                     else
                     {
@@ -258,7 +260,7 @@ namespace Remains.Persistence
                 {NeedRebuild(result,"Повреждено малое описание снимка.");result.warnings.Add($"Описание индекса требует восстановления: файл={path}; {error.Message}");}
             }
             foreach(string obsolete in memory.overrides.Keys.Where(path=>!retained.Contains(path)).ToArray()) memory.overrides.Remove(obsolete);
-            return new Records {entries=records.Values.ToList()};
+            return records;
         }
         private Records ReadCache(WorldCatalogResult result,out bool valid)
         {
@@ -311,11 +313,13 @@ namespace Remains.Persistence
                     extensions=ancestor.extensions?.ToDictionary(field=>field.Key,field=>field.Value?.DeepClone())}).ToList()};
             return new WorldCatalogEntry {file=entry.file,length=entry.length,ticks=entry.ticks,summary=summary,error=entry.error};
         }
-        private IEnumerable<string> Files()
+        // Preserve the metadata supplied by directory enumeration for the current scan only.
+        private IEnumerable<FileInfo> Files()
         {
-            string active=Path.Combine(directory,"world.json");if(File.Exists(active)) yield return active;
-            string root=Path.Combine(directory,"Worlds");
-            if(Directory.Exists(root)) foreach(string path in Directory.EnumerateFiles(root,"*.json",SearchOption.AllDirectories)) yield return path;
+            var active=new FileInfo(Path.Combine(directory,"world.json"));
+            if(active.Exists) yield return active;
+            var root=new DirectoryInfo(Path.Combine(directory,"Worlds"));
+            if(root.Exists) foreach(var info in root.EnumerateFiles("*.json",SearchOption.AllDirectories)) yield return info;
         }
         public static string Resolve(string directory,string relative)
         {

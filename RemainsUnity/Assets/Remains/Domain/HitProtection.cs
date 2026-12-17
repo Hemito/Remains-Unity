@@ -17,7 +17,9 @@ namespace Remains.Domain
         public TypeHitProtectionRule(System.Func<ActorState,DamageTargetContact> targetContact=null)
         {this.targetContact=targetContact;}
         public float Resolve(ActorState target,AttackEvent attack,float incomingDamage)
-            =>ResolveTyped(target,DamageTypes.Of(attack),incomingDamage,attack.id);
+            =>ResolveTyped(target,DamageTypes.Of(attack),incomingDamage,attack.id,attack.progressionArmorPiercing??0f,variant:AmmoVariants.Find(attack.ammoVariant));
+        public float ResolveAccepted(ActorState target,AttackEvent attack,float incomingDamage)
+            =>ResolveTyped(target,DamageTypes.Of(attack),incomingDamage,attack.id,attack.progressionArmorPiercing??0f,wear:true,variant:AmmoVariants.Find(attack.ammoVariant));
         public float ResolvePhysical(ActorState target,float incomingDamage)
         {
             // Compatibility for callers that request the legacy intrinsic protection only. Gameplay box contacts
@@ -29,16 +31,34 @@ namespace Remains.Domain
             =>ResolveTyped(target,DamageTypes.Physical,contact.damage,contact.id);
         public float ResolveContact(ActorState target,string damageType,float incomingDamage,string contactId)
         {DamageTypes.Validate(damageType);return ResolveTyped(target,damageType,incomingDamage,contactId);}
-        private float ResolveTyped(ActorState target,string type,float incomingDamage,string attackId)
+        public float ResolveAcceptedContact(ActorState target,string damageType,float incomingDamage,string contactId)
+        {DamageTypes.Validate(damageType);return ResolveTyped(target,damageType,incomingDamage,contactId,wear:true);}
+        public static float BaseProtection(ActorState target)
+            => ActorTypes.Get(target.actorType).hitProtection*FactoryEnemyScaling.Protection(target.factoryEnemy);
+
+        private float ResolveTyped(ActorState target,string type,float incomingDamage,string attackId,float armorPiercing=0f,bool wear=false,AmmoVariants variant=null)
         {
+            if(type==DamageTypes.Emp && (target.player || !ProgressionCatalog.Original.IsRobotActorType(target.actorType)))return 0;
             if(type==DamageTypes.Electric)
             {
                 if(targetContact==null) throw new System.InvalidOperationException(
                     $"Для электрического урона не подключён контакт цели: actor={target.id}, level={target.level}, attack={attackId}.");
                 incomingDamage*=targetContact(target).ElectricMultiplier;
             }
-            float intrinsic=ActorTypes.Get(target.actorType).hitProtection*FactoryEnemyScaling.Protection(target.factoryEnemy);
-            return EquippedArmorProtection.Resolve(EquippedArmorProtection.Profile(target),type,incomingDamage,intrinsic,attackId,target.id);
+            var armor=wear?EquippedArmorProtection.DamageEquippedPiece(target,type,incomingDamage,out float conditionProtection):
+                EquippedArmorProtection.ReadEquippedPiece(target,out conditionProtection);
+            float intrinsic=BaseProtection(target);
+            float multiplier=target.player?1:ActorTypes.Get(target.actorType).DamageMultiplier(type);
+            if(target.player && target.progression!=null)
+            {
+                var catalog=ProgressionCatalog.Original;
+                var protection=catalog.DamageProtection(target.progression);
+                incomingDamage*=catalog.PerkDamageMultiplier(target.progression,type);
+                intrinsic+=protection.skin;
+                if(type is not (DamageTypes.Poison or DamageTypes.Bleed or DamageTypes.Internal))
+                    multiplier=protection.multiplier;
+            }
+            return EquippedArmorProtection.Resolve(armor,type,incomingDamage,intrinsic,attackId,target.id,armorPiercing+(variant?.pierce??0),conditionProtection,variant?.armor??1)*multiplier;
         }
     }
 }

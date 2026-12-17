@@ -71,6 +71,12 @@ namespace Remains.Editor
             CheckRefreshOrdering();
             Debug.Log("Цвет удержания: PASS — два держателя, remote owner, отпускание, оба actual кадра, property block, неизменные материалы/геометрия.");
         }
+        public static void CheckWorldChanges()
+        {
+            Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();PonyVisual.Prepare();PropCatalog.Load();
+            CheckRefreshOrdering();
+            Debug.Log("PASS смена мира и ветки: общий ID, фонарик, ХИС, пустой хаб, цвета владельцев.");
+        }
         private static void CheckRefreshOrdering()
         {
             // Exercise the actual Changed coordinator, rather than manually
@@ -123,6 +129,44 @@ namespace Remains.Editor
                 world.containers[0].generation=world.props[0].generation=3;Changed(world);Expect("holder-a",0x286CFF);
                 world=StateJson.Copy(world);world.containers[0].owner=world.props[0].owner="b";
                 world.containers[0].generation=world.props[0].generation=5;Changed(world);Expect("holder-b",0xE040D0);
+                var deliver=typeof(CoopSession).GetMethod("DeliverChanged",BindingFlags.Instance|BindingFlags.NonPublic);
+                int refreshes=visuals.AppearanceRefreshes;
+                foreach(var kind in new[]{WorldChangeKind.Doors,WorldChangeKind.WallBlocks,WorldChangeKind.Lamps,
+                    WorldChangeKind.Hazards,WorldChangeKind.Skeleton,WorldChangeKind.Projectiles,WorldChangeKind.Factories})
+                    deliver.Invoke(session,new object[]{kind,null});
+                var flights=(System.Collections.Generic.Dictionary<string,SpriteRenderer>)typeof(InteractionVisuals)
+                    .GetField("flights",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(visuals);
+                var flyingStick=new GrenadeState {id="visual-stick",level="hub",weapon=LightTestItems.Stick,owner="a",attacker="holder-a"};
+                world.grenades.Add(flyingStick);
+                deliver.Invoke(session,new object[]{WorldChangeKind.Skeleton,null});
+                Require(flights.TryGetValue(flyingStick.id,out var image) && image!=null && image.sprite!=null,
+                    "Отдельное обновление полёта не показало ХИС.");
+                world.grenades.Remove(flyingStick);
+                deliver.Invoke(session,new object[]{WorldChangeKind.Skeleton,null});
+                Require(!flights.ContainsKey(flyingStick.id) && image==null &&
+                    !layers.Orders.TryGet(WorldVisualKind.Grenade,flyingStick.id,out _,out _),"Осталось изображение исчезнувшей ХИС.");
+                world.grenades.Add(flyingStick);
+                deliver.Invoke(session,new object[]{WorldChangeKind.Skeleton,null});
+                Require(flights.TryGetValue(flyingStick.id,out var again) && again!=null && again.sprite!=null,
+                    "Повторный вход не восстановил ХИС.");
+                world.grenades.Remove(flyingStick);
+                deliver.Invoke(session,new object[]{WorldChangeKind.Skeleton,null});
+                Require(visuals.AppearanceRefreshes==refreshes,"Независимые изменения мира обновили внешность всех персонажей.");
+                Expect("holder-b",0xE040D0);
+                void MoveHolder(string level)
+                {
+                    world.Find("holder-b").level=level;
+                    deliver.Invoke(session,new object[]{WorldChangeKind.Actors,new[]{"actors:holder-b"}});
+                }
+                Require(warnings==0,"До перехода появились ложные предупреждения.");
+                MoveHolder("factory:0");
+                Require(visuals.AppearanceRefreshes==refreshes+1,"Пропущено обновление внешности держателя.");
+                Require(!containerView.HeldGlowVisible && !propView.HeldGlowVisible && warnings==2,
+                    "После перехода держателя осталась подсветка в старой локации.");
+                MoveHolder("factory:0");
+                Require(warnings==2,"Повтор состояния держателя дублирует предупреждения.");
+                warnings=0;
+                MoveHolder("hub");Expect("holder-b",0xE040D0);
                 world=StateJson.Copy(world);world.containers[0].held=world.props[0].held=false;Changed(world);
                 Require(!containerView.HeldGlowVisible && !propView.HeldGlowVisible && warnings==0,"Release event оставил glow или дал ложное предупреждение.");
                 world=StateJson.Copy(world);world.Find("holder-b").connected=false;world.containers[0].held=world.props[0].held=true;
@@ -131,8 +175,35 @@ namespace Remains.Editor
                 Changed(StateJson.Copy(world));
                 for(int i=0;i<1000;i++) {containerView.DrawMotion(world.containers[0],"a",false,0);propView.DrawMotion(world.props[0],"a",false,0);}
                 Require(warnings==2,"Missing-holder event/per-frame Draw повторяет предупреждения.");
+                world=StateJson.Copy(world);
+                var light=DroppedItemTransfer.Preview(world.Find("holder-a"),"shared",LightTestItems.Flashlight,Vector2.zero,Vector2.zero);
+                world.containers.Add(light);Changed(world);
+                var oldLight=visuals.FindContainer(light.id);
+                Require(oldLight!=null,"Не показан фонарик в первой ветке");
+                world=StateJson.Copy(world);world.branchId="second-branch";
+                world.containers[1]=DroppedItemTransfer.Preview(world.Find("holder-a"),"shared",LightTestItems.Stick,Vector2.zero,Vector2.zero);
+                var target=StateJson.ToJson(world);
+                Changed(world);
+                var stick=visuals.FindContainer(light.id);
+                Require(stick!=null && stick.Artwork.sprite==new InventoryArtwork().Require(LightTestItems.Stick),
+                    "При совпадении ID в новой ветке остался фонарик вместо ХИС");
+                Require(oldLight==null || !oldLight.gameObject.activeSelf,"После смены ветки виден старый фонарик");
+                Require(StateJson.ToJson(world)==target,"Показ ХИС изменил сохранённые данные");
                 world=StateJson.Copy(world);world.worldId="held-color-next-world";world.Find("holder-b").connected=true;
-                warnings=0;Changed(world);Expect("holder-b",0xE040D0);
+                world.containers[1]=light;
+                warnings=0;Changed(world);
+                var returned=visuals.FindContainer(light.id);
+                Require(returned!=null && returned.Artwork.sprite==new InventoryArtwork().Require(LightTestItems.Flashlight) &&
+                    (stick==null || !stick.gameObject.activeSelf),"В другом мире с тем же ID предмета осталась ХИС");
+                Changed(StateJson.Copy(world));
+                Require(visuals.FindContainer(light.id)==returned,"Обычный снимок пересоздал предмет");
+                world=StateJson.Copy(world);world.worldId="empty-hub";world.containers.RemoveAt(1);
+                Changed(world);
+                Require(visuals.FindContainer(light.id)==null && (returned==null || !returned.gameObject.activeSelf),"В новом мире остался предмет предыдущей ветки");
+                containerView=visuals.FindContainer("ordered-container");propView=visuals.FindProp("ordered-prop");
+                containerMaterial=containerView.HeldGlowRenderer.sharedMaterial.GetInstanceID();
+                propMaterial=propView.HeldGlowRenderer.sharedMaterial.GetInstanceID();
+                Expect("holder-b",0xE040D0);
             }
             finally {Application.logMessageReceived-=OnLog;UnityEngine.Object.DestroyImmediate(root);}
         }
@@ -161,6 +232,76 @@ namespace Remains.Editor
         }
         private static void Reject(HeldPropColorSource colors,WorldState world,PropState prop,string condition)
         {colors.Rebuild(world);Require(!colors.TryResolve(prop,out _,out var reason) && !string.IsNullOrWhiteSpace(reason),"Нет явного отказа: "+condition);}
+        public static void CheckDownGlow()
+        {
+            Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();PonyVisual.Prepare();PropCatalog.Load();
+            const int size=160;
+            var world=World();
+            world.Find("holder-a").appearance.magic=0x00ff00;
+            var colors=new HeldPropColorSource();
+            colors.Rebuild(world);
+            var camera=new GameObject("Проверка свечения тела").AddComponent<Camera>();
+            var rt=RenderTexture.GetTemporary(size,size,24,RenderTextureFormat.ARGB32);
+            var read=new Texture2D(size,size,TextureFormat.RGBA32,false);
+            var previous=RenderTexture.active;
+            try
+            {
+                camera.enabled=false;camera.orthographic=true;camera.orthographicSize=size/100f;
+                camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+                camera.targetTexture=rt;camera.cullingMask=1<<30;
+                Color32[] Capture()
+                {
+                    camera.Render();RenderTexture.active=rt;
+                    read.ReadPixels(new Rect(0,0,size,size),0,0);
+                    return read.GetPixels32();
+                }
+                foreach(string type in new[]{"raider","raider5-p9mm","raider9-hgren"})
+                foreach(int direction in new[]{1,-1})
+                {
+                    var body=new ActorState {id="body",actorType=type,anatomy="raider",level="hub",
+                        pose="down",poseTime=10,down=true,health=0,facing=direction};
+                    var visual=(AtlasActorVisual)ActorVisualFactory.Create(body);
+                    try
+                    {
+                        visual.Bind(body);visual.Draw();
+                        var sprite=visual.GetComponent<SpriteRenderer>();
+                        Require(sprite.sprite.name=="down:19","Неверный кадр "+type+" "+sprite.sprite.name);
+                        sprite.gameObject.layer=30;
+                        camera.transform.position=sprite.bounds.center+Vector3.back*10;
+                        var plain=Capture();
+                        body.hold=new ActorHoldState {holder="holder-a",token="held-down"};
+                        visual.ApplyHeldAppearance(colors);visual.Draw();
+                        var glow=visual.GetComponentInChildren<HeldPropGlow>();
+                        Require(glow!=null && visual.HeldGlowVisible,"Нет свечения "+type);
+                        glow.Renderer.gameObject.layer=30;
+                        var held=Capture();
+                        body.hold=null;visual.ApplyHeldAppearance(colors);visual.Draw();
+                        var released=Capture();
+                        int changed=0,isolated=0,visible=0;
+                        for(int i=0;i<plain.Length;i++)
+                        {
+                            if(plain[i].r>5)visible++;
+                            Require(plain[i].Equals(released[i]),"После отпускания изменён пиксель "+i+" у "+type);
+                            if(held[i].g<=plain[i].g+5)continue;
+                            changed++;
+                            int x=sprite.flipX?size-1-i%size:i%size;
+                            // 20 px margin + 6 px clear to the body, less 4 px glow radius.
+                            if(x<22)isolated++;
+                        }
+                        Debug.Log($"Свечение {type} направление {direction}: силуэт {visible}, изменено {changed}, вне края {isolated}.");
+                        Require(visible>1500 && changed>100 && isolated==0,"Неверная граница свечения "+type);
+                    }
+                    finally {UnityEngine.Object.DestroyImmediate(visual.gameObject);}
+                }
+                Debug.Log("Свечение тела PASS: три атласа, обе стороны, захват и отпускание.");
+            }
+            finally
+            {
+                RenderTexture.active=previous;camera.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
+                UnityEngine.Object.DestroyImmediate(read);UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            }
+        }
+
         private static void CheckHeldActor()
         {
             var world=World();var colors=new HeldPropColorSource();colors.Rebuild(world);

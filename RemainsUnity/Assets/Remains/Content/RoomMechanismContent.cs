@@ -37,6 +37,7 @@ namespace Remains.Content
         }
         private void OnValidate()
         {
+            if(GeneratedRoomComponent.Adding(this))return;
             if(string.IsNullOrWhiteSpace(patch)) Debug.LogWarning("Комната "+name+": не задана версия механизмов.",this);
             if(expansion!=null && string.IsNullOrWhiteSpace(expansion.previousPatch) && (expansion.additions?.Length>0 || expansion.earlierVersions?.Length>0))
                 Debug.LogWarning("Комната "+name+": добавление механизмов требует предыдущей версии.",this);

@@ -18,6 +18,7 @@ namespace Remains.Editor
             try
             {
                 visual.Bind(actor);
+                var bodyOutline=WorldOutlineSource.ForBody(visual.GetComponent<UnityEngine.Rendering.SortingGroup>(),visual);
                 Require(!visual.TryGetDrawnBounds(out _),"Bind выдал старые/неотрисованные границы");
                 foreach(int hair in new[]{1,PonyAnimationData.Library.hairStyles}) foreach(bool secondary in new[]{false,true})
                 {
@@ -29,6 +30,8 @@ namespace Remains.Editor
                         {
                             float time=(frame+.25f)/clip.fps;visual.DrawPose(time,true);
                             VerifyVertices(visual);samples++;
+                            Require(visual.TryGetDrawnBounds(out var current) && bodyOutline.Bounds(new Rect(0,0,1,1))==ActorArtworkBounds.WorldRect(current),
+                                "Обводка тела расходится с фактической позой "+clip.id+" / "+frame);
                             var selected=PonyRenderSelection.Frames(PonyAppearance.Snapshot(actor),visual.DrawnClip)[visual.DrawnFrame];
                             Require(visual.DrawnPartCount==selected.Length,"Фактическое включение частей расходится с выбранным кадром: "+clip.id);
                         }

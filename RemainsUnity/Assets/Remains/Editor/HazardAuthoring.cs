@@ -54,6 +54,12 @@ namespace Remains.Editor
                 if(!objects.TryGetValue(unit,out var placed)) objects.Add(unit,placed=new List<string>());
                 placed.Add(template.objectId);classes[unit]=template.className;
             }
+            // Random encounters are not guaranteed to have a fixed template placement.
+            if(!objects.ContainsKey("trigcans"))
+            {
+                objects.Add("trigcans",new List<string>{"trcans"});
+                classes["trigcans"]="UnitTrigger";
+            }
             if(objects.Count==0) throw new InvalidDataException("В шаблонах завода нет ни одной ловушки.");
 
             var definitions=new List<HazardDefinition>();var audio=new List<JObject>();
@@ -73,7 +79,9 @@ namespace Remains.Editor
                     width=Num(phis,"sX")/PixelsPerMetre,height=Num(phis,"sY")/PixelsPerMetre,health=Num(comb,"hp"),skin=Num(comb,"skin",0),
                     visibility=OriginalVisibility/PixelsPerMetre,artwork=artwork
                 };
-                if(kind==HazardRules.Trap)
+                if(kind==HazardRules.Chime)
+                    definition.snapSound=Sound(sounds,(string)unit.Element("snd").Attribute("act"),id);
+                else if(kind==HazardRules.Trap)
                 {
                     definition.biteWeapon=id+"-bite";
                     definition.snapSound=Sound(sounds,"trap_a",id);definition.rearmSound=Sound(sounds,"trap_reload",id);
@@ -92,7 +100,7 @@ namespace Remains.Editor
                 definition.Validate();
                 definitions.Add(definition);
                 Debug.Log($"Ловушка {id} ({kind}, «{definition.title}»): объекты {string.Join(", ",definition.objects)}, {definition.width:F2}×{definition.height:F2} м, "+
-                    $"здоровье {definition.health}, кожа {definition.skin}, вид {artwork}{(kind==HazardRules.Trap?", укус "+Num(comb,"damage"):$", взрыв {ChargeBlastDamage*damageScale:F1} в радиусе {ChargeBlastRadius*radiusScale:F2} м")}.");
+                    $"здоровье {definition.health}, кожа {definition.skin}, вид {artwork}{(kind==HazardRules.Chime?", звон "+definition.snapSound:kind==HazardRules.Trap?", укус "+Num(comb,"damage"):$", взрыв {ChargeBlastDamage*damageScale:F1} в радиусе {ChargeBlastRadius*radiusScale:F2} м")}.");
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(weapons);
 

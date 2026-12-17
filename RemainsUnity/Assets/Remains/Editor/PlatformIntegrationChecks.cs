@@ -22,7 +22,7 @@ namespace Remains.Editor
             var catalog=MechanismCatalogAsset.Load();var type=catalog.Platform(platform.definition).CreateDefinition();
             var buttonType=catalog.Button(button.definition).CreateDefinition();
             var actor=new ActorState {id="platform-save-rider",player=true,connected=true,owner="local",level=platform.level,
-                x=button.x,y=button.y,health=100};world.actors.Add(actor);
+                x=button.x,y=button.y,health=100,progression=new CharacterProgression {skills={["repair"]=2}}};world.actors.Add(actor);
             var progress=new ButtonRepairProgress();
             progress.Begin("mechanism:integration-repair",actor,button,buttonType.repairDurationSeconds,buttonType.interactionRadius);
             var repaired=progress.Step(actor,button,true,false,buttonType.repairDurationSeconds);

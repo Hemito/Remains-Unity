@@ -10,6 +10,8 @@ namespace Remains.Gameplay
         public RoomLayout Room=>room;
         public event System.Action<ActorState> PositionRecovered;
         private readonly ReleasedTapGesture downTap;
+        private readonly ReleasedTapGesture leftTap,rightTap;
+        private const float DashSpeed=22f*30/50,DashLift=2f*30/50,DashCooldown=1f;
         private readonly MovementSettings settings;
         private readonly LadderEntryPose ladderEntry;
         private readonly StandingSupportPose standingPose=new();
@@ -17,8 +19,17 @@ namespace Remains.Gameplay
         private readonly SprintPreparation sprintPreparation=new();
         private readonly PassengerMotionRegistry passengers=new();
         // Gesture memory only: a launched jump cannot receive lip recovery before landing.
-        // This is not a coyote-time timer or a reconstruction of the original jumpnumb.
         private bool jumpSinceSupport;
+        // Local input latch. The replicated actor already carries position, velocity and air jump state.
+        private bool flying;
+        // A late press can launch once from an edge. It grants no standing support or extra air jump.
+        private const float EdgeJumpSeconds=.1f;
+        private float edgeJumpRemaining;
+        private int edgeDamage;
+        private Vector2 edgePosition;
+        private readonly MovementMagic magic=new();
+        // Source: 25 pixels per 30 Hz tick, at 50 source pixels per metre.
+        private const float AirJumpHorizontalLimit=25f*30f/(float)Remains.RoomFormat.RoomSpriteLayout.SourcePixelsPerMeter;
         private string edgeActorId;
         private long edgeGeneration;
         private int edgeLifecycle;
@@ -28,19 +39,69 @@ namespace Remains.Gameplay
         private string ladderActorId;
         private long ladderGeneration;
         private int ladderLifecycle;
+        private int portalContact=-1;
+
+        private bool EnterPortal(ActorState actor)
+        {
+            if(room.portals.Length==0 || !actor.player)return false;
+            int current=RoomPortal.Contact(room,actor);
+            bool entering=current>=0 && (current!=portalContact || edgeActorId!=actor.id ||
+                edgeGeneration!=actor.generation || edgeLifecycle!=actor.lifecycleSequence);
+            portalContact=current;
+            if(!entering || !room.portals[current].TryEnter(room,actor))return false;
+            portalContact=RoomPortal.Contact(room,actor);
+            return true;
+        }
         public MovementController(RoomLayout room,MovementSettings settings=null,LadderEntryPose ladderEntry=null)
         {
             this.room=room;this.settings=settings??MovementSettings.Load();this.settings.Validate();
             this.ladderEntry=ladderEntry??new LadderEntryPose();
             downTap=new ReleasedTapGesture(this.settings.doubleTapSeconds);
+            leftTap=new ReleasedTapGesture(this.settings.doubleTapSeconds);
+            rightTap=new ReleasedTapGesture(this.settings.doubleTapSeconds);
+        }
+        // Record the published entry sample before the first simulation interval.
+        // Never apply displacement from before this controller took ownership.
+        public PassengerMotionState ObserveEntrySupport(ActorState actor)
+        {
+            var frame=room.dynamicSurfaces;
+            if(actor==null || actor.level!=room.id || frame==null || frame.Count==0 || !frame.IsPublished)return null;
+            var state=passengers.ForActor(actor);
+            state.Observe(frame);return state;
         }
         // dropThrough: an NPC's decision to pass down through a one-way platform (a player double-taps down instead).
-        public void Step(ActorState actor, Vector2 input, bool jump, float dt, bool sprint=false,bool jumpHeld=false,PassengerMotionState passenger=null,float? lookAtX=null,bool dropThrough=false)
+        public void Step(ActorState actor, Vector2 input, bool jump, float dt, bool sprint=false,bool jumpHeld=false,PassengerMotionState passenger=null,float? lookAtX=null,bool dropThrough=false,bool inCombat=false,bool dash=false,Vector2? teleportCursor=null,bool teleportHeld=false,bool trot=false)
         {
             if(lookAtX.HasValue && !float.IsFinite(lookAtX.Value))
                 throw new System.InvalidOperationException($"Некорректная цель взгляда: actor={actor?.id}, room={room.id}, lookAtX={lookAtX.Value}.");
             bool recovered=ActorPositionRecovery.Repair(actor,room,"движение");
+            bool hovering=actor.spendingMovementMana;
+            actor.spendingMovementMana=false;
+            bool portal=EnterPortal(actor);
+            bool cast=magic.Teleport(actor,room,portal?null:teleportCursor,teleportHeld,dt);
+            if(portal || cast)
+            {
+                recovered=true;
+                actor.spendingMovementMana=cast;
+                if(portal)hovering=false;
+                heldLadder=completedUpwardLadder=null;
+            }
             if(recovered) PositionRecovered?.Invoke(actor);
+            bool controlChanged=edgeActorId!=actor.id || edgeGeneration!=actor.generation ||
+                edgeLifecycle!=actor.lifecycleSequence || recovered;
+            if(controlChanged || edgeDamage!=actor.damageSequence || edgePosition!=actor.Position ||
+                hovering || ActorSessionRules.IsPassive(actor))edgeJumpRemaining=0;
+            if(controlChanged || ActorSessionRules.IsPassive(actor)) flying=false;
+            if(controlChanged)
+            {
+                leftTap.Reset();rightTap.Reset();downTap.Reset();
+                droppedSurface=null;
+            }
+            bool dashLeft=actor.player && leftTap.Step(input.x<-.1f,dt);
+            bool dashRight=actor.player && rightTap.Step(input.x>.1f,dt);
+            actor.dashCooldown=Mathf.Max(0,actor.dashCooldown-dt);
+            if(actor.dashCooldown>.5f) jump=false;
+            sprint &= PlayerStamina.CanRun(actor);
             bool dropPressed=downTap.Step(input.y<-.1f,dt) || dropThrough;
             float accelerationTime=sprintPreparation.AccelerationTime(actor,input.x,sprint,dt,settings.sprintPreparationSeconds);
             if(droppedSurface.HasValue && Mathf.Abs(actor.y-droppedSurface.Value)>RoomSupport.ContactTolerance) droppedSurface=null;
@@ -61,8 +122,14 @@ namespace Remains.Gameplay
             bool wasClimbing=actor.climbing && selected!=null;
             bool detach=jump && input.y<=.1f;
             bool grounded=ActorTerrainMotion.Supported(room,hull,actor.Position) || PassengerMotion.PreviouslySupported(room,hull,actor.Position,dt);
-            if(edgeActorId!=actor.id || edgeGeneration!=actor.generation || edgeLifecycle!=actor.lifecycleSequence || recovered || grounded)
-                jumpSinceSupport=false;
+            bool physicalSupport=grounded;
+            bool stride=actor.player && sprint && !actor.crouched && !actor.climbing && !recovered &&
+                Mathf.Abs(input.y)<=.1f && input.x*actor.vx>settings.walkSpeed && actor.vy==0 && !droppedSurface.HasValue;
+            if(!grounded && stride && ActorStepMotion.CanSpanGap(room,hull,actor.Position,Mathf.Abs(actor.vx)))
+                grounded=true;
+            if(controlChanged || grounded)
+                jumpSinceSupport=actor.airJumpUsed;
+            if(recovered || grounded) actor.airJumpUsed=false;
             edgeActorId=actor.id;edgeGeneration=actor.generation;edgeLifecycle=actor.lifecycleSequence;
             bool endpoint=selected!=null && (actor.y<=selected.bottom+.001f || actor.y>=selected.top-.001f);
             bool stepOff=wasClimbing && (grounded || endpoint) && Mathf.Abs(input.x)>.1f && Mathf.Abs(input.y)<.1f;
@@ -71,22 +138,104 @@ namespace Remains.Gameplay
             bool downEntry=grounded && input.y<-.1f && selected!=null && actor.y>selected.bottom+.001f &&
                 ActorTerrainMotion.IsClear(room,hull,actor.Position+Vector2.down*RoomSupport.ContactTolerance);
             // Up can catch a ladder in flight; down starts from support or continues an existing hold.
-            bool ladder = LadderMotion.Attach(selected,wasClimbing,detach,stepOff,downEntry,input.y,actor.y);
-            bool drop=dropPressed && grounded && ActorTerrainMotion.CanDrop(room,hull,actor.Position);
+            bool ladder = !flying && LadderMotion.Attach(selected,wasClimbing,detach,stepOff,downEntry,input.y,actor.y);
+            var water=room.WaterAt(actor.Position,hull.height);
+            bool swimming=water==WaterDepth.Swimming && !ladder;
+            bool ascend=jump || jumpHeld;
+            if(swimming){grounded=false;jump=false;sprint=false;}
+            // Down + jump releases the grip in the direction of descent. A solid
+            // landing still supports the actor. Only a one-way top can be crossed.
+            bool releaseDown=actor.player && jump && input.y<-.1f && Mathf.Abs(input.x)<=.1f &&
+                !swimming && (wasClimbing || downEntry);
+            bool dropSurface=(dropPressed || releaseDown) && grounded && ActorTerrainMotion.CanDrop(room,hull,actor.Position);
+            bool drop=dropSurface || (releaseDown && !grounded);
             bool wasCrouched=actor.crouched;
             CrouchMotion.Step(actor,room,settings,input,jump,grounded,ladder,drop,dt);
             hull=Anatomy.Movement(actor);
             if(actor.crouched) {ladder=false;jump=false;}
+            bool dashing=(dash || sprint && (dashLeft || dashRight)) && grounded && !drop && !ladder && !actor.crouched &&
+                actor.dashCooldown<=0 && PlayerStamina.CanDash(actor);
+            if(dashing) jump=false;
             actor.Position=PassengerMotion.Carry(room,hull,actor.Position,dt,passenger,
                 !ladder && !drop && !(jump && (grounded || wasClimbing)) && actor.vy<=0 && !ActorHoldRules.Active(actor));
             previous=actor.Position;
             if(grounded || drop || ladder) actor.jumpSupportRemaining=0;
-            if(drop) { droppedSurface=actor.y;ActorBodySupport.SetDropping(actor,true);actor.vy=-settings.dropSpeed;ladder=false; }
-            actor.vx = HorizontalMotion.Step(actor.vx,input.x,grounded || ladder,sprint,dt,settings,actor.crouched,actor.crouched?dt:accelerationTime);
+            if(drop)
+            {
+                if(dropSurface) {droppedSurface=actor.y;ActorBodySupport.SetDropping(actor,true);}
+                if(releaseDown) actor.vx=0;
+                actor.vy=-settings.dropSpeed;
+                ladder=false;
+            }
+            float runSpeedMultiplier=sprint && grounded && !ladder && !actor.crouched && actor is {player:true,progression:not null}
+                ?ProgressionCatalog.Original.RunSpeedMultiplier(actor.progression):1f;
+            if(sprint && grounded && !ladder && !actor.crouched && actor.player && !string.IsNullOrEmpty(actor.weapon))
+                runSpeedMultiplier*=ProgressionCatalog.Original.HeldWeaponRunScale(actor.progression,actor.weapon);
+            float walkSpeedMultiplier=1f;
+            if(!ladder && actor is {player:true,progression:not null})
+            {
+                var trauma=ProgressionCatalog.Original.LegTraumaMotion(actor.progression);
+                walkSpeedMultiplier=trauma.walk;
+                runSpeedMultiplier*=trauma.walk*trauma.run;
+            }
+            float swimMultiplier=swimming?walkSpeedMultiplier*ItemModifiers.Scale(actor.progression,"speedPlavMult"):1f;
+            if(grounded && actor.player && !ladder && !swimming)
+            {
+                float damping=Stimulants.Scale(actor.progression,"tormoz");
+                if(damping!=1)actor.vx*=Mathf.Pow(damping,30f*dt);
+            }
+            if(water==WaterDepth.Shallow && !ladder)actor.vx*=Mathf.Pow(.5f,30f*dt);
+            actor.vx = swimming?SwimmingMotion.Horizontal(actor.vx,input.x,dt,settings,swimMultiplier):HorizontalMotion.Step(actor.vx,input.x,grounded || ladder,sprint,dt,settings,
+                actor.crouched,actor.crouched?dt:accelerationTime,runSpeedMultiplier,walkSpeedMultiplier);
+            if(dashing)
+            {
+                float direction=dash?(Mathf.Abs(input.x)>.1f?Mathf.Sign(input.x):actor.facing<0?-1:1):dashLeft?-1:1;
+                actor.vx=direction*Mathf.Max(DashSpeed,actor.vx*direction);
+                actor.vy+=DashLift;
+                actor.jumpSupportRemaining=0;
+                actor.dashCooldown=DashCooldown;
+                actor.airJumpUsed=true;
+                jumpSinceSupport=true;
+                PlayerStamina.SpendDash(actor,inCombat);
+            }
             if (input.x != 0 && !ladder) actor.facing = input.x > 0 ? 1 : -1;
-            bool launched=jump && (grounded || wasClimbing) && !drop && !ladder;
-            if(launched) jumpSinceSupport=true;
+            bool edgeEligible=actor.player && !drop && !ladder && !wasClimbing && !swimming && !dashing &&
+                !recovered && !actor.crouched && !actor.airJumpUsed && !droppedSurface.HasValue && actor.vy<=0;
+            bool lateJump=edgeEligible && edgeJumpRemaining>0;
+            bool launched=jump && (grounded || wasClimbing || lateJump) && !drop && !ladder;
+            if(ladder) actor.airJumpUsed=false;
+            bool airJump=false;
+            bool flightToggle=jump && !launched && !wasClimbing && !grounded;
+            if(flying || flightToggle)
+            {
+                if(!actor.player || actor.crouched || ladder || swimming || drop || grounded || recovered ||
+                    Stimulants.Add(actor.progression,"ableFly")<=0 || room.IsLevitationDisabledAt(actor.Position))
+                    flying=false;
+                else if(flightToggle)
+                {
+                    flying=!flying;
+                    jumpSinceSupport=actor.airJumpUsed=true;
+                    actor.jumpSupportRemaining=0;
+                    actor.vy=0;
+                }
+            }
+            if(jump && !launched && !grounded && !ladder && !drop && !actor.airJumpUsed && !room.IsLevitationDisabledAt(actor.Position) &&
+                actor is {player:true,progression:not null})
+            {
+                var progression=ProgressionCatalog.Original;
+                float impulse=progression.AirJumpBaseImpulse(actor.progression);
+                if(impulse>0f)
+                {
+                    airJump=actor.airJumpUsed=true;
+                    actor.vy=impulse*progression.JumpSpeedMultiplier(actor.progression);
+                    float side=input.x<-.1f?-1f:input.x>.1f?1f:0f;
+                    actor.vx=Mathf.Clamp(actor.vx+side*impulse*.5f,-AirJumpHorizontalLimit,AirJumpHorizontalLimit);
+                    actor.jumpSupportRemaining=jumpHeld?.3f:0f;
+                }
+            }
+            if(launched || airJump) jumpSinceSupport=true;
             bool descendingBeforeStep=actor.vy<=0;
+            float gravity=room.GravityAt(actor.Position+Vector2.up*(hull.height*.25f));
             float verticalDistance;
             if (ladder)
             {
@@ -99,46 +248,71 @@ namespace Remains.Gameplay
                 if(wasClimbing && actor.vy<0 && LadderPoseContact.ShouldRelease(actor,room,nextBody))
                 {
                     ladder=false;
-                    verticalDistance=VerticalMotion.Step(actor,false,jumpHeld,dt,settings);
+                    verticalDistance=VerticalMotion.Step(actor,false,jumpHeld,dt,settings,gravity);
                 }
                 else verticalDistance=actor.vy*dt;
             }
+            else if(flying)
+            {
+                float speed=sprint && actor.mana>20 ? settings.runSpeed*runSpeedMultiplier : 1.3f*settings.walkSpeed*walkSpeedMultiplier;
+                var velocity=Vector2.ClampMagnitude(input,1)*speed;
+                actor.vx=velocity.x;
+                actor.vy=velocity.y;
+                verticalDistance=actor.vy*dt;
+            }
+            else if(swimming)
+                verticalDistance=SwimmingMotion.Vertical(actor,input.y,ascend,dt,settings,swimMultiplier);
             else
             {
-                verticalDistance=VerticalMotion.Step(actor,launched,jumpHeld,dt,settings);
+                bool levitating=!grounded && !launched && !airJump && !dashing && !drop && !recovered &&
+                    jumpHeld && (actor.vy<=0 || hovering) && MovementMagic.Hover(actor,room,input.y,dt);
+                verticalDistance=levitating?actor.vy*dt:VerticalMotion.Step(actor,launched,jumpHeld,dt,settings,gravity);
             }
             var desired=new Vector2(actor.vx*dt,verticalDistance);
-            bool keepFlatPath=actor.player && input.y<=.1f;
-            actor.Position=ActorTerrainMotion.Move(room,hull,previous,desired,ladder,droppedSurface,
-                excludedSurface:null,bodyTops:true,keepFlatPath:keepFlatPath);
-            if(grounded && !actor.crouched && !ladder && !drop && !launched &&
+            bool keepFlatPath=!flying && !swimming && actor.player && input.y<=.1f;
+            var sweep=BodyMotion.Sweep(room,hull,previous,desired,ladder || swimming,true,droppedSurface:droppedSurface,keepFlatPath:keepFlatPath);
+            actor.Position=sweep.Feet;
+            if(grounded && !actor.crouched && !ladder && !drop && !launched && !dashing &&
                 ActorStepMotion.TryMove(room,hull,previous,desired,actor.Position,settings.stepHeight,out var stepped))
                 actor.Position=stepped;
-            else if(actor.player && grounded && !actor.crouched && !ladder && !drop && !launched &&
+            else if(actor.player && (grounded || water!=WaterDepth.Dry) && !actor.crouched && !ladder && !drop && !launched && !dashing &&
                 input.y>.1f &&
                 ActorLedgeClimbMotion.TryMove(room,hull,Anatomy.Crouching(actor.anatomy),previous,desired,actor.Position,
-                    settings.ledgeClimbHeadBand,out var climbed))
+                    settings.ledgeClimbHeadBand,out var climbed,fromWater:!grounded))
             {
                 actor.Position=climbed;
+                if(!grounded)actor.vy=0;
                 // Original W-climb temporarily shrinks the body, then attempts to stand
                 // in the same simulation step. Keep the smaller hull only under a ceiling.
                 actor.crouched=!ActorTerrainMotion.IsClear(room,hull,climbed);
                 hull=Anatomy.Movement(actor);
             }
-            else if(actor.player && !grounded && !jumpSinceSupport && !actor.crouched && !ladder &&
+            else if(actor.player && !swimming && !grounded && !jumpSinceSupport && !actor.crouched && !ladder &&
                 !drop && !droppedSurface.HasValue && !launched && descendingBeforeStep && desired.y<=0 &&
                 (Mathf.Abs(input.x)>.1f || input.y>.1f && Mathf.Abs(actor.vx)>.1f) &&
                 ActorStepMotion.TryAssist(room,hull,previous,desired,actor.Position,settings.stepHeight,out var assisted))
                 actor.Position=assisted;
-            if(Mathf.Abs(actor.x-previous.x-desired.x)>.0001f) actor.vx=0;
-            if(Mathf.Abs(actor.y-previous.y-desired.y)>.0001f) {actor.vy=0;actor.jumpSupportRemaining=0;}
+            bool spanning=stride && grounded && !drop && !ladder && !swimming && !launched && !dashing &&
+                actor.y<previous.y && Mathf.Abs(actor.x-previous.x-desired.x)<.0001f &&
+                ActorStepMotion.CanSpanGap(room,hull,new Vector2(actor.x,previous.y),Mathf.Abs(actor.vx));
+            // The horizontal sweep already cleared the hull at previous.y.
+            if(spanning) {actor.y=previous.y;actor.vy=0;}
+            BodyMotion.ResolveActor(actor,sweep,previous,desired);
             if(ladder)
             {
                 float y=Mathf.Clamp(actor.y,selected.bottom,selected.top);
                 actor.y=y;
             }
-            bool supported=ActorTerrainMotion.Supported(room,hull,actor.Position);
-            if(supported) jumpSinceSupport=false;
+            bool supported=spanning || ActorTerrainMotion.Supported(room,hull,actor.Position);
+            if(!edgeEligible || supported || launched || airJump || actor.spendingMovementMana)edgeJumpRemaining=0;
+            else if(physicalSupport && input.x*actor.vx>0 && actor.vy<=0)
+            {
+                edgeJumpRemaining=EdgeJumpSeconds;
+                edgeDamage=actor.damageSequence;
+            }
+            else edgeJumpRemaining=Mathf.Max(0,edgeJumpRemaining-dt);
+            edgePosition=actor.Position;
+            if(supported) {flying=false;jumpSinceSupport=false;actor.airJumpUsed=false;}
             if(ladder && Mathf.Abs(actor.x-selected.x-selected.movementOffset)>=.65f) ladder=false;
             if(ladder && supported && Mathf.Abs(input.y)<.1f &&
                 (actor.y<=selected.bottom+.001f || actor.y>=selected.top-.001f)) ladder=false;
@@ -158,9 +332,12 @@ namespace Remains.Gameplay
             heldLadder=ladder?selected:null;ladderActorId=actor.id;ladderGeneration=actor.generation;
             ladderLifecycle=actor.lifecycleSequence;
             if(!ladder && lookAtX.HasValue) actor.facing=lookAtX.Value>=actor.x?1:-1;
+            bool running=!dashing && sprint && grounded && supported && !ladder && !drop && !actor.crouched &&
+                Mathf.Abs(input.x)>.1f && Mathf.Abs(actor.x-previous.x)>.00001f && Mathf.Abs(actor.vx)>.00001f;
+            if(!dashing) PlayerStamina.Step(actor,running,launched,inCombat,dt);
             if(ActorPose.IsTacticallyProne(actor) &&
                 (supported || !ActorTerrainMotion.IsClear(room,Anatomy.Movement(actor.anatomy),actor.Position))) return;
-            StanceAnimation.Select(actor,actor.crouched?(Mathf.Abs(actor.vx)>.1f?"crawl":"crouch"):ladder ? ladderEntry.Select(actor,room) : !supported ? AirbornePose.Select(actor,launched,grounded || wasClimbing || drop) : Mathf.Abs(actor.vx) > 0.1f ? sprint ? "run" : "walk" : "idle",wasCrouched,standingPose,room,slopePose);
+            StanceAnimation.Select(actor,actor.crouched?(Mathf.Abs(actor.vx)>.1f?"crawl":"crouch"):ladder ? ladderEntry.Select(actor,room) : !supported ? AirbornePose.Select(actor,launched || airJump || dashing,grounded || wasClimbing || drop) : PlayerGait.GroundPose(actor,sprint,settings,runSpeedMultiplier,walkSpeedMultiplier,trot),wasCrouched,standingPose,room,slopePose);
         }
         private RoomLadder SelectLadder(ActorState actor,bool sameLadderActor)
         {

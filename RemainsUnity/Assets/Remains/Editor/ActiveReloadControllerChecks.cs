@@ -13,7 +13,7 @@ namespace Remains.Editor
         public static void Run()
         {
             WeaponCatalog.Load();
-            Check(false);Check(true);CheckPause();
+            Check(false);Check(true);CheckPause();CheckProgression();
             foreach(Action<ActorState,CoopSession> change in new Action<ActorState,CoopSession>[]
             {
                 (a,s)=>a.weaponSelectionRevision++, (a,s)=>a.generation++, (a,s)=>a.lifecycleSequence++,
@@ -21,6 +21,27 @@ namespace Remains.Editor
                 (a,s)=>s.World.worldId="other-world", (a,s)=>a.equippedWeaponItem="other-item"
             }) CheckCancellation(change);
             Debug.Log("Контроллер активной перезарядки: PASS — успех/промах, боезапас ровно один раз, обычный Start, события, пауза и смена контекста.");
+        }
+        private static void CheckProgression()
+        {
+            var root=new GameObject("Проверка прогрессии активной перезарядки");
+            try
+            {
+                var (actor,_,reload)=Create(root);
+                actor.progression=new CharacterProgression();
+                actor.progression.skills["smallguns"]=20;
+                actor.progression.perks["fastreload"]=1;
+                var settings=ActiveReloadSettings.Load();
+                float duration=WeaponCatalog.Get("pistol").reloadSeconds*.5f;
+                Require(reload.Request(actor,"pistol"),"Перезарядка с перком не началась.");
+                Require(Mathf.Approximately(reload.Remaining,duration),"Перк не сократил таймер вдвое.");
+                Require(Mathf.Approximately(reload.Clock.WindowWidth,settings.windowWidth+5*settings.windowWidthPerGunRank),
+                    "Пятый ранг стрелкового навыка не расширил окно.");
+                reload.Step("pistol",duration*.1f);
+                Require(reload.Request(actor,"pistol") && Mathf.Approximately(reload.Remaining,duration) && !reload.Clock.Opportunity,
+                    "Промах не сохранил бонус скорости или вернул второе окно.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
         }
         private static (ActorState,CoopSession,WeaponReloadController) Create(GameObject root)
         {

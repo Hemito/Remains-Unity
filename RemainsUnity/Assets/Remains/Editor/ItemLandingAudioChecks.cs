@@ -30,8 +30,11 @@ namespace Remains.Editor
                     clip==GameAssets.Load<AudioClip>("Original/Audio/ItemLandings/"+assignment.Item2),"Неверный WAV: "+item);
                 foreach(int fps in new[]{30,60,144}) CheckConsumer(catalog,item,clip,fps);
             }
-            Require(!catalog.TryGet("spear",out var unresolved,out var detail) && unresolved==null && detail.Contains("falll_item"),
-                "Неоднозначный исходный ключ копья получил неподтверждённую подстановку");
+            foreach(string id in new[]{"spear",LightTestItems.Flashlight,LightTestItems.Ball,LightTestItems.Stick,"weapon:mont:grade:1"})
+            {
+                Require(catalog.TryGet(id,out var clip,out _) && clip!=null,"Нет звука падения "+id);
+                CheckConsumer(catalog,id,clip,60);
+            }
             Require(!catalog.TryGet("mod:missing",out var unknown,out var missing) && unknown==null && missing.Contains("action=landing"),
                 "Неизвестный предмет получил универсальный звук");
             var settings=JsonUtility.FromJson<ItemLandingAudioCatalog.Settings>(GameAssets.Load<TextAsset>(ItemLandingAudioCatalog.Resource).text);
@@ -42,7 +45,7 @@ namespace Remains.Editor
             Require(cached.TryGet("crowbar",out var retained,out _) && retained==GameAssets.Load<AudioClip>("Original/Audio/ItemLandings/crowbar"),
                 "Mutable declaration изменила уже подготовленный каталог");
             CheckDeclarationFailures();CheckResources();
-            Debug.Log("Звуки приземления личных вещей: PASS — 5 типов/4 исходных WAV, actual AudioSource, один физический контакт при30/60/144FPS; удержание/пауза/загрузка/дубликаты/поколение, без изменения инвентаря; spear явно не сопоставлен.");
+            Debug.Log("Звуки приземления личных вещей: PASS — общие назначения предметов, actual AudioSource, один физический контакт при30/60/144FPS; удержание/пауза/загрузка/дубликаты/поколение, без изменения инвентаря; проверены световые предметы и грейд.");
         }
         private static void CheckConsumer(ItemLandingAudioCatalog catalog,string item,AudioClip expected,int fps)
         {

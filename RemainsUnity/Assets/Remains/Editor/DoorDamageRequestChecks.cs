@@ -39,7 +39,40 @@ namespace Remains.Editor
             public DoorChange Apply(out string reason,bool paused=false,IDoorDamageRule rule=null)=>
                 DoorDamageRequestRules.Apply(world,player,request,paused,ledger,rule??new CatalogDoorImpactDamage(),id=>id==weapon.id?weapon:null,out reason);
         }
-        public static void Run()=>RunDomain(true);
+        public static void Run()
+        {
+            RunDomain(true);
+            void Strike(string id,string opening,float lost,bool powered=false)
+            {
+                var fixture=new Fixture(configuredWeapon:WeaponCatalog.Get(id));
+                fixture.door.definition=opening;
+                fixture.player.progression=new CharacterProgression();
+                if(powered)fixture.player.progression.perks["powerkick"]=1;
+                // The clipped endpoint is less than a tenth of a millimetre short of exact tangency.
+                if(fixture.weapon.meleeMotion!=null)
+                {
+                    fixture.request.attack.endX=1.91996f;
+                    fixture.ledger.Clear();
+                    fixture.ledger.Record(fixture.world.worldId,fixture.player,fixture.request.attack);
+                }
+                var change=fixture.Apply(out var reason);
+                if(change!=(lost>0?DoorChange.Changed:DoorChange.Unchanged) || fixture.door.integrity.health!=100-lost ||
+                    fixture.Apply(out _)!=DoorChange.Unchanged)
+                    throw new InvalidOperationException($"Контакт {id} с {opening}: {change}, HP={fixture.door.integrity.health}, ожидался урон {lost}. {reason}");
+            }
+            Strike("crowbar","door1b",80);Strike("spear","door1b",0);Strike("spear","hatch1",10);
+            Strike("crowbar","door2",0);Strike("weapon:mont:grade:1","door2",100);
+            Strike("punch","door1",0);Strike("kick","door1",30);Strike("kick","door1b",80,true);
+            foreach(string weapon in new[]{PonyStrikeRules.Punch,PonyStrikeRules.Kick})
+            {
+                var fixture=new Fixture(configuredWeapon:new WeaponDefinition {id=weapon,damage=20});
+                fixture.player.progression=new CharacterProgression {perks={["powerkick"]=1}};
+                fixture.request.attack.progressionDamageMultiplier=100;
+                if(fixture.Apply(out string reason)!=DoorChange.Changed || fixture.door.integrity.health!=70)
+                    throw new InvalidOperationException($"Удар по двери должен применять только подтверждённый бонус перка: weapon={weapon}, reason={reason}.");
+            }
+            Debug.Log("Проверка урона двери от перка powerkick пройдена.");
+        }
         public static int RunDomain(bool log=false)
         {
             int count=0;

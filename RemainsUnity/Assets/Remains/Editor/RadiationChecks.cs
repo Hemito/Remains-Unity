@@ -45,7 +45,7 @@ namespace Remains.Editor
             var hurt=Player();hurt.id="h";hurt.radiation=40;hurt.health=60;hurt.inventory=healer.inventory;hurt.weaponInventoryVersion=1;
             Require(HealingRules.Rejection(hurt,hurt,true)!=null,"самолечение при здоровье у предела отклоняется");
             hurt.health=30;
-            Require(HealingRules.Apply(hurt,hurt,true) && Mathf.Approximately(hurt.health,60),$"самолечение не выше 100 − rad: {hurt.health}");
+            Require(HealingRules.Apply(hurt,hurt,true) && Mathf.Approximately(hurt.health,44),$"самолечение не выше 100 − rad: {hurt.health}");
             var down=Player();down.id="d";down.radiation=90;down.health=0;down.down=true;
             Require(HealingRules.Apply(healer,down,false) && Mathf.Approximately(down.health,35) && !down.down,$"подъём: +35 в пределах 100 − min(rad, 60): {down.health}");
             Require(PlayerRadiation.LimitAfterRevival(down) && Mathf.Approximately(down.radiation,60) && !PlayerRadiation.LimitAfterRevival(down),"после подъёма радиация не выше 60");
@@ -73,6 +73,22 @@ namespace Remains.Editor
                 Require(AudioClipSource.Load(key) is {samples:>0},"нет звука счётчика Гейгера "+key);
             Debug.Log("Радиация: PASS — доза по расстоянию, накопление, предел здоровья 100 − rad с падением при 0, лечение и подъём под пределом, "+
                 "срез после подъёма, антирадин и молоко, счётчик Гейгера.");
+        }
+        public static void CheckEquippedRadiationResistance()
+        {
+            CosmeticCatalog.Load();
+            ArmorProtectionCatalog.Load();
+            var actor=new ActorState {id="radiation-armor",character="check",player=true,connected=true,
+                owner="peer",level="hub",health=100,
+                progression=new CharacterProgression {perks={["envir"]=1}},
+                inventory={new ItemStack {id="outfit",definition="armor.antirad",count=1}}};
+            Require(PlayerRadiation.Accumulate(actor,10f,1f) && Mathf.Approximately(actor.radiation,8f),
+                "Костюм в сумке не защищает, перк снижает дозу на 20%.");
+            Require(CosmeticEquipment.TryEquip(actor,"outfit",false,out var reason),reason);
+            Require(Mathf.Approximately(actor.radiation,8f),"Экипировка изменила накопленную дозу.");
+            Require(PlayerRadiation.Accumulate(actor,10f,1f) && Mathf.Approximately(actor.radiation,12f),
+                "Костюм должен вдвое снизить новую дозу после учёта перка.");
+            Debug.Log("Проверка радиации и экипировки пройдена.");
         }
         private static void Require(bool condition,string reason) {if(!condition) throw new InvalidOperationException("RadiationChecks: "+reason);}
     }

@@ -302,6 +302,55 @@ namespace Remains.Editor
             new MovementController(room,settings).Step(pushed,Vector2.zero,false,1f/144);
             Require(pushed.x>0 && pushed.y>5 && pushed.vx>0,"Следующий movement input уничтожил фактический impulse");
         }
+        public static void CheckHeldBoxes()
+        {
+            Anatomy.Load();ActorTypes.Load();WeaponCatalog.Load();PropCatalog.Load();
+            var world=new WorldState {worldId="held-boxes-104",seed=104,mechanismVersion=1};
+            const string level="factory:0";
+            FactoryPreparation.Create(world,FactoryCatalogAsset.Load(),0);
+            try
+            {
+                FactoryContentSources.Prepare(world,level);
+                RoomContentInstaller.Apply(world,RoomContentBatch.Read(FactoryContentSources.Require(world,level),level));
+                var rule=new MassLimitedTelekinesisRule(TelekinesisSettings.Load());
+                var holder=new ActorState {id="holder",player=true,connected=true,level=level,mana=100,owner="one"};
+                var ramp=new RoomSurface {x=-4,y=-4,width=8,height=8,oneWay=true,slopeDirection=1};
+                var room=new RoomLayout {left=-30,right=30,bottom=-30,top=30,ladders=Array.Empty<RoomLadder>(),platforms=new[]{ramp}};
+                var hull=new MovementHull();
+                foreach(int rank in new[]{0,20})
+                {
+                    holder.progression=new CharacterProgression {skills={["tele"]=rank}};
+                    var limits=TelekinesisFollow.Limits(rule,holder);
+                    int count=0;
+                    PropState heaviest=null;
+                    foreach(var box in WorldProps.All(world))
+                    {
+                        if(!PropImpactRules.IsBox(box) || box.level!=level) continue;
+                        holder.Position=box.Position;
+                        if(rule.Rejection(holder,box,false)!=null) continue;
+                        count++;
+                        if(heaviest==null || box.mass>heaviest.mass) heaviest=box;
+                    }
+                    Require(count>0,"Нет доступных ящиков на заводе.");
+                    var body=StateJson.Copy(heaviest);
+                    body.held=true;
+                    float peak=0,drift=0;
+                    foreach(int rate in new[]{30,60,144,240})
+                    {
+                        body.Position=holder.Position=new Vector2(0,8);
+                        PropMotion.StepHeld(body,room,1f/rate,rule.Target(holder,new Vector2(100,100)),null,hull,limits.responseScale,limits.axisSpeed);
+                        peak=Mathf.Max(peak,PropImpactRules.Damage(body.mass,new Vector2(body.vx,body.vy)));
+                        body.Position=new Vector2(0,RoomSupport.Top(ramp,0,body.width)+body.anchorHeight+.019f);
+                        PropMotion.StepHeld(body,room,1f/rate,body.Position,null,hull,limits.responseScale,limits.axisSpeed);
+                        drift=Mathf.Max(drift,Mathf.Abs(body.vy));
+                    }
+                    Debug.Log($"Ящики: навык {rank}, доступно {count}, самый тяжёлый {body.definition} {body.mass:F2} кг, контакт до защиты {peak:F2}, скорость при неподвижном курсоре на склоне {drift:F3} м/с.");
+                    Require(drift<.001f,"Подгонка к наклону добавила скорость удерживаемому ящику.");
+                }
+            }
+            finally {FactoryContentSources.Clear();}
+        }
+
         private static void FullFactoryBudget()
         {
             var world=new WorldState {worldId="prop-impact-budget-seed104",seed=104,mechanismVersion=1};

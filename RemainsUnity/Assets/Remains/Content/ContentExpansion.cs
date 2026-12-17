@@ -18,6 +18,15 @@ namespace Remains.Content
     // One additive-update rule for physical objects and NPCs. Removed old objects stay removed.
     public static class ContentExpansionRules
     {
+        // Steps are cumulative: a save from any predecessor also needs the latest additions.
+        public static ContentExpansion Append(string previousPatch,ContentExpansion previous,string[] additions)
+        {
+            var earlier=previous==null?Array.Empty<ContentExpansionStep>():
+                new[]{(ContentExpansionStep)previous}.Concat(previous.earlierVersions).Select(step=>new ContentExpansionStep
+                {previousPatch=step.previousPatch,additions=step.additions.Concat(additions).ToArray()}).ToArray();
+            return new ContentExpansion {previousPatch=previousPatch,additions=additions,earlierVersions=earlier};
+        }
+
         public static T InLevel<T>(T expansion,string level) where T:ContentExpansion,new()
         {
             if(expansion==null || string.IsNullOrWhiteSpace(expansion.previousPatch))

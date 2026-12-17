@@ -20,7 +20,7 @@ namespace Remains.Editor
             foreach(var weapon in electric)
             {
                 var actor=Actor();var attack=Hit(weapon.id,"electric-contact");
-                var protection=new TypeHitProtectionRule(a=>DamageTargetContact.InDryRoom(a,room));
+                var protection=new TypeHitProtectionRule(a=>DamageTargetContact.InRoom(a,room));
                 actor.pose="jump";Equal(protection.Resolve(actor,attack,100),100,"Пол определяет контакт независимо от картинки");
                 actor.y=2;actor.pose="idle";Equal(protection.Resolve(actor,attack,100),50,"Неподвижный апекс без опоры");
                 actor.vy=3;Equal(protection.Resolve(actor,attack,100),50,"Подъём в прыжке");
@@ -41,9 +41,9 @@ namespace Remains.Editor
             catch(InvalidOperationException error) {rejected=error.Message.Contains("контакт цели") && error.Message.Contains(target.id);}
             Require(rejected && StateJson.ToJson(target)==before,"Отсутствие контакта не должно молча менять урон/HP");
             target.y=0;target.vy=0;
-            Require(DamageTargetContact.InDryRoom(target,room).Grounded,"Fixture не стоит на опоре");
+            Require(DamageTargetContact.InRoom(target,room).Grounded,"Fixture не стоит на опоре");
             room.platforms=Array.Empty<RoomSurface>();RoomSurfaces.Prepare(room);
-            Require(!DamageTargetContact.InDryRoom(target,room).Grounded,"Исчезнувшая опора осталась в контакте");
+            Require(!DamageTargetContact.InRoom(target,room).Grounded,"Исчезнувшая опора осталась в контакте");
             Debug.Log($"ElectricDamageChecks PASS: оружие={electric.Length}; пол/прыжок/апекс/падение/лестница, контракт воды, текущая геометрия, 100→50 до брони, отрицательное сопротивление, receipt и громкий отказ без контекста. Водная симуляция не добавлялась.");
         }
         private static void CheckOrderAndReceipt(RoomLayout room,string weapon)
@@ -53,7 +53,7 @@ namespace Remains.Editor
             Require(CosmeticEquipment.TryEquip(actor,"metal",false,out _),"Не удалось надеть металл");
             string id=Enumerable.Range(0,100).Select(i=>"electric-armor:"+i).First(i=>EquippedArmorProtection.Covered(.6f,i,actor.id));
             var attack=Hit(weapon,id);int calls=0;
-            var protection=new TypeHitProtectionRule(a=>{calls++;return DamageTargetContact.InDryRoom(a,room);});
+            var protection=new TypeHitProtectionRule(a=>{calls++;return DamageTargetContact.InRoom(a,room);});
             // Metal: electric vulnerability -0.3, marmor8, covered. Correct: 100*.5*1.3-8 =57, not (130-8)*.5 =61.
             var receiver=new DamageReceiver(new FixedDamage(),protection:protection);
             Require(receiver.Apply(actor,attack,true),"Электрическое попадание отклонено");Equal(actor.health,943,"Половина должна применяться до брони");

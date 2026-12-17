@@ -27,11 +27,13 @@ namespace Remains.Domain
             {
                 if(target.id!=healer.id) return "Для самолечения выберите своего персонажа.";
                 if(npc && NpcHealthLimit(target)<=0) return "У NPC нет известного предела здоровья (профиль уровня завода).";
-                if(target.health>=(npc?NpcHealthLimit(target):PlayerRadiation.HealthLimit(target)))
+                if(target.health>=(npc?NpcHealthLimit(target):PlayerRadiation.HealthLimit(target)) &&
+                    (npc || !(target.organs??OrganHealth.FromRanks(target.progression)).Injured))
                     return !npc && target.radiation>0?"Здоровье полное с учётом радиации.":"Здоровье уже полное.";
             }
             else if(!target.down || target.id==healer.id) return npc?"Поднять можно только другого лежащего союзника.":"Поднять можно только другого игрока без сознания.";
             if(Vector2.Distance(healer.Position,target.Position)>2) return "Подойдите ближе к союзнику.";
+            if(!selfHeal && Reanimation.Ready(healer)) return null;
             if(InventoryJournal.Count(healer,"heal")<=0) return "Нет доступной аптечки.";
             return null;
         }
@@ -50,16 +52,58 @@ namespace Remains.Domain
             =>Apply(healer,target,selfHeal,null);
         public static bool Apply(ActorState healer,ActorState target,bool selfHeal,string itemId)
         {
-            if(!CanApply(healer,target,selfHeal) || !SharedInventory.Consume(healer,"heal",itemId)) return false;
+            if(!CanApply(healer,target,selfHeal)) return false;
+            if(!selfHeal && Reanimation.Ready(healer))
+            {
+                Reanimation.Recover(healer,target);
+                return true;
+            }
+            var dose=target.player?Remains.Content.OrganTreatment.Get("heal"):null;
+            if(!SharedInventory.Consume(healer,"heal",itemId)) return false;
+            if(dose!=null)
+            {
+                var body=target.organs??=OrganHealth.FromRanks(target.progression);
+                dose.Apply(body,healer.progression);
+                body.Sync(target.progression??=new CharacterProgression());
+            }
             // The health limit is maxhp − rad; a revived player's radiation is cut to RevivedLimit by its owner. An NPC gets
             // the same 35, within its factory level's maximum when it has one (healing itself requires one).
             float limit=!target.player?(NpcHealthLimit(target)>0?NpcHealthLimit(target):float.MaxValue):
                 selfHeal?PlayerRadiation.HealthLimit(target):PlayerRadiation.RevivedHealthLimit(target);
-            target.health=Mathf.Min(limit,target.health+Revived);target.down=false;
-            if(!selfHeal) ActorPose.Select(target,"idle");
+            float amount=Revived;
+            if(selfHeal && target.player && target.progression!=null)
+                amount*=Remains.Content.ProgressionCatalog.Original.SelfHealingMultiplier(target.progression);
+            if(selfHeal && target.player)
+            {
+                float immediate=amount*.4f;
+                target.pendingSelfHealing+=amount-immediate;
+                amount=immediate;
+            }
+            target.health=Mathf.Min(limit,target.health+amount);target.down=false;
+            if(!selfHeal)
+            {
+                target.pendingSelfHealing=0f;
+                ActorPose.Select(target,"idle");
+            }
             target.lifecycleSequence++;
             target.revision++;
             if(target!=healer) healer.revision++;
+            return true;
+        }
+
+        public static bool AdvanceSelfHealing(ActorState actor,float seconds)
+        {
+            if(actor.pendingSelfHealing<=0f) return false;
+            if(actor.down)
+            {
+                actor.pendingSelfHealing=0f;
+                return true;
+            }
+            if(seconds<=0f) return false;
+            var catalog=Remains.Content.ProgressionCatalog.Original;
+            float amount=Mathf.Min(actor.pendingSelfHealing,catalog.SelfHealingPerSecond(actor.progression)*seconds);
+            actor.pendingSelfHealing-=amount;
+            actor.health=Mathf.Min(PlayerRadiation.HealthLimit(actor),actor.health+amount);
             return true;
         }
     }

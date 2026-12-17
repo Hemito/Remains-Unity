@@ -31,7 +31,7 @@ namespace Remains.Editor
             CheckOneWay(settings);CheckCeiling(settings);CheckMissingData();CheckPositionRecovery(settings);
             var directory=Path.GetFullPath(Path.Combine(Application.dataPath,"../..", ".reference/tests/ladder-entry"));
             Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"commands.csv"),trace.ToString());
-            Debug.Log("Вход на лестницу: PASS — обычные Up→stop, Up→Down, Up→jump, фактические четыре контакта и PonyVisual, общий pose/phase без подъёма тела, 30/60/144 Гц, обе стороны, сохранение входа, явный старт climb, проход балки и потолок. Trace: "+directory);
+            Debug.Log("Вход на лестницу: PASS — обычные Up→stop, Up→Down, Up→jump, фактические четыре контакта и PonyVisual, общий pose/phase без сдвига якоря, 30/60/144 Гц, обе стороны, сохранение входа, явный старт climb, проход балки и потолок. Trace: "+directory);
         }
 
         public static void RunJunctions()
@@ -99,7 +99,7 @@ namespace Remains.Editor
                 Require(PonyMotionFrames.Sample(unsafeClimb,0)==1 && MinimumY(Contacts(unsafeClimb))+unsafeClimb.y<-.1f,
                     "Реальный исходный climb1 больше не воспроизводит проникновение копыта при первом Up");
                 Step(actor,motion,visual,Vector2.zero,false,rate,1,"first-up-stop",trace);
-                Require(actor.climbing && actor.pose=="jump" && actor.vy==0 && visual.DrawnFrame==15,
+                Require(actor.climbing && actor.pose=="climb" && actor.vy==0 && visual.DrawnFrame==0 && actor.BodyPosition.y>actor.y,
                     "Отпускание Up не сохранило безопасную позу при том же хвате");
                 unsafeClimb=StateJson.Copy(actor);unsafeClimb.pose="climb";unsafeClimb.poseTime=0;
                 Require(PonyMotionFrames.Sample(unsafeClimb,0)==0 && MinimumY(Contacts(unsafeClimb))+unsafeClimb.y<-.1f,
@@ -125,11 +125,12 @@ namespace Remains.Editor
                     float height=actor.y;
                     for(int i=0;i<Mathf.CeilToInt(rate*.2f);i++)
                         Step(actor,motion,visual,Vector2.zero,false,rate,tick++,sequence,trace);
-                    Require(actor.climbing && actor.pose=="jump" && actor.y==height && actor.vy==0 && actor.poseTime==0,
+                    Require(actor.climbing && actor.pose=="climb" && actor.y==height && actor.vy==0 && actor.poseTime==0,
                         "Остановка продвинула невидимый climb или сдвинула хват");
                     var restored=StateJson.Copy(actor);
+                    ActorBodySupport.Bind(restored,room);
                     new MovementController(room,settings).Step(restored,Vector2.zero,false,1f/rate);
-                    Require(restored.climbing && restored.pose==actor.pose && restored.poseTime==actor.poseTime && restored.Position==actor.Position,
+                    Require(restored.climbing && restored.pose==actor.pose && restored.poseTime==actor.poseTime && restored.Position==actor.Position && restored.BodyPosition==actor.BodyPosition,
                         "Восстановление без скрытого состояния сервиса изменило входную позу");
                 }
                 if(sequence=="up-jump")
@@ -211,7 +212,7 @@ namespace Remains.Editor
             // unlike a missing required pose on a profile which does declare its feet.
             Require(!Anatomy.DeclaresSupportContacts(actor.anatomy) && new LadderEntryPose().Select(actor,room)=="climb",
                 "Профиль без видимых опор должен использовать обычную позу хвата.");
-            actor.anatomy="pony";
+            actor.anatomy="pony";actor.vy=3.15f; // Moving entry still requires the declared entry clip.
             ExpectDataError(()=>new LadderEntryPose("missing-entry-pose").Select(actor,room),actor,room);
         }
         private static void CheckPositionRecovery(MovementSettings settings)
@@ -240,18 +241,19 @@ namespace Remains.Editor
 
         private static void Step(ActorState actor,MovementController motion,PonyVisual visual,Vector2 input,bool jump,int rate,int tick,string sequence,StringBuilder trace)
         {
+            ActorBodySupport.Bind(actor,motion.Room);
             ActorPose.Advance(actor,1f/rate);motion.Step(actor,input,jump,1f/rate);
             int sampled=PonyMotionFrames.Sample(actor,actor.poseTime);visual.DrawPose(actor.poseTime);
             Require(visual.DrawnClip==ActorPose.Clip(actor) && visual.DrawnFrame==sampled,
                 $"Рисунок не совпал с общей позой: sequence={sequence}, rate={rate}, tick={tick}, pose={actor.pose}");
             var contacts=Contacts(actor);Require(contacts.Count==4,"Проверка не получила все четыре действительных копыта");
-            float foot=actor.y+MinimumY(contacts);
+            float foot=actor.BodyPosition.y+MinimumY(contacts);
             if(actor.climbing)
             {
                 Require(actor.facing==(int)motion.Room.ladders[0].facing,"Вход потерял направление настоящего хвата");
                 foreach(var point in contacts)
-                    Require(actor.y+point.y>=-.0001f,
-                        $"Копыто в полу при активном хвате: sequence={sequence}, rate={rate}, facing={actor.facing}, tick={tick}, pose={actor.pose}, frame={sampled}, bodyY={actor.y:R}, footY={actor.y+point.y:R}");
+                    Require(actor.BodyPosition.y+point.y>=-.0001f,
+                        $"Копыто в полу при активном хвате: sequence={sequence}, rate={rate}, facing={actor.facing}, tick={tick}, pose={actor.pose}, frame={sampled}, bodyY={actor.BodyPosition.y:R}, footY={actor.BodyPosition.y+point.y:R}");
             }
             trace.AppendLine(string.Join(",",sequence,rate,actor.facing,tick,F(input.y),jump,F(actor.x),F(actor.y),F(actor.vy),
                 actor.pose,F(actor.poseTime),sampled,visual.DrawnClip,visual.DrawnFrame,F(foot),actor.climbing));

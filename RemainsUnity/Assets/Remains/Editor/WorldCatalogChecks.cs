@@ -13,6 +13,13 @@ namespace Remains.Editor
 {
     public static class WorldCatalogChecks
     {
+        public static void RunStandalone()
+        {
+            Anatomy.Load();
+            Remains.Content.WeaponCatalog.Load();
+            Run();
+            WorldCatalogContentionChecks.Run();
+        }
         public static void Run()
         {
             string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.reference/tests/world-catalog",Guid.NewGuid().ToString("N")));
@@ -53,6 +60,14 @@ namespace Remains.Editor
             Require(warm.readPayloads==0,"Повторный список перечитывает полные снимки");
             Require(warm.entries.Count==1 && warm.entries[0].summary.snapshot==alternative.Id,"Предок не скрыт по ancestry");
             Require(warm.selected.snapshot==current.Id,"Описание выбранного мира заменено более поздним архивом");
+            using(File.Open(Path.Combine(store.DirectoryPath,"world.json"),FileMode.Open,FileAccess.Read,FileShare.None))
+            using(File.Open(archived[0],FileMode.Open,FileAccess.Read,FileShare.None))
+            {
+                var locked=store.Catalog.Read();
+                Require(!locked.needsRebuild && locked.readPayloads==0 && locked.selected?.snapshot==current.Id &&
+                    locked.files.Count==warm.files.Count && locked.entries.Single().summary.snapshot==alternative.Id,
+                    "Просмотр зависит от доступа к содержимому выбранного мира или архива.");
+            }
             Require(warm.entries[0].Load(store.DirectoryPath).Json==alternative.Json,"Полный выбранный пакет изменился");
             var baseBeforeSave=File.ReadAllBytes(index);long baseBeforeTicks=File.GetLastWriteTimeUtc(index).Ticks;
             long writeCount=store.Catalog.MetadataWrites,writeBytes=store.Catalog.MetadataBytes;

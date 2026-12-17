@@ -33,6 +33,7 @@ namespace Remains.Networking
     public struct PoseMessage : NetworkMessage
     {
         public string actor;
+        public int throwEpoch;
         public int generation;
         public int lifecycleSequence;
         public uint sequence;
@@ -45,6 +46,10 @@ namespace Remains.Networking
         public bool climbing;
         public bool crouched;
         public float jumpSupportRemaining;
+        public float stamina;
+        public bool staminaExhausted;
+        public float dashCooldown;
+        public bool airJumpUsed;
         public string weapon;
         public float weaponAngle,weaponTipX,weaponTipY;
         public float weaponReach,weaponLift;
@@ -67,14 +72,19 @@ namespace Remains.Networking
         public static AttackMessage From(Remains.Domain.AttackEvent attack)=>new() {json=Remains.Serialization.StateJson.ToJson(attack)};
         public Remains.Domain.AttackEvent Read()=>Remains.Serialization.StateJson.FromJson<Remains.Domain.AttackEvent>(json);
     }
+    public struct ClearWeaponJamMessage : NetworkMessage
+    {
+        public string item;
+        public int generation,lifecycle;
+    }
     public struct NpcHitMessage : NetworkMessage { public string target; public int generation; public string attackJson; }
     public struct FriendlyHitMessage : NetworkMessage {public string target;public int generation,lifecycle;public string attackJson;}
     public struct ClaimMessage : NetworkMessage { public string transaction; public string container;public string item;public int quantity;public int actorGeneration,actorLifecycle; }
     // Acceptance means a prepared reservation, never an already awarded item.
     public struct ClaimReplyMessage : NetworkMessage {public string transaction;public bool accepted;public string reason;}
     // healer: empty for the sender's player; else a sapient NPC the sender owns (an NPC revival).
-    public struct ReviveMessage : NetworkMessage { public string target; public string transaction; public bool selfHeal; public int healerGeneration,healerLifecycle,targetGeneration,targetLifecycle,damageSequence; public string item; public string healer; }
-    public struct HealingReplyMessage : NetworkMessage {public string transaction;public bool success;public string reason;}
-    public struct NoticeMessage : NetworkMessage { public string text; }
+    public struct ReviveMessage : NetworkMessage { public string target; public string transaction; public bool selfHeal,module; public int healerGeneration,healerLifecycle,targetGeneration,targetLifecycle,damageSequence; public string item; public string healer; }
+    public struct HealingReplyMessage : NetworkMessage {public string transaction;public bool success,module;public string reason;}
+    public struct NoticeMessage : NetworkMessage { public string text; public Remains.Content.WeaponRequirementFailure weaponRequirement; }
     public struct BackupAckMessage : NetworkMessage { public string world; public long revision; public string snapshot; }
 }

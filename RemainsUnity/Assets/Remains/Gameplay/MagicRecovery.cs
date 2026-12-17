@@ -1,4 +1,5 @@
 using Remains.Domain;
+using Remains.Content;
 using UnityEngine;
 
 namespace Remains.Gameplay
@@ -9,16 +10,31 @@ namespace Remains.Gameplay
         private string actorId;
         private int generation,lifecycle;
         private float speed;
+        private double observedHostManaSpent;
         public bool Step(ActorState actor,bool holding,float acceleration,float dt)
         {
             if(actor.id!=actorId || actor.generation!=generation || actor.lifecycleSequence!=lifecycle)
-            {actorId=actor.id;generation=actor.generation;lifecycle=actor.lifecycleSequence;speed=0;}
-            if(holding || actor.mana>=100) {speed=0;return false;}
+            {
+                actorId=actor.id;generation=actor.generation;lifecycle=actor.lifecycleSequence;speed=0;
+                observedHostManaSpent=actor.telekineticThrowManaSpent;
+            }
+            if(actor.telekineticThrowManaSpent>observedHostManaSpent)
+            {
+                // WMagic.shoot resets dmana only when a shot actually spends mana.
+                // A stale local snapshot must not reset the recovery a second time.
+                observedHostManaSpent=actor.telekineticThrowManaSpent;
+                speed=0;
+            }
+            if(holding || actor.mana>=ActorState.MaxMana) {speed=0;return false;}
             if(dt<=0 || acceleration<=0) return false;
             float previous=actor.mana;
-            actor.mana=Mathf.Min(100,actor.mana+speed*dt+.5f*acceleration*dt*dt);
+            float floor=actor is {player:true,progression:not null}
+                ? ProgressionCatalog.Original.ManaRecoveryFloor(actor.progression) : 0f;
+            float timeBelowFloor=Mathf.Clamp((floor-speed)/acceleration,0f,dt);
+            float floorBonus=timeBelowFloor*(floor-speed-.5f*acceleration*timeBelowFloor);
+            actor.mana=Mathf.Min(ActorState.MaxMana,actor.mana+speed*dt+.5f*acceleration*dt*dt+floorBonus);
             speed+=acceleration*dt;
-            if(actor.mana>=100) speed=0;
+            if(actor.mana>=ActorState.MaxMana) speed=0;
             return actor.mana!=previous;
         }
     }

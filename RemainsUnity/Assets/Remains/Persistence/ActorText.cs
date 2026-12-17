@@ -47,6 +47,7 @@ namespace Remains.Persistence
                 object value=cold[i]==null?null:prior!=null && !changed(i)?prior:StateJson.FromJson(cold[i],ColdTypes[i]);
                 field.SetValue(actor,value);
             }
+            CarriedItems.Bind(actor);
             return actor;
         }
         // The strict check of an actor text by pieces: the template (cold fields as null) when it changed, and each cold

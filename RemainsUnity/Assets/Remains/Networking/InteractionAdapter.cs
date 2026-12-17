@@ -66,6 +66,10 @@ namespace Remains.Networking
             if(message.release)
             {
                 if(prop.owner!=actor.owner || !prop.held) {Reject(null);return;}
+                if(message.powerThrow && (prop.generation!=message.generation ||
+                    !(session.Rules.Telekinesis is MassLimitedTelekinesisRule &&
+                        ProgressionCatalog.MagicBlockedByTrauma(actor.progression)) && !TryPowerThrow(actor,prop)))
+                {Reject(null);return;}
                 prop.held=false;prop.generation++;WorldChanges.Mark(session.ServerWorld,prop);
             }
             else
@@ -74,10 +78,21 @@ namespace Remains.Networking
                 if(actor.hold!=null || session.ServerWorld.actors.Any(a=>a.hold?.holder==actor.id)) {Reject("Сначала завершите захват тела.");return;}
                 if(!prop.movable || !prop.hasPhysicalBody) {Reject("Этот объект закреплён.");return;}
                 if(prop.held && prop.owner!=actor.owner) {Reject("Объект уже удерживает другой игрок.");return;}
+                var rule=session.Rules.Telekinesis;
+                if(TelekinesisGrab.Rejection(rule,actor,prop,session.CurrentServerInteractionRoom)!=null)
+                {Reject(null);return;}
                 prop.owner=actor.owner;prop.generation++;prop.held=true;prop.impactFriendlyPlayers=true;WorldChanges.Mark(session.ServerWorld,prop);
             }
             session.PropImpacts.ObserveCanonicalPose(prop);
             session.CommitWorld();
+        }
+        private bool TryPowerThrow(ActorState actor,PropState prop)
+        {
+            if(session.Rules.Telekinesis is not MassLimitedTelekinesisRule rule ||
+                !TelekineticThrowRules.TrySpend(actor,new TelekinesisTarget(prop),rule,out var impulse)) return false;
+            prop.vx+=impulse.x;prop.vy+=impulse.y;
+            WorldChanges.Mark(session.ServerWorld,actor);
+            return true;
         }
         private void Pose(NetworkConnectionToClient connection,PropPoseMessage message)
         {
@@ -86,16 +101,25 @@ namespace Remains.Networking
             if(prop!=null && !PropReplication.CanAcceptPose(prop)) return;
             if(!PropPoseScope.CanPublish(session.ServerWorld,actor,prop,prop!=null && session.Pause.IsServerPaused(prop.level))) return;
             session.PropImpacts.ObserveCanonicalPose(prop);
+            var previous=prop.Position;
             if(!PropReplication.Accept(prop,message.generation,message.sequence,message.x,message.y,message.vx,message.vy)) return;
             prop.impactFriendlyPlayers=message.impactFriendlyPlayers;
+            session.ContainerStrikes.Moved(prop);
             session.PropImpacts.ObserveCanonicalPose(prop);
             WorldChanges.Mark(session.ServerWorld,prop);
+            if(session.SharedHostWorld)NotifyPropMotion(prop,previous);
             NetworkServer.SendToAll(message,Channels.Unreliable);
         }
 
         private void DebugGrant(NetworkConnectionToClient connection,DebugGrantRequest message)
         {
             var actor=session.ConnectedActor(connection);
+            if(message.definition is DebugItems.PerkPoints or DebugItems.SkillPoints)
+            {
+                if(!session.TryGrantDebugPoints(actor,message.definition,message.count))
+                    Debug.LogWarning($"Выдача очков отклонена: actor={actor?.id}, id={message.definition}, count={message.count}.");
+                return;
+            }
             if(actor==null || DebugItems.Grant(actor,message.definition,message.count)==null)
             {Debug.LogWarning($"Выдача отклонена: actor={actor?.id}, item={message.definition}, count={message.count}.");return;}
             session.CommitWorld();
@@ -113,16 +137,23 @@ namespace Remains.Networking
             if(actor!=null && session.Pause.IsServerPaused(actor.level))
             {connection.Send(new NoticeMessage {text="Бросок отменён: уровень остановлен. Граната не потрачена."});return;}
             if(!GrenadeLaunchRequest.Matches(actor,message) || session.ServerWorld.completedTransactions.Contains(message.transaction) ||
-                InventoryStacks.Find(actor,message.item) is not { } stack || !WeaponCatalog.IsGrenade(stack.definition) ||
-                !SharedInventory.Consume(actor,stack.definition,message.item,message.transaction)) return;
+                InventoryStacks.Find(actor,message.item) is not { } stack || !WeaponCatalog.IsGrenade(stack.definition)) return;
             string weapon=stack.definition;
+            var requirement=actor.player?ProgressionCatalog.Original.WeaponRequirement(actor.progression,weapon):WeaponRequirementFailure.None;
+            if(requirement!=WeaponRequirementFailure.None)
+            {connection.Send(new NoticeMessage {weaponRequirement=requirement});return;}
+            if(!SharedInventory.Consume(actor,weapon,message.item,message.transaction)) return;
             session.ServerWorld.completedTransactions.Add(message.transaction);
             Vector2 origin=new(message.originX,message.originY);
             // The throwing client captures launch motion with its local pose and aim.
-            var velocity=new Vector2(message.vx,message.vy);
+            var velocity=WeaponCatalog.Get(weapon).dropOnly?Vector2.zero:new Vector2(message.vx,message.vy);
             actor.revision++;
             session.ServerWorld.grenades.Add(new GrenadeState {id=message.transaction,weapon=weapon,attacker=actor.id,level=actor.level,owner=actor.owner,
                 sourcePlayer=actor.player,generation=1,x=origin.x,y=origin.y,vx=velocity.x,vy=velocity.y,
+                contactFuse=!WeaponCatalog.Get(weapon).dropOnly && actor.player && !message.timedFuse && WeaponCatalog.IsExplosive(weapon) &&
+                    ProgressionCatalog.Original.HasGrenadeSensor(actor.progression),
+                progressionDamageMultiplier=WeaponCatalog.IsExplosive(weapon)?CoopSession.ProgressionAttackMultiplier(actor,weapon):null,
+                blastRadiusMultiplier=actor.player && WeaponCatalog.IsExplosive(weapon)?ProgressionCatalog.Original.BlastRadiusBonus(actor.progression):null,
                 rotationVersion=1,angle=message.angle,angularVelocity=message.angularVelocity,mirrored=message.mirrored,
                 remaining=WeaponCatalog.Get(weapon).grenadeFuseSeconds});
             session.CommitWorld();
@@ -137,7 +168,19 @@ namespace Remains.Networking
             if(request.release)
             {
                 if(grenade.holder!=actor.id || grenade.owner!=actor.owner) return;
-                GrenadeRules.ReleaseHold(grenade);
+                if(request.powerThrow && session.Pause.Defer(grenade.level,()=>GrenadeHold(connection,request))) return;
+                if(request.powerThrow && session.Rules.Telekinesis is MassLimitedTelekinesisRule rule &&
+                    GrenadeRules.TryPowerThrow(grenade,actor,request.generation,rule))
+                {
+                    grenade.angularVelocity=Remains.Gameplay.GrenadeLaunch.AngularVelocity(grenade.Velocity,actor.facing,WeaponCatalog.Get(grenade.weapon));
+                    WorldChanges.Mark(world,actor);
+                }
+                else
+                {
+                    // Release is unconditional even if eligibility changed during transit.
+                    if(request.powerThrow) Debug.LogWarning($"Силовой бросок отклонён, предмет отпущен: actor={actor.id}, id={grenade.id}, generation={request.generation}.");
+                    GrenadeRules.ReleaseHold(grenade);
+                }
             }
             else
             {
@@ -148,19 +191,18 @@ namespace Remains.Networking
                     WorldProps.All(world).Any(value=>value.held && value.owner==actor.owner)) return;
                 var body=GrenadeRules.TelekinesisBody(grenade);
                 var rule=session.Rules.Telekinesis;
-                string reason=rule.Rejection(actor,body,false);
-                if(reason==null && rule is ITelekinesisSightRule sight) reason=sight.SightRejection(actor,body,room);
+                string reason=TelekinesisGrab.Rejection(rule,actor,body,_=>room);
                 if(reason!=null) {connection.Send(new NoticeMessage {text=reason});return;}
                 GrenadeRules.Hold(grenade,actor);
             }
             session.CommitWorld();
         }
-        public void RequestGrenadeHold(string id,int generation,bool release)
+        public void RequestGrenadeHold(string id,int generation,bool release,bool powerThrow=false)
         {
             var actor=session.LocalActor;
             if(actor==null || !NetworkClient.isConnected) return;
             session.SendToServer(new GrenadeHoldRequest {grenade=id,generation=generation,actorGeneration=actor.generation,
-                actorLifecycle=actor.lifecycleSequence,release=release});
+                actorLifecycle=actor.lifecycleSequence,release=release,powerThrow=powerThrow});
         }
         private static void Apply(GrenadeState state,GrenadePoseMessage message)
         {state.x=message.x;state.y=message.y;state.vx=message.vx;state.vy=message.vy;state.remaining=message.remaining;state.simulationRemainder=message.simulationRemainder;state.sequence=message.sequence;
@@ -180,20 +222,32 @@ namespace Remains.Networking
                 !double.IsFinite(message.simulationRemainder) || message.simulationRemainder<0 || message.simulationRemainder>=GrenadeRules.SimulationStep ||
                 !float.IsFinite(message.remaining) || message.remaining<0 || message.remaining>grenade.remaining+.001f)
             {Debug.LogWarning($"Некорректное состояние гранаты: id={message.id}, generation={message.generation}, remaining={message.remaining}.");return;}
-            bool light=WeaponCatalog.Get(grenade.weapon).IsThrowableLight;
-            bool fire=message.detonate && WeaponCatalog.Get(grenade.weapon).IsFire;
-            // Blast cover and fire droplets both need the level with its current doors (a level no one has loaded is read here).
             RoomLayout room=null;
-            if(message.detonate && !light && roomForLevel!=null)
+            bool hostGrenadeContact=false;
+            bool skySensor=WeaponCatalog.IsExplosive(grenade.weapon) &&
+                roomForLevel?.Invoke(grenade.level)?.IsOpenSkyAt(new Vector2(message.x,message.y))==true;
+            if((grenade.contactFuse || skySensor) && grenade.holder==null && !session.Pause.IsServerPaused(grenade.level))
             {
-                room=roomForLevel(grenade.level);
-                if(room==null)
+                var end=new Vector2(message.x,message.y);
+                if(GrenadeRules.SensorContact(session.ServerWorld,grenade,end,skySensor) is float time)
                 {
-                    room=RoomLayout.Load(grenade.level,session.ServerWorld);
-                    room.platforms=DoorGeometry.Compose(room.platforms,session.ServerWorld.doors,grenade.level);
-                    RoomSurfaces.Prepare(room);
+                    var position=Vector2.Lerp(grenade.Position,end,time);
+                    room=session.CurrentServerBlastRoom(grenade.level);
+                    if(!ShotObstacles.FirstContact(room,grenade.Position,position).HasValue)
+                    {
+                        hostGrenadeContact=true;
+                        message.x=position.x;message.y=position.y;message.remaining=0;message.simulationRemainder=0;message.detonate=true;
+                        var blast=grenade.Attack();blast.endX=position.x;blast.endY=position.y;
+                        message.enemyHits=session.ServerWorld.actors.Where(a=>!a.player && AttackScope.Includes(blast,a) &&
+                            HitGeometry.Contacts(a,blast)).Select(a=>a.id).ToArray();
+                    }
                 }
             }
+            bool light=WeaponCatalog.Get(grenade.weapon).IsThrowableLight;
+            bool fire=message.detonate && WeaponCatalog.Get(grenade.weapon).IsFire;
+            // Freeze grenade cover and choose damaged blocks from the same authoritative geometry.
+            if(message.detonate && !light)
+                room??=session.CurrentServerBlastRoom(grenade.level);
             Apply(grenade,message);
             if(message.detonate && light)
             {
@@ -209,8 +263,9 @@ namespace Remains.Networking
             }
             else if(message.detonate)
             {
-                var explosion=GrenadeRules.Detonate(session.ServerWorld,grenade,message.enemyHits,room);
+                var explosion=GrenadeRules.Detonate(session.ServerWorld,grenade,message.enemyHits,room,hostGrenadeContact);
                 if(explosion==null) return;
+                session.ApplyWallBlockBlast(explosion.attack,room,explosion.grenadeCover);
                 session.CommitWorld();
                 NetworkServer.SendToAll(AttackMessage.From(explosion.attack));
                 session.Hazards.Blast(explosion.attack,explosion.grenadeCover);
@@ -227,8 +282,20 @@ namespace Remains.Networking
         }
         public void GrabProp(string prop,bool release)
         {
+            // The release advances the generation. A late unreliable motion packet
+            // cannot correct a stale release velocity after that point.
+            if(release && !session.SharedHostWorld && WorldProps.Find(session.World,prop) is {held:true} held &&
+                held.owner!=null && held.owner==session.LocalOwner)
+                SendProp(held,true,Channels.Reliable);
             session.SendToServer(new PropGrabMessage { prop=prop,release=release });
             if(!session.SharedHostWorld) PredictGrab(prop,release);
+        }
+        public void PowerThrowProp(PropState prop)
+        {
+            session.PublishActor(session.LocalActor);
+            // The release advances the generation, so its final held pose must arrive first.
+            SendProp(prop,true,Channels.Reliable);
+            session.SendToServer(new PropGrabMessage {prop=prop.id,release=true,powerThrow=true,generation=prop.generation});
         }
         private static string BodyKey(PropState body)=>(body is ContainerState?"containers:":"props:")+body.id;
         // The grabbing client holds the body at once (decisions.md, 2026-10-24) with the generation the host will give
@@ -257,30 +324,38 @@ namespace Remains.Networking
         public void SendProp(PropState prop)=>SendProp(prop,true);
         // newPose=false: a resting heartbeat resends the current pose version unchanged (PropReplication.Accept
         // takes only newer sequences, so a receiver that missed the last pose still accepts it).
-        public void SendProp(PropState prop,bool newPose)
+        public void SendProp(PropState prop,bool newPose)=>SendProp(prop,newPose,Channels.Unreliable);
+
+        private void SendProp(PropState prop,bool newPose,int channel)
         {
             if(!PropReplication.CanAcceptPose(prop)) return;
-            if(newPose) prop.sequence++;
-            var message=new PropPoseMessage { prop=prop.id,generation=prop.generation,sequence=prop.sequence,x=prop.x,y=prop.y,vx=prop.vx,vy=prop.vy,impactFriendlyPlayers=prop.impactFriendlyPlayers };
+            var message=PropPoseMessage.Capture(prop,newPose);
             if(session.SharedHostWorld)
             {
                 if(!PropPoseScope.CanPublish(session.ServerWorld,session.LocalActor,prop,session.Pause.IsServerPaused(prop.level))) return;
                 session.PropImpacts.ObserveCanonicalPose(prop);
                 // A heartbeat repeats the pose the world already holds: nothing for the tick composer to re-serialize.
-                if(newPose) WorldChanges.Mark(session.ServerWorld,prop);
+                if(newPose)
+                {
+                    session.ContainerStrikes.Moved(prop);
+                    WorldChanges.Mark(session.ServerWorld,prop);
+                }
                 session.BroadcastState(message,Channels.Unreliable);
             }
-            else session.SendToServer(message,Channels.Unreliable);
+            else session.SendToServer(message,channel);
         }
-        public bool ThrowGrenade(Vector2 aim,RoomLayout room=null)
+        public bool ThrowGrenade(Vector2 aim,RoomLayout room=null,bool timedFuse=false)
         {
             var actor=session.LocalActor;
             string selected=actor==null?null:WeaponInventory.Selected(actor)?.definition;
-            if(actor==null || actor.down || session.Pause.IsPaused(actor.level) || GrenadeItems.Next(actor)==null ||
+            if(actor==null || actor.down || Stimulants.AttackBlocked(actor) || session.Pause.IsPaused(actor.level) || GrenadeItems.Next(actor) is not { } stack ||
                 !HeldItemSelection.HasSelection(actor) && WeaponCatalog.IsGrenade(selected) && !WeaponInventory.Available(actor,selected)) return false;
             if(!HeldItemSelection.HasSelection(actor) && WeaponCatalog.IsGrenade(selected) && !actor.heldItemPoseValid)
             {session.ShowNotice("Гранату нельзя бросить: точка удержания перекрыта. Измените положение или прицел.");return false;}
+            string requirement=ProgressionCatalog.Original.WeaponRequirementRejection(actor.progression,stack.definition,nameof(InteractionAdapter));
+            if(requirement!=null) {session.ShowNotice(requirement);return false;}
             var request=GrenadeLaunchRequest.Capture(actor,aim,room);
+            request.timedFuse=timedFuse;
             if(!GrenadeLaunchRequest.Matches(actor,request))
             {Debug.LogWarning($"Некорректная точка броска гранаты: actor={actor.id}, level={actor.level}, origin=({request.originX};{request.originY}), aim={aim}.");return false;}
             session.SendToServer(request);return true;

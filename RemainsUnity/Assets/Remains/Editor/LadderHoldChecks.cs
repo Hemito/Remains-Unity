@@ -48,6 +48,7 @@ namespace Remains.Editor
                     ladders=new[]{new RoomLadder {x=0,bottom=0,top=3}},
                     platforms=new[]{new RoomSurface {x=-5,y=-1,width=10,height=1},
                         new RoomSurface {x=-2,y=2.8f,width=4,height=.2f,oneWay=true}}};
+                CheckDownJump(topRoom,dt);
                 var onTop=new ActorState {id="ladder-top-down",x=0,y=3};
                 new MovementController(topRoom).Step(onTop,Vector2.down,false,dt);
                 Require(onTop.climbing && onTop.y<3 && onTop.vy<0,"S с верхней опоры не начинает спуск");
@@ -120,6 +121,27 @@ namespace Remains.Editor
                 Require(!actor.climbing,"Нокдаун снимает захват лестницы");
                 Debug.Log($"Удержание лестницы: PASS, dt={dt}, остановка, загрузка, прыжок и выход.");
             }
+        }
+        private static void CheckDownJump(RoomLayout room,float dt)
+        {
+            foreach(float start in new[]{3f,1.5f})
+            {
+                var actor=new ActorState {id="release-down",player=true,connected=true,y=start,climbing=start<3,
+                    vx=.3f,vy=start<3?1:0,facing=1};
+                var motion=new MovementController(room);
+                motion.Step(actor,Vector2.down,true,dt,jumpHeld:true);
+                Require(!actor.climbing && actor.vy<0 && actor.y<start && Mathf.Abs(actor.x)<.001f && !actor.airJumpUsed,
+                    $"S+Пробел не отпускает лестницу строго вниз, y={start}, dt={dt}, итог={actor.Position}, vy={actor.vy}");
+                for(int i=0;i<Mathf.CeilToInt(2/dt);i++) motion.Step(actor,Vector2.down,false,dt);
+                Require(!actor.climbing && !actor.crouched && Mathf.Abs(actor.y)<.001f,
+                    $"После S+Пробел потеряна нижняя опора или повторно сработал S, dt={dt}, y={actor.y}");
+            }
+            var side=new ActorState {id="release-side",player=true,connected=true,y=1.5f,climbing=true};
+            new MovementController(room).Step(side,new Vector2(1,-1),true,dt);
+            Require(!side.climbing && side.vy>0 && side.vx>0,"Боковой прыжок с лестницы превратился в падение");
+            var floor=new ActorState {id="solid-bottom",player=true,connected=true,y=0};
+            new MovementController(room).Step(floor,Vector2.down,true,dt);
+            Require(floor.vy>0 && floor.y>0,"У основания лестницы потерян обычный прыжок");
         }
         private static void CheckHeldDownLanding(float dt)
         {

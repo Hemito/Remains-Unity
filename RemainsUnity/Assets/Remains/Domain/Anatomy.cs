@@ -37,11 +37,19 @@ namespace Remains.Domain
         private static readonly Dictionary<string,AnatomyDefinition> definitions=new();
         private static readonly Dictionary<string,Vector2?[]> poseCenters=new();
         private static readonly Dictionary<string,PoseSupportContactData> supportContacts=new();
+        public static float MaxMovementExtent {get;private set;}
+        private static void IncludeHull(MovementHull hull)
+        {
+            if(hull!=null)MaxMovementExtent=Mathf.Max(MaxMovementExtent,Mathf.Max(hull.width*.5f,hull.height));
+        }
         public static void Load()
         {
             definitions.Clear();
+            MaxMovementExtent=0;
+            IncludeHull(lightRaiderProne.hull);IncludeHull(heavyRaiderProne.hull);
             poseCenters.Clear();supportContacts.Clear();
             PonyAnimationData.Load();
+            HornPose.Prepare();
             var asset=GameAssets.Load<TextAsset>("Content/anatomy");
             if(asset==null) throw new InvalidOperationException("Не найдены определения анатомии Content/anatomy.");
             // Missing optional definitions must remain null, rather than empty Unity-serialized classes.
@@ -59,6 +67,7 @@ namespace Remains.Domain
                     if(region==null || string.IsNullOrEmpty(region.id) || !ids.Add(region.id) || !float.IsFinite(region.radius) || region.radius<=0 || !float.IsFinite(region.x) || !float.IsFinite(region.y))
                         throw new InvalidOperationException($"Некорректная область {region?.id} анатомии {definition.id}.");
                 definitions.Add(definition.id,definition);
+                IncludeHull(definition.movement);IncludeHull(definition.crouchingMovement);
                 if(definition.supportContacts!=null)
                 {
                     if(!string.IsNullOrEmpty(definition.atlasArtwork))
@@ -220,7 +229,7 @@ namespace Remains.Domain
         {
             bool blast=Remains.Content.WeaponCatalog.IsExplosive(attack.weapon);
             return Contact(actor,attack.Origin,attack.End,attack.radius,out fraction,
-                blast?Remains.Content.WeaponCatalog.Get(attack.weapon).range:null);
+                blast?ExplosionRules.Radius(attack):null);
         }
 
         public static string Contact(ActorState actor,Vector2 start,Vector2 end,float radius,out float fraction,float? blastRange=null,bool standing=false)

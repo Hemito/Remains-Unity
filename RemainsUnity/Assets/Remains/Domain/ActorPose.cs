@@ -19,6 +19,17 @@ namespace Remains.Domain
                 destination.crouchPressConsumed=source.crouchPressConsumed;
             }
             destination.jumpSupportRemaining=source.jumpSupportRemaining;
+            destination.stamina=source.stamina;
+            destination.staminaExhausted=source.staminaExhausted;
+            destination.dashCooldown=source.dashCooldown;
+            destination.teleportCooldown=source.teleportCooldown;
+            if(source.staminaCombatLevel==destination.level &&
+                (destination.staminaCombatLevel!=destination.level || source.staminaCombatUntil>destination.staminaCombatUntil))
+            {
+                destination.staminaCombatLevel=source.staminaCombatLevel;
+                destination.staminaCombatUntil=source.staminaCombatUntil;
+            }
+            destination.airJumpUsed=source.airJumpUsed;
             if(source.weaponSelectionRevision==destination.weaponSelectionRevision)
             {
                 bool copyRecoil=WeaponRecoilReplication.SameSelection(source,destination);

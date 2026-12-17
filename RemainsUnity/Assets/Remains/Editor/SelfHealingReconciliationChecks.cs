@@ -56,7 +56,7 @@ namespace Remains.Editor
         private static void DelayedMovingAcknowledgement(string mode)
         {
             var f=new Fixture();var incoming=f.Accept();
-            Require(incoming.lifecycleSequence==4 && incoming.health==55 && incoming.pose=="climb" && incoming.poseTime==1.25f,
+            Require(incoming.lifecycleSequence==4 && incoming.health==34 && incoming.pose=="climb" && incoming.poseTime==1.25f,
                 "Self-heal заменил locomotion idle или не сохранил прежний health/life контракт.");
             f.Local.Position=new Vector2(16.22f,10.4f);f.Local.motionSequence=70;f.Local.motionSentAt=703.5;
             f.Local.motionClockGeneration=3;f.Local.poseSequence=9;f.Local.poseTime=2.8f;f.Local.poseCorrectionRemaining=.09f;
@@ -65,11 +65,11 @@ namespace Remains.Editor
             string motion=Motion(f.Local);
             Require(f.Tracker.AwaitingCommit(WorldId,new List<string>(),f.Local,incoming,Owner) &&
                 !f.Tracker.TryApply(WorldId,new List<string>(),f.Local,ref incoming,Owner),"Actor message до journal принял лечение.");
-            Require(f.Apply(ref incoming) && Motion(incoming)==motion && incoming.poseCorrectionRemaining==.09f && incoming.health==55 && incoming.lifecycleSequence==4,
+            Require(f.Apply(ref incoming) && Motion(incoming)==motion && incoming.poseCorrectionRemaining==.09f && incoming.health==34 && incoming.lifecycleSequence==4,
                 "Delayed ack y8.881229 откатил достигнутый landing y10.4: mode="+mode);
             Require(ActorVersion.CanPublishOwnerState(incoming,f.Server.actors[0]),"Reconciled checkpoint нельзя опубликовать без следующего damage/input.");
             f.Local=incoming.Copy();var duplicate=f.Server.actors[0].Copy();
-            Require(!f.Apply(ref duplicate) && duplicate.health==55,"Дубль повторно применил переход/лечебный HP.");
+            Require(!f.Apply(ref duplicate) && duplicate.health==34,"Дубль повторно применил переход/лечебный HP.");
             ActorMotionReplication.PreserveNewerMotion(f.Local,duplicate);ActorPose.CopyMotion(f.Local,duplicate);
             Require(Motion(duplicate)==motion,"Обычный same-life duplicate откатил новую позу.");
             var stale=f.Local.Copy();stale.lifecycleSequence=3;stale.y=8.881229f;stale.inventory[0].count=2;
@@ -81,14 +81,14 @@ namespace Remains.Editor
         private static void NewOwnerDamage(bool partial)
         {
             var f=new Fixture();var incoming=f.Accept();f.Damage(7);f.Damage(4);
-            if(partial) {incoming.damageSequence=3;incoming.health=48;incoming.resolvedAttacks.Add("damage:2");}
-            Require(f.Apply(ref incoming) && incoming.health==44 && incoming.damageSequence==4 && incoming.lifecycleSequence==4 &&
+            if(partial) {incoming.damageSequence=3;incoming.health=27;incoming.resolvedAttacks.Add("damage:2");}
+            Require(f.Apply(ref incoming) && incoming.health==23 && incoming.damageSequence==4 && incoming.lifecycleSequence==4 &&
                 incoming.resolvedAttacks.Contains("damage:2") && incoming.resolvedAttacks.Contains("damage:3"),"Heal/damage частично подтверждён дважды или утрачен: partial="+partial);
             Require(ActorVersion.CanPublishOwnerState(incoming,f.Server.actors[0]),"После ack unacked damage нельзя передать canonical owner-state.");
             // The real UpdateActor gate will accept this new-life/new-revision checkpoint.
             // No further attack, movement command, or second heal is needed for publication.
             f.Server.actors[0]=incoming.Copy();
-            Require(f.Server.actors[0].health==44 && f.Server.actors[0].damageSequence==4 && InventoryJournal.Count(f.Server.actors[0],"heal")==1,
+            Require(f.Server.actors[0].health==23 && f.Server.actors[0].damageSequence==4 && InventoryJournal.Count(f.Server.actors[0],"heal")==1,
                 "Canonical checkpoint не сохранил fused health или подтвердил лишний kit.");
         }
         private static void UnrelatedOwnerRevision()
@@ -96,7 +96,7 @@ namespace Remains.Editor
             var f=new Fixture();var incoming=f.Accept();f.Local.revision+=8;f.Local.mana=12;
             f.Local.extensions??=new Dictionary<string,JToken>(StringComparer.Ordinal);
             f.Local.extensions["check:module"]=new JObject { ["state"]="owner-progress" };
-            Require(f.Apply(ref incoming) && incoming.health==55 && incoming.mana==12 && incoming.revision>f.Local.revision &&
+            Require(f.Apply(ref incoming) && incoming.health==34 && incoming.mana==12 && incoming.revision>f.Local.revision &&
                 incoming.extensions["check:module"]["state"].Value<string>()=="owner-progress",
                 "Более новая owner revision потеряла accepted heal либо собственное mana.");
         }
@@ -143,7 +143,7 @@ namespace Remains.Editor
         }
         private static void MissingObservation()
         {
-            var f=new Fixture();var incoming=f.Accept();f.Damage(7,false);f.Damage(4,false);incoming.damageSequence=3;incoming.health=48;
+            var f=new Fixture();var incoming=f.Accept();f.Damage(7,false);f.Damage(4,false);incoming.damageSequence=3;incoming.health=27;
             bool rejected=false;try {f.Apply(ref incoming);}catch(InvalidOperationException e)
             {rejected=e.Message.Contains("Нет локальной выборки") && e.Message.Contains(Transaction) && e.Message.Contains(f.Local.id);}
             Require(rejected,"Отсутствующий partial checkpoint молча заменён предположением.");

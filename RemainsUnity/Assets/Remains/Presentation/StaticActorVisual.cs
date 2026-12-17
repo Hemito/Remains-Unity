@@ -19,6 +19,7 @@ namespace Remains.Presentation
         private HeldPropGlow heldGlow;
         private readonly HeldActorAppearance heldAppearance=new();
         public bool HeldGlowVisible=>heldGlow!=null && heldGlow.Visible;
+        public override void SetMemoryLayer(int layer)=>ExplorationMemory.SetDetail(view,layer);
         public override void ApplyHeldAppearance(HeldPropColorSource colors)
         {
             heldAppearance.Apply(state,colors,this);
@@ -32,6 +33,7 @@ namespace Remains.Presentation
         }
         public string Resource {get;private set;}
         public override string ActorId=>state?.id;
+        public override bool TryGetDrawnBounds(out Bounds bounds)=>ActorArtworkBounds.TryVisibleSprite(view,out bounds);
         public override void AppendLightOccluders(List<LightOccluder> output)=>AppendSpriteOccluder(view,output);
         public override void Bind(ActorState actor)
         {

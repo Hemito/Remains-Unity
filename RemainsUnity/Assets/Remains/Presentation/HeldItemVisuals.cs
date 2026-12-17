@@ -67,9 +67,9 @@ namespace Remains.Presentation
             foreach(var id in removed)
             {views[id].gameObject.SetActive(false);Destroy(views[id].gameObject);views.Remove(id);definitions.Remove(id);}
         }
-        private void Update()
+        private void LateUpdate()
         {
-            using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("HeldItemVisuals.Update");
+            using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("HeldItemVisuals.LateUpdate");
             if(session?.World==null) return;
             foreach(var pair in views)
             {

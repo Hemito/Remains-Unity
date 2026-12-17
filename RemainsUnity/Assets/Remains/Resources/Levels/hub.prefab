@@ -51769,6 +51769,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7a82f614ea2aae642aeb2839aa557a1d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  partitionProbeBlocks:
+  - id: range-lower-block
+    x: 45.6
+    y: 7.2
+    width: 0.4
+    height: 1.6
+    texture: texture:tWoodPlanks
+    maxHealth: 12
+    damageThreshold: 6
+  - id: range-upper-block
+    x: 45.6
+    y: 8.8
+    width: 0.4
+    height: 0.8
+    texture: texture:tStConcrete
+    maxHealth: 24
+    damageThreshold: 9
   settings:
     id: hub-room-0-0
     lightingProfile: Presentation/Lighting/hub
@@ -51777,6 +51794,8 @@ MonoBehaviour:
     right: 76
     bottom: 0
     top: 20
+    wallBlocks: []
+    wallBlockContentVersion: 1
     spawnX: 16.4
     spawnY: 4
     platforms: []

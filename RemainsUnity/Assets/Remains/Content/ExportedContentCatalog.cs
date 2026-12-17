@@ -12,6 +12,20 @@ namespace Remains.Content
     [Serializable] public sealed class ExportedItemEntry
     {
         public string key,category,sourceId,rawXml,displayName,description;
+        [NonSerialized] private string tipXml,tip;
+        public string ItemType
+        {
+            get
+            {
+                if(category!="item")return null;
+                if(tipXml!=rawXml)
+                {
+                    tip=(string)System.Xml.Linq.XElement.Parse(rawXml).Attribute("tip");
+                    tipXml=rawXml;
+                }
+                return tip;
+            }
+        }
         public ExportedBinding[] graphics,sounds;
         public string[] issues;
     }

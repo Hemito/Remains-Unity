@@ -71,7 +71,11 @@ namespace Remains.Networking
         public void RegisterServer()
         {
             var settings=TelekinesisSettings.Load();
-            plausibility=new PropImpactPlausibility(settings.range,settings.releaseRange,level=>RoomLayout.Load(level,session.ServerWorld));
+            var progression=Remains.Content.ProgressionCatalog.Original;
+            float rangeScale=progression.MaximumTelekinesisRangeScale;
+            plausibility=new PropImpactPlausibility(settings.range*rangeScale,settings.releaseRange*rangeScale,
+                level=>RoomLayout.Load(level,session.ServerWorld),progression.MaximumTelekinesisResponseScale,
+                progression.MaximumTelekineticThrowImpulse*Mathf.Max(1f,ArmorProtectionCatalog.Current.MaximumMagicMultiplier));
             serverGraph=null;pending.Clear();serverExpirations.Clear();nextRetry=0;
             session.RegisterServerHandler<PropImpactSampleMessage>(MessageTiming.Server<PropImpactSampleMessage>(Sample));
             session.RegisterServerHandler<PropImpactRequest>(MessageTiming.Server<PropImpactRequest>(Contact));

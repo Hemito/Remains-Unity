@@ -9,7 +9,7 @@ namespace Remains.Domain
             if(!float.IsFinite(accessRadius) || accessRadius<=0)
                 throw new ArgumentOutOfRangeException(nameof(accessRadius),"Радиус кнопки должен быть конечным положительным числом.");
             if(actor==null) return "Взаимодействие недоступно: персонаж отсутствует.";
-            if(button==null || button.removed) return "Кнопка больше недоступна.";
+            if(button==null || button.removed || button.trial?.manual==false || button.Spent()) return "Кнопка больше недоступна.";
             if(!actor.connected) return "Взаимодействие отменено: персонаж отключён.";
             if(actor.down || actor.health<=0) return "Без сознания нельзя пользоваться кнопкой.";
             if(actor.level!=button.level) return "Кнопка находится в другой локации.";

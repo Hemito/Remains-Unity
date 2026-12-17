@@ -1,6 +1,8 @@
 using System;
 using Remains.Domain;
+using Remains.Content;
 using Remains.Persistence;
+using Remains.Networking;
 using Remains.Serialization;
 using UnityEditor;
 using UnityEngine;
@@ -11,13 +13,177 @@ namespace Remains.Editor
     // the host's world text, through random changes, replacements, additions, removals and reorders.
     public static class WorldTickChecks
     {
+        public static void CheckFactoryTicks()
+        {
+            Anatomy.Load();ActorTypes.Load();WeaponCatalog.Load();PropCatalog.Load();
+            const string level="factory:0";
+            var host=new WorldState {seed=104,mechanismVersion=1,worldId="factory-ticks"};
+            var composer=new WorldTickComposer();
+            var client=StateJson.FromJson<WorldState>(StateJson.ToJson(host));
+            var recovery=new WorldTickTexts(client);
+            WorldTick Next()=>composer.Next(host,_=>true);
+            Require(Next()==null,"Ожидалась начальная копия.");
+            int Send(bool sparse=false,int doorSlot=-1)
+            {
+                WorldTick tick;
+                if(doorSlot>=0)Require(composer.TryDoor(host,doorSlot,out tick),"Изолированное переключение не прошло.");
+                else tick=Next();
+                Require(tick!=null,"Потеряны изменения завода.");
+                if(doorSlot>=0) Require(tick.lists.Count==1 && tick.lists[0].name=="doors" && composer.LastChangedParts==1,
+                    "При изменении двери ожидалась только одна дверь.");
+                string json=StateJson.ToJson(tick);
+                var wire=StateJson.FromJson<WorldTick>(json);
+                if(doorSlot>=0)
+                {
+                    Require(wire.skeleton==null && wire.doorWorldRevision==host.revision,"Вся шапка мира в тике двери.");
+                    var receiver=new WorldTickReceiver();
+                    receiver.Reset(WorldTickLists.ShallowCopy(client),wire.seq-1);
+                    var result=WorldTickReceiver.Result.Pending;
+                    void Deliver()=>WorldTickSender.Send(WorldTickSender.Encode(wire),wire,256,
+                        message=>result=receiver.Receive(message,out _));
+                    wire.doorWorldRevision++;
+                    try {Deliver();throw new InvalidOperationException("Принята неверная ревизия двери.");}
+                    catch(System.IO.InvalidDataException) {}
+                    Require(receiver.Seq==wire.seq-1 && receiver.Canonical.revision==client.revision,"Отказ изменил мир.");
+                    wire.doorWorldRevision--;
+                    Deliver();
+                    Require(result==WorldTickReceiver.Result.Applied && StateJson.ToJson(receiver.Canonical)==StateJson.ToJson(host),
+                        "Получатель не восстановил тик двери из частей.");
+                    var live=WorldTickLists.ShallowCopy(client);
+                    WorldTickApplier.Apply(live,receiver.LastParsed,ValidatedStateCopy.Copy);
+                    Require(StateJson.ToJson(live)==StateJson.ToJson(host),"Потеря ревизии в рабочем мире гостя.");
+                }
+                var parsed=WorldTickApplier.Parse(client,wire,recovery);
+                if(sparse)
+                {
+                    var live=WorldTickLists.ShallowCopy(client);
+                    live.containers.Reverse();
+                    WorldTickApplier.Apply(live,parsed,ValidatedStateCopy.Copy);
+                    live.containers.Reverse();
+                    Require(parsed.IndexedWrites==0 && StateJson.ToJson(live)==StateJson.ToJson(host),"Ошибка сопоставления при перестановке у гостя.");
+                    live=WorldTickLists.ShallowCopy(client);
+                    WorldTickApplier.Apply(live,parsed,ValidatedStateCopy.Copy);
+                    Require(parsed.IndexedWrites==1 && StateJson.ToJson(live)==StateJson.ToJson(host),"Не обновлена позиция гостя.");
+                }
+                var pending=recovery.Composition(WorldTickLists.Template(client));
+                string pendingJson=pending.Json;
+                WorldTickApplier.Apply(client,parsed,null);
+                if(sparse) Require(parsed.IndexedWrites==2,"Пропущено точечное обновление копии хоста.");
+                recovery.Apply(wire);
+                var latest=recovery.Composition(WorldTickLists.Template(host));
+                Require(latest.Json==StateJson.ToJson(host),"Разошлась копия восстановления.");
+                Require(pending.Json==pendingJson,"Обновление изменило уже переданные в запись части.");
+                if(doorSlot>=0 || sparse)
+                {
+                    string changed=doorSlot>=0?"doors":"containers";
+                    foreach(var set in latest.Lists)
+                    {
+                        var prior=Array.Find(pending.Lists,p=>p.Name==set.Name);
+                        Require(ReferenceEquals(prior.Keys,set.Keys) && (set.Name==changed?
+                            !ReferenceEquals(prior.Texts,set.Texts):ReferenceEquals(prior,set)),
+                            $"Точечное обновление {changed}: неверное повторное использование списка {set.Name}.");
+                    }
+                }
+                Require(StateJson.ToJson(client)==StateJson.ToJson(host),"Мир клиента разошёлся на тике "+tick.seq);
+                return System.Text.Encoding.UTF8.GetByteCount(json);
+            }
+            try
+            {
+                FactoryPreparation.Create(host,FactoryCatalogAsset.Load(),0);
+                FactoryContentSources.Prepare(host,level);
+                var room=FactoryContentSources.Require(host,level);
+                PhysicalContentInstaller.Apply(host,RoomPhysicalContent.Read(room,level));
+                Require(host.containers.Count>900 && host.props.Count>300,"Не загружен полный завод.");
+                int bytes=Send();
+                Require(Next()==null,"Повторная отправка неизменённого завода.");
+                host.containers[0].x+=.25f;
+                host.containers.Add(new ContainerState {id="extra",level=level});
+                int appendBytes=Send();
+                Require(appendBytes<10000,"Повторно отправлен порядок всех контейнеров.");
+                Require(composer.LastChangedParts==2 && Next()==null,"Ожидались только изменённый и добавленный контейнеры.");
+                host.containers[host.containers.Count-1].x+=1;
+                Send(true);
+                host.containers.Reverse();
+                host.containers.RemoveAt(2);
+                Send();
+                host.containers[0].x+=1;
+                Send(true);
+                DoorContentInstaller.Apply(host,RoomDoorContent.Read(room,level));
+                var door=host.doors.Find(d=>d.CanInteract && !d.Locked && d.alarmLevel==0);
+                Require(door!=null,"Нет доступной двери завода.");
+                Send();
+                WorldChanges.Clear(host);
+                int slot=host.doors.IndexOf(door);
+                for(int i=0;i<2;i++)
+                {
+                    var prior=composer.Composition(WorldTickLists.Template(host));
+                    string priorJson=prior.Json;
+                    door.open=!door.open;
+                    door.revision++;
+                    host.revision++;
+                    WorldChanges.Mark(host,door);
+                    WorldChanges.Mark(host,host.containers[0]);
+                    Require(!composer.TryDoor(host,slot,out _),"Затёрто совместное изменение.");
+                    WorldChanges.Unmark(host,host.containers[0]);
+                    host.doors.Reverse();
+                    if(host.doors[slot]!=door)Require(!composer.TryDoor(host,slot,out _),"Отправлена чужая дверь.");
+                    host.doors.Reverse();
+                    int size=Send(doorSlot:slot);
+                    Require(prior.Json==priorJson,"Изменён предыдущий снимок при переключении двери.");
+                    WorldChanges.Unmark(host,door);
+                    if(i==1)Require(Next()==null,"Повторная отправка двери на медленном тике.");
+                    Debug.Log($"Дверь {door.id}, открыта={door.open}, быстрый тик {size} байт.");
+                }
+                door.open=!door.open;door.revision++;host.revision++;
+                WorldChanges.Mark(host,door);
+                Send(doorSlot:slot);
+                WorldChanges.Unmark(host,door);
+                host.checkpointSequence++;
+                Send();
+                Require(Next()==null,"Повтор общей части после изменения счётчика.");
+                Debug.Log($"Factory ticks PASS: контейнеров {host.containers.Count}, тел {host.props.Count}, первый тик {bytes} байт JSON, повтор пустой, добавление и изменение {appendBytes} байт.");
+            }
+            finally {FactoryContentSources.Clear();}
+            Run();
+        }
+
         public static void RunBatch()
         {
-            try {Run();EditorApplication.Exit(0);}
+            try {Run();ContentEntityIdentityChecks.Run();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
+        private static void CheckRecoveryTemplate()
+        {
+            var world=new WorldState {worldId=new string('x',65536)+SnapshotPartCache.Marker("actors")+"мир"};
+            world.actors.Add(new ActorState {id="template-actor"});
+            world.containers.Add(new ContainerState {id="template-container"});
+            string json=StateJson.ToJson(world),template=WorldTickLists.Template(world);
+            var texts=new WorldTickTexts(world);
+            Require(SnapshotPartCache.Skeleton(template)==WorldTickLists.Skeleton(world) &&
+                SnapshotPartCache.Compose(world).Json==json && texts.Composition(template).Json==json,
+                "Экранированные символы повлияли на сборку мира.");
+            string actors=SnapshotPartCache.Marker("actors"),doors=SnapshotPartCache.Marker("doors");
+            string swapped=template.Replace(actors,"#swap#").Replace(doors,actors).Replace("#swap#",doors);
+            var reordered=texts.Composition(swapped);
+            Require(Array.FindIndex(reordered.Lists,s=>s.Name=="actors")<Array.FindIndex(reordered.Lists,s=>s.Name=="doors")
+                == (swapped.IndexOf(actors,StringComparison.Ordinal)<swapped.IndexOf(doors,StringComparison.Ordinal)),
+                "Списки не следуют порядку меток.");
+            foreach(string invalid in new[]{template.Replace(actors,"[]"),template.Replace(actors,doors),
+                template.Replace(actors,SnapshotPartCache.Marker("unknown")),template+doors,template.Replace(actors,actors.TrimEnd((char)1))})
+            {
+                try {texts.Composition(invalid);throw new InvalidOperationException("Принята неверная разметка снимка.");}
+                catch(System.IO.InvalidDataException) {}
+            }
+            Require(texts.Composition(template).Json==json,"Отклонённый шаблон изменил копию восстановления.");
+            Debug.Log("Шаблон восстановления PASS: порядок, экранирование, пять повреждённых шаблонов.");
+        }
+
         public static void Run()
         {
+            CheckRecoveryTemplate();
+            CheckWallBlockRecovery();
+            CheckWallBlockAuthoring();
+            CheckHubPartition();
             var random=new System.Random(104);
             var host=new WorldState {worldId="tick-check"};
             for(int i=0;i<40;i++) host.containers.Add(new ContainerState {id="c"+i,x=i});
@@ -25,18 +191,28 @@ namespace Remains.Editor
             for(int i=0;i<10;i++) host.actors.Add(new ActorState {id="a"+i,health=100,x=i});
             for(int i=0;i<10;i++) host.doors.Add(new DoorState {id="d"+i});
             for(int i=0;i<6;i++) host.projectiles.Add(new ProjectileState {launch=new AttackEvent {id="f"+i},flightSpeed=10});
+            host.wallBlocks.Add(new WallBlockState {id="test:block",level="factory:0",health=100,maxHealth=100});
             WorldChanges.Track(host);
             var client=StateJson.FromJson<WorldState>(StateJson.ToJson(host));
             var composer=new WorldTickComposer();
             var clientTexts=new WorldTickTexts(client);
+            var delayed=new WorldTickTexts(client);
+            var pendingSave=delayed.Composition(WorldTickLists.Template(client));
+            string pendingText=pendingSave.Json;
             var live=StateJson.FromJson<WorldState>(StateJson.ToJson(host));   // the client's live world (detached copies)
             Require(composer.Next(host,part=>WorldChanges.IsMarked(host,part))==null,"Первый вызов должен только запомнить мир.");
             Require(composer.Next(host,part=>WorldChanges.IsMarked(host,part))==null,"Тик без изменений не пуст.");
             int ticks=0,next=1000;
-            for(int round=0;round<300;round++)
+            const int rounds=300;
+            for(int round=0;round<rounds;round++)
             {
-                switch(random.Next(9))
+                switch(random.Next(10))
                 {
+                    case 9:
+                        var block=host.wallBlocks[0];
+                        if(block.ApplyContact("attack:"+round,5) is WallBlockDamageResult.Damaged or WallBlockDamageResult.Destroyed)
+                            WorldChanges.Mark(host,block);
+                        break;
                     case 8: {var f=host.projectiles[random.Next(host.projectiles.Count)];if(!f.finished) {f.traveled+=1;if(f.traveled>=3) f.finished=true;}break;}   // flight progress and landing, no mark
                     case 7: {var a=host.actors[random.Next(host.actors.Count)];a.owner="o"+round;a.revision++;break;}   // revision only, no mark
                     case 0: {var c=host.containers[random.Next(host.containers.Count)];c.x+=1;WorldChanges.Mark(host,c);break;}
@@ -47,7 +223,7 @@ namespace Remains.Editor
                     case 5: host.revision++;break;
                     case 6: {var p=host.props[random.Next(host.props.Count)];p.y+=2;WorldChanges.Mark(host,p);break;}
                 }
-                if(random.Next(3)!=0) continue;   // several changes per tick
+                if(random.Next(3)!=0 && round+1<rounds) continue;   // always flush the final changes
                 var tick=composer.Next(host,part=>WorldChanges.IsMarked(host,part));
                 WorldChanges.Clear(host);
                 if(tick==null) continue;
@@ -55,8 +231,16 @@ namespace Remains.Editor
                 ticks++;
                 // Through the wire format, as the transport will send it.
                 var wire=StateJson.FromJson<WorldTick>(StateJson.ToJson(tick));
-                var parsed=WorldTickApplier.Parse(client,wire);
+                var parsed=WorldTickApplier.Parse(client,wire,clientTexts);
                 WorldTickApplier.Apply(client,parsed,null);clientTexts.Apply(wire);
+                delayed.Apply(wire);
+                if(ticks%7==0)
+                {
+                    Require(pendingSave.Json==pendingText,"Отложенная запись изменилась в ходе серии обновлений.");
+                    pendingSave=delayed.Composition(WorldTickLists.Template(client));
+                    pendingText=StateJson.ToJson(host);
+                    Require(pendingSave.Json==pendingText,"Пропущено изменение между двумя точками восстановления.");
+                }
                 var nextLive=WorldTickLists.ShallowCopy(live);WorldTickApplier.Apply(nextLive,parsed,Remains.Serialization.ValidatedStateCopy.Copy);live=nextLive;
                 string expected=StateJson.ToJson(host),actual=StateJson.ToJson(client);
                 Require(expected==actual,$"Мир по тикам разошёлся с миром хоста после тика {tick.seq}.");
@@ -67,6 +251,8 @@ namespace Remains.Editor
                 // The receiver's copy from its tick texts is byte-identical (its SHA acknowledges the host's recovery copy).
                 Require(clientTexts.Composition(WorldTickLists.Template(host)).Json==expected,$"Копия получателя из текстов тиков разошлась с хостом после тика {tick.seq}.");
             }
+            Require(pendingSave.Json==pendingText && delayed.Composition(WorldTickLists.Template(client)).Json==StateJson.ToJson(host),
+                "Последняя неполная серия не совпадает с миром хоста.");
             Require(ticks>40,"Слишком мало тиков для проверки: "+ticks);
 
             // A malformed tick leaves the world untouched.
@@ -82,6 +268,159 @@ namespace Remains.Editor
                 $"движение 40 актёров разложено по тикам (не более {spread} в тике) и доходит целиком за {WorldTickComposer.MotionSlots} тиков; "+
                 $"сжатие пакетов: мир {packed}% исходного, короткий пакет без сжатия, ложная длина и повреждение отклонены.");
         }
+        public static void CheckHubPartition()
+        {
+            var source=Remains.Content.RoomAuthoring.Load("hub");
+            var normal=source.CreateLayout(false);
+            Require(normal.wallBlocks.Length==0 && Remains.Content.WallBlockLayout.Read(source,"hub")==null,
+                "Тестовая стена установлена в игровом хабе.");
+            WorldState previous;
+            Remains.Content.RoomAuthoring.PartitionProbeEnabled=true;
+            try {previous=CheckDiagnosticPartition();}
+            finally {Remains.Content.RoomAuthoring.PartitionProbeEnabled=false;}
+            using var geometry=new Remains.Gameplay.SimulationGeometry(_=>source.CreateLayout(false));
+            var restored=geometry.PrepareEntry(StateJson.Copy(previous),"hub");
+            var hull=new MovementHull {width=.8f,height=1.35f};
+            var start=new Vector2(44,7.2f);
+            Require(restored.wallBlocks.Length==0 && ActorTerrainMotion.Move(restored,hull,start,Vector2.right*3.2f,false).x>=47.19f,
+                "Старые данные перегородки закрыли проход в хабе.");
+            Debug.Log("Hub partition isolation PASS");
+        }
+        private static WorldState CheckDiagnosticPartition()
+        {
+            var source = Remains.Content.RoomAuthoring.Load("hub");
+            var room = source.CreateLayout(false);
+            var lower = System.Linq.Enumerable.Single(room.wallBlocks, block => block.id == "range-lower-block");
+            var upper = System.Linq.Enumerable.Single(room.wallBlocks, block => block.id == "range-upper-block");
+            var start = new Vector2(lower.x-1.6f,lower.y);
+            var end = new Vector2(lower.x+1.6f,lower.y);
+            var hull = new MovementHull { width=.8f,height=1.35f };
+            Require(ActorTerrainMotion.SupportedByStaticSurface(room,hull,start) &&
+                ActorTerrainMotion.SupportedByStaticSurface(room,hull,end) &&
+                ActorTerrainMotion.Move(room,hull,start,end-start,false).x >= end.x-.001f,
+                "Авторская перегородка стоит на уже перекрытом проходе или не опирается на пол.");
+            var world = new WorldState();
+            world.actors.Add(new ActorState { id="observer", level="hub", player=true, connected=true });
+            Remains.Content.RoomContentInstaller.Apply(world,new Remains.Content.RoomContentBatch
+            {
+                wallBlocks=Remains.Content.WallBlockLayout.Read(source,"hub")
+            });
+            using var geometry = new Remains.Gameplay.SimulationGeometry(_=>room);
+            geometry.Reconcile(world);
+            var shotStart=start+Vector2.up*.8f;
+            var shotEnd=end+Vector2.up*.8f;
+            Require(ShotObstacles.FirstContact(room,shotStart,shotEnd,out var obstacle).HasValue &&
+                obstacle.sourceWallBlockId==lower.WorldId("hub") &&
+                ActorTerrainMotion.Move(room,hull,start,end-start,false).x<lower.x,
+                "Нижний блок тира не перекрывает выстрел и проход.");
+            Remains.Content.WeaponCatalog.Load();
+            var pistol=Remains.Content.WeaponCatalog.Get("pistol");
+            var intact=StateJson.Copy(world);
+            var lowerState=world.wallBlocks.Find(block=>block.id==lower.WorldId("hub"));
+            var upperState=world.wallBlocks.Find(block=>block.id==upper.WorldId("hub"));
+            Require(upperState.ApplyContact("weak-shot",pistol.wallBlockDamage)==WallBlockDamageResult.BelowThreshold &&
+                lowerState.ApplyContact("first-shot",pistol.wallBlockDamage)==WallBlockDamageResult.Damaged &&
+                lowerState.ApplyContact("second-shot",pistol.wallBlockDamage)==WallBlockDamageResult.Destroyed,
+                "Прочность блоков тира расходится с данными пистолета.");
+            geometry.Reconcile(world,WorldChangeKind.WallBlocks);
+            Require(!ShotObstacles.FirstContact(room,shotStart,shotEnd).HasValue &&
+                ActorTerrainMotion.Move(room,hull,start,end-start,false).x >= end.x-.001f &&
+                ShotObstacles.FirstContact(room,shotStart+Vector2.up*1.1f,shotEnd+Vector2.up*1.1f,out var remaining).HasValue &&
+                remaining.sourceWallBlockId==upperState.id && upperState.health==upperState.maxHealth,
+                "После разрушения нижнего блока проход не открылся или изменился сосед.");
+            Debug.Log("Перегородка тира: PASS — пол, ближайшее препятствие, порог, два попадания, выстрел и проход через проём.");
+            return intact;
+        }
+
+        private static void CheckWallBlockAuthoring()
+        {
+            var layout = new RoomLayout { id="partition-check", left=0, right=8, bottom=0, top=5 };
+            layout.wallBlocks = new[]
+            {
+                new RoomWallBlock { id="weak", x=4, y=0, width=.4f, height=1, texture="wall", maxHealth=8 },
+                new RoomWallBlock { id="reinforced", x=4, y=1, width=.4f, height=1, texture="wall", maxHealth=24, damageThreshold=6 }
+            };
+            var restored = StateJson.Copy(layout);
+            RoomWallBlock.ValidateLayout(restored);
+            Require(restored.wallBlocks.Length==2 && restored.wallBlocks[1].damageThreshold==6,
+                "Копия комнаты потеряла параметры перегородки.");
+            var root = new GameObject("Проверка перегородки");
+            try
+            {
+                var room = root.AddComponent<Remains.Content.RoomAuthoring>();
+                room.Configure(layout);
+                var batch = new Remains.Content.RoomContentBatch { wallBlocks=Remains.Content.WallBlockLayout.Read(room,"hub") };
+                var world = new WorldState();
+                Require(Remains.Content.RoomContentInstaller.Apply(world,batch) && world.wallBlocks.Count==2,
+                    "Загрузка комнаты не установила перегородку.");
+                layout.platforms = new[] { new RoomSurface { x=0, y=0, width=8, height=.1f } };
+                world.actors.Add(new ActorState { id="observer", level="hub", player=true, connected=true });
+                using var geometry = new Remains.Gameplay.SimulationGeometry(_=>layout);
+                geometry.Reconcile(world);
+                var roomGeometry = geometry.Get("hub");
+                var origin = new Vector2(3,.5f);
+                var end = new Vector2(5,.5f);
+                Require(ShotObstacles.FirstContact(roomGeometry,origin,end,out var surface).HasValue &&
+                    surface.sourceWallBlockId=="hub:wall-block:weak","Выстрел не видит авторский блок.");
+                long revision=geometry.OcclusionRevision("hub");
+                var authoredFloor=roomGeometry.platforms[0];
+                var neighbor=roomGeometry.platforms[2];
+                var weak = world.wallBlocks[0];
+                weak.ApplyContact("scratch",1);
+                geometry.Reconcile(world,WorldChangeKind.WallBlocks);
+                Require(geometry.OcclusionRevision("hub")==revision && ReferenceEquals(surface,roomGeometry.platforms[1]),
+                    "Частичное повреждение перепубликовало поверхность.");
+                weak.ApplyContact("test-shot",8);
+                geometry.Reconcile(world,WorldChangeKind.WallBlocks);
+                Require(!ShotObstacles.FirstContact(roomGeometry,origin,end).HasValue &&
+                    geometry.OcclusionRevision("hub")==revision+1 &&
+                    ReferenceEquals(authoredFloor,roomGeometry.platforms[0]) &&
+                    ReferenceEquals(neighbor,roomGeometry.platforms[1]),
+                    "Разрушение не открыло проход или заменило соседние поверхности.");
+                var loaded = RecoverySnapshot.FromReceived(RecoverySnapshot.FromWorld(world).Json).CreateLiveWorld();
+                Require(!Remains.Content.RoomContentInstaller.Apply(loaded,batch) &&
+                    loaded.wallBlocks[0].id=="hub:wall-block:weak" && loaded.wallBlocks[0].Destroyed &&
+                    loaded.wallBlocks[1].health==24,
+                    "Повторная загрузка изменила разрушенный блок или соседа.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            restored.wallBlocks[1].id = restored.wallBlocks[0].id;
+            try { RoomWallBlock.ValidateLayout(restored); }
+            catch (InvalidOperationException) { return; }
+            throw new InvalidOperationException("Комната приняла два блока с одинаковым ID.");
+        }
+
+        private static void CheckWallBlockRecovery()
+        {
+            var world = new WorldState { worldId = Guid.NewGuid().ToString("N") };
+            string legacy = StateJson.ToJson(world).Replace(",\"wallBlocks\":[]", "");
+            Require(!legacy.Contains("\"wallBlocks\""), "Проверка старого мира сохранила поле блоков.");
+            Require(RecoverySnapshot.FromReceived(legacy).CreateLiveWorld().wallBlocks.Count == 0,
+                "Старый снимок получил разрушаемые блоки без авторских данных.");
+
+            var block = new WallBlockState { id="front", level="hub", maxHealth=10, health=10, damageThreshold=3 };
+            world.wallBlocks.Add(block);
+            block.ApplyContact("first", 3);
+            var restored = RecoverySnapshot.FromReceived(RecoverySnapshot.FromWorld(world).Json).CreateLiveWorld();
+            var saved = restored.wallBlocks[0];
+            Require(saved.health == 7 && saved.revision == 1 &&
+                saved.ApplyContact("first", 3) == WallBlockDamageResult.Duplicate,
+                "Снимок потерял остаток прочности или ранее применённое попадание.");
+            saved.ApplyContact("second", 7);
+            var destroyed = RecoverySnapshot.FromReceived(RecoverySnapshot.FromWorld(restored).Json).CreateLiveWorld();
+            Require(destroyed.wallBlocks[0].Destroyed, "Разрушенный блок восстановился после чтения снимка.");
+
+            var tick = new WorldTick { world = restored.worldId };
+            tick.lists.Add(new WorldTickList
+            {
+                name = "wallBlocks", keys = new[] { "wallBlocks:wrong" },
+                texts = new[] { StateJson.ToJson(saved) }
+            });
+            try { WorldTickApplier.Apply(restored, tick); }
+            catch (System.IO.InvalidDataException) { return; }
+            throw new InvalidOperationException("Тик принял разрушаемый блок с чужим ключом.");
+        }
+
         // PayloadCodec (protocol 81): round trips, the raw form of short payloads, bounded and checked lengths.
         private static int PackingChecks()
         {

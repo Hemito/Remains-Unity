@@ -10,6 +10,60 @@ namespace Remains.Editor
 {
     public static class FactoryEnemyScalingChecks
     {
+        public static void CheckSavedReturn()
+        {
+            Run();
+            PonyAnimationData.Load();
+            var path=Environment.GetEnvironmentVariable("REMAINS_CHECK_WORLD");
+            if(string.IsNullOrEmpty(path)) throw new InvalidOperationException("Укажите файл мира в REMAINS_CHECK_WORLD.");
+            var world=StateJson.FromJson<WorldState>(System.IO.File.ReadAllText(path));
+            const string level="factory:0";
+            try
+            {
+                FactoryContentSources.Prepare(world,level);
+                var batch=RoomContentBatch.Read(FactoryContentSources.Require(world,level),level);
+                var player=world.actors.FirstOrDefault(x=>x.player && x.level.StartsWith(level+":trial:",StringComparison.Ordinal));
+                if(player==null)
+                {
+                    var saved=world.actors.First(x=>x.player && x.level==level);
+                    var room=TravelLanding.Preview(world,level,RoomLayout.Load(level,world),batch);
+                    CheckBodySupport(saved,room);
+                    Debug.Log($"Saved factory binding PASS: {saved.level} {saved.Position}");
+                    return;
+                }
+                FactoryContentSources.Prepare(world,player.level);
+                var exit=FactoryContentSources.Require(world,player.level).TravelPoints(player.level).Single(t=>t.id==player.level+":return");
+                var arrival=batch.travelPoints.Single(t=>t.id==exit.arrivalPoint);
+                var destination=RoomLayout.Load(level,world);
+                var preview=TravelLanding.Preview(world,level,destination,batch);
+                string reason=TravelPoint.LandingRejection(preview,Anatomy.Movement(player),arrival);
+                if(!TravelRules.MatchesInterior(exit,arrival) || reason!=null)throw new InvalidOperationException("Ошибка выхода "+reason);
+                var original=world.actors.Where(x=>!x.player && x.level==level && x.factoryEnemy!=null)
+                    .ToDictionary(x=>x.id,x=>(x.actorType,x.health));
+                RoomContentInstaller.Apply(world,batch);
+                RoomContentInstaller.Apply(world,batch);
+                foreach(var pair in original)
+                {
+                    var current=world.Find(pair.Key);
+                    if(current==null || (current.actorType,current.health)!=pair.Value)
+                        throw new InvalidOperationException("Изменился сохранённый NPC "+pair.Key);
+                }
+                TravelRules.Apply(player,level,destination,arrival);
+                if(player.level!=level || player.Position!=arrival.Arrival)throw new InvalidOperationException("Не завершён возврат на завод");
+                CheckBodySupport(player,preview);
+                Debug.Log($"Saved return PASS: {original.Count}, {player.level} {player.Position}");
+            }
+            finally {FactoryContentSources.Clear();}
+        }
+        private static void CheckBodySupport(ActorState player,RoomLayout room)
+        {
+            int doors=room.platforms.Count(s=>s.sourceDoorId!=null);
+            int blocks=room.platforms.Count(s=>s.sourceWallBlockId!=null);
+            if(doors==0 || blocks==0)throw new InvalidOperationException($"Для проверки нужны двери и блоки, получено {doors} и {blocks}.");
+            ActorBodySupport.Bind(player,room);
+            ActorBodySupport.Unbind(player);
+            Debug.Log($"Опора после выхода PASS: {room.id}, дверей {doors}, блоков {blocks}");
+        }
         public static void RunBatch()
         {
             try {Run();EditorApplication.Exit(0);}

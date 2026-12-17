@@ -190,9 +190,11 @@ namespace Remains.Editor
         {
             var sample=ActorBodySupport.Sample(actor);var anchor=actor.Position;var body=actor.BodyPosition;
             visual.DrawPose(actor.poseTime);result.rendered++;
-            float rootError=Vector2.Distance(visual.transform.position,body);result.maximumRootError=Mathf.Max(result.maximumRootError,rootError);
+            var expectedRoot=body;
+            if(sample.HasContact)expectedRoot.y-=FootSupportCatalog.HoofDepth;
+            float rootError=Vector2.Distance(visual.transform.position,expectedRoot);result.maximumRootError=Mathf.Max(result.maximumRootError,rootError);
             Require(rootError<.00001f && visual.DrawnFrame==sample.Frame && visual.DrawnClip==sample.Pose,
-                "Actual replica renderer имеет другой root/frame/clip.");
+                $"Реплика расходится с физической позой. Ожидались {expectedRoot}, {sample.Pose}/{sample.Frame}, получены {visual.transform.position}, {visual.DrawnClip}/{visual.DrawnFrame}.");
             bool supported=ActorTerrainMotion.Supported(route.room,Anatomy.Movement(actor),anchor);
             if(supported) result.physicalSupportedFrames++;
             Require(!sample.Grounded || supported,"Prepared grounding не подтверждается actual physical hull.");

@@ -6,6 +6,14 @@ namespace Remains.Editor
 {
     public static class RevivalChecks
     {
+        public static void RunBatch()
+        {
+            Remains.Content.WeaponCatalog.Load();
+            Remains.Content.CosmeticCatalog.Load();
+            Anatomy.Load();
+            Run();
+        }
+
         public static void Run()
         {
             SelfHealingReconciliationChecks.Run();
@@ -39,14 +47,25 @@ namespace Remains.Editor
             var first=SharedInventory.Create("heal",2);var chosen=SharedInventory.Create("heal",3);
             var ammo=SharedInventory.Create("p10",5);
             actor.inventory.Add(first);actor.inventory.Add(chosen);actor.inventory.Add(ammo);
-            Require(HealingRules.Apply(actor,actor,true,chosen.id) && chosen.count==2 && first.count==2 && actor.health==55,
+            Require(HealingRules.Apply(actor,actor,true,chosen.id) && chosen.count==2 && first.count==2 && actor.health==34,
                 "Лечение списало первую стопку вместо выбранной");
             actor.inventoryReservations[chosen.id]=2;
             foreach(var id in new[]{chosen.id,"missing-stack",ammo.id,""})
-                Require(!HealingRules.Apply(actor,actor,true,id) && actor.health==55 && first.count==2 && chosen.count==2 && ammo.count==5,
+                Require(!HealingRules.Apply(actor,actor,true,id) && actor.health==34 && first.count==2 && chosen.count==2 && ammo.count==5,
                     "Недоступная выбранная стопка заменилась другой или изменила здоровье: "+id);
-            Require(HealingRules.Apply(actor,actor,true) && first.count==1 && actor.health==90,
+            Require(HealingRules.Apply(actor,actor,true) && first.count==1 && actor.health==48,
                 "Лечение горячей клавишей перестало выбирать доступную стопку");
+            var restored=actor.Copy();
+            Require(restored.pendingSelfHealing==42 && !HealingRules.AdvanceSelfHealing(restored,0),
+                "Сохранение потеряло остаток лечения или нулевой шаг его потратил.");
+            Require(HealingRules.AdvanceSelfHealing(restored,1) && Mathf.Approximately(restored.health,50.4f),
+                "Постепенное лечение не использует скорость оригинала.");
+            Require(HealingRules.AdvanceSelfHealing(restored,30) && restored.pendingSelfHealing==0 && Mathf.Approximately(restored.health,90),
+                "Аптечки должны восстановить суммарно 70 HP.");
+            var receiver=new DamageReceiver(new PrototypeDamageRule());
+            Require(receiver.ApplyContact(actor,"down-with-pending-heal",DamageTypes.Internal,1000) && actor.down &&
+                actor.pendingSelfHealing==0 && actor.Copy().pendingSelfHealing==0,
+                "Нокдаун должен сразу очистить запас самолечения, до первой публикации тела.");
             Debug.Log("Выбранная аптечка: PASS — точный расход, резерв/чужой тип/нет ID без подмены, горячая клавиша.");
         }
         private static void Require(bool value,string reason) {if(!value) throw new InvalidOperationException("RevivalChecks: "+reason);}

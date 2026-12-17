@@ -80,6 +80,8 @@ namespace Remains.Editor
             var parents=((JArray)catalog["definitions"]).OfType<JObject>().Where(r=>(string)r["category"]=="unit" && (string)r["parent"]!=null)
                 .ToDictionary(r=>(string)r["id"],r=>(string)r["parent"],StringComparer.Ordinal);
             var result=FactoryObjects(catalog).SelectMany(o=>o.units).ToHashSet(StringComparer.Ordinal);
+            result.UnionWith(Enumerable.Range(1,6).Select(n=>"slaver"+n));
+            result.UnionWith(new[]{"ant1","ant2","ant3","turret2","eant","ebloat","protect","protect1","eqd","gutsy","sentinel","cryoslime","trigcans","vortex"});
             foreach(string id in result.ToArray()) if(parents.TryGetValue(id,out string parent)) result.Add(parent);
             return result;
         }
@@ -88,7 +90,9 @@ namespace Remains.Editor
         // un tip 3 (an explosive charge; UnitDamager.getXmlParam reads tipDamager from un@tip, default 1 — a turret that
         // shoots, still a creature gap).
         public const string TrapClass="UnitTrap",DamagerClass="UnitDamager";
-        public static string HazardKind(string className,XElement unit)=>className==TrapClass?Remains.Domain.HazardRules.Trap:
+        public static string HazardKind(string className,XElement unit)=>className=="UnitTrigger" && (string)unit?.Attribute("id")=="trigcans" &&
+            (string)unit.Element("un")?.Attribute("res")=="noise"?Remains.Domain.HazardRules.Chime:
+            className==TrapClass?Remains.Domain.HazardRules.Trap:
             className==DamagerClass && (string)unit?.Element("un")?.Attribute("tip")=="3"?Remains.Domain.HazardRules.Charge:null;
         public static XElement UnitXml(JObject catalog,string id)=>((JArray)catalog["definitions"]).OfType<JObject>()
             .Where(r=>(string)r["category"]=="unit" && (string)r["id"]==id).Select(r=>XElement.Parse((string)r["rawXml"])).FirstOrDefault();

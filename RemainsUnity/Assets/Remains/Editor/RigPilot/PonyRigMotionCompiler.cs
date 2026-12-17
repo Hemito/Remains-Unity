@@ -17,6 +17,12 @@ namespace Remains.Editor
         [MenuItem("Remains/Собрать игровые движения куклы")]
         public static void Build()
         {
+            BuildMotions();
+            AuthorPrefab();
+        }
+
+        public static void BuildMotions()
+        {
             PonyAnimationData.Load();
             var rig=new GodotRigPilotData(Path.GetFullPath("../.reference/rig-pilot/source"),includeRise:true);
             var bank=StateJson.FromJson<WearableSourceBank>(GameAssets.Load<TextAsset>("Original/Pony/Wearables/pip").text);PonyAuthoredBuildPlans.Extend(bank,"pip");
@@ -76,7 +82,6 @@ namespace Remains.Editor
             if(asset==null){asset=ScriptableObject.CreateInstance<PonyRigMotionAsset>();AssetDatabase.CreateAsset(asset,PathAsset);}
             asset.Configure(PonyRenderAsset.SourceHash(),GodotRigPilotData.SourceCommit,result.ToArray());asset.Validate();
             EditorUtility.SetDirty(asset);AssetDatabase.SaveAssets();PonyRigDrawPlan.Reset();
-            AuthorPrefab();
             Debug.Log($"Игровая кукла: поз={result.Count}, кадров={result.Sum(c=>c.frames.Length)}, импортированных кадров={imported}, узлов=17, affine error={maxError:G6}, различий symbol selection={libraryDifferences}. Выбор рисунков, вложенные playheads и порядок частей остаются из нашего полного банка 1.04.");
         }
         private static void AuthorPrefab()

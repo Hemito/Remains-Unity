@@ -91,10 +91,10 @@ namespace Remains.Editor
                 Require(actor.equippedWeaponItem==b.id && view.Rows[4].GetComponentInChildren<Text>().text.Contains("Граната"),
                     "Фильтр потерял ID второго пистолета или стопку гранат");
                 Require(Remains.Serialization.StateJson.ToJson(actor.inventory)==inventoryBefore,"Фильтры изменили сам инвентарь");
-                for(int i=0;i<9;i++) actor.inventory.Add(new ItemStack {id="filter-page-"+i,definition="heal",count=1});
+                for(int i=0;i<panel.PageSize+1;i++) actor.inventory.Add(new ItemStack {id="filter-page-"+i,definition="heal",count=1});
                 view.Categories[(int)InventoryCategory.Items].onClick.Invoke();view.Next.onClick.Invoke();
                 Require(panel.FirstVisibleRow==2 && !view.Next.interactable,"Конец списка считается по нефильтрованным предметам");
-                Require(view.Scrollbar.gameObject.activeSelf && Mathf.Abs(view.Scrollbar.size-.8f)<.001f,"Ползунок не отражает долю видимых строк");
+                Require(view.Scrollbar.gameObject.activeSelf && Mathf.Abs(view.Scrollbar.size-panel.PageSize/(panel.PageSize+2f))<.001f,"Ползунок не отражает долю видимых строк");
                 view.Scrollbar.value=.5f;
                 Require(panel.FirstVisibleRow==1,"Перемещение ползунка не сдвинуло список");
                 view.Scrollbar.value=1;
@@ -118,7 +118,7 @@ namespace Remains.Editor
                 Scroll(-1);Require(panel.FirstVisibleRow==0,"Колесо открыло удалённые строки");
                 var customAmmoFilter=new InventoryItemFilter(new[]{new WeaponDefinition {id="test",ammo="custom-ammo"}});
                 Require(customAmmoFilter.Includes(new ItemStack {definition="custom-ammo"},InventoryCategory.Ammunition) &&
-                    customAmmoFilter.Includes(new ItemStack {definition="custom-item"},InventoryCategory.Items),"Фильтр требует встроенные ID предметов");
+                    customAmmoFilter.Includes(new ItemStack {definition="custom-item"},InventoryCategory.Other),"Фильтр требует встроенные ID предметов");
                 view.Categories[(int)InventoryCategory.All].onClick.Invoke();view.Rows[1].onClick.Invoke();
                 view.Rows[2].onClick.Invoke();
                 Require(!view.Use.interactable && view.ActionStatus.text==HealingRules.Rejection(actor,actor,true) &&

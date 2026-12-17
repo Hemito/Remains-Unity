@@ -11,7 +11,7 @@ namespace Remains.Networking
     {
         public string id,body,token;
         public int bodyGeneration,bodyLifecycle,holderGeneration,holderLifecycle;
-        public bool release;
+        public bool release,powerThrow;
     }
     public struct ActorHoldReply : NetworkMessage {public string id,reason;public bool accepted;}
     public struct ActorHoldTargetMessage : NetworkMessage
@@ -34,14 +34,15 @@ namespace Remains.Networking
         {
             if(!NetworkServer.active || session.ServerWorld==null) return;
             if(ActorHoldRules.Reconcile(session.ServerWorld,session.ServerWorld.actors
-                .Where(a=>a.player && a.connected).Select(a=>a.owner).ToArray())) session.CommitWorld();
+                .Where(a=>a.player && a.connected).Select(a=>a.owner).ToArray(),
+                Time.deltaTime,session.Pause.IsServerPaused)) session.CommitWorld();
         }
-        public string Grab(string body,string token=null,bool release=false)
+        public string Grab(string body,string token=null,bool release=false,bool powerThrow=false)
         {
             var holder=session.LocalActor;var target=session.World?.Find(body);
             if(holder==null || target==null || !NetworkClient.isConnected) return null;
             string id=Guid.NewGuid().ToString("N");
-            session.SendToServer(new ActorHoldRequest {id=id,body=body,token=token,release=release,
+            session.SendToServer(new ActorHoldRequest {id=id,body=body,token=token,release=release,powerThrow=powerThrow,
                 bodyGeneration=target.generation,bodyLifecycle=target.lifecycleSequence,
                 holderGeneration=holder.generation,holderLifecycle=holder.lifecycleSequence});
             return id;
@@ -55,13 +56,24 @@ namespace Remains.Networking
             if(string.IsNullOrEmpty(request.id) || holder==null || body==null) reason="Не найдены участники захвата тела.";
             else if(holder.generation!=request.holderGeneration || holder.lifecycleSequence!=request.holderLifecycle)
                 reason="Состояние держателя изменилось. Повторите захват.";
-            else if(request.release)
+            else if(request.release && !request.powerThrow)
             {
                 if(!ActorHoldRules.Release(body,holder.id,request.token)) reason="Этот захват уже завершён или принадлежит другому игроку.";
             }
             else if(session.Pause.IsServerPaused(holder.level)) reason="Уровень остановлен: новый захват тела недоступен.";
             else if(body.generation!=request.bodyGeneration || body.lifecycleSequence!=request.bodyLifecycle)
                 reason="Состояние тела изменилось. Повторите захват.";
+            else if(request.powerThrow)
+            {
+                if(!request.release || session.Rules.Telekinesis is not MassLimitedTelekinesisRule rule ||
+                    !ActorHoldRules.TryPowerThrow(holder,body,request.token,rule,session.LevelTime.ReadServer(holder.level)))
+                    reason="Состояние тела изменилось. Повторите захват.";
+                else
+                {
+                    WorldChanges.Mark(session.ServerWorld,holder);
+                    WorldChanges.Mark(session.ServerWorld,body);
+                }
+            }
             else
             {
                 reason=ActorHoldRules.Rejection(session.ServerWorld,holder,body);
@@ -69,9 +81,18 @@ namespace Remains.Networking
                 {
                     if(session.Rules.Telekinesis is not IActorTelekinesisRule rules)
                         reason="Текущее правило телекинеза не поддерживает перенос актёров.";
-                    else reason=rules.Rejection(holder,new TelekinesisTarget(body),false);
+                    else
+                    {
+                        var target=new TelekinesisTarget(body);
+                        reason=TelekinesisGrab.Rejection(rules,holder,target,session.CurrentServerInteractionRoom);
+                    }
                 }
-                if(reason==null) ActorHoldRules.Begin(holder,body,request.id);
+                if(reason==null)
+                {
+                    float limit=session.Rules.Telekinesis is MassLimitedTelekinesisRule && !body.player
+                        ?Remains.Content.ProgressionCatalog.Original.LivingLevitationLimit(body.actorType,holder.progression):0f;
+                    ActorHoldRules.Begin(holder,body,request.id,limit);
+                }
             }
             var reply=new ActorHoldReply {id=request.id,accepted=reason==null,reason=reason};
             if(reply.accepted) session.CommitWorld();
@@ -90,8 +111,10 @@ namespace Remains.Networking
         {
             var holder=session.ConnectedActor(connection);var body=session.ServerWorld?.Find(message.body);
             if(holder==null || holder.id!=message.holder || holder.down || holder.level!=body?.level ||
-                session.Pause.IsServerPaused(holder.level)) return;
-            if(!ActorHoldRules.SetTarget(body,holder.id,message.epoch,message.sequence,new Vector2(message.x,message.y))) return;
+                session.Pause.IsServerPaused(holder.level) || !float.IsFinite(message.x) || !float.IsFinite(message.y)) return;
+            Vector2 target=session.Rules.Telekinesis.Target(holder,new Vector2(message.x,message.y));
+            if(!ActorHoldRules.SetTarget(body,holder.id,message.epoch,message.sequence,target)) return;
+            message.x=target.x;message.y=target.y;
             WorldChanges.Mark(session.ServerWorld,body);
             NetworkServer.SendToAll(message,Channels.Unreliable);
         }

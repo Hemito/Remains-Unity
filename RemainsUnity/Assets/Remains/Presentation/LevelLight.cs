@@ -165,6 +165,19 @@ namespace Remains.Presentation
         // Keep the coarse barrier for its real consumers and exact-oracle checks.
         public bool HasPendingPresentation=>UsesGridFill && Direct is PolarDirectLight
             ?publishingLamp || publishingDoor || Fill.HasWork:HasPendingPublication;
+        internal void CompleteWallBlockPresentation()
+        {
+            if(!PresentationOnly)
+                throw new InvalidOperationException("Синхронное разрушение блока требует игрового режима публикации света.");
+            int steps=0;
+            while(HasPendingPresentation)
+            {
+                if(++steps>100000)
+                    throw new InvalidOperationException("Не завершилась локальная публикация света разрушенного блока.");
+                StepPresentation(64);
+            }
+        }
+
         public bool TryCompleteDoorChange(bool presentationOnly=false)
         {
             presentationOnly|=PresentationOnly;

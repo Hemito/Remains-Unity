@@ -31,12 +31,12 @@ MonoBehaviour:
     rawXml: <obj ed="2" ico="cont" id="bigexpl" inter="1" tip="box" hp="400" shield="0.5"
       montdam="10" mat="3" cont="bigexpl" lock="1.2" low="0.2" lockch="0.75" size="3"
       wid="1" fall="fall_wood_big" open="wood_open" />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: 13880e2bd8dd0bf45aa9dac06d4d7d2f, type: 2}
   - id: bigmed
     rawXml: <obj ed="2" ico="cont" id="bigmed" inter="1" tip="box" cont="med2" mat="3"
       massaMult="0.5" plav="0.3" lurk="2" size="2" wid="3" fall="fall_wood_big" open="wood_open"
       />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: 8c9652dfc5f68d440b0e4f1b1d09d48f, type: 2}
   - id: bookcase
     rawXml: <obj ed="2" ico="cont" id="bookcase" inter="1" tip="box" cont="book"
       mat="3" wall="1" size="2" plav="0.3" wid="3" fall="fall_wood_big" />
@@ -49,7 +49,7 @@ MonoBehaviour:
     rawXml: <obj ed="3" ico="cont" id="ccup" tip="box" inter="1" massaMult="1.5"
       mat="3" cont="food" rem="1" size="1" wid="1" fall="fall_wood_big" open="wood_open"
       />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: 8c3e6c406e7a0c343ac2ea71b26a6ef2, type: 2}
   - id: chest
     rawXml: <obj ed="2" ico="cont" id="chest" tip="box" inter="1" hp="400" shield="0.25"
       montdam="15" mat="1" cont="chest" rem="1" plav="0.5" lurk="3" lock="1.5" low="0.4"
@@ -92,7 +92,7 @@ MonoBehaviour:
     rawXml: <obj ed="3" ico="cont" id="fridge" tip="box" inter="1" cont="fridge"
       mat="1" shield="0.3" rem="1" size="1" wid="2" lurk="2" fall="fall_metal_big"
       open="metal_open" />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: 2afaac96f553f8948b4608150d7839ff, type: 2}
   - id: instr1
     rawXml: <obj ed="3" ico="cont" id="instr1" inter="1" tip="box" cont="instr" shield="0.3"
       mat="3" rem="1" massaMult="1.2" lock="1" low="0.7" lockch="0.3" lurk="3" size="2"
@@ -126,7 +126,7 @@ MonoBehaviour:
     rawXml: <obj ed="3" ico="cont" id="tap" tip="box" inter="1" massaMult="1.5" cont="trash"
       mat="3" rem="1" size="1" wid="1" scy="45" fall="fall_wood_big" open="wood_open"
       />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: 2f2f0fc78bc32904494383a75905de13, type: 2}
   - id: trash
     rawXml: <obj ed="3" ico="cont" id="trash" inter="1" tip="box" cont="trash" rem="1"
       plav="-0.3" massaMult="0.5" size="1" wid="1" fall="fall_metal_small" open="small_open"
@@ -135,11 +135,11 @@ MonoBehaviour:
   - id: tumba1
     rawXml: <obj ed="3" ico="cont" id="tumba1" tip="box" inter="1" cont="case" mat="3"
       rem="1" size="1" wid="1" open="wood_open" fall="fall_wood_small" />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: fb20dce530cbcf1429b4614fde122b2c, type: 2}
   - id: tumba2
     rawXml: <obj ed="3" ico="cont" id="tumba2" tip="box" inter="1" cont="case" mat="1"
       rem="1" size="1" wid="1" fall="fall_metal_small" open="metal_open" />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: bdde7f8f71b24144ab153634f96c4177, type: 2}
   - id: wallcab
     rawXml: <obj ed="3" ico="cont" id="wallcab" tip="box" inter="1" cont="case" mat="1"
       rem="1" wall="2" lock="1" low="0.5" lockch="0.2" size="1" wid="1" open="wood_open"
@@ -164,7 +164,12 @@ MonoBehaviour:
     rawXml: <obj ed="2" ico="cont" id="weapcase" inter="1" tip="box" hp="500" shield="0.3"
       montdam="25" mat="1" cont="wbig" massaMult="2" lock="1.8" lockch="0.9" lurk="3"
       size="3" wid="1" fall="fall_metal_big" open="metal_open" />
-    physical: {fileID: 0}
+    physical: {fileID: 11400000, guid: 856d3f51f32a493488f84ada4d3e8186, type: 2}
+  - id: term3
+    rawXml: <obj ed="5" ico="term" id="term3" inter="2" locktip="2" tip="box" xp="50"
+      cont="info" time="00" lock="2" mine="1" minetip="6" minech="0.3" wall="1" size="1"
+      wid="1" />
+    physical: {fileID: 11400000, guid: 1cf82dfe43f96774aae25b139f9604c5, type: 2}
   baseDifficulty: 1
   depthDifficulty: 1
-  gameStage: 1
+  gameStage: 3

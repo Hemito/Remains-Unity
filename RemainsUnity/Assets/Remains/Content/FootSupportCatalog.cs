@@ -260,6 +260,9 @@ namespace Remains.Content
         private static IFootSupportProvider provider;
         private static string fingerprint;
         private static bool queried;
+        // The idle pose establishes how far apart the two planes of hooves are.
+        // Keep this constant through a gait, otherwise a raised leg would lower the entire pony.
+        public static float HoofDepth {get;private set;}
         public static string Fingerprint=>fingerprint??throw new InvalidOperationException("Fingerprint foot-support ещё не загружен явно: "+Resource+".");
         // Startup-only code-mod replacement, before any cached frame is handed out.
         // Load still validates/fingerprints the shipped resource independently.
@@ -295,6 +298,10 @@ namespace Remains.Content
                 using var joined=new MemoryStream();joined.Write(bytes,0,bytes.Length);joined.Write(extra.bytes,0,extra.bytes.Length);
                 computed=Hex(hash.ComputeHash(joined.ToArray()));
             }
+            var idle=(provider??complete).Get("pony","idle",0);
+            // The first two feet in the authored back-to-front order are on the far plane.
+            if(idle.Groups.Count!=4) throw new InvalidOperationException($"Опора пони idle/0 ожидает четыре копыта, получено {idle.Groups.Count}.");
+            HoofDepth=(float)(Math.Min(idle.Groups[0].Bounds.MinimumY,idle.Groups[1].Bounds.MinimumY)-idle.Bounds.MinimumY);
             if(provider==null) provider=complete;
             fingerprint=computed;
         }

@@ -1,0 +1,418 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02a03fba3eeeaf84590034745b3664a0, type: 3}
+  m_Name: pfeUI-4294-6
+  m_EditorClassIdentifier: 
+  weapons:
+  - weapon:antfire:grade:0
+  legacyTrace: {fileID: 0}
+  legacyImpact: []
+  traceReference:
+    key: Imported/Art/f090be1cb0df616395e100f9a8b0c0b71ca29e153cac88a52070d0a44dd7d42a
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 22, y: 12}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: 0, y: 0, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 1
+    sourceCanvas: {x: 44, y: 24}
+  impactReferences:
+  - key: Imported/Art/3969072aea5e3bfd59d35cb095d12195bb9f6f7ae3f41c28a09bfa5c26a60cce
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/5aeedd7579249030e4156a1ec4311e667d9ac2f195b57a4544945e3248bcef97
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/daa7e78a87da2db7ec84e57aa9304af008a29fa2638e009d8296090f8575d60a
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/e2d7f7a64a748898bd333746568b87be19eb47d8bca01c6fe5c232b40a864452
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/ec789ba25dcb64024fdf133299dcfd4d3ffa521493f2ab09133c6bb50fee08c1
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/3be02ce156061400ce85d183711e3ddd6041d6bbbf6a8f6eb3c77e989602f41d
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/0ad01e8b3c249b33b676310cafb4b6b48fc7b52213ccc02f1b9d7b2d9d6e3191
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/14653c558953bbe0006dc0483b094dc4bb4161683250bf8e9faed19b11f60875
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/6fce83d5f26fc6415d973e70847d7f3d40c04b7199fdbcdac25a92621a29edb1
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/f58c1f42e2a2e72dc4ffc2e37f3cb0d3984392a439809c64fdb4fcbc7293d597
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/8462deb2e9dfe5b04a7230cceb466464e180e1bcd9b28a52607acd747249df67
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/7cd26d949e6125400dcd10fb1e5225383c0bd3e1904563029fcb4907b8790d38
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/f66b59465ccda42976b5924178e431ccd89f759030d2992c1fd8a78094de3fbe
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/8ad554f15521240351e5b39b7412d5a45b682049517827a283e71e952c4d12b6
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/f3e0d660fee32afe927c3fd3a51ac0a9e7765356441cb952a5ec4d7c449f67d3
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/bc9776088c2822672fb555e6e54eb44ed19d247adb3045f4fc6af46f8ae39d97
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/7d4ba04bb867bf80c5dd0fca24c854a79529af1eae8e23f675586a31e552c2d7
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/f935b810b06f8088ce5993b0c99acc542163a5db722a5d4a3201f68e06e585a2
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/7fe1b881ca205137173ead0463dfa30836e3569c22a811c932317661c743d98a
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/2580ab67c5c20fb4df11f6b1347f331dddd48e2b6d5422fe98dba094a71c2983
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/22e676b6779939f0ac7fde476a6720a0b038b71c64263b58c5eac5ffc4bf9a2b
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  - key: Imported/Art/173f5bf90f506097b230903652c36be933634a4ca0937ddbd2d10c17ec815d99
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 44
+      height: 24
+    pivot: {x: 35.15, y: 12.75}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: -0.26300007, y: -0.015000001, z: 0}
+      m_Extent: {x: 0.44, y: 0.24, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4294"
+    reframe: 0
+    sourceCanvas: {x: 44, y: 24}
+  keyedImpacts: 1
+  animatedFlight: 0
+  beam: 0
+  speed: 6
+  length: 0.088
+  lifetime: 0.13333334
+  impactFramesPerSecond: 30

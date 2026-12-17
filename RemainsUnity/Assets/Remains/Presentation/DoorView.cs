@@ -17,6 +17,7 @@ namespace Remains.Presentation
         public void BindOrder(WorldVisualOrderTable orders,string id)
         {
             Sorting=GetComponent<SortingGroup>();if(Sorting==null) Sorting=gameObject.AddComponent<SortingGroup>();
+            artwork.gameObject.layer=ExplorationMemory.SceneryLayer;
             artwork.sortingOrder=0;
             Depth=gameObject.AddComponent<WorldVisualOrderBinding>();Depth.Initialize(orders,WorldVisualKind.Door,id,Sorting);
         }

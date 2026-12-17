@@ -8,7 +8,7 @@ namespace Remains.Content
     // Built once per selected wardrobe, outside animation updates. Geometry stays in the current shared bank for this first integration.
     public sealed class PonyRigDrawPlan
     {
-        public sealed class Frame {public PonyRigNode[] Nodes;public int[] PartNodes;public Bounds Bounds;}
+        public sealed class Frame {public PonyRigNode[] Nodes;public int[] PartNodes;public Bounds Bounds;public int EyeNode=-1;public Vector3 EyeLocal;}
         private readonly Dictionary<string,Frame[]> clips=new(StringComparer.Ordinal);
         private readonly Dictionary<string,Frame[]> closedClips=new(StringComparer.Ordinal);
         private readonly Dictionary<string,Frame[]> alertClips=new(StringComparer.Ordinal),deadClips=new(StringComparer.Ordinal);
@@ -44,6 +44,11 @@ namespace Remains.Content
                 var part=parts[p];int slash=part.sourcePath.IndexOf('/');string top=slash<0?part.sourcePath:part.sourcePath.Substring(0,slash);
                 if(!lookup.TryGetValue(top,out int node))throw new InvalidOperationException($"Кукла пони: нет узла для детали {context}/{part.sourcePath}.");
                 frame.PartNodes[p]=node;
+                if(part.sourceShape=="201" && PonyNestedEyeFrames.IsEyePart(part))
+                {
+                    frame.EyeNode=node;
+                    frame.EyeLocal=part.mesh.bounds.center;
+                }
                 var bounds=TransformBounds(part.mesh.bounds,matrices[node]);
                 if(!found){frame.Bounds=bounds;found=true;}else frame.Bounds.Encapsulate(bounds);
             }

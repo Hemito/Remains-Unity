@@ -20,9 +20,11 @@ namespace Remains.Domain
             item.definition==definition && InventoryAvailability.Count(actor,item)>0;
         public static void ClearConsumedSelection(ActorState actor,string itemId)
         {
-            if(actor==null || actor.weaponInventoryVersion!=1 || HeldItemSelection.HasSelection(actor) || string.IsNullOrEmpty(itemId)) return;
+            if(actor==null || actor.weaponInventoryVersion!=1 || string.IsNullOrEmpty(itemId)) return;
             string consumed=InventoryStacks.ResolveId(actor.inventoryAliases,itemId);
-            if(consumed==InventoryStacks.ResolveId(actor.inventoryAliases,actor.equippedWeaponItem) && InventoryStacks.Find(actor,consumed)==null)
+            // A held stack masks the previous selection. Empty hands must not reactivate it.
+            string active=HeldItemSelection.HasSelection(actor)?actor.heldItemId:actor.equippedWeaponItem;
+            if(consumed==InventoryStacks.ResolveId(actor.inventoryAliases,active) && InventoryStacks.Find(actor,consumed)==null)
                 Select(actor,null,out _);
         }
         public static bool Select(ActorState actor,string itemId,out string reason)
@@ -49,6 +51,7 @@ namespace Remains.Domain
                 preserved=true;
                 incoming.equippedWeaponItem=current.equippedWeaponItem;
                 incoming.heldItemId=current.heldItemId;
+                incoming.flashlightOff=current.flashlightOff;
                 incoming.weaponSelectionRevision=current.weaponSelectionRevision;
                 HeldItemSelection.CopyPose(current,incoming);
                 incoming.weaponAngle=current.weaponAngle;incoming.weaponFlipY=current.weaponFlipY;

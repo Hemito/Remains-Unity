@@ -59,6 +59,22 @@ namespace Remains.Networking
             if(NetworkServer.active && session.ServerWorld!=null)
             {
                 (authority??throw new InvalidOperationException("Координатор часов мира не запущен.")).Advance(delta,maySimulate);
+                var players=session.ServerPlayers;
+                for(int i=0;i<players.Count;i++)
+                {
+                    var actor=players[i];
+                    bool reserved=session.HasReservation(actor);
+                    if(!actor.connected || session.Pause.IsServerPaused(actor.level)) continue;
+                    bool changed=actor.progression?.stimulants is {effects:{Count:>0}} state && state.Advance(delta,actor);
+                    changed|=Reanimation.Advance(actor,delta);
+                    changed|=ManaHealth.Regenerate(actor,delta,ReadServer(actor.level));
+                    if(SatsPoints.Advance(actor,(float)delta,reserved) || changed)
+                    {
+                        actor.health=Math.Min(actor.health,PlayerRadiation.HealthLimit(actor));
+                        actor.revision++;
+                        WorldChanges.Mark(session.ServerWorld,actor);
+                    }
+                }
                 if(NetworkTime.time>=nextPublish) Publish();
             }
             else if(session.World!=null && replica.WorldId==session.World.worldId)

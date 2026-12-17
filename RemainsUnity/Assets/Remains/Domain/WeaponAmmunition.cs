@@ -8,11 +8,29 @@ namespace Remains.Domain
 
     public static class WeaponAmmunition
     {
+        private const float NearFullMana=99f; // 99% of the current 0–100 availability scale.
         // Imported loot uses item:<id>; earlier loadouts used <id>. Both refer to the same ammunition,
         // and a single journal debit consumes available quantities atomically without replacing stack IDs.
-        private static string CompatibleAmmo(string id)=>string.IsNullOrEmpty(id)?null:id.StartsWith("item:",StringComparison.Ordinal)?id.Substring(5):"item:"+id;
-        public static int Reserve(ActorState actor,WeaponDefinition definition)=>string.IsNullOrEmpty(definition.ammo)?0:
-            InventoryJournal.Count(actor,definition.ammo,CompatibleAmmo(definition.ammo));
+        public static string CompatibleAmmo(string id)=>string.IsNullOrEmpty(id)?null:id.StartsWith("item:",StringComparison.Ordinal)?id.Substring(5):"item:"+id;
+        public static HashSet<string> CatalogIds(IEnumerable<WeaponDefinition> weapons)
+        {
+            var ids=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var weapon in weapons)
+                if(!string.IsNullOrEmpty(weapon.ammo))
+                {
+                    ids.Add(weapon.ammo);
+                    ids.Add(CompatibleAmmo(weapon.ammo));
+                }
+            AmmoVariants.Include(ids,true);
+            return ids;
+        }
+        public static string Ammo(ActorState actor,WeaponDefinition definition)=>Magazine(actor,definition.id)?.SelectedVariant??definition.ammo;
+        public static int Reserve(ActorState actor,WeaponDefinition definition)
+        {
+            if(string.IsNullOrEmpty(definition.ammo))return 0;
+            string id=Ammo(actor,definition);
+            return InventoryJournal.Count(actor,id,CompatibleAmmo(id));
+        }
         public static WeaponItemState Magazine(ActorState actor,string weapon)
         {
             if(actor.weaponInventoryVersion==0) return actor.magazines.Find(m=>m.weapon==weapon);
@@ -41,27 +59,77 @@ namespace Remains.Domain
             reason=null;
             if(actor.weaponInventoryVersion!=0 && !WeaponInventory.Available(actor,definition.id))
             {reason="Выбранное оружие отсутствует или ожидает передачи.";return false;}
-            if(actor.mana<definition.manaCost) {reason="Недостаточно маны.";return false;}
+            if(actor.player)
+            {
+                reason=ProgressionCatalog.Original.WeaponRequirementRejection(actor.progression,definition.id,nameof(WeaponAmmunition));
+                if(reason!=null) return false;
+            }
+            if(definition.CastFromHorn && (!actor.player || actor.progression==null ||
+                ManaHealth.Current(actor.progression)<ShotMagicCost(actor,definition)))
+            {
+                reason=GameLocalization.Text("info:noMana[0]/n[0]","Недостаточно магической энергии",nameof(WeaponAmmunition));
+                return false;
+            }
+            if(actor.mana<ShotManaCost(actor,definition) &&
+                !(actor.player && actor.mana>=NearFullMana &&
+                    ProgressionCatalog.Original.UsesOriginalMagicSkill(definition.id)))
+            {reason=GameLocalization.Text("info:noMana[0]/n[0]","Недостаточно магической энергии",nameof(WeaponAmmunition));return false;}
             if(definition.UsesMagazine)
             {
                 var magazine=Magazine(actor,definition.id);
                 if(magazine==null) {reason=$"Нет магазина оружия {definition.id}. Проверьте сохранение и набор модов.";return false;}
+                if(!AmmoVariants.Matches(magazine.SelectedVariant,definition.ammo))
+                    throw new InvalidOperationException($"Несовместимый вариант предмета {magazine.SelectedVariant} у {definition.id}.");
                 if(magazine.rounds<definition.ammoPerShot) {reason=definition.rechargeSeconds>0?"Оружие подзаряжается.":"Магазин пуст. Перезарядите оружие.";return false;}
                 if(magazine.revision==long.MaxValue) throw new InvalidOperationException("Исчерпан номер состояния магазина.");
             }
             return true;
         }
         public static bool SpendShot(ActorState actor,WeaponDefinition definition,out string reason)
+            => SpendShot(actor,definition,out reason,false);
+
+        private static bool SpendShot(ActorState actor,WeaponDefinition definition,out string reason,bool training)
         {
             if(!CanSpendShot(actor,definition,out reason)) return false;
             if(definition.UsesMagazine)
             {
                 var magazine=Magazine(actor,definition.id);
-                magazine.rounds-=definition.ammoPerShot;magazine.revision++;
+                if(!RecyclesEnergyAmmo(actor,definition.ammo)) magazine.rounds-=definition.ammoPerShot;
+                magazine.revision++;
             }
-            actor.mana-=definition.manaCost;
+            actor.mana=Math.Max(0f,actor.mana-ShotManaCost(actor,definition));
+            if(definition.CastFromHorn && !training)
+                ManaHealth.Spend(actor.progression,ShotMagicCost(actor,definition));
             return true;
         }
+
+        public static bool SpendHostShot(ActorState actor,WeaponDefinition definition,out string reason,bool training=false)
+        {
+            float before=actor.mana;
+            if(!SpendShot(actor,definition,out reason,training)) return false;
+            // Same cumulative coordinator debit used by telekinetic throws. Keep its saved key.
+            actor.telekineticThrowManaSpent+=before-actor.mana;
+            return true;
+        }
+
+        public static float ManaAfterHostDebits(ActorState local,double authoritativeSpent)
+            =>Math.Max(0,local.mana-(float)Math.Max(0,authoritativeSpent-local.telekineticThrowManaSpent));
+
+        private static bool RecyclesEnergyAmmo(ActorState actor,string ammo)
+        {
+            if(!actor.player || actor.progression==null ||
+                ammo is not ("batt" or "energ" or "crystal" or "item:batt" or "item:energ" or "item:crystal")) return false;
+            float chance=ProgressionCatalog.Original.EnergyAmmoRecycleChance(actor.progression);
+            return chance>0f && UnityEngine.Random.value<chance;
+        }
+
+        public static float ShotMagicCost(ActorState actor,WeaponDefinition definition)
+            => definition.manaHealthCost*ProgressionCatalog.Original.WeaponManaMultiplier(actor.progression,definition.id);
+
+        public static float ShotManaCost(ActorState actor,WeaponDefinition definition)
+            => definition.manaCost>0 && actor is {player:true,progression:not null}
+                ? definition.manaCost*ProgressionCatalog.Original.WeaponManaMultiplier(actor.progression,definition.id)
+                : definition.manaCost;
 
         public static int ReloadAmount(ActorState actor,WeaponDefinition definition)
         {
@@ -78,7 +146,8 @@ namespace Remains.Domain
             if(count==0) return false;
             var magazine=Magazine(actor,definition.id);
             if(magazine.revision==long.MaxValue) throw new InvalidOperationException("Исчерпан номер состояния магазина.");
-            if(!definition.unlimitedReserve && !InventoryJournal.Consume(actor,definition.ammo,count,CompatibleAmmo(definition.ammo))) return false;
+            string id=magazine.SelectedVariant??definition.ammo;
+            if(!AmmoVariants.Matches(magazine.SelectedVariant,definition.ammo) || !definition.unlimitedReserve && !InventoryJournal.Consume(actor,id,count,CompatibleAmmo(id))) return false;
             magazine.rounds+=count;magazine.revision++;
             actor.revision++;
             return true;

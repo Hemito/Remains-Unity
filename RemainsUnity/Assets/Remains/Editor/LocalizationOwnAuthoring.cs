@@ -40,7 +40,7 @@ namespace Remains.Editor
         }
         private const string Marker="Remains: собственный перевод; ";
         private static readonly string[] Locales={"en","uk","zh-Hans","zh-Hant","pl","de","es","ja"};
-        public static void Apply()
+        public static void Apply(string onlyKey=null)
         {
             var seen=new HashSet<string>(StringComparer.Ordinal);int count=0;
             var prepared=new List<(StringTable Table,string Key,string Value,string File)>();
@@ -51,10 +51,13 @@ namespace Remains.Editor
                 foreach(var entry in entries)
                 {
                     string tableName=(string)entry["table"],key=(string)entry["key"],russian=(string)entry["russian"];
+                    if(onlyKey!=null && key!=onlyKey)continue;
                     if(!seen.Add(tableName+"/"+key))throw new InvalidDataException("Повтор собственного перевода: "+key);
                     var collection=LocalizationEditorSettings.GetStringTableCollection(tableName);
                     if(((StringTable)collection?.GetTable("ru"))?.GetEntry(key)?.LocalizedValue!=russian)throw new InvalidDataException("Изменился русский исходник собственного перевода: "+key);
                     if(entry["translations"] is not JObject translations)throw new InvalidDataException("Нет переводов: "+key);
+                    if(onlyKey!=null && Locales.Any(code=>string.IsNullOrWhiteSpace((string)translations[code])))
+                        throw new InvalidDataException("Неполный набор переводов: "+key);
                     foreach(var translation in translations.Properties())
                     {
                         string code=translation.Name,value=(string)translation.Value;
@@ -66,6 +69,7 @@ namespace Remains.Editor
                     }
                 }
             }
+            if(onlyKey!=null && seen.Count!=1)throw new InvalidDataException("Ожидался один ключ: "+onlyKey);
             foreach(var entry in prepared)
             {
                 var added=entry.Table.AddEntry(entry.Key,entry.Value);added.IsSmart=false;

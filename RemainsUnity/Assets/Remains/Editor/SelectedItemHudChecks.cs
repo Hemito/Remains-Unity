@@ -53,6 +53,58 @@ namespace Remains.Editor
             public void Dispose()=>Object.DestroyImmediate(Root);
         }
 
+        public static void ImportFlashlightLabels()
+        {
+            WorldCatalogUiAuthoring.RegisterStrings();
+            LocalizationOwnAuthoring.Apply("hud.flashlight.on");
+            LocalizationOwnAuthoring.Apply("hud.flashlight.off");
+            LocalizationOwnAuthoring.ValidateCoverage();
+            var ui=UnityEditor.Localization.LocalizationEditorSettings.GetStringTableCollection(GameLocalization.UiTable);
+            AssetDatabase.SaveAssetIfDirty(ui.SharedData);
+            foreach(var table in ui.StringTables)AssetDatabase.SaveAssetIfDirty(table);
+            CheckFlashlight();
+        }
+
+        public static void CheckFlashlight()
+        {
+            GameLocalization.Initialize();
+            string original=GameLocalization.CurrentLanguage;
+            WeaponCatalog.Load();
+            using var fixture=new Fixture();
+            var actor=fixture.Actor;
+            var lamp=fixture.Item(LightTestItems.Flashlight);
+            Require(HeldItemSelection.Select(actor,lamp.id,out _),"Не выбран стартовый фонарик.");
+            var label=fixture.Selected.ActionState;
+            try
+            {
+                foreach(var language in GameLocalization.Languages)
+                {
+                    GameLocalization.Select(language.code);
+                    fixture.Hud.RefreshLanguage();
+                    foreach(bool off in new[]{false,true})
+                    {
+                        fixture.Refresh();
+                        string expected=GameLocalization.UiText(off?"hud.flashlight.on":"hud.flashlight.off",
+                            off?"ЛКМ — включить фонарик":"ЛКМ — выключить фонарик",nameof(SelectedItemHudChecks));
+                        Require(actor.flashlightOff==off && label.isActiveAndEnabled && label.text==expected &&
+                            label.preferredWidth<=label.rectTransform.rect.width,
+                            $"Подсказка фонарика {language.code}, off={off}, текст={label.text}, ширина={label.preferredWidth}.");
+                        Require(HeldItemSelection.ToggleFlashlight(actor),"Не переключился фонарик.");
+                    }
+                }
+                GameLocalization.Select("ru");
+                actor.inventoryReservations[lamp.id]=lamp.count;fixture.Refresh();
+                Require(label.text=="Вещь зарезервирована для передачи…","Фонарик показывает действие при резерве.");
+                actor.inventoryReservations.Clear();
+                var ammo=InventoryStacks.Add(actor,SharedInventory.Create("p10",1));
+                Require(HeldItemSelection.Select(actor,ammo.id,out _),"Не выбрана обычная вещь.");
+                fixture.Refresh();
+                Require(label.text.StartsWith("ЛКМ — бросить 1"),"Осталась подсказка фонарика.");
+                Debug.Log($"Flashlight HUD PASS: {GameLocalization.Languages.Count} языков, включение и выключение, резерв, смена вещи.");
+            }
+            finally {GameLocalization.Select(original);}
+        }
+
         public static void Run()
         {
             WeaponCatalog.Load();

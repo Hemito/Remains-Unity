@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Remains.Domain;
+using Remains.Content;
+using Remains.Gameplay;
+using Remains.Networking;
 using Remains.Serialization;
 using UnityEngine;
 
@@ -9,6 +12,61 @@ namespace Remains.Editor
 {
     public static class ButtonRepairChecks
     {
+        public static void CheckContext()
+        {
+            GameLocalization.Initialize();
+            var root=new GameObject("Проверка удержания ремонта");root.SetActive(false);
+            try
+            {
+                var session=root.AddComponent<CoopSession>();
+                session.ConfigureRules(GameplayRuleSet.CreateDefault());
+                var actor=Actor();actor.level="factory:0";
+                var button=Button();button.definition="base:knop3";
+                var world=new WorldState {branchId="a",actors={actor},mechanismButtons={button}};
+                typeof(CoopSession).GetProperty(nameof(CoopSession.World)).SetValue(session,world);
+                typeof(CoopSession).GetProperty(nameof(CoopSession.LocalActorId)).SetValue(session,actor.id);
+                using var input=new MechanismInteraction(session);
+                var target=new InteractionTarget(InteractionKind.Mechanism,button.id);
+                var other=new InteractionTarget(InteractionKind.Panel,"other");
+                void Start()
+                {
+                    input.Step(target,true,true,true,.05);
+                    input.Step(target,false,true,true,.1);
+                    Require(input.Repairing && input.ProgressFor(target)>0 && input.ProgressFor(other)==0,"Прогресс показан у чужой цели.");
+                }
+                Start();
+                var request=new MechanismRequest {interaction=new InteractionAttempt(world,actor,0,1.5),button=button.id,repair=true,revision=button.revision};
+                var writer=new Mirror.NetworkWriter();
+                writer.Write(request);
+                var reader=new Mirror.NetworkReader(writer.ToArraySegment());
+                var received=reader.Read<MechanismRequest>();
+                Require(received.interaction.Current(world,actor) && received.interaction.heldSeconds==1.5 &&
+                    received.button==button.id && received.revision==button.revision && reader.Position==writer.Position,"Пакет ремонта.");
+                void Cancel()
+                {
+                    Require(!received.interaction.Current(world,actor) && input.ProgressFor(target)==0,"Чужая попытка ремонта.");
+                    input.Step(target,false,true,true,.1);
+                    Require(!input.Repairing && input.Progress==0,"Ремонт не отменён.");
+                }
+                var mechanisms=session.Mechanisms;
+                void PendingField(string field,object value)=>typeof(SessionMechanisms).GetField(field,
+                    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(mechanisms,value);
+                PendingField("pendingButton",button.id);
+                PendingField("pendingContext",received.interaction);
+                PendingField("pending","mechanism:probe");
+                Require(mechanisms.PendingFor(button.id) && !mechanisms.PendingFor("other") && input.ProgressFor(other)==0,
+                    "Подтверждение показано у чужой цели.");
+                world.branchId="b";
+                Require(!mechanisms.PendingFor(button.id),"Подтверждение перешло в новую ветку.");
+                mechanisms.Step();
+                Require(!mechanisms.Pending,"Старый запрос блокирует действия.");
+                Cancel();
+                world.branchId="a";Start();
+                world.worldId="other";Cancel();
+                Debug.Log("Ремонт PASS: смена ветки, мира, другая подсказка и пакет Mirror.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
         public static void Run()=>Run(true);
         public static void Run(bool log)
         {
@@ -138,7 +196,8 @@ namespace Remains.Editor
         }
         private sealed class RejectRepairRule : IButtonRepairRule
         {public string Rejection(ActorState actor,MechanismButtonState button,float accessRadius)=>"Отказ выбранного правила.";}
-        private static ActorState Actor()=>new() {id="repairer",player=true,connected=true,health=100,x=3,y=2,generation=2,lifecycleSequence=4,damageSequence=7};
+        private static ActorState Actor()=>new() {id="repairer",player=true,connected=true,health=100,x=3,y=2,generation=2,lifecycleSequence=4,damageSequence=7,
+            progression=new CharacterProgression {skills={["repair"]=2}}};
         private static MechanismButtonState Button()=>new() {id="factory:0:button",definition="knop3",level="factory:0",roomId="original:plant:18",groupId="d2",
             platformId="factory:0:platform",repairState=MechanismRepairStates.NeedsRepair,revision=5,x=3,y=2};
         private static void Require(bool valid,string reason)

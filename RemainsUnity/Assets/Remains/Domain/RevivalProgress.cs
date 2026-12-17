@@ -18,7 +18,7 @@ namespace Remains.Domain
                 healerId=healer.id;targetId=target.id;healerGeneration=healer.generation;healerLifecycle=healer.lifecycleSequence;
                 targetGeneration=target.generation;targetLifecycle=target.lifecycleSequence;damageSequence=healer.damageSequence;
             }
-            elapsed=UnityEngine.Mathf.Min(HealingRules.RevivalSeconds,elapsed+UnityEngine.Mathf.Max(0,dt));
+            elapsed=Reanimation.Ready(healer)?HealingRules.RevivalSeconds:UnityEngine.Mathf.Min(HealingRules.RevivalSeconds,elapsed+UnityEngine.Mathf.Max(0,dt));
             return elapsed>=HealingRules.RevivalSeconds;
         }
     }

@@ -150,7 +150,8 @@ namespace Remains.Runtime
             CheckSelected("после карточки");CheckFirst();
             Require(runtime.Session.Saves.SelectedSnapshot()?.Id==selectedWorld.Id,"Выбор второго профиля сменил выбранную копию мира.");
             Require(File.ReadAllText(Path.Combine(secondDirectory,"character.json"))==secondSource,"Карточка изменила второй профиль.");
-            evidence.cardSelected=true;Capture("selected");
+            evidence.cardSelected=true;
+            yield return CaptureMenu("selected");
 
             evidence.stage="queued-host";
             queueLease=SaveAccess.Enter(runtime.Session.Saves.WorldDirectoryPath);
@@ -256,7 +257,8 @@ namespace Remains.Runtime
             evidence.savedVerified=true;
             evidence.stage="menu-after-stop";
             Require(evidence.stopCallbacks==1 && !evidence.stoppedTooEarly,"Полный выход уведомил меню до остановки сети или повторно.");
-            CheckMenuUnlocked();Capture("menu-after-stop");
+            CheckMenuUnlocked();
+            yield return CaptureMenu("menu-after-stop");
             yield return UiPointerProbe.Click(Rect(menu.Worlds));
             yield return Until(()=>runtime.Hud.WorldPickerReady);
             Require(runtime.Hud.GetComponentInChildren<WorldPickerView>(true)!=null,"Кнопка миров не открыла список после выхода.");
@@ -365,19 +367,33 @@ namespace Remains.Runtime
             var pony=runtime.FindActorVisual(actor.id) as PonyVisual;
             Require(pony!=null && pony.ActorId==actor.id && pony.TryGetDrawnBounds(out _),"Нет фактически отрисованной пони выбранного актёра.");
             var key=PonyAppearance.Snapshot(expected);
-            var parts=PonyRenderSelection.Frames(key,pony.DrawnClip)[pony.DrawnFrame];
+            var parts=PonyRenderSelection.Frames(key,pony.DrawnClip,pony.DrawnExpression)[pony.DrawnFrame];
             var renderers=pony.GetComponentsInChildren<MeshRenderer>(true);
             var property=new MaterialPropertyBlock();int actual=0;
             foreach(var renderer in renderers)
             {
                 if(!renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy) continue;
-                int index=renderer.sortingOrder-20;
-                Require(index>=0 && index<parts.Length && parts[index].visible &&
-                    renderer.GetComponent<MeshFilter>()?.sharedMesh==parts[index].mesh && renderer.sharedMaterial==parts[index].material,
-                    "Фактический mesh/material пони не соответствует выбранной внешности.");
+                int index=renderer.sortingOrder-WorldVisualOrderPolicy.ActorPartOrder;
+                Require(index>=0 && index<parts.Length && parts[index].visible,
+                    $"Неожиданная часть пони: {renderer.name}, индекс {index}, всего {parts.Length}.");
                 renderer.GetPropertyBlock(property);
-                Require(property.GetColor("_Color")==PonyAppearance.Tint(parts[index].slot,key),
-                    "Фактический цвет части пони отличается от второго профиля: slot="+parts[index].slot);
+                var part=parts[index];
+                var mesh=renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                var material=renderer.sharedMaterial;
+                // При движении взгляда PonyGaze рисует зрачок на геометрии белка.
+                if(part.sourceShape=="202" && material && material.IsKeywordEnabled("REMAINS_PUPIL"))
+                {
+                    int white=Array.FindLastIndex(parts,index,p=>p.sourceShape=="201" && PonyNestedEyeFrames.IsEyePart(p));
+                    Require(white>=0 && mesh==parts[white].mesh,$"Геометрия зрачка не совпадает с белком {white} у части {index}.");
+                    Require(property.GetTexture("_EyeMask")==parts[white].material.mainTexture,"Маска зрачка не совпадает с белком.");
+                    Require(PonyGaze.IsPupilMaterial(material),"Не подключён материал движущегося зрачка.");
+                }
+                else Require(mesh==part.mesh && material==part.material,
+                    $"Графика пони не соответствует выбранной внешности: {part.slot}, индекс {index}, выражение {pony.DrawnExpression}, материал {material}.");
+                var tint=PonyAppearance.Tint(part.slot,key);
+                if(PonyMagicRenderRoles.Contains(part)) tint.a*=pony.DrawnMagicActivity.Opacity;
+                Require(property.HasColor("_Color") && property.GetColor("_Color")==tint,
+                    $"Цвет части пони отличается от второго профиля: {part.slot}, ожидался {tint}, получен {property.GetColor("_Color")}.");
                 actual++;
             }
             Require(actual==pony.DrawnPartCount && actual>0,"Количество фактически видимых частей рассогласовано.");
@@ -397,7 +413,34 @@ namespace Remains.Runtime
         {using var sha=SHA256.Create();return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-","").ToLowerInvariant();}
         private static RectTransform Rect(Selectable control)=>control.GetComponent<RectTransform>();
         private static void Require(bool condition,string reason) {if(!condition) throw new InvalidOperationException(reason);}
-        private void Capture(string suffix)=>NetworkFrameCapture.Save(Camera.main,runtime.Options.Report+"."+suffix+".png",runtime.Hud.GetComponent<Canvas>(),1920,1080);
+        private IEnumerator CaptureMenu(string suffix)
+        {
+            var background=menu.Background;
+            Require(background.isActiveAndEnabled && background.material.GetFloat("_Power")>0,
+                "Фон главного меню выключен: "+suffix);
+            var before=background.material.GetVector("_Motion");
+            yield return new WaitForSecondsRealtime(.12f);
+            Require(before!=background.material.GetVector("_Motion"),"Костёр не движется: "+suffix);
+            Capture(suffix);
+        }
+
+        private void Capture(string suffix)
+        {
+            var canvas=runtime.Hud.GetComponent<Canvas>();
+            string path=runtime.Options.Report+"."+suffix+".png";
+            if(!menu.gameObject.activeInHierarchy)
+            {
+                NetworkFrameCapture.Save(Camera.main,path,canvas,1920,1080);
+                return;
+            }
+            // RoomPresentationGate закрывает игровую камеру до входа в мир.
+            // Для проверки Overlay снимаем тот же Canvas отдельной камерой.
+            var camera=new GameObject("Проверка главного меню").AddComponent<Camera>();
+            camera.enabled=false;
+            camera.clearFlags=CameraClearFlags.SolidColor;
+            try { NetworkFrameCapture.Save(camera,path,canvas,1920,1080); }
+            finally { Destroy(camera.gameObject); }
+        }
         private void ReleaseQueue() {queueArmed=false;queueLease?.Dispose();queueLease=null;}
         private void Update()
         {

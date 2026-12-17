@@ -18,11 +18,21 @@ namespace Remains.Domain
                 door.Validate();
                 if(!ids.Add(door.id)) throw new InvalidOperationException("Повторный ID двери: "+door.id);
                 if(door.level!=level || !door.Blocks) continue;
-                // Original grate phis=2: retain the actor barrier while allowing shots through its openings.
-                result.Add(new RoomSurface {x=door.x,y=door.y,width=door.width,height=door.height,texture=door.surfaceTexture,
-                    sourceDoorId=door.id,shotsPassThrough=door.definition=="grate"});
+                result.Add(BlockingSurface(door));
             }
             return result.ToArray();
+        }
+
+        // Inputs have already passed DoorState.Validate. Never mutate a published surface.
+        internal static RoomSurface BlockingSurface(DoorState door,RoomSurface previous=null)
+        {
+            bool pass=door.definition=="grate";
+            bool transparent=pass || door.definition is "window1" or "window2";
+            if(previous!=null && previous.sourceDoorId==door.id && previous.texture==door.surfaceTexture &&
+                previous.transparentOpening==transparent && previous.shotsPassThrough==pass && previous.x==door.x && previous.y==door.y &&
+                previous.width==door.width && previous.height==door.height) return previous;
+            return new RoomSurface {x=door.x,y=door.y,width=door.width,height=door.height,texture=door.surfaceTexture,
+                sourceDoorId=door.id,shotsPassThrough=pass,transparentOpening=transparent};
         }
     }
 }

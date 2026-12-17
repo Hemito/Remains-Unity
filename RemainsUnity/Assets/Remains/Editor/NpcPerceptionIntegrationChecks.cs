@@ -10,6 +10,49 @@ namespace Remains.Editor
 {
     public static class NpcPerceptionIntegrationChecks
     {
+        public static void CheckObjectReveal()
+        {
+            var root=new GameObject("Проверка заметности удержания");
+            try
+            {
+                var session=root.AddComponent<CoopSession>();
+                var world=new WorldState {worldId="reveal-test"};
+                var player=new ActorState {id="player",owner="owner-a",level="factory",player=true,connected=true};
+                var prop=new PropState {id="crate",owner=player.owner,level=player.level};
+                var mine=new MineState {id="mine",level=player.level};
+                var grenade=new GrenadeState {id="grenade",level=player.level};
+                world.actors.Add(player);world.props.Add(prop);world.mines.Add(mine);world.grenades.Add(grenade);
+                typeof(CoopSession).GetProperty("World").SetValue(session,world);
+                var senses=new NpcSenses(session,new SimulationGeometry(_=>null));
+                const BindingFlags privateInstance=BindingFlags.Instance|BindingFlags.NonPublic;
+                var deliver=typeof(CoopSession).GetMethod("DeliverChanged",privateInstance);
+                var hasHold=typeof(NpcSenses).GetMethod("HasObjectHold",privateInstance);
+                bool Check(WorldChangeKind kind,string part=null)
+                {
+                    deliver.Invoke(session,new object[]{kind,part==null?null:new[]{part}});
+                    senses.UpdatePlayerReveal(new[]{player});
+                    return (bool)hasHold.Invoke(senses,new object[]{player});
+                }
+
+                prop.held=true;
+                Require(Check(WorldChangeKind.Props,"props:crate"),"Захват ящика потерян при дельте.");
+                prop.held=false;
+                Require(!Check(WorldChangeKind.Props,"props:crate"),"Отпускание ящика оставило активное удержание.");
+                mine.holder=player.id;
+                Require(Check(WorldChangeKind.Mines,"mines:mine"),"Захват мины потерян при дельте.");
+                mine.holder=null;
+                Require(!Check(WorldChangeKind.Mines,"mines:mine"),"Отпускание мины оставило активное удержание.");
+                grenade.holder=player.id;
+                Require(Check(WorldChangeKind.Skeleton),"Захват гранаты потерян при обновлении мира.");
+                player.level="hub";
+                Require(!Check(WorldChangeKind.Actors,"actors:player"),"Захват перенёсся за игроком на другой уровень.");
+                player.level=grenade.level;grenade.holder=null;
+                Require(!Check(WorldChangeKind.Skeleton),"Отпускание гранаты оставило активное удержание.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+            Debug.Log("Проверка сетевых уведомлений удержания пройдена.");
+        }
+
         public static void Run()
         {
             var root=new GameObject("Восприятие NPC с геометрией и передачей памяти");

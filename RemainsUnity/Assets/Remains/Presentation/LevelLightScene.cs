@@ -19,8 +19,8 @@ namespace Remains.Presentation
             public readonly string Id;
             public readonly Rect Bounds;        // world
             public readonly double Opacity;
-            public readonly bool Blocks;
-            public Door(string id,Rect bounds,double opacity,bool blocks) {Id=id;Bounds=bounds;Opacity=opacity;Blocks=blocks;}
+            public readonly bool Blocks,Cut;
+            public Door(string id,Rect bounds,double opacity,bool blocks,bool cut=false) {Id=id;Bounds=bounds;Opacity=opacity;Blocks=blocks;Cut=cut;}
         }
         public readonly struct ObjectSprite
         {
@@ -30,7 +30,7 @@ namespace Remains.Presentation
             public ObjectSprite(Sprite sprite,Matrix4x4 localToWorld,double absorption) {Sprite=sprite;LocalToWorld=localToWorld;Absorption=absorption;}
         }
         private const string SceneShaderResource="Presentation/LightScene";
-        private const int AbsorptionPass=5,RectPass=6;
+        private const int AbsorptionPass=5,RectPass=6,OpeningPass=7;
         private RenderTexture baseScene,scene;
         private Material material;
         private Mesh quad;
@@ -103,7 +103,7 @@ namespace Remains.Presentation
             foreach(var door in states)
             {
                 if(string.IsNullOrEmpty(door.Id) || !seen.Add(door.Id)) throw new ArgumentException("Свет уровня: дверь без ID или повтор: "+door.Id);
-                if(doors.TryGetValue(door.Id,out var old) && old.Bounds==door.Bounds && old.Blocks==door.Blocks && old.Opacity==door.Opacity) continue;
+                if(doors.TryGetValue(door.Id,out var old) && old.Bounds==door.Bounds && old.Cut==door.Cut && old.Blocks==door.Blocks && old.Opacity==door.Opacity) continue;
                 bool known=doors.ContainsKey(door.Id);
                 if(known && old.Bounds!=door.Bounds) AddChange(old);
                 if(!known || old.Bounds!=door.Bounds){DoorSetRevision++;boundsChangedIds?.Add(door.Id);}
@@ -113,7 +113,8 @@ namespace Remains.Presentation
             foreach(var id in doors.Keys) if(!seen.Contains(id)) removed.Add(id);
             foreach(string id in removed) {AddChange(doors[id]);doors.Remove(id);DoorSetRevision++;boundsChangedIds?.Add(id);}
             if(changed.Count==0) return changed;
-            blocking.Clear();foreach(var door in doors.Values) if(door.Blocks) blocking.Add(door);
+            blocking.Clear();foreach(var cut in doors.Values) if(cut.Cut)blocking.Add(cut);
+            foreach(var door in doors.Values) if(door.Blocks) blocking.Add(door);
             using var cmd=Commands("Свет уровня: двери",scene);
             foreach(var rect in changed)
             {
@@ -122,9 +123,14 @@ namespace Remains.Presentation
                 {
                     var texels=Texels(door.Bounds);
                     if(!texels.Overlaps(rect)) continue;
+                    if(door.Cut)
+                    {
+                        texels=CutRegion(door,rect);
+                        if(texels.width<=0 || texels.height<=0)continue;
+                    }
                     var block=new MaterialPropertyBlock();
-                    block.SetFloat("_Absorption",LightRules.DoorRHalfAbsorption(door.Opacity,Math.Min(door.Bounds.width,door.Bounds.height)/Texel));
-                    cmd.DrawMesh(quad,Matrix4x4.TRS(new Vector3(WorldRect.x+texels.x*Texel,WorldRect.y+texels.y*Texel,0),Quaternion.identity,new Vector3(texels.width*Texel,texels.height*Texel,1)),material,0,RectPass,block);
+                    if(!door.Cut)block.SetFloat("_Absorption",LightRules.DoorRHalfAbsorption(door.Opacity,Math.Min(door.Bounds.width,door.Bounds.height)/Texel));
+                    cmd.DrawMesh(quad,Matrix4x4.TRS(new Vector3(WorldRect.x+texels.x*Texel,WorldRect.y+texels.y*Texel,0),Quaternion.identity,new Vector3(texels.width*Texel,texels.height*Texel,1)),material,0,door.Cut?OpeningPass:RectPass,block);
                 }
             }
             Graphics.ExecuteCommandBuffer(cmd);
@@ -140,6 +146,13 @@ namespace Remains.Presentation
         }
 
         // The texels a world rectangle covers (snapped outwards, clamped to the level).
+        internal RectInt CutRegion(Door cut,RectInt area)
+        {
+            var min=Vector2Int.Max(area.min,Vector2Int.RoundToInt((cut.Bounds.min-WorldRect.min)/Texel));
+            var max=Vector2Int.Min(area.max,Vector2Int.RoundToInt((cut.Bounds.max-WorldRect.min)/Texel));
+            return new RectInt(min,Vector2Int.Max(Vector2Int.zero,max-min));
+        }
+
         public RectInt Texels(Rect world)
         {
             int left=Mathf.Clamp(Mathf.FloorToInt((world.xMin-WorldRect.x)/Texel),0,Width),right=Mathf.Clamp(Mathf.CeilToInt((world.xMax-WorldRect.x)/Texel),0,Width);

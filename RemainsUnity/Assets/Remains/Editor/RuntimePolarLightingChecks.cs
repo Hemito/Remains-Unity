@@ -95,7 +95,7 @@ namespace Remains.Editor
             Anatomy.Load();WeaponCatalog.Load();var world=new WorldState{seed=104};
             FactoryPreparation.Create(world,AssetDatabase.LoadAssetAtPath<FactoryCatalogAsset>(FactoryCatalogAuthoring.AssetPath),0);
             FactoryContentSources.Prepare(world,"factory:0");var authoring=RoomAuthoring.Load("factory:0",world);
-            DoorContentInstaller.Apply(world,RoomDoorContent.Read(authoring,"factory:0"));var layout=authoring.CreateLayout(false);
+            Remains.Editor.RegionWallChecks.InstallObstacles(world,authoring,"factory:0");var layout=authoring.CreateLayout(false);
             GameObject visual=null,cameraObject=null,fixture=null;
             try
             {

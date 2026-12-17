@@ -37,6 +37,7 @@ namespace Remains.RoomFormat
         // percents. By size class for furniture, actors (units) separately; anything with a silhouette
         // larger than LargeArea m² (bigger than a pony: large furniture, alicorns, raiders) at most Large.
         public readonly SortedDictionary<int, double> TransmittanceBySize = new SortedDictionary<int, double>();
+        public readonly HashSet<string> ProjectedObjects = new HashSet<string>(StringComparer.Ordinal);
         public readonly SortedDictionary<string, double> TransmittanceById = new SortedDictionary<string, double>(StringComparer.Ordinal);
         public double ActorTransmittance, LargeTransmittance, LargeArea;
         public string ObjectLightMode;   // "rim": lit fully, dims only near the dark edge; "gradient": through the whole body
@@ -52,6 +53,7 @@ namespace Remains.RoomFormat
         // windows) → 1 − its original "opac"; actors and free-standing furniture by the table.
         public double ObjectTransmittance(RoomDefinition definition, double silhouetteArea)
         {
+            if (ProjectedObjects.Contains(definition.Id)) return 1;
             if (TransmittanceById.TryGetValue(definition.Id, out double value)) return value;
             if (definition.ObjectType == "door") return 0;   // closed (open state: later, by object state)
             if (definition.Wall == 1) return 1;
@@ -132,6 +134,13 @@ namespace Remains.RoomFormat
             if (table.BeamHeight <= 0 || table.BeamHeight > 1) throw new FormatException(source + ".beams.height: доля клетки в (0, 1].");
             if (table.BeamTransmittance < 0 || table.BeamTransmittance >= 1) throw new FormatException(source + ".beams.transmittance: доля в [0, 1).");
             var objects = root.Get("objects") ?? throw new FormatException(source + ": нет раздела objects.");
+            var projected = objects.Get("projected");
+            if (projected != null)
+            {
+                if (projected.Kind != JsonKind.Array) throw new FormatException(source + ".objects.projected: ожидался массив.");
+                foreach (var item in projected.Items)
+                    table.ProjectedObjects.Add(item.AsString(source + ".objects.projected"));
+            }
             var transmittance = objects.Get("transmittance");
             foreach (var e in transmittance.Get("bySize").Fields) table.TransmittanceBySize.Add(int.Parse(e.Key, System.Globalization.CultureInfo.InvariantCulture), e.Value.AsDouble(source + ".objects.transmittance.bySize." + e.Key));
             foreach (var e in transmittance.Get("byId").Fields) table.TransmittanceById.Add(e.Key, e.Value.AsDouble(source + ".objects.transmittance.byId." + e.Key));

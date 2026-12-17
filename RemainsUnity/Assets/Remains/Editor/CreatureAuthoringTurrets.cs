@@ -22,6 +22,8 @@ namespace Remains.Editor
     public static partial class CreatureAuthoring
     {
         private static readonly int[] TurretGuns={1,2,3};
+        private static readonly int[] WallGuns={1,2,3,4,5,6,7};
+        static int[] GunsFor(string id)=>id=="turret2"?WallGuns:TurretGuns;
         private const int LampOff=1,LampWatching=2,LampNoticed=3,LampAttacking=4,LampSearching=5;
 
         // A narrow check of the delivered atlas and source mount, independent of unrelated creature AI tests.
@@ -72,6 +74,7 @@ namespace Remains.Editor
             {
                 case "turret0": settings.patrolAngles=new[]{-30f,-150f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
                 case "turret1": settings.patrolAngles=new[]{15f,165f};settings.watchTurnDegreesPerSecond=.1f*PerFrame;break;
+                case "turret2": settings.patrolAngles=new[]{-45f,-135f,135f,45f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
                 case "turret3": settings.patrolAngles=new[]{15f,-15f};settings.watchTurnDegreesPerSecond=.01f*PerFrame;settings.fixedFacing=true;break;
                 default: throw new InvalidDataException("Наблюдение турели не описано: "+unitId);
             }
@@ -96,7 +99,7 @@ namespace Remains.Editor
                 var appearance=Part("appearance");var gun=Part("part:puha");var lamp=Part("part:light");
                 if(appearance==null || gun==null || lamp==null) return $"у турели {unitId} нет основания или частей puha/light в выгрузке";
                 var weapons=AssetDatabase.LoadAssetAtPath<WeaponAssetCatalog>(MineContentAuthoring.CatalogAsset).AllAssets().Select(a=>a.Id).ToHashSet(StringComparer.Ordinal);
-                string missing=TurretGuns.Select(tr=>$"weapon:turret{tr}:grade:0").FirstOrDefault(id=>!weapons.Contains(id));
+                string missing=GunsFor(unitId).Select(tr=>$"weapon:turret{tr}:grade:0").FirstOrDefault(id=>!weapons.Contains(id));
                 if(missing!=null) return $"нет оружия турели {missing} (FirearmAuthoring)";
                 var dies=((JArray)row["sounds"]).OfType<JObject>().Where(s=>((string)s["role"]??"").StartsWith("die",StringComparison.Ordinal))
                     .Select(s=>"exported:"+(string)s["resource"]).Distinct().ToArray();
@@ -211,14 +214,14 @@ namespace Remains.Editor
             {
                 var renderer=root.AddComponent<SpriteRenderer>();renderer.sprite=atlas.Frames("idle")[0];renderer.sortingOrder=20;renderer.sharedMaterial=material;
                 var visual=root.AddComponent<AtlasActorVisual>();visual.SetRenderer(renderer);
-                visual.ConfigureDeadPresentation(false,0,new Color(.55f,.55f,.55f,1));
+                visual.ConfigureDeadPresentation(false,0);
                 prefab=PrefabUtility.SaveAsPrefabAsset(root,prefabPath).GetComponent<AtlasActorVisual>();
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
 
             var result=new List<CreatureEntry>();
             float eye=gunOffset.y/zoom/PixelsPerMetre;
-            foreach(int tr in TurretGuns)
+            foreach(int tr in GunsFor(unitId))
             {
                 string id=unitId+"-"+tr,weapon=$"weapon:turret{tr}:grade:0";
                 var definition=new ActorTypeDefinition
@@ -227,9 +230,9 @@ namespace Remains.Editor
                     combatAi=true,hasWeapon=true,atlasWeaponSocket=true,bodyInventory=false,canUseDoors=false,bodyMassKg=mass,telekinesisMovable=false,
                     // It sees the side its gun points to (NpcTurret turns it), within vision × 1000 px, and behind only within
                     // Unit.detecting (80 px); the armored turret (noTurn, narrow cone) never behind.
-                    perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=unitId=="turret3"?0:80/PixelsPerMetre,recognitionSeconds=.3f,
+                    perception=new NpcPerceptionSettings {weaponConeDegrees=unitId=="turret2"?90:0,sightDistance=vision*1000/PixelsPerMetre,closeDistance=unitId=="turret3"?0:80/PixelsPerMetre,recognitionSeconds=.3f,
                         memorySeconds=4,hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=Mathf.Max(0,eye),targetHeight=.25f},
-                    behavior=NpcCreatureBehaviours.Turret,hitMaterial="metal",hitProtection=armor,turret=TurretWatch(unitId),deathBlastScale=.5f,
+                    behavior=NpcCreatureBehaviours.Turret,hitMaterial="metal",hitProtection=armor,damageFactors=unitId=="turret2"?DamageFactors(unit):null,turret=TurretWatch(unitId),deathBlastScale=.5f,
                     activateTrap=(int)Num(unit.Element("param"),"acttrap",2)
                 };
                 string actorPath=ActorFolder+"/"+id+".asset";Guard(actorPath,id,owned);

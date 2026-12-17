@@ -13,9 +13,9 @@ namespace Remains.Editor
     {
         public static void Run()
         {
-            ActorTypes.Load();Anatomy.Load();
+            ActorTypes.Load();Anatomy.Load();WeaponCatalog.Load();
             CheckActorPair(true);CheckActorPair(false);CheckCanonicalGeometry();
-            Debug.Log("RevivalOcclusionChecks: PASS — игрок/NPC, стена, таймер, дверь, динамическая опора, самолечение, повтор и канонический кэш хоста.");
+            Debug.Log("RevivalOcclusionChecks: PASS — игрок/NPC, стена, таймер, дверь, динамическая опора, самолечение, повтор, кэш хоста и модуль за разрушаемой стеной.");
         }
         private static RoomLayout Empty()=>new() {left=-5,right=5,top=5,platforms=Array.Empty<RoomSurface>(),ladders=Array.Empty<RoomLadder>()};
         private static void Require(bool valid,string reason)
@@ -71,7 +71,16 @@ namespace Remains.Editor
                 typeof(CoopSession).GetProperty("ServerWorld").SetValue(session,host);
                 typeof(CoopSession).GetProperty("World").SetValue(session,host.Copy());
                 LevelTimeMigration.Prepare(host,new[]{"hub"});session.LevelTime.BeginServer();
-                int loads=0;using var geometry=new SimulationGeometry(_=>{loads++;return Empty();});
+                var divider=new RoomWallBlock {id="divider",x=.7f,y=0,width=.1f,height=3,maxHealth=40,texture="texture:tStConcrete"};
+                int loads=0;
+                using var geometry=new SimulationGeometry(level=>
+                {
+                    loads++;
+                    var room=Empty();
+                    room.id=level;
+                    if(host.wallBlocks.Count>0)room.wallBlocks=new[]{divider};
+                    return room;
+                });
                 typeof(CoopSession).GetField("serverInteractionGeometry",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(session,geometry);
                 RoomLayout Current()=>(RoomLayout)typeof(CoopSession).GetMethod("CurrentServerInteractionRoom",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(session,new object[]{"hub"});
                 var first=Current();
@@ -83,7 +92,38 @@ namespace Remains.Editor
                 string before=StateJson.ToJson(host);
                 Require(!HealingRules.ApplyOnce(host,healer,target,false,null,"stale-client",closed) && StateJson.ToJson(host)==before,"Канонический отказ изменил мир.");
                 door.open=true;Require(HealingRules.CanRevive(healer,target,Current()),"Повторное открытие двери не обновило путь.");
-                host.seed++;Current();Require(loads==2,"Смена источника геометрии не сбросила кэш.");
+                var block=new WallBlockState {id=divider.WorldId("hub"),level="hub",health=40,maxHealth=40};
+                host.wallBlocks.Add(block);
+                healer.progression=new CharacterProgression();
+                healer.progression.installedModules.Add("item:mod_reanim");
+                var timer=new RevivalProgress();
+                var cursor=InventorySource.BodyBounds(target).center;
+                var rules=GameplayRuleSet.CreateDefault();
+                host.seed++;
+                var blocked=Current();
+                Require(loads==2,"Смена источника геометрии не сбросила кэш.");
+                Require(HealingRules.CanRevive(healer,target,first),"Старый вид комнаты не показывает проход.");
+                foreach(float hp in new[]{40f,10f})
+                {
+                    block.health=hp;block.revision++;
+                    blocked=Current();
+                    string snapshot=StateJson.ToJson(host);
+                    Require(InteractionSelection.Select(host,healer,rules,cursor,room:blocked).kind!=InteractionKind.Revival &&
+                        !timer.Step(healer,target,true,.01f,blocked) && timer.Progress==0 &&
+                        !HealingRules.ApplyOnce(host,healer,target,false,null,"module-at-wall",blocked) &&
+                        StateJson.ToJson(host)==snapshot,"Модуль прошёл через блок или потратил заряд при прочности "+hp);
+                }
+                block.health=0;block.revision++;
+                var clear=Current();
+                Require(loads==2 && ReferenceEquals(clear,blocked) &&
+                    InteractionSelection.Select(host,healer,rules,cursor,room:clear).kind==InteractionKind.Revival &&
+                    timer.Step(healer,target,true,.01f,clear),"Разрушение блока не открыло путь к союзнику.");
+                Require(HealingRules.ApplyOnce(host,healer,target,false,null,"module-at-wall",clear) && !target.down &&
+                    healer.progression.reanimationRemaining==Reanimation.Cooldown && InventoryJournal.Count(healer,"heal")==2,
+                    "После разрушения не сработал мгновенный подъём с одним зарядом.");
+                before=StateJson.ToJson(host);
+                Require(HealingRules.ApplyOnce(host,healer,target,false,null,"module-at-wall",clear) &&
+                    StateJson.ToJson(host)==before,"Повтор подъёма модулем изменил мир.");
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
         }

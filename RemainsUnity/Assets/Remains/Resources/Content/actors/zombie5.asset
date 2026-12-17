@@ -1,0 +1,116 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ccd87756f68648d428013d6b205d40a5, type: 3}
+  m_Name: zombie5
+  m_EditorClassIdentifier: 
+  definition:
+    id: zombie5
+    presentation: atlas
+    artwork: Original/Creatures/zombie5/artwork
+    combatAi: 1
+    hasWeapon: 0
+    bodyInventory: 1
+    alicorn: 0
+    atlasWeaponSocket: 0
+    canUseDoors: 0
+    bodyMassKg: 200
+    telekinesisMovable: 1
+    restoreHealthAfterHit: 0
+    hitProtection: 12
+    perception:
+      sightDistance: 20
+      closeDistance: 1.6
+      recognitionSeconds: 0.3
+      memorySeconds: 4
+      hearingDistance: 20
+      eyeHeight: 0.96
+      targetHeight: 0.7
+    naturalAttack:
+      rid: -2
+    behavior: zombie
+    motion:
+      walkSpeed: 0
+      runSpeed: 0
+      acceleration: 0
+      dashRange: 0
+      dashChance: 0
+      jumpSpeed: 0
+    hitMaterial: flesh
+    attackSounds:
+    - exported:sound:46
+    activateTrap: 2
+    turret:
+      patrolAngles: []
+      periodSeconds: 4
+      watchTurnDegreesPerSecond: 0
+      attackTurnDegreesPerSecond: 0
+      alertMinSeconds: 1
+      alertMaxSeconds: 1.3333334
+      searchSeconds: 10
+      fixedFacing: 0
+    raider:
+      attacker: 0
+      walkSpeed: 0.96000004
+      jumpSpeed: 9.6
+      acceleration: 0.6
+      holdDistance: 0
+      burstFrames: 0
+      swingHeight: 0
+      weaponInTeeth: 0
+      stroll: 1
+      climbsLadders: 0
+      slowness: 0
+      robot: 0
+      zombie: 1
+      zombieRun: 6.6
+      attackReach: 4
+      zombieSuper: 0
+      angerFrames: 120
+      prepareFrames: 30
+      superFrames: 75
+      bodyHit:
+        damageType: physical
+        approachSpeed: 0.96000004
+        beginDistance: 1
+        verticalDistance: 2.5
+        preparationSeconds: 0
+        recoverySeconds: 1
+        damage: 25
+        bypassDodge: 0
+        originX: 0
+        originY: 0.75
+        reach: 0.90000004
+        radius: 0.6
+      pony:
+        shoot: 1
+        melee: 1
+        caution: 1
+        grenade: 1
+        throwError: 24
+        retreatHealth: 0.25
+        healHealth: 0.5
+        commitment: 0.1
+    deathBlastScale: 0
+    deathExplosion: 
+    radiationAura:
+      strength: 0
+      radius: 0
+      flareStrength: 0
+      flareRadius: 0
+    radiationHit: 0
+  presentationSource: 1
+  presentationPrefab: {fileID: 5715416679492400029, guid: b17c7564ef40f4547bd16536c6e79f9a, type: 3}
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }

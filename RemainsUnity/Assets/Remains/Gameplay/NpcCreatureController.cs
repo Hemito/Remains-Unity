@@ -20,6 +20,7 @@ namespace Remains.Gameplay
     //   roller (UnitRoller): rests, then rolls at its target and touches it with a hop; see Roller.
     public sealed class NpcCreatureController
     {
+        public event Action<ActorState,Vector2,int> VortexContact;
         private const float Frame=1f/30;
         // UnitSpriteBot: calm (green eye, vision 0.3) until zlo turns it hostile for good (red eye, the pose of that name).
         public const string Calm="calm",Hostile="hostile";
@@ -41,9 +42,12 @@ namespace Remains.Gameplay
             state.timer=Mathf.Max(0,state.timer-dt);
             switch(type.behavior)
             {
+                case NpcCreatureBehaviours.Vortex: Vortex(actor,type.motion,state,known,room,dt);return known.HasValue;
                 case NpcCreatureBehaviours.Bat: Bat(actor,type,state,known,room,dt);return true;
                 case NpcCreatureBehaviours.Bloat: Bloat(actor,type,state,known,room,dt);return true;
-                case NpcCreatureBehaviours.Slime: Slime(actor,state,room,ground,dt);return true;
+                case NpcCreatureBehaviours.Slime:
+                    if(ConcealedSlime.Stationary(actor))return false;
+                    Slime(actor,state,room,ground,dt);return true;
                 case NpcCreatureBehaviours.SpriteBot: return SpriteBot(actor,type,state,known,room,dt);
                 case NpcCreatureBehaviours.SpiderMine: SpiderMine(actor,state,known,room,ground,dt);return false;
                 case NpcCreatureBehaviours.Roller: return Roller(actor,type,state,known,room,ground,dt);
@@ -58,11 +62,12 @@ namespace Remains.Gameplay
         private NpcCreatureState Initial(ActorState actor,ActorTypeDefinition type,RoomLayout room)
         {
             var hull=Anatomy.Movement(actor);
+            if(type.behavior==NpcCreatureBehaviours.Vortex)return new NpcCreatureState {mode=Calm};
             if(type.behavior==NpcCreatureBehaviours.Slime)
             {
                 // UnitSlime.putLoc: on a floor it crawls; with solid ground 1 m above and none below it hangs.
                 bool floor=ActorTerrainMotion.Supported(room,hull,actor.Position,false);
-                bool ceiling=!ActorTerrainMotion.IsClear(room,hull,actor.Position+Vector2.up*1f);
+                bool ceiling=HasSlimeCeiling(room,actor.Position);
                 return new NpcCreatureState {mode=!floor && ceiling?"hang":"crawl",inverted=!floor && ceiling,directionX=actor.facing};
             }
             if(type.behavior==NpcCreatureBehaviours.Bat) return new NpcCreatureState {mode="hang",timer=Range(5,15)};
@@ -72,6 +77,49 @@ namespace Remains.Gameplay
             // UnitSpriteBot.setNull: calm, the first decision in 5–55 frames.
             if(type.behavior==NpcCreatureBehaviours.SpriteBot) return new NpcCreatureState {mode=Calm,timer=Range(5,55)};
             return new NpcCreatureState {mode="drift",directionX=Chance(.5f)?.7f:-.7f,directionY=Chance(.5f)?.7f:-.7f,timer=Range(5,15)};
+        }
+
+        // A wandering destination lasts 100–199 source frames. Steering impulses are ten frames apart.
+        private void Vortex(ActorState actor,CreatureMotionSettings motion,NpcCreatureState state,Vector2? known,RoomLayout room,float dt)
+        {
+            var center=Center(actor);
+            if(known.HasValue)
+            {
+                if(state.mode!=Hostile)state.timer=0;
+                state.mode=Hostile;
+                state.directionX=known.Value.x;state.directionY=known.Value.y+.55f;
+            }
+            else if(state.mode==Hostile || state.timer<=0)
+            {
+                state.mode=Calm;
+                state.timer=Range(100,199);
+                bool wander=Chance(.5f);
+                state.directionX=center.x+(wander?(Chance(.5f)?1:-1)*Mathf.Lerp(8,14,(float)random.NextDouble()):0);
+                state.directionY=center.y+(wander?Mathf.Lerp(-2,2,(float)random.NextDouble()):0);
+            }
+            var velocity=actor.Velocity;
+            const float interval=10*Frame;
+            if(state.timer<=.00001f || !known.HasValue && Mathf.FloorToInt(state.timer/interval)!=Mathf.FloorToInt((state.timer+dt)/interval))
+            {
+                var goal=new Vector2(state.directionX,state.directionY);
+                velocity+=(goal-center).normalized*(motion.acceleration*Frame*(known.HasValue?1:.5f));
+                if(known.HasValue)state.timer=interval;
+            }
+            float limit=known.HasValue?motion.runSpeed:motion.walkSpeed;
+            if(velocity.sqrMagnitude>limit*limit)velocity*=Mathf.Pow(.95f,dt/Frame);
+            actor.Velocity=velocity;
+            float baseY=actor.y;
+            var hit=FlyerMotion.Step(actor,room,velocity,0,dt);
+            if(hit.BlockedX)
+            {
+                actor.vx=-velocity.x*.8f;state.timer=0;
+                var hull=Anatomy.Movement(actor);
+                int side=velocity.x>0?1:-1;
+                // Horizontal sweep precedes vertical movement.
+                VortexContact?.Invoke(actor,new Vector2(actor.x+side*hull.width*.5f,baseY+hull.height*.5f),side);
+            }
+            if(hit.BlockedY)actor.vy=-velocity.y*.4f;
+            ActorPose.Select(actor,"idle");
         }
 
         private void Bat(ActorState actor,ActorTypeDefinition type,NpcCreatureState state,Vector2? known,RoomLayout room,float dt)
@@ -145,13 +193,23 @@ namespace Remains.Gameplay
             ActorPose.Select(actor,"walk");
         }
 
+        // UnitSlime.putLoc/control checks the tile at X, Y - 50, even at the edge of a gap.
+        private static bool HasSlimeCeiling(RoomLayout room,Vector2 position)
+        {
+            var point=position+Vector2.up;
+            foreach(var surface in RoomSurfaces.NearStatic(room,new Rect(point,Vector2.zero)))
+                if(!surface.oneWay && point.x>=surface.x && point.x<surface.x+surface.width &&
+                    point.y>surface.y && point.y<=RoomSupport.Top(surface,point.x))return true;
+            return false;
+        }
+
         private void Slime(ActorState actor,NpcCreatureState state,RoomLayout room,MovementController ground,float dt)
         {
             var hull=Anatomy.Movement(actor);
             if(state.mode=="hang")
             {
                 actor.vx=actor.vy=0;ActorPose.Select(actor,"walk");
-                if(ActorTerrainMotion.IsClear(room,hull,actor.Position+Vector2.up*1f)) {state.mode="crawl";state.inverted=false;}
+                if(!HasSlimeCeiling(room,actor.Position)) {state.mode="crawl";state.inverted=false;}
                 return;
             }
             if(state.directionX==0) state.directionX=actor.facing;

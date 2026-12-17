@@ -22,12 +22,13 @@ namespace Remains.Presentation
         private WorldVisualOrderTable orders;
         private Func<bool> canPublishArtwork;
         private bool hasPendingArtwork;
-        private string worldId,level;
+        private string worldId,branchId,level;
         public int SoundChanges {get;private set;}
         public int PlayedSounds {get;private set;}
         // Read-only observation of a started voice; observers must not reconcile views here.
         // The version identifies its transition, including if a later HP-only version arrived.
         public event Action<string,long> SoundPlayed;
+        internal event Action<DoorState> Shattered;
         public int Count=>views.Count;
         public DoorView Find(string id)=>views.TryGetValue(id,out var entry)?entry.view:null;
         // Explicit registration supports startup content/mods and isolated checks.
@@ -64,11 +65,18 @@ namespace Remains.Presentation
             if(clip!=null && playback!=null && playback.PlayContact(clip,entry.soundLevel,entry.soundPosition,1))
             {PlayedSounds++;SoundPlayed?.Invoke(id,entry.soundRevision);}
         }
-        public void SetOrders(WorldVisualOrderTable value)=>orders=value??throw new ArgumentNullException(nameof(value));
+        public void SetOrders(WorldVisualOrderTable value,Func<bool> artworkReady=null)
+        {
+            orders=value??throw new ArgumentNullException(nameof(value));
+            if(session==null) canPublishArtwork=artworkReady;
+        }
+        // Door revisions and queued transitions are local to a single branch.
+        private bool SameContext(WorldState world,string visibleLevel)=>
+            worldId==world?.worldId && branchId==world?.branchId && level==visibleLevel;
         // Door views change only with doors, the visible level or the world (CoopSession.LastChange).
         private void Refresh()
         {
-            if(!session.LastChange.Any(WorldChangeKind.Doors) && worldId==session.World?.worldId && level==session.LocalActor?.level) return;
+            if(!session.LastChange.Any(WorldChangeKind.Doors) && SameContext(session.World,session.LocalActor?.level)) return;
             Reconcile(session.World,session.LocalActor?.level);
         }
         public void Reconcile(WorldState world,string visibleLevel)
@@ -78,8 +86,8 @@ namespace Remains.Presentation
                 if(orders==null) throw new InvalidOperationException("Изолированная проверка проёмов требует явную таблицу SetOrders.");
                 orders.Reconcile(world,visibleLevel);
             }
-            if(worldId!=world?.worldId || level!=visibleLevel)
-            {Clear();worldId=world?.worldId;level=visibleLevel;}
+            if(!SameContext(world,visibleLevel))
+            {Clear();worldId=world?.worldId;branchId=world?.branchId;level=visibleLevel;}
             if(world==null || visibleLevel==null) {Clear();return;}
             bool publish=canPublishArtwork?.Invoke()!=false;
             var selected=world.doors.Where(d=>d.level==visibleLevel).ToArray();
@@ -134,6 +142,7 @@ namespace Remains.Presentation
                 }
                 if(exists && door.revision>entry.revision)
                 {
+                    if(!entry.destroyed && door.Destroyed) Shattered?.Invoke(door);
                     bool transition=entry.destroyed!=door.Destroyed || entry.open!=door.open;
                     var clip=!entry.destroyed && door.Destroyed?entry.view.Definition.DestroySound:
                         !door.Destroyed && door.open!=entry.open?(door.open?entry.view.Definition.OpenSound:entry.view.Definition.CloseSound):null;

@@ -37,7 +37,11 @@ namespace Remains.Editor
             catch (Exception exception) { Debug.LogError($"Импорт исходного контента не выполнен: {exception}"); EditorApplication.Exit(1); }
         }
 
-        public static ExportedContentCatalog InstallPackage()
+        public static ExportedContentCatalog InstallPackage()=>InstallPackage(false);
+
+        public static void AppendMissingUnits()=>InstallPackage(true);
+
+        static ExportedContentCatalog InstallPackage(bool appendUnits)
         {
             string package = ContentPackage.Directory;
             string catalogFile = Path.Combine(package, "catalog.json");
@@ -53,6 +57,13 @@ namespace Remains.Editor
             var unitIds = CreatureSources.FactoryUnitIds(source);
             var definitions = Rows(source["definitions"]).Where(row => new[] { "weapon", "weapon1", "item" }.Contains((string)row["category"]) ||
                 (string)row["category"] == "unit" && unitIds.Contains((string)row["id"])).ToArray();
+            if(appendUnits)
+            {
+                if(existing==null || existing.sourceHash!=catalogHash)throw new InvalidDataException("Для дополнения существ требуется тот же пакет.");
+                var installed=existing.items.Select(e=>e.key).ToHashSet(StringComparer.Ordinal);
+                definitions=definitions.Where(row=>IsUnit(row) && !installed.Contains("unit:"+Required(row,"id"))).ToArray();
+                if(definitions.Length==0)return existing;
+            }
             var skippedAppearances = new List<string>();
             foreach (var row in definitions.Where(IsUnit))
             {
@@ -66,9 +77,9 @@ namespace Remains.Editor
             var resourceMap = Rows(source["resources"]).ToDictionary(row => Required(row, "id"), StringComparer.Ordinal);
             var selected = new HashSet<string>(StringComparer.Ordinal);
             foreach (var definition in definitions) CollectBindings(definition, selected);
-            foreach (var resource in resourceMap.Values)
+            if(!appendUnits) foreach (var resource in resourceMap.Values)
                 if ((string)resource["kind"] == "sound" && Strings(resource["names"]).Any(name => CreatureSources.Sounds.Contains(name) || PlayerSounds.Contains(name))) selected.Add((string)resource["id"]);
-            foreach (var weapon in Rows(source["weapons"]))
+            if(!appendUnits) foreach (var weapon in Rows(source["weapons"]))
                 foreach (var grade in Rows(weapon["grades"])) CollectBindings(grade, selected);
             var pending = new Queue<string>(selected);
             while (pending.Count > 0)
@@ -81,6 +92,7 @@ namespace Remains.Editor
                     if (resourceMap.ContainsKey(key) && selected.Add(key)) pending.Enqueue(key);
                 }
             }
+            if(appendUnits)selected.ExceptWith(existing.resources.Select(r=>r.id));
             var issues = new List<string>();
             var prepared = new Dictionary<string, PreparedFile>(StringComparer.Ordinal);
             var framesByResource = new Dictionary<string, PreparedFile[]>(StringComparer.Ordinal);
@@ -138,6 +150,11 @@ namespace Remains.Editor
             }).ToArray();
             Directory.CreateDirectory(Path.GetDirectoryName(CatalogPath));
             var catalog = existing != null ? existing : ScriptableObject.CreateInstance<ExportedContentCatalog>();
+            if(appendUnits)
+            {
+                importedItems=existing.items.Concat(importedItems).ToArray();
+                importedResources=existing.resources.Concat(importedResources).ToArray();
+            }
             catalog.Configure(catalogHash, importedItems, importedResources, source["weapons"].ToString(Formatting.None), source["weaponAttachments"].ToString(Formatting.None));
             if (existing == null) AssetDatabase.CreateAsset(catalog, CatalogPath);
             EditorUtility.SetDirty(catalog);

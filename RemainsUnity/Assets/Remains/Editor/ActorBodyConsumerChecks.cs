@@ -301,7 +301,8 @@ namespace Remains.Editor
                 geometry=new SimulationGeometry(_=>room);geometry.Reconcile(world);
                 var camera=root.AddComponent<Camera>();var playback=root.AddComponent<GameplayAudio>();
                 playback.Initialize(session,new WeaponReloadController(session),camera);
-                var audio=root.AddComponent<MovementAudio>();audio.Initialize(session,geometry,playback);
+                var frames=new ActorFrameIndex();frames.Reconcile(world);
+                var audio=root.AddComponent<MovementAudio>();audio.Initialize(session,geometry,playback,frames);
                 var step=typeof(MovementAudio).GetMethod("LateUpdate",hidden);
                 typeof(MovementAudio).GetMethod("Reconcile",hidden).Invoke(audio,null);step.Invoke(audio,null);
                 actor.poseTime=.18f;step.Invoke(audio,null);

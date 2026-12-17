@@ -16,6 +16,7 @@ MonoBehaviour:
     id: spear
     damageType: blade
     damage: 6
+    wallBlockDamage: 10
     speedDamage: 4
     maxSpeedDamage: 70
     range: 1.65
@@ -82,7 +83,7 @@ MonoBehaviour:
       rest: 1
     holdingArea:
       version: 1
-      radius: 1.65
+      radius: 2.8
       climbingRadius: 1.65
     stopAtFirstActor: 0
     stopAtTerrain: 1

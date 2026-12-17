@@ -19,7 +19,7 @@ namespace Remains.Editor
         }
         public static void Repair()
         {
-            string[] ids=FirearmAuthoring.PlainGrenades.Concat(FirearmAuthoring.FireGrenades).ToArray();
+            string[] ids=FirearmAuthoring.PlainGrenades.Concat(FirearmAuthoring.FireGrenades).Concat(FirearmAuthoring.CraftedGrenades).ToArray();
             foreach(string id in ids)
             {
                 string path=Folder+"grenade-"+id+"-flight.prefab";

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Remains.Content;
 using Remains.Domain;
+using Remains.Gameplay;
 using UnityEngine;
 
 namespace Remains.Editor
@@ -21,7 +22,50 @@ namespace Remains.Editor
                 Mathf.Approximately(ceiling.height,.4f) && ceiling.bottomAnchored,"потолочные шипы из AllData (att 2, урон 15, sY 20, floor)");
             CheckRules(spikes,ceiling);
             CheckFactory();
+            CheckFrame();
             Debug.Log("Шипы: PASS — каталог оригинала, расстановка seed104, падение/подъём, исключения, броня, длительность неуязвимости.");
+        }
+
+        private static void CheckFrame()
+        {
+            var world=new WorldState();
+            var host=new ActorState {id="host",player=true,connected=true,owner="h"};
+            var guest=new ActorState {id="guest",player=true,connected=true,owner="g",x=200};
+            var npc=new ActorState {id="npc",owner="h",x=100,vy=-6};
+            world.actors.AddRange(new[]{host,guest,npc});
+            var index=new ActorFrameIndex();
+            var activity=new ActorActivity();
+            int Candidates(float width)
+            {
+                activity.Refresh(world,index.Players);
+                var view=new Rect(-5,-10,width,20);
+                activity.SetVisibleArea(host.level,view);
+                index.Select(activity,host.level,view);
+                int hits=0;
+                for(int slot=0;slot<index.Frame.Count;slot++)
+                    if(SpikeController.NeedsContact(index.CurrentAt(slot),activity,"h"))hits++;
+                return hits;
+            }
+            index.Reconcile(world);
+            Require(Candidates(120)==0 && index.Frame.Contains(npc),"камера активировала замершего NPC");
+            guest.x=100;
+            Require(Candidates(30)==1,"приближение гостя не пробудило NPC");
+            int visits=index.Visited;
+            for(int batch=0;batch<2;batch++)
+            {
+                for(int i=0;i<1000;i++)
+                    world.actors.Add(new ActorState {id="sleep"+world.actors.Count,owner="h",x=400,vy=-6});
+                index.Reconcile(world);
+                for(int step=0;step<60;step++)
+                    Require(Candidates(30)==1 && index.Visited==visits && index.Frame.Count==3,"дальние NPC увеличили выборку");
+            }
+            var other=npc.Copy();other.owner="g";world.actors[2]=other;
+            index.Reconcile(world,new[]{"actors:npc"});
+            Require(!SpikeController.NeedsContact(index.CurrentAt(2),activity,"h") &&
+                SpikeController.NeedsContact(index.CurrentAt(2),activity,"g"),"смена владельца между выборкой и контактом");
+            guest.x=200;
+            Require(Candidates(30)==0 && !index.Frame.Contains(other),"NPC не уснул после ухода гостя");
+            Debug.Log($"TD-36 PASS: шипы, один завод, 0/1000/2000 спящих, посещений {visits}, три актёра в кадре.");
         }
 
         private static void CheckRules(SpikeDefinition spikes,SpikeDefinition ceiling)

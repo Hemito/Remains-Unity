@@ -6,6 +6,7 @@ sampler2D _WorldLightMap;
 sampler2D _BackgroundLightMap;
 float4 _WorldLightBounds;
 float _WorldLightEnabled;
+float _RemainsInfrared;
 
 float2 RemainsWorldLightUV(float2 world)
 {
@@ -46,6 +47,8 @@ fixed3 RemainsWorldLight(float2 lightUV,float2 radianceUV,float background,float
         fixed3 sampled=lerp(tex2D(_WorldLightMap,lightUV).rgb,tex2D(_BackgroundLightMap,lightUV).rgb,background);
         light=lerp(fixed3(1,1,1),sampled,_WorldLightEnabled);
     }
+    // The local observer's filter never changes the radiance sampled by NPCs.
+    light.r+=min(max(0.0,1.0-light.r),_RemainsInfrared*(100.0/255.0));
     return lerp(light,fixed3(1,1,1),emission);
 }
 #endif

@@ -41,30 +41,35 @@ namespace Remains.RoomFormat
                 if (s.Slope == 0 && !s.OneWay)
                     for (int i = 0; i < s.Cells; i++) heights[s.CellX + i, s.CellY] = s.Height;
 
-            bool Inside(int x, int y) => x >= 0 && y >= 0 && x < width && y < height;
-            bool Wall(int x, int y) => !Inside(x, y) || heights[x, y] != null;
-            bool Full(int x, int y) => !Inside(x, y) || heights[x, y] is double h && h >= cell - 1e-9;
-
             var edges = new WallEdge[width, height];
             for (int x = 0; x < width; x++)
                 for (int y = 0; y < height; y++)
-                {
-                    if (heights[x, y] is not double h) continue;
-                    bool full = h >= cell - 1e-9;
-                    var open = WallOpen.None;
-                    if (!full || !Wall(x, y + 1)) open |= WallOpen.Top;
-                    if (!Wall(x + 1, y)) open |= WallOpen.Right;
-                    if (!Full(x, y - 1)) open |= WallOpen.Bottom;
-                    if (!Wall(x - 1, y)) open |= WallOpen.Left;
-                    bool top = (open & WallOpen.Top) == 0, bottom = (open & WallOpen.Bottom) == 0;
-                    bool left = (open & WallOpen.Left) == 0, right = (open & WallOpen.Right) == 0;
-                    if (top && left && !Wall(x - 1, y + 1)) open |= WallOpen.TopLeft;
-                    if (top && right && !Wall(x + 1, y + 1)) open |= WallOpen.TopRight;
-                    if (bottom && right && !Wall(x + 1, y - 1)) open |= WallOpen.BottomRight;
-                    if (bottom && left && !Wall(x - 1, y - 1)) open |= WallOpen.BottomLeft;
-                    edges[x, y] = new WallEdge { Wall = true, Open = open, Height = h };
-                }
+                    if(heights[x,y] is double h)edges[x,y]=new WallEdge {Wall=true,Height=h};
+            for (int x = 0; x < width; x++)
+                for (int y = 0; y < height; y++)Refresh(edges,x,y,cell);
             return edges;
+        }
+
+        public static void Refresh(WallEdge[,] edges,int x,int y,double cell)
+        {
+            if(!edges[x,y].Wall)return;
+            double h=edges[x,y].Height;
+            bool Inside(int i,int j)=>i>=0 && j>=0 && i<edges.GetLength(0) && j<edges.GetLength(1);
+            bool Wall(int i,int j)=>!Inside(i,j) || edges[i,j].Wall;
+            bool Full(int i,int j)=>!Inside(i,j) || edges[i,j].Height>=cell-1e-9;
+            bool full = h >= cell - 1e-9;
+            var open = WallOpen.None;
+            if (!full || !Wall(x, y + 1)) open |= WallOpen.Top;
+            if (!Wall(x + 1, y)) open |= WallOpen.Right;
+            if (!Full(x, y - 1)) open |= WallOpen.Bottom;
+            if (!Wall(x - 1, y)) open |= WallOpen.Left;
+            bool top = (open & WallOpen.Top) == 0, bottom = (open & WallOpen.Bottom) == 0;
+            bool left = (open & WallOpen.Left) == 0, right = (open & WallOpen.Right) == 0;
+            if (top && left && !Wall(x - 1, y + 1)) open |= WallOpen.TopLeft;
+            if (top && right && !Wall(x + 1, y + 1)) open |= WallOpen.TopRight;
+            if (bottom && right && !Wall(x + 1, y - 1)) open |= WallOpen.BottomRight;
+            if (bottom && left && !Wall(x - 1, y - 1)) open |= WallOpen.BottomLeft;
+            edges[x,y].Open=open;
         }
 
         public static List<ShadowRect> Build(RoomGeometry geometry)

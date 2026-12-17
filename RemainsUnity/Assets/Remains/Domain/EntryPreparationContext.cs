@@ -57,7 +57,9 @@ namespace Remains.Domain
             // Body health/pose and clocks are intentionally absent. Room bindings (including
             // unknown extensions) and exact finite door states decide the warm-room identity.
             return RecoverySnapshot.Fingerprint(StateJson.ToJson(new GeometryIdentity {
-                world=world.worldId,level=level,definition=definition,rooms=world.rooms,factories=world.factories,doors=doors}));
+                world=world.worldId,level=level,definition=definition,rooms=world.rooms,factories=world.factories,doors=doors,
+                intactBlocks=world.wallBlocks.Where(block=>block.level==level && (TerrainDurability.Position(block,out _)?block.Destroyed:!block.Destroyed))
+                    .Select(block=>block.id).OrderBy(id=>id,StringComparer.Ordinal).ToArray()}));
         }
         private sealed class GeometryIdentity
         {
@@ -65,6 +67,7 @@ namespace Remains.Domain
             public System.Collections.Generic.List<WorldRoom> rooms;
             public System.Collections.Generic.List<WorldFactory> factories;
             public DoorState[] doors;
+            public string[] intactBlocks;
         }
         public static WorldState NarrowView(WorldState detachedWorld,string actorId,string level)
         {
@@ -72,6 +75,7 @@ namespace Remains.Domain
             var actor=detachedWorld.Find(actorId)??throw new InvalidDataException("Подготовка входа: нет preview actor "+actorId);
             detachedWorld.actors=new() {actor};
             detachedWorld.doors=detachedWorld.doors.Where(door=>door.level==level).ToList();
+            detachedWorld.wallBlocks=detachedWorld.wallBlocks.Where(block=>block.level==level).ToList();
             detachedWorld.movingPlatforms=detachedWorld.movingPlatforms.Where(platform=>platform.level==level).ToList();
             detachedWorld.mechanismButtons=detachedWorld.mechanismButtons.Where(button=>button.level==level).ToList();
             detachedWorld.props.Clear();detachedWorld.containers.Clear();detachedWorld.container=null;

@@ -14,6 +14,7 @@ namespace Remains.Domain
         // An empty list is the explicit schema-1 contract of existing prototype saves.
         public static string Definition(WorldState world,string level)
         {
+            level=WorldFactories.ParentLevel(level);
             string result=null;var levels=new HashSet<string>(StringComparer.Ordinal);
             if(world!=null)
             {

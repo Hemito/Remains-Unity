@@ -35,7 +35,7 @@ namespace Remains.Editor
                 FactoryPreparation.Create(world,AssetDatabase.LoadAssetAtPath<FactoryCatalogAsset>(FactoryCatalogAuthoring.AssetPath),0);
                 FactoryContentSources.Prepare(world,"factory:0");
                 var authoring=RoomAuthoring.Load("factory:0",world);
-                DoorContentInstaller.Apply(world,RoomDoorContent.Read(authoring,"factory:0"));
+                Remains.Editor.RegionWallChecks.InstallObstacles(world,authoring,"factory:0");
                 var room=authoring.CreateLayout(false);
                 visual=AuthoredRoomVisual.Create("factory:0",room,world);
                 var view=visual.GetComponent<FactoryLevelView>();

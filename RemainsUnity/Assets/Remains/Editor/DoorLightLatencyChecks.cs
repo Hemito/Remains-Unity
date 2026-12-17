@@ -96,7 +96,7 @@ namespace Remains.Editor
                 var source=RoomAuthoring.Load("factory:0",world);
                 RoomContentInstaller.Apply(world,RoomContentBatch.Read(source,"factory:0"));
                 Require(world.containers.Count>1000 && world.actors.Count>200,"Для замера требуется полный завод со всеми контейнерами и NPC.");
-                DoorContentInstaller.Apply(world,RoomDoorContent.Read(source,"factory:0"));
+                Remains.Editor.RegionWallChecks.InstallObstacles(world,source,"factory:0");
                 var room=source.CreateLayout(false);
                 visual=AuthoredRoomVisual.Create("factory:0",room,world);
                 var view=visual.GetComponent<FactoryLevelView>();

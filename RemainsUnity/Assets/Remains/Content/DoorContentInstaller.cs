@@ -8,6 +8,38 @@ namespace Remains.Content
 {
     public static class DoorContentInstaller
     {
+        public static void RestoreUnusedSkillLocks(WorldState world,IEnumerable<DoorLayout> layouts,Action preserveSource)
+        {
+            var changes=new List<(DoorState door,DoorSkillLock skillLock)>();
+            foreach(var layout in layouts)
+            {
+                if(layout==null) continue;
+                foreach(var authored in layout.doors)
+                {
+                    if(!authored.Locked) continue;
+                    var saved=world.FindDoor(authored.id);
+                    if(saved==null || saved.skillLock!=null || saved.revision!=0 || saved.open || !saved.CanInteract) continue;
+                    if(saved.level!=authored.level || saved.definition!=authored.definition || saved.Bounds!=authored.Bounds)
+                    {
+                        UnityEngine.Debug.LogWarning($"Замок не установлен: исходная дверь отличается от сохранённой, world={world.worldId}, door={saved.id}.");
+                        continue;
+                    }
+                    authored.Validate();
+                    changes.Add((saved,StateJson.Copy(authored.skillLock)));
+                }
+            }
+            if(changes.Count==0) return;
+            if(world.revision==long.MaxValue) throw new InvalidOperationException("Исчерпан счётчик мира при восстановлении замков дверей.");
+            preserveSource?.Invoke();
+            foreach(var change in changes)
+            {
+                change.door.skillLock=change.skillLock;
+                change.door.revision++;
+                WorldChanges.Mark(world,change.door);
+            }
+            world.revision++;
+        }
+
         public static bool NeedsInstall(WorldState world,DoorLayout layout)=>layout!=null && !world.contentPatches.Contains(layout.patch);
         public static bool Apply(WorldState world,DoorLayout layout)
         {

@@ -25,7 +25,10 @@ namespace Remains.Presentation
             if(transient) registeredWorld=orders.RegisterTransient(kind,id,effectLevel,kind==WorldVisualKind.Effect?WorldVisualCategory.Effect:WorldVisualCategory.OrdinaryObject);
             try {orders.GetOrder(kind,id);} // Missing registration is a data error, never a default layer.
             catch {if(transient) orders.ReleaseTransient(kind,id,registeredWorld);throw;}
-            Orders=orders;Orders.Changed+=Apply;Apply();
+            Orders=orders;
+            if(Kind==WorldVisualKind.Effect) Orders.Changed+=Apply;
+            else Orders.NonEffectChanged+=Apply;
+            Apply();
         }
         private void Apply()
         {
@@ -37,8 +40,16 @@ namespace Remains.Presentation
             if(group!=null) {group.sortingLayerID=0;group.sortingOrder=order;}
             else {artwork.sortingLayerID=0;artwork.sortingOrder=order;}
         }
-        private void OnDestroy()
-        {if(Orders==null) return;Orders.Changed-=Apply;if(transient) Orders.ReleaseTransient(Kind,Id,registeredWorld);}
+        private void OnDestroy()=>Unbind();
+        internal void Unbind()
+        {
+            if(Orders==null) return;
+            if(Kind==WorldVisualKind.Effect) Orders.Changed-=Apply;
+            else Orders.NonEffectChanged-=Apply;
+            var previous=Orders;
+            Orders=null;previousOrder=null;
+            if(transient) previous.ReleaseTransient(Kind,Id,registeredWorld);
+        }
     }
 
     public static class RenderSorting

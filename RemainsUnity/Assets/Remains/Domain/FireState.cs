@@ -115,6 +115,13 @@ namespace Remains.Domain
 
         // Host: a fire grenade or bottle at the end of its flight becomes a fire — droplets from where it broke (with the
         // velocity it hit with), from where it burst (radial), or a torch where an unbroken bottle lies.
+        // Unit.damage → addEffect("burning", dopDamage): the longer and the stronger of the old and the new burning.
+        public static void IgniteActor(ActorState actor,double now,float seconds,float amount)
+        {
+            if(actor.burnLevel!=actor.level || actor.burnUntil<=now) {actor.burnLevel=actor.level;actor.burnNext=now+1;actor.burnDamage=0;}
+            actor.burnUntil=Math.Max(actor.burnUntil,now+seconds);actor.burnDamage=Math.Max(actor.burnDamage,amount);
+            actor.revision++;
+        }
         public static FireState Ignite(WorldState world,GrenadeState grenade,double now)
             =>Ignite(world,grenade,now,null);
 
@@ -206,19 +213,16 @@ namespace Remains.Domain
             Vector2 limits=default;
             for(float t=0;t<MaxFlight;t+=DropletStep)
             {
-                var delta=velocity*DropletStep+Vector2.down*(.5f*DropletGravity*DropletStep*DropletStep);
-                velocity+=Vector2.down*DropletGravity*DropletStep;
-                var expected=position+delta;
-                var moved=ActorTerrainMotion.Move(room,Droplet,position,delta,false,bodyTops:false);
-                // Compared with the expected point, not by subtracting: at factory coordinates rounding would read as a hit.
-                bool blockedX=Mathf.Abs(moved.x-expected.x)>.00001f,blockedY=Mathf.Abs(moved.y-expected.y)>.00001f;
+                var delta=BodyMotion.Ballistic(ref velocity,DropletGravity,DropletStep);
+                var sweep=BodyMotion.Sweep(room,Droplet,position,delta,false,false,.00001f);
+                var moved=sweep.Feet;
+                bool blockedX=sweep.BlockedX,blockedY=sweep.BlockedY;
                 steps++;
                 if(attachSides && TryAttach(room,position,moved,delta,blockedX,blockedY,out var impact,out attachment,out limits))
                 {position=impact;landed=true;break;}
                 position=moved;
                 if(!attachSides && blockedY && velocity.y<0) {landed=true;break;}
-                if(blockedX) velocity.x=0;
-                if(blockedY) velocity.y=0;
+                velocity=sweep.StopBlocked(velocity);
                 if(blockedX || blockedY) segments.Add(new FireFlightSegment(steps,position,velocity));
                 if(position.y<room.bottom-1) break;
             }

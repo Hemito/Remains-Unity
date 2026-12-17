@@ -12,6 +12,8 @@ namespace Remains.Domain
     public sealed class FactoryEnemyScaleState : ExtensibleState
     {
         public int version,seed,floor,enemyLevel,rolledChampion;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool trialHero;
         public string placement,kind;
         public float baseHealth,maxHealth;
     }
@@ -31,7 +33,17 @@ namespace Remains.Domain
         public static float MineDamageFactor(int level)=>1+.1f*Math.Max(0,Nonnegative(level)-10);
         private static int Nonnegative(int value)=>value>=0?value:throw new InvalidOperationException("Отрицательный уровень противника: "+value);
 
-        public static FactoryEnemyScaleState Roll(int seed,string placement,int floor,string kind,float baseHealth)
+        // A placement ID starts with its parent level, including in trial and back rooms.
+        public static double Difficulty(string levelOrPlacement,int floor,double plantBase=0,double plantStep=.5)
+        {
+            if(levelOrPlacement==WorldFactories.Sewer || levelOrPlacement?.StartsWith(WorldFactories.Sewer+":",StringComparison.Ordinal)==true)
+                return 10+floor*2.5;
+            if(levelOrPlacement==WorldFactories.Stable || levelOrPlacement?.StartsWith(WorldFactories.Stable+":",StringComparison.Ordinal)==true)
+                return 12+floor;
+            return plantBase+floor*plantStep;
+        }
+
+        public static FactoryEnemyScaleState Roll(int seed,string placement,int floor,string kind,float baseHealth,int? fixedChampion=null)
         {
             if(string.IsNullOrWhiteSpace(placement) || floor<0 || floor>20 ||
                 kind!=Unit && kind!=Trap && kind!=Mine && kind!=Charge && kind!=Turret || !float.IsFinite(baseHealth) || baseHealth<0)
@@ -41,17 +53,19 @@ namespace Remains.Domain
                 hash=unchecked((hash^value)*1099511628211UL);
             var random=new LayoutRandom(hash);
             // Location.enemyLevel is int: the half-floor locDif is truncated before level jitter.
-            double difficulty=floor/2.0;int level=floor/2;
-            int champion=random.Unit()<Math.Min(.05,difficulty/100+.02)?random.Range(4)+1:0;
+            double difficulty=Difficulty(placement,floor);int level=(int)difficulty;
+            if(fixedChampion.HasValue && fixedChampion!=0 && fixedChampion!=1)
+                throw new InvalidOperationException($"Неизвестный герой испытания {placement}: {fixedChampion}.");
+            int champion=fixedChampion??(random.Unit()<Math.Min(.05,difficulty/100+.02)?random.Range(4)+1:0);
             if(champion==0) level=(int)Math.Floor(level*(1.1-random.Unit()*.4)+.5); // AS Math.round for nonnegative values.
             return new FactoryEnemyScaleState {version=Version,seed=seed,placement=placement,floor=floor,enemyLevel=level,
-                rolledChampion=champion,kind=kind,baseHealth=baseHealth,maxHealth=baseHealth*(kind==Turret?TurretHealthFactor(level):kind==Unit || kind==Trap?HealthFactor(level):1)};
+                trialHero=fixedChampion==1,rolledChampion=champion,kind=kind,baseHealth=baseHealth,maxHealth=baseHealth*(fixedChampion==1?2.5f:1)*(kind==Turret?TurretHealthFactor(level):kind==Unit || kind==Trap?HealthFactor(level):1)};
         }
         public static void Validate(FactoryEnemyScaleState state)
         {
             if(state==null) return; // Explicit legacy absence means unscaled, until content migration.
-            if(state.version<1 || state.version>Version || state.floor<0 || state.floor>20 || state.enemyLevel<0 || state.enemyLevel>11 ||
-                state.rolledChampion<0 || state.rolledChampion>4 || string.IsNullOrWhiteSpace(state.placement) ||
+            if(state.version<1 || state.version>Version || state.floor<0 || state.floor>20 || state.enemyLevel<0 || state.enemyLevel>Math.Floor(Difficulty(state.placement,20)*1.1+.5) ||
+                state.trialHero && state.rolledChampion!=1 || state.rolledChampion<0 || state.rolledChampion>4 || string.IsNullOrWhiteSpace(state.placement) ||
                 state.kind!=Unit && state.kind!=Trap && state.kind!=Mine && state.kind!=Charge && state.kind!=Turret ||
                 state.version==1 && state.kind==Turret ||
                 !float.IsFinite(state.baseHealth) || state.baseHealth<0 || !float.IsFinite(state.maxHealth) || state.maxHealth<0)
@@ -70,7 +84,7 @@ namespace Remains.Domain
             float factor=expectedKind==Turret?TurretHealthFactor(state.enemyLevel):expectedKind==Unit || expectedKind==Trap?HealthFactor(state.enemyLevel):1;
             // The saved instance owns its original baseline. A content rebalance changes new spawns,
             // not an existing world's wounds or maximum health without an explicit migration.
-            float maximum=state.baseHealth*factor;
+            float maximum=state.baseHealth*factor*(state.trialHero?2.5f:1);
             // Tolerance covers persisted float round trips, not an internally inconsistent profile.
             bool Near(float a,float b)=>Mathf.Abs(a-b)<=.0001f*Mathf.Max(1,Mathf.Abs(b));
             if(state.seed!=seed || state.placement!=placement || state.floor!=floor || state.kind!=expectedKind ||
@@ -85,10 +99,10 @@ namespace Remains.Domain
             if(state==null) return 1;
             if(state.kind==Mine) return MineDamageFactor(state.enemyLevel);
             if(state.kind==Charge) return 1; // UnitDamager.setLevel does not scale fixed tip3 explosion or health.
-            if(state.kind==Turret) return TurretDamageFactor(state.enemyLevel); // UnitTurret overrides Unit.setLevel, including ranged weapon damage.
-            if(NpcNaturalAttack.IsNatural(attack) || state.kind==Trap) return NaturalDamageFactor(state.enemyLevel);
+            if(state.kind==Turret) return TurretDamageFactor(state.enemyLevel)*(state.trialHero?1.5f:1); // UnitTurret overrides Unit.setLevel, including ranged weapon damage.
+            if(NpcNaturalAttack.IsNatural(attack) || state.kind==Trap) return NaturalDamageFactor(state.enemyLevel)*(state.trialHero?1.8f:1);
             // Unit.setLevel scales currentWeapon.damage only for original tip=0 melee.
-            return WeaponCatalog.Get(attack.weapon).meleeMotion!=null?NaturalDamageFactor(state.enemyLevel):1;
+            return (WeaponCatalog.Get(attack.weapon).meleeMotion!=null?NaturalDamageFactor(state.enemyLevel):1)*(state.trialHero?1.5f:1);
         }
         public static FactoryEnemyScaleState Capture(FactoryEnemyScaleState source)=>source==null?null:StateJson.Copy(source);
         public static FactoryEnemyScaleState UpgradeTurret(FactoryEnemyScaleState source)
@@ -114,7 +128,7 @@ namespace Remains.Domain
             result.maxHealth=result.baseHealth*HealthFactor(result.enemyLevel);return result;
         }
         public static bool Same(FactoryEnemyScaleState a,FactoryEnemyScaleState b)=>a==null || b==null?a==null && b==null:
-            a.version==b.version && a.seed==b.seed && a.floor==b.floor && a.enemyLevel==b.enemyLevel && a.rolledChampion==b.rolledChampion &&
+            a.version==b.version && a.seed==b.seed && a.floor==b.floor && a.enemyLevel==b.enemyLevel && a.rolledChampion==b.rolledChampion && a.trialHero==b.trialHero &&
             a.placement==b.placement && a.kind==b.kind && a.baseHealth==b.baseHealth && a.maxHealth==b.maxHealth;
         // Only at launch/current-source validation. In-flight receipts compare the accepted launch instead.
         public static void ValidateCaptured(AttackEvent attack,ActorState source)
@@ -129,10 +143,18 @@ namespace Remains.Domain
             string prefix=level+":";
             if(id==null || level==null || !id.StartsWith(prefix,StringComparison.Ordinal))
                 throw new InvalidOperationException("ID противника не принадлежит заводу: "+id);
+            string parent=WorldFactories.ParentLevel(level);
+            var (width,depth)=WorldFactories.Dimensions(WorldFactories.IsRegion(parent)?parent:"plant");
             int end=id.IndexOf(':',prefix.Length),comma=id.IndexOf(',',prefix.Length);
             if(end<0 || comma<0 || comma>end || !int.TryParse(id.Substring(prefix.Length,comma-prefix.Length),NumberStyles.None,CultureInfo.InvariantCulture,out int column) ||
-                !int.TryParse(id.Substring(comma+1,end-comma-1),NumberStyles.None,CultureInfo.InvariantCulture,out int floor) || column<0 || column>3 || floor<0 || floor>20)
-                throw new InvalidOperationException("ID противника не содержит клетку мегазавода 4×21: "+id);
+                !int.TryParse(id.Substring(comma+1,end-comma-1),NumberStyles.None,CultureInfo.InvariantCulture,out int floor) || column<0 || column>=width || floor<0 || floor>=depth)
+                throw new InvalidOperationException($"ID противника не содержит клетку уровня {width}×{depth}: "+id);
+            if(parent!=level)
+            {
+                int separator=level.LastIndexOf(',');
+                if(separator<parent.Length || !int.TryParse(level.Substring(separator+1),NumberStyles.None,CultureInfo.InvariantCulture,out floor) || floor>=depth)
+                    throw new InvalidOperationException("Не задан ряд входа в подлокацию: "+level);
+            }
             return floor;
         }
     }

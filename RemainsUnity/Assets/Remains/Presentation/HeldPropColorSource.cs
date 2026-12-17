@@ -31,7 +31,7 @@ namespace Remains.Presentation
         {
             RebuildHolders(world);
             var key=new System.Text.StringBuilder(WorldId);
-            foreach(var pair in holders) key.Append('|').Append(pair.Key).Append(':').Append(pair.Value.actor.id).Append(':').Append(pair.Value.magic).Append(':').Append(pair.Value.rejection);
+            foreach(var pair in holders) key.Append('|').Append(pair.Key).Append(':').Append(pair.Value.actor.id).Append(':').Append(pair.Value.actor.level).Append(':').Append(pair.Value.magic).Append(':').Append(pair.Value.rejection);
             string next=key.ToString();
             if(next!=signature) {signature=next;Revision++;}
         }

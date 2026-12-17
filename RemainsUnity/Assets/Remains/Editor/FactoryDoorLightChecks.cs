@@ -16,6 +16,50 @@ namespace Remains.Editor
 {
     public static class FactoryDoorLightChecks
     {
+        public static void RunHubPartitionBatch()
+        {
+            GameObject visual=null;
+            bool previousProbe=RoomAuthoring.PartitionProbeEnabled;
+            RoomAuthoring.PartitionProbeEnabled=true;
+            int exit=0;
+            try
+            {
+                var world=new WorldState();
+                var source=RoomAuthoring.Load("hub");
+                RoomContentInstaller.Apply(world,new RoomContentBatch {wallBlocks=WallBlockLayout.Read(source,"hub")});
+                var room=source.CreateLayout(false);
+                visual=AuthoredRoomVisual.Create("hub",room,world);
+                var view=visual.GetComponent<FactoryLevelView>();
+                var lower=room.wallBlocks.Single(block=>block.id=="range-lower-block");
+                string lowerId=lower.WorldId("hub");
+                string upperId=room.wallBlocks.Single(block=>block.id=="range-upper-block").WorldId("hub");
+                var center=new Vector2(lower.x,lower.y+1);
+                view.Synchronize(room,world,1);
+                view.Focus(center);
+                view.SetViewArea(new Rect(center.x-6,center.y-4,12,8));
+                view.RenderMuzzleFlashes(null,null,null);
+                var bounds=new Rect(lower.x,lower.y,lower.width,lower.height);
+                var before=ReadAlpha(view.Light,bounds);
+                if(!view.IsWallBlockVisible(lowerId) || !view.IsWallBlockVisible(upperId) || before<=0)
+                    throw new InvalidOperationException("Перегородка тира не видна или не поглощает свет.");
+                world.wallBlocks.Single(block=>block.id==lowerId).ApplyContact("art-check",12);
+                view.Synchronize(room,world,2);
+                view.RenderMuzzleFlashes(null,null,null);
+                var after=ReadAlpha(view.Light,bounds);
+                if(view.IsWallBlockVisible(lowerId) || !view.IsWallBlockVisible(upperId) || before<=after ||
+                    view.PresentedDoorRevision!=2)
+                    throw new InvalidOperationException($"Тир: изображение или свет не обновились, поглощение {before}/{after}.");
+                Debug.Log($"Перегородка хаба: PASS, поглощение {before:F2} → {after:F2}, сосед виден.");
+            }
+            catch(Exception error) {Debug.LogException(error);exit=1;}
+            finally
+            {
+                RoomAuthoring.PartitionProbeEnabled=previousProbe;
+                if(visual!=null) UnityEngine.Object.DestroyImmediate(visual);
+                EditorApplication.Exit(exit);
+            }
+        }
+
         public static void RunBatch()
         {
             try {Run();EditorApplication.Exit(0);}
@@ -33,7 +77,7 @@ namespace Remains.Editor
                 FactoryPreparation.Create(world,catalog,0);
                 FactoryContentSources.Prepare(world,"factory:0");
                 var source=RoomAuthoring.Load("factory:0",world);
-                DoorContentInstaller.Apply(world,RoomDoorContent.Read(source,"factory:0"));
+                Remains.Editor.RegionWallChecks.InstallObstacles(world,source,"factory:0");
                 var room=source.CreateLayout(false);
                 visual=AuthoredRoomVisual.Create("factory:0",room,world);
                 var view=visual.GetComponent<FactoryLevelView>();
@@ -64,6 +108,27 @@ namespace Remains.Editor
                 }
                 hatch.open=initial;
                 if(!(closedAlpha>openAlpha)) throw new InvalidOperationException("Открытый люк не убрал свою альфу препятствия из сцены света.");
+                var block = new RoomWallBlock { id="lighting-check", x=room.spawnX, y=room.spawnY+.4f,
+                    width=.4f, height=.8f, maxHealth=6, texture="texture:tStConcrete" };
+                var state = new WallBlockState { id=block.WorldId(room.id), level=room.id, maxHealth=6, health=6 };
+                room.wallBlocks=room.wallBlocks.Concat(new[]{block}).ToArray();
+                world.wallBlocks.Add(state);
+                var bounds=new Rect(block.x,block.y,block.width,block.height);
+                view.Synchronize(room,world,6);
+                double intact=ReadAlpha(light,bounds);
+                if(view.IsWallBlockVisible(state.id)) throw new InvalidOperationException("Блок виден до публикации света.");
+                view.RenderMuzzleFlashes(null,null,null);
+                if(!view.IsWallBlockVisible(state.id)) throw new InvalidOperationException("Целый блок не появился после публикации света.");
+                var sceneRevision=light.Scene.Revision;
+                state.ApplyContact("light-check",6);
+                view.Synchronize(room,world,7);
+                double destroyed=ReadAlpha(light,bounds);
+                if(!view.IsWallBlockVisible(state.id)) throw new InvalidOperationException("Блок исчез до публикации света.");
+                view.RenderMuzzleFlashes(null,null,null);
+                if(intact<=destroyed || light.Scene.Revision!=sceneRevision+1 ||
+                    !ReferenceEquals(view.Light,light) || view.PresentedDoorRevision!=7 || view.IsWallBlockVisible(state.id))
+                    throw new InvalidOperationException($"Блок не убрал поглощение локально: id={state.id}, альфа={intact}/{destroyed}.");
+                Debug.Log($"Разрушаемый блок: PASS — поглощение {intact:F2} → {destroyed:F2}, один существующий свет завода.");
                 Debug.Log("FactoryDoorLightChecks: PASS — один свет уровня, никаких повторных чтений форм, закрытие/открытие люка меняет поглощение в сцене света.");
             }
             finally
@@ -100,7 +165,7 @@ namespace Remains.Editor
             Debug.Log($"Источники завода: PASS — {sourceDoors.Length} дверей, включая левый столбец и зеркала: одинаковые ID/границы состояния и препятствий; все картинки декора в общей группе, статические двери скрыты.");
         }
         // Total absorption of the level light scene inside a door's rectangle (level-local bounds of the root at the origin).
-        private static double ReadAlpha(LevelLight light,Rect door)
+        internal static double ReadAlpha(LevelLight light,Rect door)
         {
             var scene=(RenderTexture)light.Scene.Texture;var texels=light.Scene.Texels(door);
             var previous=RenderTexture.active;

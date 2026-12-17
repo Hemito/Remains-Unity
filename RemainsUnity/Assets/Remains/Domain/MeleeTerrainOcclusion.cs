@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using Remains.Serialization;
+using Remains.Content;
 
 namespace Remains.Domain
 {
@@ -22,6 +23,9 @@ namespace Remains.Domain
     public static class MeleeTerrainOcclusion
     {
         private const float ContactPrecision=.00001f;
+        // Tip clipping and transmission round the same tangent independently. Only surface
+        // contacts use this precision, never actor hits or occlusion behind a barrier.
+        public static float SurfaceRadius(float radius)=>radius+.0001f;
         public static bool Validate(AttackEvent attack,out string reason)
         {
             var anchor=attack?.meleeAnchor;
@@ -32,6 +36,22 @@ namespace Remains.Domain
                 return false;
             }
             reason=null;return true;
+        }
+
+        public static bool ValidatePlayerReach(ActorState attacker,WeaponDefinition weapon,AttackEvent attack,out string reason)
+        {
+            if(!Validate(attack,out reason)) return false;
+            if(attacker is not {player:true}) return true;
+            // A swing samples its stance at launch. The standing limit admits a swing that began before climbing.
+            float hold=weapon.holdingArea.radius*(attacker.progression==null?1f:
+                ProgressionCatalog.Original.MeleeReachScale(attacker.progression));
+            float tip=0f;
+            foreach(var key in weapon.meleeMotion) tip=Mathf.Max(tip,Mathf.Abs(key.reach*weapon.range));
+            float reach=(weapon.meleeAroundHold?hold+tip:Mathf.Max(hold,tip))+.001f;
+            if((attack.Origin-attack.meleeAnchor.Start).sqrMagnitude<=reach*reach &&
+                (attack.End-attack.meleeAnchor.End).sqrMagnitude<=reach*reach) return true;
+            reason=$"Сегмент ближнего удара за пределами оружия: actor={attacker.id}, attack={attack.id}, weapon={weapon.id}, reach={reach}.";
+            return false;
         }
 
         public static Vector2 ClipTip(RoomLayout room,Vector2 anchor,Vector2 proposedTip,float radius,bool stopAtTerrain)

@@ -14,6 +14,8 @@ namespace Remains.Persistence
     {
         public string world;
         public long seq;
+        [JsonProperty(NullValueHandling=NullValueHandling.Ignore)]
+        public long? doorWorldRevision;
         public string skeleton;           // the world without its part lists (null: unchanged)
         public string recovery;           // a recovery point: the world template (part lists as markers) of this tick
         public List<WorldTickList> lists=new();
@@ -23,7 +25,8 @@ namespace Remains.Persistence
         public string name;
         public string[] keys,texts;        // changed or added parts
         public string[] removed;           // keys gone from the list
-        public string[] order;             // the whole key order, only when membership or order changed
+        public string[] order;             // full order for removals and reorders
+        public int appended;               // last N changed keys extend the previous order
     }
 
     public static class WorldTickLists
@@ -94,6 +97,7 @@ namespace Remains.Persistence
         private readonly ListMemory[] memory=new ListMemory[WorldTickLists.Names.Length];
         private string worldId,skeleton,stable;
         private long stableRevision=long.MinValue;
+        private long skeletonRevision;
         private long seq;
         public long Seq=>seq;
         public int LastChangedParts {get;private set;}
@@ -124,11 +128,39 @@ namespace Remains.Persistence
             if(worldId==null) throw new InvalidOperationException("Состав тиков ещё не видел мир.");
             var sets=new SnapshotPartCache.PartSet[memory.Length];int parts=0;
             for(int i=0;i<memory.Length;i++) {sets[i]=new SnapshotPartCache.PartSet(WorldTickLists.Names[i],memory[i].Keys,memory[i].Texts);parts+=memory[i].Keys.Length;}
-            Array.Sort(sets,(a,b)=>template.IndexOf(SnapshotPartCache.Marker(a.Name),StringComparison.Ordinal).CompareTo(template.IndexOf(SnapshotPartCache.Marker(b.Name),StringComparison.Ordinal)));
+            SnapshotPartCache.OrderLists(template,sets);
             return new SnapshotPartCache.Composition(template,sets,parts,0);
         }
 
         public WorldTickComposer() {for(int i=0;i<memory.Length;i++) memory[i]=new ListMemory();}
+
+        private static readonly int DoorList=Array.IndexOf(WorldTickLists.Names,"doors");
+
+        // Publish one ordinary toggle between scheduled ticks. Do not advance the audit or
+        // motion slots. Structural changes and concurrent state marks use the regular diff.
+        public bool TryDoor(WorldState world,int slot,out WorldTick tick)
+        {
+            tick=null;
+            if(worldId==null || worldId!=world.worldId || world.revision!=stableRevision+1 ||
+                (uint)slot>=(uint)world.doors.Count)return false;
+            var door=world.doors[slot];
+            var before=memory[DoorList];
+            if(!WorldChanges.IsOnlyMarked(world,door) || before.Objects.Length!=world.doors.Count ||
+                !ReferenceEquals(before.Objects[slot],door) || before.Keys[slot]!=WorldTickLists.Key("doors",door,slot))return false;
+            for(int i=0;i<memory.Length;i++)
+                if(WorldTickLists.List(world,i).Count!=memory[i].Objects.Length)return false;
+            string text=StateJson.ToJson(door);
+            if(text==before.Texts[slot])return false;
+            tick=new WorldTick {world=worldId,seq=seq+1,doorWorldRevision=world.revision};
+            tick.lists.Add(new WorldTickList {name="doors",keys=new[]{before.Keys[slot]},texts=new[]{text}});
+            // An in-flight recovery may still refer to the prior array.
+            before.Texts=(string[])before.Texts.Clone();
+            before.Texts[slot]=text;
+            stableRevision=world.revision;
+            Consumed.Clear();Consumed.Add(door);MotionConsumed.Clear();
+            LastChangedParts=1;LastUnmarked=0;seq=tick.seq;
+            return true;
+        }
 
         // The first call (or a new world) remembers the world and returns null: the receiver starts from a full copy.
         // Afterwards: the tick since the previous call, or null when nothing changed.
@@ -164,7 +196,9 @@ namespace Remains.Persistence
                 if(slow || nextStable!=stable)
                 {
                     string nextSkeleton=WorldTickLists.Skeleton(world);
-                    if(nextSkeleton!=skeleton) {tick.skeleton=nextSkeleton;skeleton=nextSkeleton;}
+                    if(nextSkeleton!=skeleton && !OnlySentDoorRevision(world))tick.skeleton=nextSkeleton;
+                    skeleton=nextSkeleton;
+                    skeletonRevision=world.revision;
                     stable=nextStable;
                 }
                 stableRevision=world.revision;
@@ -174,6 +208,17 @@ namespace Remains.Persistence
             if(tick.skeleton==null && tick.lists.Count==0 && !force) return null;
             seq=tick.seq;
             return tick;
+        }
+
+        // A scheduled tick still checks all metadata after one or more door messages.
+        // Compare at the last full revision without mutating the live world or copying its lists.
+        private bool OnlySentDoorRevision(WorldState world)
+        {
+            if(worldId!=world.worldId || world.revision!=stableRevision || skeletonRevision==stableRevision)return false;
+            var prior=new WorldState();
+            foreach(var field in WorldTickLists.WorldFields)field.SetValue(prior,field.GetValue(world));
+            prior.revision=skeletonRevision;
+            return WorldTickLists.Skeleton(prior)==skeleton;
         }
 
         private bool Audited(bool slowList,uint hash,bool slow)=>slowList?slow && ((ulong)hash+(ulong)round)%AuditEvery==0:
@@ -216,8 +261,11 @@ namespace Remains.Persistence
             int count=list.Count;
             bool always=SnapshotPartCache.AlwaysSerialized(name);
             // Same objects at the same positions (the usual tick): only marked parts are serialized again.
-            bool aligned=!fresh && before.Objects.Length==count;
-            for(int i=0;aligned && i<count;i++) aligned=ReferenceEquals(before.Objects[i],list[i]);
+            int prefix=before.Objects.Length;
+            bool retained=!fresh && prefix<=count;
+            for(int i=0;retained && i<prefix;i++) retained=ReferenceEquals(before.Objects[i],list[i]);
+            bool aligned=retained && prefix==count;
+            bool appended=retained && prefix<count;
             var objects=aligned?before.Objects:new object[count];
             var keys=aligned?before.Keys:new string[count];
             var hashes=aligned?before.Hashes:new uint[count];
@@ -232,7 +280,18 @@ namespace Remains.Persistence
             var finished=always?(aligned?before.Finished:new bool[count]):null;
             Dictionary<string,string> previousText=null;
             Dictionary<object,int> previousIndex=null;
-            if(!aligned && !fresh)
+            // Appends keep every old position. Copy the cached prefix once without building
+            // lookup tables. Pending changes in it still go through the ordinary aligned path.
+            if(appended)
+            {
+                Array.Copy(before.Objects,objects,prefix);
+                Array.Copy(before.Keys,keys,prefix);
+                Array.Copy(before.Hashes,hashes,prefix);
+                Array.Copy(before.Texts,texts,prefix);
+                if(actors) Array.Copy(before.Revisions,revisions,prefix);
+                if(always) Array.Copy(before.Finished,finished,prefix);
+            }
+            else if(!aligned && !fresh)
             {
                 previousText=new Dictionary<string,string>(before.Keys.Length,StringComparer.Ordinal);
                 for(int i=0;i<before.Keys.Length;i++) previousText[before.Keys[i]]=before.Texts[i];
@@ -246,7 +305,7 @@ namespace Remains.Persistence
                 var item=list[i];
                 long revision=actors?((ActorState)item)?.revision??0:0;
                 bool ended=always && item is ProjectileState done && done.finished;
-                if(aligned)
+                if(retained && i<prefix)
                 {
                     bool revised=actors && revision!=before.Revisions[i];
                     if(revised) Change(ref revisions,before.Revisions,i,revision);
@@ -276,7 +335,7 @@ namespace Remains.Persistence
                 if(markedItem) Consumed.Add(item);
                 keys[i]=WorldTickLists.Key(name,item,i);hashes[i]=Hash(keys[i]);
                 int at=-1;
-                bool known=!fresh && item!=null && previousIndex.TryGetValue(item,out at);
+                bool known=previousIndex!=null && item!=null && previousIndex.TryGetValue(item,out at);
                 bool flyingItem=always && !(finished[i] && known && before.Finished.Length>at && before.Finished[at]);
                 bool movedItem=actors && item!=null && motionMarked!=null && motionMarked(item);
                 if(known && !flyingItem && !markedItem && !(movedItem && InSlot(hashes[i])) &&
@@ -290,7 +349,7 @@ namespace Remains.Persistence
                 (changedTexts??=new List<string>()).Add(texts[i]);
             }
             string[] removed=null,order=null;
-            if(!aligned && !fresh)
+            if(!retained && !fresh)
             {
                 var present=new HashSet<string>(keys,StringComparer.Ordinal);
                 var gone=new List<string>();
@@ -304,7 +363,7 @@ namespace Remains.Persistence
             changed+=changedKeys?.Count??0;
             if(fresh || changedKeys==null && removed==null && order==null) return null;
             return new WorldTickList {name=name,keys=changedKeys?.ToArray()??Array.Empty<string>(),
-                texts=changedTexts?.ToArray()??Array.Empty<string>(),removed=removed,order=order};
+                texts=changedTexts?.ToArray()??Array.Empty<string>(),removed=removed,order=order,appended=appended?count-prefix:0};
         }
 
         // A prepared recovery may still hold the previous text array on the save worker.
@@ -320,15 +379,27 @@ namespace Remains.Persistence
     public sealed class WorldTickTexts
     {
         private readonly List<string>[] keys=new List<string>[WorldTickLists.Names.Length];
-        private readonly Dictionary<string,string>[] texts=new Dictionary<string,string>[WorldTickLists.Names.Length];
+        private readonly Dictionary<string,(string text,int position)>[] texts=new Dictionary<string,(string,int)>[WorldTickLists.Names.Length];
+        // Published arrays may still be read by a background save. Collect changed slots until
+        // the next recovery point, then copy only the affected text arrays, never the published keys.
+        private readonly SnapshotPartCache.PartSet[] published=new SnapshotPartCache.PartSet[WorldTickLists.Names.Length];
+        private readonly HashSet<int>[] changed=new HashSet<int>[WorldTickLists.Names.Length];
+        internal bool Locate(int index,string key,out int position)
+        {
+            bool found=texts[index].TryGetValue(key,out var part);
+            position=part.position;
+            return found;
+        }
         public WorldTickTexts(WorldState world)
         {
             var split=SnapshotPartCache.Split(world);
             foreach(var set in split.Lists)
             {
                 int index=Array.IndexOf(WorldTickLists.Names,set.Name);
-                keys[index]=new List<string>(set.Keys);texts[index]=new Dictionary<string,string>(set.Keys.Length,StringComparer.Ordinal);
-                for(int i=0;i<set.Keys.Length;i++) texts[index][set.Keys[i]]=set.Texts[i];
+                published[index]=set;
+                changed[index]=new HashSet<int>();
+                keys[index]=new List<string>(set.Keys);texts[index]=new Dictionary<string,(string,int)>(set.Keys.Length,StringComparer.Ordinal);
+                for(int i=0;i<set.Keys.Length;i++) texts[index][set.Keys[i]]=(set.Texts[i],i);
             }
         }
         public void Apply(WorldTick tick)
@@ -336,9 +407,41 @@ namespace Remains.Persistence
             foreach(var entry in tick.lists)
             {
                 int index=Array.IndexOf(WorldTickLists.Names,entry.name);
+                if(entry.order!=null || entry.appended!=0 || entry.removed?.Length>0)
+                {
+                    published[index]=null;
+                    changed[index].Clear();
+                }
                 if(entry.removed!=null) foreach(string key in entry.removed) texts[index].Remove(key);
-                for(int i=0;i<(entry.keys?.Length??0);i++) texts[index][entry.keys[i]]=entry.texts[i];
-                if(entry.order!=null) {keys[index].Clear();keys[index].AddRange(entry.order);}
+                var parts=texts[index];
+                var order=keys[index];
+                int count=entry.keys?.Length??0;
+                for(int i=0;i<count;i++)
+                {
+                    string key=entry.keys[i];
+                    if(i>=count-entry.appended)
+                    {
+                        parts[key]=(entry.texts[i],order.Count);
+                        order.Add(key);
+                    }
+                    else
+                    {
+                        int position=parts.TryGetValue(key,out var old)?old.position:-1;
+                        if(published[index]!=null)
+                        {
+                            if(position<0)throw new System.IO.InvalidDataException("Тексты тиков: нет позиции "+key);
+                            changed[index].Add(position);
+                        }
+                        parts[key]=(entry.texts[i],position);
+                    }
+                }
+                if(entry.order==null) continue;
+                order.Clear();
+                foreach(string key in entry.order)
+                {
+                    parts[key]=(parts[key].text,order.Count);
+                    order.Add(key);
+                }
             }
         }
         public SnapshotPartCache.Composition Composition(string template)
@@ -346,12 +449,26 @@ namespace Remains.Persistence
             var sets=new SnapshotPartCache.PartSet[keys.Length];int parts=0;
             for(int i=0;i<keys.Length;i++)
             {
-                var list=keys[i];var values=new string[list.Count];
-                for(int k=0;k<values.Length;k++)
-                    if(!texts[i].TryGetValue(list[k],out values[k])) throw new System.IO.InvalidDataException("Тексты тиков: нет части "+list[k]);
-                sets[i]=new SnapshotPartCache.PartSet(WorldTickLists.Names[i],list.ToArray(),values);parts+=values.Length;
+                var previous=published[i];
+                if(previous==null || changed[i].Count>0)
+                {
+                    var order=previous?.Keys??keys[i].ToArray();
+                    var values=previous==null?new string[order.Length]:(string[])previous.Texts.Clone();
+                    void CopySlot(int slot)
+                    {
+                        if(!texts[i].TryGetValue(order[slot],out var part) || part.position!=slot)
+                            throw new System.IO.InvalidDataException("Тексты тиков: неверная позиция части "+order[slot]);
+                        values[slot]=part.text;
+                    }
+                    if(previous==null)
+                        for(int k=0;k<order.Length;k++)CopySlot(k);
+                    else foreach(int k in changed[i])CopySlot(k);
+                    published[i]=new SnapshotPartCache.PartSet(WorldTickLists.Names[i],order,values);
+                    changed[i].Clear();
+                }
+                sets[i]=published[i];parts+=sets[i].Keys.Length;
             }
-            Array.Sort(sets,(a,b)=>template.IndexOf(SnapshotPartCache.Marker(a.Name),StringComparison.Ordinal).CompareTo(template.IndexOf(SnapshotPartCache.Marker(b.Name),StringComparison.Ordinal)));
+            SnapshotPartCache.OrderLists(template,sets);
             return new SnapshotPartCache.Composition(template,sets,parts,0);
         }
     }
@@ -362,15 +479,22 @@ namespace Remains.Persistence
         public sealed class Parsed
         {
             internal WorldState Skeleton;
-            internal readonly List<(int index,WorldTickList entry,object[] items)> Lists=new();
+            internal long? DoorWorldRevision;
+            internal readonly List<(int index,WorldTickList entry,object[] items,int[] positions)> Lists=new();
+            public int IndexedWrites {get;internal set;}
         }
         public static void Apply(WorldState world,WorldTick tick)=>Apply(world,Parse(world,tick),null);
         // Parse everything first: a malformed part leaves every world untouched.
-        public static Parsed Parse(WorldState world,WorldTick tick)
+        public static Parsed Parse(WorldState world,WorldTick tick,WorldTickTexts baseline=null)
         {
             if(world==null || tick==null) throw new ArgumentNullException(world==null?nameof(world):nameof(tick));
             if(tick.world!=world.worldId) throw new System.IO.InvalidDataException($"Тик другого мира: {tick.world}, ожидается {world.worldId}.");
-            var result=new Parsed {Skeleton=tick.skeleton==null?null:StateJson.FromJson<WorldState>(tick.skeleton)};
+            if(tick.doorWorldRevision is long revision &&
+                (world.revision==long.MaxValue || revision!=world.revision+1 || tick.skeleton!=null || tick.recovery!=null ||
+                 tick.lists?.Count!=1 || tick.lists[0] is not {name:"doors",appended:0,order:null,removed:null,keys:{Length:1}}))
+                throw new System.IO.InvalidDataException($"Тик двери {tick.seq}: неверная ревизия {world.revision} → {revision} или состав изменений.");
+            var result=new Parsed {Skeleton=tick.skeleton==null?null:StateJson.FromJson<WorldState>(tick.skeleton),
+                DoorWorldRevision=tick.doorWorldRevision};
             var parsed=result.Lists;
             foreach(var entry in tick.lists)
             {
@@ -379,20 +503,107 @@ namespace Remains.Persistence
                 if((entry.keys?.Length??0)!=(entry.texts?.Length??0)) throw new System.IO.InvalidDataException("Тик: ключи и тексты списка "+entry.name+" не совпадают.");
                 var type=WorldTickLists.ItemType(index);
                 var items=new object[entry.keys?.Length??0];
-                for(int i=0;i<items.Length;i++) items[i]=entry.texts[i]=="null"?null:StateJson.FromJson(entry.texts[i],type);
-                parsed.Add((index,entry,items));
+                for(int i=0;i<items.Length;i++)
+                {
+                    items[i]=entry.texts[i]=="null"?null:StateJson.FromJson(entry.texts[i],type);
+                    if(tick.doorWorldRevision.HasValue && (items[i] is not DoorState door || entry.keys[i]!="doors:"+door.id))
+                        throw new System.IO.InvalidDataException("Тик двери: состояние не соответствует ключу "+entry.keys[i]);
+                    if(type==typeof(ActorState) && (items[i] is not ActorState actor || entry.keys[i]!="actors:"+actor.id))
+                        throw new System.IO.InvalidDataException("Тик: персонаж не соответствует ключу "+entry.keys[i]);
+                    if(type==typeof(PaintPage))
+                    {
+                        if(items[i] is not PaintPage page || entry.keys[i]!="paintPages:"+page.id ||
+                            !int.TryParse(page.id,out int ordinal))
+                            throw new System.IO.InvalidDataException("Тик рисунков не соответствует ключу "+entry.keys[i]);
+                        PaintPage.Validate(page,ordinal);
+                    }
+                    if(type!=typeof(WallBlockState)) continue;
+                    if(items[i] is not WallBlockState block || entry.keys[i]!="wallBlocks:"+block.id)
+                        throw new System.IO.InvalidDataException("Тик: запись разрушаемого блока не соответствует ключу "+entry.keys[i]);
+                    try {block.Validate();}
+                    catch(InvalidOperationException error)
+                    {
+                        throw new System.IO.InvalidDataException("Тик: некорректный разрушаемый блок "+entry.keys[i],error);
+                    }
+                }
+                if(entry.appended==0)
+                {
+                    int[] positions=null;
+                    if(baseline!=null && entry.order==null && entry.removed==null)
+                    {
+                        positions=new int[items.Length];
+                        for(int i=0;i<items.Length;i++)
+                            if(!baseline.Locate(index,entry.keys[i],out positions[i]))
+                                throw new System.IO.InvalidDataException("Тик: отсутствует изменяемая часть "+entry.keys[i]);
+                    }
+                    parsed.Add((index,entry,items,positions));
+                    continue;
+                }
+                // Restore the exact canonical order once. The live copy may have local predictions.
+                if(entry.appended<0 || entry.appended>items.Length || entry.order!=null || entry.removed!=null)
+                    throw new System.IO.InvalidDataException("Тик: неверное расширение списка "+entry.name);
+                var current=WorldTickLists.List(world,index);
+                var order=new string[current.Count+entry.appended];
+                var known=new HashSet<string>(StringComparer.Ordinal);
+                for(int i=0;i<current.Count;i++) known.Add(order[i]=WorldTickLists.Key(entry.name,current[i],i));
+                int start=items.Length-entry.appended;
+                for(int i=0;i<start;i++)
+                    if(!known.Contains(entry.keys[i])) throw new System.IO.InvalidDataException("Тик: отсутствует изменяемая часть "+entry.keys[i]);
+                for(int i=start;i<items.Length;i++)
+                {
+                    int position=current.Count+i-start;
+                    string key=entry.keys[i];
+                    if(!known.Add(key) || key!=WorldTickLists.Key(entry.name,items[i],position))
+                        throw new System.IO.InvalidDataException("Тик: неверная новая часть "+key);
+                    order[position]=key;
+                }
+                parsed.Add((index,new WorldTickList {name=entry.name,keys=entry.keys,texts=entry.texts,order=order},items,null));
             }
             return result;
         }
+        private static bool Matches(System.Collections.IList list,WorldTickList entry,int[] positions)
+        {
+            for(int i=0;i<positions.Length;i++)
+            {
+                int slot=positions[i];
+                if((uint)slot>=(uint)list.Count || WorldTickLists.Key(entry.name,list[slot],slot)!=entry.keys[i]) return false;
+            }
+            return true;
+        }
+
         // copy=null: the parsed objects themselves (once); otherwise detached copies (a second world from one parse).
         public static void Apply(WorldState world,Parsed tick,Func<object,Type,object> copy)
+            =>Apply(world,tick,copy,out _);
+
+        // These slots belong to this particular application, never to the canonical list alone.
+        // Null requires reconciliation by ID. Empty means the actor list was untouched.
+        public static void Apply(WorldState world,Parsed tick,Func<object,Type,object> copy,out int[] actorSlots)
         {
+            actorSlots=Array.Empty<int>();
+            bool sawActors=false;
             WorldState skeleton=tick.Skeleton==null?null:copy==null?tick.Skeleton:(WorldState)copy(tick.Skeleton,typeof(WorldState));
-            foreach(var (index,source,parts) in tick.Lists)
+            foreach(var (index,source,parts,positions) in tick.Lists)
             {
                 var entry=source;var type=WorldTickLists.ItemType(index);
                 var items=copy==null?parts:Array.ConvertAll(parts,item=>item==null?null:copy(item,type));
                 var list=WorldTickLists.List(world,index);
+                // Predictions can shift the live list. Verify every slot before writing any of them.
+                bool aligned=positions!=null && Matches(list,entry,positions);
+                if(entry.name=="actors")
+                {
+                    actorSlots=aligned && !sawActors?positions:null;
+                    sawActors=true;
+                    // Reconciliation must keep world order, including for nonstandard senders.
+                    if(actorSlots!=null)
+                        for(int i=1;i<actorSlots.Length;i++)
+                            if(actorSlots[i]<=actorSlots[i-1]) {actorSlots=null;break;}
+                }
+                if(aligned)
+                {
+                    for(int i=0;i<items.Length;i++) list[positions[i]]=items[i];
+                    tick.IndexedWrites+=items.Length;
+                    continue;
+                }
                 var byKey=new Dictionary<string,object>(list.Count,StringComparer.Ordinal);
                 for(int i=0;i<list.Count;i++) byKey[WorldTickLists.Key(entry.name,list[i],i)]=list[i];
                 if(entry.removed!=null) foreach(string key in entry.removed) byKey.Remove(key);
@@ -416,6 +627,7 @@ namespace Remains.Persistence
                 }
             }
             if(skeleton!=null) foreach(var field in WorldTickLists.WorldFields) field.SetValue(world,field.GetValue(skeleton));
+            else if(tick.DoorWorldRevision is long revision)world.revision=revision;
         }
     }
 }

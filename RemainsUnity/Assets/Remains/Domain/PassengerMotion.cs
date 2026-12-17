@@ -22,6 +22,12 @@ namespace Remains.Domain
                 throw new ArgumentException($"Не задана личность пассажира: id={id}, owner={owner}, level={level}.");
             EntityId=id;Owner=owner;Generation=generation;Level=level;
         }
+        internal void Observe(DynamicSurfaceFrame frame)
+        {
+            Frame=frame;TopologyVersion=frame.TopologyVersion;
+            ConsumedSequence=frame.Sequence;ElapsedSeconds=frame.ElapsedSeconds;
+            BlockedSupport=null;Release();
+        }
         internal void Release() {SupportId=null;LastAppliedDelta=Vector2.zero;Blocked=false;}
     }
     public static class PassengerMotion
@@ -42,8 +48,7 @@ namespace Remains.Domain
             if(!float.IsFinite(dt) || dt<0) throw new InvalidOperationException($"Некорректный шаг пассажира: entity={state.EntityId}, dt={dt}.");
             if(state.Frame!=frame || state.TopologyVersion!=frame.TopologyVersion)
             {
-                state.Frame=frame;state.TopologyVersion=frame.TopologyVersion;state.ConsumedSequence=frame.Sequence;state.ElapsedSeconds=frame.ElapsedSeconds;
-                state.BlockedSupport=null;state.Release();return start; // First observation/rebind never replays old motion.
+                state.Observe(frame);return start; // First observation/rebind never replays old motion.
             }
             if(state.ConsumedSequence==frame.Sequence) return start;
             double previous=state.ElapsedSeconds;state.ElapsedSeconds=frame.ElapsedSeconds;state.ConsumedSequence=frame.Sequence;state.Release();

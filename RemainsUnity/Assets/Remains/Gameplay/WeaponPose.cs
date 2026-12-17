@@ -26,8 +26,9 @@ namespace Remains.Gameplay
     public static class WeaponPose
     {
         public static float AimRadius=>WeaponRigs.AimRadius;
-        public static float RangedReachLimit(ActorState actor)=>AtlasWeaponSockets.Enabled(actor)?0:actor.climbing?WeaponRigs.ClimbingAimRadius:AimRadius;
-        public static Vector2 RangedAnchor(ActorState actor)=>AtlasWeaponSockets.Enabled(actor)?AtlasWeaponSockets.Anchor(actor):actor.BodyPosition+new Vector2(0,WeaponRigs.AnchorHeight*Anatomy.StanceHeightRatio(actor)+
+        public static bool FromHorn(ActorState actor)=>actor.player && WeaponCatalog.Contains(actor.weapon) && WeaponCatalog.Get(actor.weapon).CastFromHorn;
+        public static float RangedReachLimit(ActorState actor)=>FromHorn(actor) || AtlasWeaponSockets.Enabled(actor)?0:actor.climbing?WeaponRigs.ClimbingAimRadius:AimRadius;
+        public static Vector2 RangedAnchor(ActorState actor)=>FromHorn(actor)?HornPose.Position(actor):AtlasWeaponSockets.Enabled(actor)?AtlasWeaponSockets.Anchor(actor):actor.BodyPosition+new Vector2(0,WeaponRigs.AnchorHeight*Anatomy.StanceHeightRatio(actor)+
             (ActorSessionRules.IsPassive(actor) || actor.climbing || actor.crouched?0:Mathf.Clamp(actor.weaponLift,0,WeaponRigs.RaiseHeight)));
         private static Vector2 BaseDirection(ActorState actor)=>new(Mathf.Cos(actor.weaponAngle*Mathf.Deg2Rad),Mathf.Sin(actor.weaponAngle*Mathf.Deg2Rad));
         public static Vector2 Direction(ActorState actor)=>!string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle?SampleRanged(actor).Direction:BaseDirection(actor);
@@ -46,7 +47,7 @@ namespace Remains.Gameplay
         }
         private static RangedWeaponPose RangedPose(ActorState actor,Vector2 root,float angle,bool mirrored,WeaponRig rig)
         {
-            if(rig.HasMuzzle && actor.weaponRecoil!=null)
+            if(rig.HasMuzzle && !rig.rootEmitter && actor.weaponRecoil!=null)
             {
                 if(!actor.weaponRecoil.IsValid) actor.weaponRecoil.Validate("actor="+actor.id+", item="+actor.equippedWeaponItem);
                 root.x+=actor.weaponRecoil.offsetX;angle+=actor.weaponRecoil.angleDegrees;
@@ -56,16 +57,61 @@ namespace Remains.Gameplay
         public static Vector2 Mount(ActorState actor)=>!string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle?SampleRanged(actor).Root:BaseMount(actor);
         public static Vector2 Muzzle(ActorState actor)=>SampleRanged(actor).Muzzle;
         public static void Aim(ActorState actor,Vector2 target,RoomLayout room=null)
+            => AimCore(actor,target,room,float.PositiveInfinity);
+
+        private static void AimCore(ActorState actor,Vector2 target,RoomLayout room,float maxTurn)
         {
             if(WeaponCatalog.IsGrenade(actor.weapon)) {HeldItemPose.Aim(actor,target,room);return;}
-            AimWithReach(actor,target,RangedReachLimit(actor));
-            LowerUnderCeiling(actor,target,room,RangedReachLimit(actor));
-            if(room!=null && !string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle &&
-                ShotObstacles.FirstContact(room,RangedAnchor(actor),BaseMuzzle(actor)).HasValue)
+            if(FromHorn(actor)) actor.weaponLift=0;
+
+            // Solve the final angle from the actual support, then spend the frame's turn budget once.
+            // Retraction at a wall must use the same starting angle and the original cursor position.
+            float previous=actor.weaponAngle;
+            void Place(float reach)
             {
-                AimWithReach(actor,target,0);
-                LowerUnderCeiling(actor,target,room,0);
+                AimWithReach(actor,target,reach);
+                LowerUnderCeiling(actor,target,room,reach);
+                if(float.IsFinite(maxTurn))
+                    actor.weaponAngle=Mathf.MoveTowardsAngle(previous,actor.weaponAngle,maxTurn);
             }
+            float limit=RangedReachLimit(actor);
+            Place(limit);
+            if(limit>0 && room!=null && !string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle &&
+                ShotObstacles.FirstContact(room,RangedAnchor(actor),BaseMuzzle(actor)).HasValue)
+                Place(0);
+        }
+        public static void Aim(ActorState actor,Vector2 target,RoomLayout room,float dt)
+        {
+            if(actor.player && !string.IsNullOrEmpty(actor.weapon) && !WeaponCatalog.IsGrenade(actor.weapon) &&
+                WeaponCatalog.Get(actor.weapon).projectileSpeed>0f)
+            {
+                float turnSpeed=ProgressionCatalog.Original.WeaponAimDegreesPerSecond(actor.progression,actor.weapon);
+                AimCore(actor,target,room,turnSpeed>0f?turnSpeed*Mathf.Max(0f,dt):float.PositiveInfinity);
+                return;
+            }
+            if(actor is not {player:true} || !WeaponCatalog.IsMelee(actor.weapon) ||
+                !WeaponCatalog.Get(actor.weapon).meleeAroundHold || AtlasWeaponSockets.Enabled(actor))
+            {Aim(actor,target,room);return;}
+
+            float limit=MeleeReachLimit(actor);
+            Vector2 previous=BaseDirection(actor)*Mathf.Clamp(actor.weaponReach,0f,limit);
+            Aim(actor,target,room);
+            Vector2 desired=BaseDirection(actor)*actor.weaponReach;
+            float speed=ProgressionCatalog.Original.MeleeFollowSpeed(actor.progression,actor.weapon);
+            Vector2 held=previous;
+            if(dt>0f)
+            {
+                // WClub applies half of the remaining offset per 30 Hz source tick.
+                Vector2 delta=(desired-previous)*(1f-Mathf.Pow(.5f,30f*dt));
+                held+=Vector2.ClampMagnitude(delta,speed*dt);
+            }
+            actor.weaponReach=held.magnitude;
+            if(held.sqrMagnitude>.000001f)
+            {
+                actor.weaponAngle=Mathf.Atan2(held.y,held.x)*Mathf.Rad2Deg;
+                actor.weaponFlipY=held.x<0f;
+            }
+            RestTip(actor);
         }
         private static void LowerUnderCeiling(ActorState actor,Vector2 target,RoomLayout room,float reachLimit)
         {
@@ -126,19 +172,28 @@ namespace Remains.Gameplay
         private static void RestTip(ActorState actor)
         {
             if(!WeaponCatalog.Get(actor.weapon).meleeAroundHold || AtlasWeaponSockets.Enabled(actor)) return;
-            var tip=Tip(actor.weapon,Origin(actor),BaseDirection(actor),0,actor.weaponReach);
+            var tip=Tip(actor.weapon,Origin(actor),BaseDirection(actor),0,actor.weaponReach,MeleeReachLimit(actor));
             actor.weaponTipX=tip.x;actor.weaponTipY=tip.y;
         }
         public static Vector2 HeldPoint(ActorState actor)=>Origin(actor)+BaseDirection(actor)*actor.weaponReach;
         private static Vector2 BaseMuzzle(ActorState actor)=>new RangedWeaponPose(BaseMount(actor),actor.weaponAngle,Flip(actor),WeaponRigs.Get(actor.weapon)).Muzzle;
-        public static float MeleeReachLimit(ActorState actor)=>WeaponCatalog.Get(actor.weapon).holdingArea.RadiusFor(actor.climbing);
+        public static float MeleeReachLimit(ActorState actor)
+        {
+            var weapon=WeaponCatalog.Get(actor.weapon);
+            float limit=weapon.holdingArea.RadiusFor(actor.climbing);
+            return weapon.meleeMotion!=null && actor is {player:true,climbing:false,progression:not null}
+                ?limit*ProgressionCatalog.Original.MeleeReachScale(actor.progression):limit;
+        }
         public static Vector2 Origin(Vector2 actorPosition)=>actorPosition+new Vector2(0,.8f);
         public static Vector2 Origin(ActorState actor)=>actor.BodyPosition+new Vector2(0,.8f*Anatomy.StanceHeightRatio(actor));
         public static Vector2 Tip(string weapon,Vector2 origin,Vector2 direction,float progress,float? restReach=null)
+            =>Tip(weapon,origin,direction,progress,restReach,null);
+
+        public static Vector2 Tip(string weapon,Vector2 origin,Vector2 direction,float progress,float? restReach,float? reachLimit)
         {
             var definition=WeaponCatalog.Get(weapon);
             var keys=definition.meleeMotion??throw new System.InvalidOperationException("Нет траектории оружия: "+weapon);
-            float rest=Mathf.Clamp(restReach??definition.range,0,definition.holdingArea.radius);
+            float rest=Mathf.Clamp(restReach??definition.range,0,reachLimit??definition.holdingArea.radius);
             progress=Mathf.Clamp01(progress);
             int index=1;
             while(index<keys.Length-1 && keys[index].time<progress) index++;
@@ -148,8 +203,12 @@ namespace Remains.Gameplay
             var turned=new Vector2(direction.x*Mathf.Cos(angle)-direction.y*Mathf.Sin(angle),direction.x*Mathf.Sin(angle)+direction.y*Mathf.Cos(angle));
             // Around the held point (restReach is then the hold) the reach is a share of the blade.
             if(definition.meleeAroundHold) return origin+direction*rest+turned*(Mathf.Lerp(from.reach,to.reach,blend)*definition.range);
-            float reach=Mathf.Lerp(from.rest?rest:from.reach*definition.range,to.rest?rest:to.reach*definition.range,blend);
-            return origin+turned*reach;
+            // In the original hand-authored tracks the resting point is the tip.
+            // Translate the entire swing beyond the blade length, keeping its arc and speed.
+            float extension=Mathf.Max(0,rest-definition.range);
+            float localRest=rest-extension;
+            float reach=Mathf.Lerp(from.rest?localRest:from.reach*definition.range,to.rest?localRest:to.reach*definition.range,blend);
+            return origin+direction*extension+turned*reach;
         }
     }
 }

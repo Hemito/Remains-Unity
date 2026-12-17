@@ -49,7 +49,8 @@ namespace Remains.Editor
 
         private static string WeaponType(Dictionary<string,XElement> rows,string id)
         {
-            string source=id;int grade=0;
+            string source=id.StartsWith("item:",StringComparison.Ordinal)?id.Substring(5):id;
+            int grade=0;
             if(id.StartsWith("weapon:",StringComparison.Ordinal))
             {
                 var parts=id.Split(':');
@@ -61,6 +62,7 @@ namespace Remains.Editor
             {
                 case "pistol":case "npc-shot":source="p10mm";break;
                 case "energy":source="lasp";break;
+                case "bfg-blast":source="bfg";break;
                 // Hand-authored blunt melee has no source weapon definition; physical is its explicit gameplay contract.
                 case "crowbar":return DamageTypes.FromOriginal(2);
                 case "mtrap-bite":return UnitType(rows,"mtrap",new HashSet<string>(StringComparer.Ordinal));

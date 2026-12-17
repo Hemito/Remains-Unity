@@ -16,10 +16,12 @@ namespace Remains.Gameplay
             var capture=shot.rangedPose??throw new InvalidOperationException("Новый выстрел не содержит позу действительного оружия: "+context);
             if(capture.worldId==null) capture.worldId=worldId; // NPC's domain producer does not own the session/world binding.
             capture.Validate(context);
+            bool breath=shot.weapon==FireAnt.Weapon;
             if(capture.worldId!=worldId || capture.actorGeneration!=actor.generation || capture.actorLifecycle!=actor.lifecycleSequence ||
-                capture.weaponItem!=actor.equippedWeaponItem || capture.selectionRevision!=actor.weaponSelectionRevision || actor.weapon!=shot.weapon)
+                capture.weaponItem!=actor.equippedWeaponItem || capture.selectionRevision!=actor.weaponSelectionRevision ||
+                (breath?actor.player || actor.actorType!=FireAnt.Type:actor.weapon!=shot.weapon))
                 throw new InvalidOperationException("Изменился контекст оружия до подготовки выстрела: "+context);
-            var pose=WeaponPose.SampleRanged(actor);
+            var pose=breath?FireAnt.Mouth(actor,capture.angleDegrees):WeaponPose.SampleRanged(actor);
             if(Vector2.Distance(pose.Root,new Vector2(capture.rootX,capture.rootY))>.0001f ||
                 Mathf.Abs(Mathf.DeltaAngle(pose.Angle,capture.angleDegrees))>.001f || pose.Mirrored!=capture.mirrored ||
                 Vector2.Distance(pose.Muzzle,shot.Origin)>.0001f || Vector2.Distance(pose.Direction,(shot.End-shot.Origin).normalized)>.0001f)

@@ -89,6 +89,9 @@ MonoBehaviour:
     id: 
     lightingProfile: 
     movementSound: 
+    spatialMagicDisabled: 0
+    levitationDisabled: 0
+    openSky: 0
     left: 0
     right: 0
     bottom: 0
@@ -99,7 +102,10 @@ MonoBehaviour:
     ladders: []
     artwork: []
     spikes: []
+    stations: []
     beds: []
+    wallBlocks: []
+    wallBlockContentVersion: 1
   authoredArtwork: 0
 --- !u!114 &665818839952213938
 MonoBehaviour:
@@ -149,6 +155,10 @@ MonoBehaviour:
     prefab: {fileID: 5562320457617709729, guid: b0192e9d9e20c19469760598ed1641dc, type: 3}
     surface: door:glass
     horizontal: 0
+  - type: window2
+    prefab: {fileID: 3000410659329206697, guid: 8d02ef1f0badf714f992664f3517a328, type: 3}
+    surface: door:glass
+    horizontal: 0
   - type: hatch2
     prefab: {fileID: 8320274674814024575, guid: 52a8760563442b14382a18c99d3300f6, type: 3}
     surface: floor
@@ -161,6 +171,10 @@ MonoBehaviour:
     prefab: {fileID: 4023409376754726130, guid: 90d98e3e3603d554cad17006071b06cb, type: 3}
     surface: floor
     horizontal: 1
+  - type: door4
+    prefab: {fileID: 7412404549552423992, guid: dc816372995d9fe47b7d49eadd1c3ee3, type: 3}
+    surface: floor
+    horizontal: 0
 --- !u!114 &6484053050679885635
 MonoBehaviour:
   m_ObjectHideFlags: 0

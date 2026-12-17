@@ -16,30 +16,31 @@ namespace Remains.Domain
             // Fixed-speed weapons must retain the exact configured value.
             return bounds.x==bounds.y?bounds.x:Mathf.Clamp(Mathf.Lerp(bounds.x,bounds.y,sample),bounds.x,bounds.y);
         }
-        public static void Prepare(AttackEvent attack,WeaponDefinition definition,float speed)
+        public static void Prepare(AttackEvent attack,WeaponDefinition definition,float speed,float speedMultiplier=1f)
         {
             attack.speed=speed;
             var end=attack.Origin+(attack.End-attack.Origin).normalized*definition.FlightRange(speed);
             attack.endX=end.x;attack.endY=end.y;
-            Create(attack,definition);
+            Create(attack,definition,speedMultiplier);
         }
         public static void PrepareOwnerLaunch(AttackEvent attack,WeaponDefinition definition,float speedSample,float directionSample)
         {
             PrepareDirection(attack,definition,RangedShotDirection.Select(attack.End-attack.Origin,definition.shotSpreadHalfAngleDegrees,directionSample),speedSample);
         }
-        public static void PrepareOwnerLaunch(AttackEvent attack,WeaponDefinition definition,float speedSample,float directionSample,IRangedShotDirectionRule rule)
+        public static void PrepareOwnerLaunch(AttackEvent attack,WeaponDefinition definition,float speedSample,float directionSample,IRangedShotDirectionRule rule,float spreadMultiplier=1,float speedMultiplier=1f,float extraSpreadHalfAngle=0f)
         {
-            PrepareDirection(attack,definition,RangedShotDirection.Select(attack.End-attack.Origin,definition.shotSpreadHalfAngleDegrees,directionSample,rule),speedSample);
+            PrepareDirection(attack,definition,RangedShotDirection.Select(attack.End-attack.Origin,
+                definition.shotSpreadHalfAngleDegrees*spreadMultiplier+extraSpreadHalfAngle,directionSample,rule),speedSample,speedMultiplier);
         }
-        private static void PrepareDirection(AttackEvent attack,WeaponDefinition definition,Vector2 direction,float speedSample)
+        private static void PrepareDirection(AttackEvent attack,WeaponDefinition definition,Vector2 direction,float speedSample,float speedMultiplier=1f)
         {
             var end=attack.Origin+direction*definition.range;
             attack.endX=end.x;attack.endY=end.y;
-            Prepare(attack,definition,SelectSpeed(definition,speedSample));
+            Prepare(attack,definition,SelectSpeed(definition,speedSample)*speedMultiplier,speedMultiplier);
         }
-        public static ProjectileState Create(AttackEvent attack,WeaponDefinition definition)
+        public static ProjectileState Create(AttackEvent attack,WeaponDefinition definition,float speedMultiplier=1f)
         {
-            var speeds=definition.ProjectileSpeedRange;
+            var speeds=definition.ProjectileSpeedRange*speedMultiplier;
             float range=Vector2.Distance(attack.Origin,attack.End),expected=definition.FlightRange(attack.speed);
             if(!float.IsFinite(attack.speed) || attack.speed<speeds.x || attack.speed>speeds.y ||
                 !float.IsFinite(range) || Mathf.Abs(range-expected)>Mathf.Max(.001f,expected*.00001f))

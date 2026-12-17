@@ -29,12 +29,27 @@ namespace Remains.Presentation
     public sealed class ActorShadowSources
     {
         private float[,] absorption;
+        private HashSet<int> openings;
+        internal void UpdateOpenings(LevelLightScene scene,IReadOnlyList<LevelLightScene.Door> obstacles)
+        {
+            HashSet<int> next=null;
+            foreach(var cut in obstacles)
+            {
+                if(!cut.Cut)continue;
+                next??=new HashSet<int>();
+                var rect=scene.CutRegion(cut,new RectInt(0,0,width,height));
+                for(int y=rect.yMin;y<rect.yMax;y++)
+                for(int x=rect.xMin;x<rect.xMax;x++)next.Add(y*width+x);
+            }
+            openings=next;
+        }
+        private float AbsorptionAt(int x,int y)=>openings!=null && openings.Contains(y*width+x)?0:absorption[x,y];
         private int width,height;   // cached: GetLength is a call per trace step in Mono
         private Vector2 origin;
         private float texel,ambient;
         private Matrix4x4 worldToLevel;
         private IReadOnlyList<ActorShadowSource> lamps;
-        public void Clear() {absorption=null;lamps=null;}
+        public void Clear() {absorption=null;lamps=null;openings=null;}
         public float Visibility(Vector2 from,Vector2 to,IReadOnlyList<(Rect bounds,double opacity)> doors)
         {
             if(absorption==null) return 0;
@@ -58,7 +73,7 @@ namespace Remains.Presentation
         }
 
         // An immutable copy of the prepared window for a worker-thread Select.
-        public ActorShadowSources Detached()=>new() {absorption=absorption,width=width,height=height,origin=origin,texel=texel,worldToLevel=worldToLevel,lamps=lamps,ambient=ambient};
+        public ActorShadowSources Detached()=>new() {openings=openings,absorption=absorption,width=width,height=height,origin=origin,texel=texel,worldToLevel=worldToLevel,lamps=lamps,ambient=ambient};
 
         public void Select(Vector2 actor,ISet<string> dark,IReadOnlyList<(Rect bounds,double opacity)> doors,
             int maxSources,List<ActorShadowSource> output)
@@ -121,12 +136,12 @@ namespace Remains.Presentation
                 if(!Inside(x,y)) return 0;
                 // The emitting end texel is not an obstacle to its own outgoing light.
                 if(x==endX && y==endY) return result;
-                result*=1-absorption[x,y];
+                result*=1-AbsorptionAt(x,y);
                 if(result<=.0001f) return 0;
                 if(Mathf.Abs(tx-ty)<.000001f)
                 {
                     if(!Inside(x+sx,y) || !Inside(x,y+sy) ||
-                        absorption[x+sx,y]>=.99f || absorption[x,y+sy]>=.99f) return 0;
+                        AbsorptionAt(x+sx,y)>=.99f || AbsorptionAt(x,y+sy)>=.99f) return 0;
                     x+=sx;y+=sy;tx+=dx;ty+=dy;
                 }
                 else if(tx<ty) {x+=sx;tx+=dx;}

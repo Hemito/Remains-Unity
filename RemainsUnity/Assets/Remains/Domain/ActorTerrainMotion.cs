@@ -5,6 +5,7 @@ namespace Remains.Domain
     // Axis-ordered swept rectangle. Actor position is the middle of its feet.
     public static class ActorTerrainMotion
     {
+        public static bool GroundStride(ActorState actor)=>Mathf.Abs(actor.vx)>.1f;
         private const float Epsilon=.0001f;
         private static RoomSurfaces.SurfaceSet Query(RoomLayout room,bool bodyTops,Rect bounds,RoomSurface excluded=null)
             =>bodyTops?RoomSurfaces.NearForActors(room,bounds,excluded):RoomSurfaces.Near(room,bounds,excluded);

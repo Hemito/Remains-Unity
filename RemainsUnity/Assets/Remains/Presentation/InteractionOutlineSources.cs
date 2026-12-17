@@ -8,6 +8,7 @@ namespace Remains.Presentation
     public sealed class InteractionOutlineSources
     {
         private readonly ActorVisualLayers actors;
+        private readonly Func<string,ActorVisual> findBody;
         private readonly InteractionVisuals items;
         private readonly DoorVisuals doors;
         private readonly TravelPointVisuals travel;
@@ -18,9 +19,11 @@ namespace Remains.Presentation
         private string lastId,bodyActorId;
         private Renderer lastRenderer;
         private SortingGroup lastGroup;
+        private ActorVisual lastBody;
         private WorldOutlineSource lastSource;
-        public InteractionOutlineSources(ActorVisualLayers actors,InteractionVisuals items,DoorVisuals doors,TravelPointVisuals travel,MechanismVisuals mechanisms,MineVisuals mines,HazardVisuals hazards)
+        public InteractionOutlineSources(ActorVisualLayers actors,Func<string,ActorVisual> findBody,InteractionVisuals items,DoorVisuals doors,TravelPointVisuals travel,MechanismVisuals mechanisms,MineVisuals mines,HazardVisuals hazards)
         {
+            this.findBody=findBody??throw new ArgumentNullException(nameof(findBody));
             this.actors=actors??throw new ArgumentNullException(nameof(actors));this.items=items??throw new ArgumentNullException(nameof(items));
             this.doors=doors??throw new ArgumentNullException(nameof(doors));this.travel=travel??throw new ArgumentNullException(nameof(travel));
             this.mechanisms=mechanisms??throw new ArgumentNullException(nameof(mechanisms));
@@ -31,7 +34,7 @@ namespace Remains.Presentation
         {
             if(target.kind!=lastKind || target.id!=lastId)
             {
-                lastKind=target.kind;lastId=target.id;lastRenderer=null;lastGroup=null;lastSource=default;
+                lastKind=target.kind;lastId=target.id;lastRenderer=null;lastGroup=null;lastBody=null;lastSource=default;
                 bodyActorId=target.kind==InteractionKind.Container && target.id!=null && target.id.StartsWith(InventorySource.BodyPrefix,StringComparison.Ordinal)?
                     target.id.Substring(InventorySource.BodyPrefix.Length):null;
             }
@@ -39,7 +42,8 @@ namespace Remains.Presentation
             {
                 var id=bodyActorId??target.id;
                 var group=id!=null && actors.TryGetGroup(id,out var actor)?actor.Sorting:null;
-                if(group!=lastGroup) {lastGroup=group;lastSource=WorldOutlineSource.ForGroup(group);}
+                var body=group!=null?findBody(id):null;
+                if(group!=lastGroup || body!=lastBody) {lastGroup=group;lastBody=body;lastSource=WorldOutlineSource.ForBody(group,body);}
                 return lastSource;
             }
             Renderer renderer=target.id==null?null:target.kind switch
@@ -47,6 +51,7 @@ namespace Remains.Presentation
                 InteractionKind.Container or InteractionKind.Pickup=>items.FindContainer(target.id)?.Artwork,
                 InteractionKind.Door=>doors.Find(target.id)?.Artwork,
                 InteractionKind.Map or InteractionKind.Exit=>travel.Find(target.id),
+                InteractionKind.Panel when target.panel?.kind==PanelKind.Lift=>travel.Find(target.id),
                 InteractionKind.Mechanism=>mechanisms.FindButtonRenderer(target.id),
                 InteractionKind.Mine=>mines.Find(target.id),
                 InteractionKind.Hazard=>hazards.Find(target.id),

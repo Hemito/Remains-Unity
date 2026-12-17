@@ -188,7 +188,7 @@ namespace Remains.Editor
             FactoryOfficeOpeningsAuthoring.ValidateSoundFiles(sounds,projectPath);
             Require(sounds.sounds.Count(s=>Path.GetExtension(s.sourceFile)==".mp3")==4 && sounds.sounds.Count(s=>Path.GetExtension(s.sourceFile)==".wav")==3,
                 "Исходные четыре MP3 / три WAV подменены Unity conversion.");
-            int conversions=sounds.sounds.Count(s=>s.unityPayload!=null);
+            int conversions=sounds.sounds.Count(s=>s.unityPayload!=null && Path.GetExtension(s.sourceFile)==".mp3");
             Require(sounds.sounds.Count(s=>FactoryOfficeOpeningsAuthoring.SoundAssetPath(sounds,s.id).EndsWith(".mp3",StringComparison.Ordinal))==4-conversions &&
                 sounds.sounds.Count(s=>FactoryOfficeOpeningsAuthoring.SoundAssetPath(sounds,s.id).EndsWith(".wav",StringComparison.Ordinal))==3+conversions,
                 "Unity audio paths не соответствуют explicit raw/conversion mapping.");
@@ -226,11 +226,20 @@ namespace Remains.Editor
             var wrong=StateJson.Copy(sounds);wrong.sounds[0].sourceFile="unregistered";bool badPath=false;
             try {FactoryOfficeOpeningsAuthoring.SoundAssetPath(wrong,wrong.sounds[0].id);} catch(InvalidOperationException) {badPath=true;}
             Require(badPath,"Audio path guard принял незарегистрированный путь вместо отказа.");
+            var door=FactoryOfficeOpeningsAuthoring.Asset<DoorAsset>(FactoryOfficeOpeningsAuthoring.AssetPath("door1"));
+            door.Validate();
+            DoorState OldDoor(string level,string id,int x)=>new DoorState
+            {
+                id=level+":"+id,definition=door.Id,level=level,surfaceTexture="door:wood",x=x,y=1,
+                width=door.Size.x,height=door.Size.y,interactive=door.Interactive,
+                integrity=door.MaxHealth>0?new DoorIntegrity {maxHealth=door.MaxHealth,health=door.MaxHealth}:null,
+                interaction=door.CapabilityVersion==1?new DoorInteractionVolume {width=door.InteractionSize.x,height=door.InteractionSize.y}:null
+            };
             foreach(bool connected in new[]{false,true}) foreach(string level in new[]{"factory:0","factory:6","factory:-27"})
             {
                 var oldCodes=new[]{"NMeCLKXlWsv6CYYL","foMRNLiLOHCLfItd","ffoNKTl2qsZVBCG3"};
-                var old=oldCodes.Select((code,i)=>new DoorState {id=level+":"+FactoryOfficeOpeningsAuthoring.Prefix+code,definition="door1",level=level,surfaceTexture="door:wood",x=30+i,y=1,width=.8f,height=1.6f}).ToList();
-                if(connected) for(int i=0;i<6;i++) old.Add(new DoorState {id=level+":earlier-door:"+i,definition="door1",level=level,surfaceTexture="door:wood",x=i,y=1,width=.8f,height=1.6f});
+                var old=oldCodes.Select((code,i)=>OldDoor(level,FactoryOfficeOpeningsAuthoring.Prefix+code,30+i)).ToList();
+                if(connected) for(int i=0;i<6;i++) old.Add(OldDoor(level,"earlier-door:"+i,i));
                 var prior=new DoorLayout {level=level,patch=level+":"+(connected?data.connectedPrevious:data.officePrevious),doors=old.ToArray(),
                     expansion=connected?new ContentExpansion {previousPatch=level+":base:factory-connected-46-18:doors-v1",additions=old.Take(3).Select(d=>d.id).ToArray()}:null};
                 var additions=data.placements.Select(p=>

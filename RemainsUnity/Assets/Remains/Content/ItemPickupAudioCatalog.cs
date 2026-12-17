@@ -42,6 +42,7 @@ namespace Remains.Content
         {
             clip=null;reason="Нет явного назначения action=pickup.";
             if(item==null)return false;
+            item=Remains.Domain.ModelParts.Artwork(item);
             int suffix=item.IndexOf(":grade:",StringComparison.Ordinal);
             if(suffix>=0)
             {
@@ -49,7 +50,7 @@ namespace Remains.Content
                 item=item.Substring(0,suffix);
             }
             if(!sounds.TryGetValue(item,out var sound))return false;
-            clip=sound.Clip;reason=sound.Reason;return clip!=null;
+            clip=sound.Clip;reason=clip!=null?null:sound.Reason;return clip!=null;
         }
     }
 }

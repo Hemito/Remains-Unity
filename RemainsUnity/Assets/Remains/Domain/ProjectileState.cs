@@ -20,7 +20,9 @@ namespace Remains.Domain
             if(launch==null || string.IsNullOrEmpty(launch.id) || string.IsNullOrEmpty(launch.level) || string.IsNullOrEmpty(launch.attacker))
                 throw new InvalidOperationException("Сохранённый полёт не содержит ID выстрела, уровня или автора.");
             var delta=launch.End-launch.Origin;
-            return new LinearProjectilePath(launch.Origin,delta,flightSpeed,delta.magnitude,traveled,finished);
+            var profile=Content.WeaponCatalog.Contains(launch.weapon)?Content.WeaponCatalog.Get(launch.weapon):null;
+            return new LinearProjectilePath(launch.Origin,delta,flightSpeed,delta.magnitude,traveled,finished,
+                profile?.flightGravity??0,profile?.flightAcceleration??0);
         }
         public ProjectileState Copy()=>StateJson.Copy(this);
     }

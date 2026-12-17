@@ -19,6 +19,8 @@ namespace Remains.Content
             public RoomTemplateInstance normal;
             public RoomTemplateInstance mirrored;
         }
+        [SerializeField,InspectorName("Код земли")] private string land="plant";
+        public string Land=>land;
         [SerializeField,InspectorName("Шаблоны и готовые префабы")] private Entry[] entries=Array.Empty<Entry>();
         [SerializeField,InspectorName("Определения форм и объектов")] private TextAsset definitions;
         [SerializeField,InspectorName("Настройки земель")] private TextAsset lands;
@@ -37,9 +39,9 @@ namespace Remains.Content
         public RoomTileArtAsset Art=>art;
         public TextAsset Lighting=>lighting;
 
-        public void Configure(Entry[] rooms,TextAsset forms,TextAsset landSettings,TextAsset lightSettings,RoomTileArtAsset graphics)
+        public void Configure(Entry[] rooms,TextAsset forms,TextAsset landSettings,TextAsset lightSettings,RoomTileArtAsset graphics,string landId="plant")
         {
-            entries=rooms;definitions=forms;lands=landSettings;lighting=lightSettings;art=graphics;
+            land=landId;entries=rooms;definitions=forms;lands=landSettings;lighting=lightSettings;art=graphics;
             Reset();Prepare();
         }
         private void Reset() {templates=null;byId=null;parsedDefinitions=null;parsedLands=null;fingerprint=null;}
@@ -62,7 +64,7 @@ namespace Remains.Content
                 if(entry?.template==null || entry.normal==null || entry.mirrored==null)
                     throw new InvalidOperationException($"Каталог завода {name}: нет шаблона или одного из префабов.");
                 var room=entry.template.Room;
-                if(room.Template!=entry.template.Template || RoomLandCatalog.LandOf(room.Template)!="plant" || !selected.TryAdd(room.Template,room))
+                if(room.Template!=entry.template.Template || RoomLandCatalog.LandOf(room.Template)!=land || !selected.TryAdd(room.Template,room))
                     throw new InvalidOperationException($"Каталог завода {name}: неверный или повторный шаблон {room.Template}.");
                 Check(entry.normal,entry.template,false);Check(entry.mirrored,entry.template,true);
                 prefabs.Add(room.Template,entry);
@@ -96,6 +98,13 @@ namespace Remains.Content
             Prepare();
             if(!byId.TryGetValue(template,out var entry)) throw new InvalidOperationException($"Каталог завода {name}: нет префаба {template}, mirror={mirror}.");
             return mirror?entry.mirrored:entry.normal;
+        }
+        public static FactoryCatalogAsset ForLand(string id)
+        {
+            if(id=="plant")return Load();
+            var asset=GameAssets.Load<FactoryCatalogAsset>("Content/Rooms-"+id);
+            if(asset==null || asset.Land!=id)throw new InvalidOperationException("Не подготовлен каталог комнат земли "+id);
+            return asset;
         }
         public static FactoryCatalogAsset Load()=>GameAssets.Load<FactoryCatalogAsset>(ResourceKey)
             ??throw new InvalidOperationException("Не подготовлен каталог завода: "+ResourceKey+". Выполните команду подготовки каталога в Editor.");

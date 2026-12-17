@@ -31,6 +31,13 @@ namespace Remains.Editor
             Require(!check.Target(target,new Vector2(100,0),1,out _,out _),"Скорость жертвы не сверена с принятой позой");
             Require(!check.Target(target,new Vector2(float.NaN,0),1,out _,out _),"NaN жертвы принят");
             Require(loads==1,"Admission повторно загружает геометрию на каждый образец");
+            var withThrow=new PropImpactPlausibility(12,14,_=>room,maximumThrowImpulse:12f);
+            float aidedSpeed=TelekinesisFollow.ResponseRate*(12+14)+Mathf.Sqrt(2*WorldPhysics.Gravity*105)+6f;
+            sample.vx=aidedSpeed;
+            Require(!withThrow.Sample(prop,sample,out _),"Лимит броска не заменяет доверенную позу.");
+            prop.vx=aidedSpeed;
+            Require(!check.Sample(prop,sample,out _) && withThrow.Sample(prop,sample,out _),
+                "Канонический силовой бросок должен проходить расширенный физический предел.");
             HistoricalStop();
             Debug.Log("Правдоподобие Box: PASS — предел из физики/TK, принятая поза, target velocity, NaN/teleport/миллион м/с без мутаций; кеш уровня.");
         }

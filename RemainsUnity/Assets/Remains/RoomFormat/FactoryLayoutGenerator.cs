@@ -67,11 +67,12 @@ namespace Remains.RoomFormat
             int currentBand = -1;
             for (int y = 0; y < depth; y++)
             {
-                int band = BandOfRow(y);
-                if (band != currentBand) { currentBand = band; budget.Clear(); foreach (var c in all) budget[c] = c.Budget; }
-                int maxLevel = Math.Min(band, MaxRoomLevel);
                 for (int x = 0; x < width; x++)
                 {
+                    int band = land=="sewer"?x*4/width:land=="stable"?y*4/depth:BandOfRow(y);
+                    int budgetBand = land=="sewer"?0:band;
+                    if (budgetBand != currentBand) { currentBand = budgetBand; budget.Clear(); foreach (var c in all) budget[c] = c.Budget; }
+                    int maxLevel = Math.Min(band, MaxRoomLevel);
                     var cell = new FactoryCell { X = x, Y = y, MaxLevel = maxLevel, Band = band };
                     Candidate chosen = null;
                     if (y == 0 && x == 0) chosen = all.FirstOrDefault(c => c.Tip == "beg0");
@@ -144,6 +145,27 @@ namespace Remains.RoomFormat
                 for (int x = 0; x < width; x++)
                 {
                     var cell = layout.Cell(x, y);
+                    if(land=="sewer")
+                    {
+                        if(x==width-1)cell.Role=FactoryCellRole.Exit;
+                        else if((x+y)%2==0 && y<2)cell.Role=FactoryCellRole.Checkpoint;
+                        else if((x+y)%2==1 && (y!=1 || random.Unit()<.25))
+                        {
+                            cell.Role=FactoryCellRole.Trial;
+                            cell.RoleRequired=x==3 && y==0;
+                        }
+                        continue;
+                    }
+                    if(land=="stable")
+                    {
+                        if((x+y)%2==0)cell.Role=y==depth-1?FactoryCellRole.Exit:FactoryCellRole.Checkpoint;
+                        else
+                        {
+                            cell.Role=FactoryCellRole.Trial;
+                            cell.RoleRequired=y==depth-1;
+                        }
+                        continue;
+                    }
                     bool bottom = BandBottom(y, depth);
                     if ((x + y) % 2 == 0) cell.Role = bottom ? FactoryCellRole.Exit : FactoryCellRole.Checkpoint;
                     else if (bottom) { cell.Role = FactoryCellRole.Trial; cell.RoleRequired = true; }
@@ -172,8 +194,10 @@ namespace Remains.RoomFormat
             bool uniq = tip == "uniq" || room.Options.ContainsKey("uniq");
             // As the original Room: only beg0 among the start rooms is excluded; beg1..beg3 may also appear below.
             bool random = !NotRandomTips.Contains(tip) && !room.Options.ContainsKey("nornd");
-            int[] c = room.Connectors.Length == 22 ? room.Connectors : Enumerable.Repeat(2, 22).ToArray();   // no data: open everywhere, as the original
-            if (room.Connectors.Length != 0 && room.Connectors.Length != 22) issues.Add($"{room.Template}: {room.Connectors.Length} разъёмов вместо 22, приняты открытыми.");
+            // An empty array explicitly opts into the original unrestricted layout.
+            if (room.Connectors == null || room.Connectors.Length != 0 && room.Connectors.Length != 22)
+                throw new FormatException($"{room.Template}: ожидались 22 разъёма или пустой список, получено {room.Connectors?.Length.ToString() ?? "null"}.");
+            int[] c = room.Connectors.Length == 0 ? Enumerable.Repeat(2, 22).ToArray() : room.Connectors;
             return new Candidate { Room = room, Tip = tip, Level = level, Budget = uniq ? 1 : 2, Random = random, Connectors = c };
         }
 

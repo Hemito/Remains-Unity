@@ -45,6 +45,20 @@ namespace Remains.Editor
             try {SavedActorPlacement.Repair(trapped,sealedRoom,"нет свободного места");}
             catch(InvalidOperationException error) {rejected=error.Message.Contains("Нет свободной опоры");}
             Require(rejected && trapped.x==.4f && trapped.y==0,"Нет свободной опоры — явный отказ без выдуманной позиции");
+            foreach(bool open in new[]{false,true})
+            {
+                var stage=new RoomLayout {id="passage",left=0,right=10,bottom=0,top=5,
+                    ladders=Array.Empty<RoomLadder>(),platforms=new[]{new RoomSurface {x=0,y=0,width=10,height=1}}};
+                var state=new WorldState();
+                state.doors.Add(new DoorState {id="passage:test",definition="door",surfaceTexture="metal",level=stage.id,
+                    x=4,y=1,width=2,height=4,open=open});
+                var visitor=new ActorState {id="visitor",anatomy="pony",level=stage.id,x=5,y=1};
+                Remains.Content.StartupRoomPlan.PreparePlacement(state,stage.id,stage,0);
+                bool moved=SavedActorPlacement.Repair(visitor,stage,"проверка прохода");
+                Require(moved!=open && ActorTerrainMotion.IsClear(stage,hull,visitor.Position) &&
+                    ActorTerrainMotion.Supported(stage,hull,visitor.Position) &&
+                    (open?visitor.x==5:visitor.x<4),"При загрузке не учтено состояние двери или изменился выбор равноудалённой опоры.");
+            }
             Debug.Log("Проверки восстановления позиций: PASS — свободная опора, точный исходник, сохранённые последствия, повторная загрузка и допустимый полёт.");
         }
         private static void Require(bool value,string detail)

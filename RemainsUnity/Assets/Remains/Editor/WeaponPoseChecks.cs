@@ -11,8 +11,23 @@ namespace Remains.Editor
 {
     public static class WeaponPoseChecks
     {
+        public static void CheckPlayerAimBatch()
+        {
+            try
+            {
+                Anatomy.Load();WeaponCatalog.Load();
+                HorizontalMotionChecks.CheckHeavyWeapons();
+                Run();WeaponElevationChecks.Run();HoldingAreaChecks.Run();
+                DoorDamageRequestChecks.Run();
+                ValidatedStateCopyChecks.Run();
+                UnityEditor.EditorApplication.Exit(0);
+            }
+            catch(Exception error) {Debug.LogException(error);UnityEditor.EditorApplication.Exit(1);}
+        }
+
         public static void Run()
         {
+            CheckTurnLimit();
             CheckObstacles();
             foreach(string weapon in new[]{"pistol","energy"})
             foreach(float angle in new[]{0f,90f,180f,270f})
@@ -52,13 +67,70 @@ namespace Remains.Editor
                 var origin=WeaponPose.Origin(actor);
                 WeaponPose.Aim(actor,origin+direction*distance);
                 var tip=origin+WeaponPose.Direction(actor)*actor.weaponReach;
-                var expected=origin+direction*Mathf.Min(distance,WeaponCatalog.Get(weapon).range);
+                var definition=WeaponCatalog.Get(weapon);
+                Require(Mathf.Abs(definition.holdingArea.radius-2.8f)<.00001f,"Неверный вынос по WClub: "+weapon);
+                var expected=origin+direction*Mathf.Min(distance,definition.holdingArea.radius);
+                if(distance>definition.holdingArea.radius)
+                {
+                    var shift=direction*(definition.holdingArea.radius-definition.range);
+                    foreach(float phase in new[]{0f,1f/6f,1f/3f,.5f,1f})
+                    {
+                        var local=WeaponPose.Tip(weapon,origin,direction,phase,definition.range);
+                        var extended=WeaponPose.Tip(weapon,origin,direction,phase,actor.weaponReach);
+                        Require(Vector2.Distance(extended,local+shift)<.0001f,$"Поза сбрасывает вынос при замахе {weapon}, фаза {phase}.");
+                    }
+                }
                 Require(Vector2.Distance(tip,expected)<.0001f,$"Ближнее оружие не следует близкому курсору: {weapon}, {distance}, {angle}");
                 var copy=actor.Copy();
                 Require(Vector2.Distance(WeaponPose.Origin(copy)+WeaponPose.Direction(copy)*copy.weaponReach,tip)<.0001f,
                     "Копия состояния меняет положение ближнего оружия");
             }
             Debug.Log("Поза оружия: PASS — дуло, радиус, близкий курсор ближнего оружия и копирование состояния.");
+        }
+
+        private static void CheckTurnLimit()
+        {
+            int cases=0;
+            foreach(string model in new[]{"glau1","glau","aglau","mlau"})
+            foreach(int fps in new[]{30,60,144})
+            foreach(bool trained in new[]{false,true})
+            {
+                string id=OriginalWeaponIds.Runtime(model,0);
+                var actor=new ActorState {id="test-turn",player=true,weapon=id,weaponAngle=90,progression=new CharacterProgression()};
+                if(trained) actor.progression.perks["bigsize"]=1;
+                float speed=ProgressionCatalog.Original.WeaponAimDegreesPerSecond(actor.progression,id);
+                foreach(var offset in new[]{new Vector2(5,0),new Vector2(-4,-2),new Vector2(-.5f,3),
+                    new Vector2(.5f,-3),new Vector2(2,2),new Vector2(-5,0)})
+                {
+                    Vector2 target=WeaponPose.RangedAnchor(actor)+offset;
+                    var expected=new ActorState {player=true,weapon=id};
+                    WeaponPose.Aim(expected,target);
+                    float remaining=Mathf.Abs(Mathf.DeltaAngle(actor.weaponAngle,expected.weaponAngle));
+                    int steps=speed>0?Mathf.CeilToInt(remaining*fps/speed)+2:2;
+                    for(int i=0;i<steps;i++)
+                    {
+                        float previous=actor.weaponAngle;
+                        WeaponPose.Aim(actor,target,null,1f/fps);
+                        float step=Mathf.Abs(Mathf.DeltaAngle(previous,actor.weaponAngle));
+                        float next=Mathf.Abs(Mathf.DeltaAngle(actor.weaponAngle,expected.weaponAngle));
+                        Require((speed<=0 || step<=speed/fps+.001f) && next<=remaining+.001f,
+                            $"Поворот расходится с целью: {id}, {fps} Гц, цель={offset}, было={previous}, стало={actor.weaponAngle}, шаг={step}.");
+                        remaining=next;
+                    }
+                    var pose=WeaponPose.SampleRanged(actor);
+                    Require(remaining<.001f && Vector2.Dot(pose.Direction,(target-pose.Muzzle).normalized)>.99999f &&
+                        Mathf.Abs(pose.Root.y-WeaponPose.RangedAnchor(actor).y)<.0001f,
+                        $"Прицел не сошёлся: {id}, {fps} Гц, цель={offset}, остаток={remaining}.");
+                    cases++;
+                }
+            }
+            // The first pose crosses the wall and has to be solved a second time without reach.
+            var blocked=new ActorState {player=true,weapon=OriginalWeaponIds.Runtime("glau1",0),weaponAngle=90};
+            var wall=new RoomLayout {platforms=new[]{new RoomSurface {x=.8f,y=0,width=.1f,height=4}}};
+            WeaponPose.Aim(blocked,WeaponPose.RangedAnchor(blocked)+Vector2.right*5,wall,1f/60);
+            Require(blocked.weaponReach==0 && Mathf.Approximately(blocked.weaponAngle,86f),
+                $"Повторный расчёт у стены потратил лишний шаг: {blocked.weaponAngle}, вынос={blocked.weaponReach}.");
+            Debug.Log($"Поворот за курсором: PASS, {cases} сценариев и возврат у стены.");
         }
 
         private static void CheckObstacles()

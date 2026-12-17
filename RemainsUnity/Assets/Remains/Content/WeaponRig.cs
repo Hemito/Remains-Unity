@@ -11,7 +11,8 @@ namespace Remains.Content
         public int x,y,width,height;
         public float pixelsPerUnit;
         public float pivotX,pivotY,muzzleX,muzzleY;
-        public bool HasMuzzle=>muzzleX>0;
+        public bool rootEmitter;
+        public bool HasMuzzle=>rootEmitter || muzzleX>0;
     }
     public static class WeaponRigs
     {

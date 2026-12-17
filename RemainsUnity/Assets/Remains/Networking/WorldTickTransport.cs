@@ -69,7 +69,7 @@ namespace Remains.Networking
             var bytes=buffer;buffer=null;
             tick=StateJson.FromJson<WorldTick>(new UTF8Encoding(false,true).GetString(PayloadCodec.Unpack(bytes,SnapshotTransfer.MaximumBytes)));
             if(tick.seq!=message.seq || tick.world!=message.world) throw new InvalidDataException("Заголовок тика не совпадает с пакетом.");
-            LastParsed=WorldTickApplier.Parse(Canonical,tick);
+            LastParsed=WorldTickApplier.Parse(Canonical,tick,Texts);
             WorldTickApplier.Apply(Canonical,LastParsed,null);
             Texts.Apply(tick);
             Seq=tick.seq;
@@ -94,7 +94,7 @@ namespace Remains.Networking
             var keys=new HashSet<string>(StringComparer.Ordinal);
             foreach(var list in tick.lists)
             {
-                if(list.order!=null) return null;
+                if(list.order!=null || list.appended>0) return null;
                 if(list.keys!=null) foreach(string key in list.keys) keys.Add(key);
             }
             return keys;

@@ -21,7 +21,7 @@ namespace Remains.Content
         [InspectorName("Типы контейнеров")] public FactoryContainerDefinition[] definitions=Array.Empty<FactoryContainerDefinition>();
         [InspectorName("Базовая сложность мира")] public double baseDifficulty=1;
         [InspectorName("Добавка сложности на полосу")] public double depthDifficulty=1;
-        [InspectorName("Этап доступности предметов")] public int gameStage=1;
+        [InspectorName("Этап доступности предметов")] public int gameStage=3;
         private Dictionary<string,XElement> objectIndex,itemIndex,weaponIndex;
         private Dictionary<string,List<PoolEntry>> pools;
         private struct PoolEntry
@@ -82,8 +82,11 @@ namespace Remains.Content
                 }
                 else
                 {
-                    Add((string)xml.Attribute("tip"),id,xml,Number(xml,"chance",1));
-                    Add((string)xml.Attribute("tip2"),id,xml,Number(xml,"chance2",Number(xml,"chance")));
+                    string Pool(string name)=>name=="eda"?"food":name;
+                    string primary=Pool((string)xml.Attribute("tip")),secondary=Pool((string)xml.Attribute("tip2"));
+                    double first=Number(xml,"chance",1),second=Number(xml,"chance2",Number(xml,"chance"));
+                    if(primary=="food" && secondary==primary) Add(primary,id,xml,Math.Max(first,second));
+                    else {Add(primary,id,xml,first);Add(secondary,id,xml,second);}
                 }
             }
             objectIndex=objects;itemIndex=items;weaponIndex=weapons;pools=nextPools;
@@ -103,15 +106,17 @@ namespace Remains.Content
         =>index.TryGetValue(key,out var xml)?xml:throw new InvalidOperationException("Нет исходных параметров предмета лута: "+original);
         private static string BaseId(string id)
         {int suffix=id.IndexOf('^');return suffix<0?id:id.Substring(0,suffix);}
-        public string Select(string pool,double maxLevel,int worth,Func<double> random)
+        public string Select(string pool,double maxLevel,int worth,Func<double> random)=>Select(pool,maxLevel,worth,random,gameStage);
+        public string Select(string pool,double maxLevel,int worth,Func<double> random,int stage)
         {
             Prepare();if(random==null)throw new ArgumentNullException(nameof(random));
+            if(pool=="eda")pool="food";
             if(!pools.TryGetValue(pool,out var entries))return null;
-            bool filter=pool!="book"&&(maxLevel>0||worth>0||gameStage>0);
+            bool filter=pool!="book"&&(maxLevel>0||worth>0||stage>0);
             double total=0;int count=0;PoolEntry only=default;
             foreach(var entry in entries)
             {
-                if(filter&&((gameStage>0&&entry.stage>gameStage)||(maxLevel!=-100&&entry.level>maxLevel)||(worth!=-100&&entry.worth!=worth)))continue;
+                if(filter&&((stage>0&&entry.stage>stage)||(maxLevel!=-100&&entry.level>maxLevel)||(worth!=-100&&entry.worth!=worth)))continue;
                 total+=entry.weight;count++;only=entry;
             }
             if(count==0)return null;
@@ -120,7 +125,7 @@ namespace Remains.Content
             double sample=random()*total,cumulative=0;
             foreach(var entry in entries)
             {
-                if(filter&&((gameStage>0&&entry.stage>gameStage)||(maxLevel!=-100&&entry.level>maxLevel)||(worth!=-100&&entry.worth!=worth)))continue;
+                if(filter&&((stage>0&&entry.stage>stage)||(maxLevel!=-100&&entry.level>maxLevel)||(worth!=-100&&entry.worth!=worth)))continue;
                 cumulative+=entry.weight;if(cumulative>sample)return entry.id;
             }
             return null;

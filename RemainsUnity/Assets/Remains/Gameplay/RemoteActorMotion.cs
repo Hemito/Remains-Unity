@@ -7,6 +7,12 @@ namespace Remains.Gameplay
     // Projects only non-owned live replicas. Recovery snapshots and owner messages remain untouched.
     public sealed class RemoteActorMotion
     {
+        private readonly Remains.Content.MovementSettings settings;
+        public RemoteActorMotion():this(Remains.Content.MovementSettings.Load()) {}
+        public RemoteActorMotion(Remains.Content.MovementSettings settings)
+        {
+            this.settings=settings??throw new System.ArgumentNullException(nameof(settings));
+        }
         public const float PredictionSeconds=.1f,CorrectionSeconds=.05f;
         private sealed class Sample
         {
@@ -37,11 +43,11 @@ namespace Remains.Gameplay
             sample.level==actor.level && sample.generation==actor.generation && sample.lifecycle==actor.lifecycleSequence &&
             sample.pose==actor.pose && sample.poseSequence==actor.poseSequence;
 
-        private readonly Dictionary<string,(ActorState source,Vector2 position,Vector2 bodyPosition,Vector2 tip,float phase)> presentations=new();
+        private readonly Dictionary<string,(ActorState source,Vector2 position,Vector2 bodyPosition,Vector2 tip,float phase,bool footContact)> presentations=new();
         public ActorState Presentation(ActorState actor)
         {
             if(actor==null || !presentations.TryGetValue(actor.id,out var value) || !ReferenceEquals(value.source,actor)) return actor;
-            return actor.PresentationCopy(value.position,value.bodyPosition,value.tip,value.phase);
+            return actor.PresentationCopy(value.position,value.bodyPosition,value.tip,value.phase,value.footContact);
         }
         private readonly ConnectedPlayers connected=new();
         public void Step(WorldState world,string localOwner,float dt,System.Func<string,bool> paused,double now,bool pairBoundBodyPhase=false,
@@ -124,9 +130,10 @@ namespace Remains.Gameplay
                 var shown=actor.Position;actor.weaponTipX=shown.x+sample.tip.x;actor.weaponTipY=shown.y+sample.tip.y;
                 if(preserveWorld)
                 {
-                    if(running && !ControlsPosePhase(actor)) ActorPose.Advance(actor,dt);
+                    if(running && !ControlsPosePhase(actor)) PlayerGait.Advance(actor,dt,settings);
                     sample.phase=actor.poseTime;
-                    presentations[actor.id]=(actor,actor.Position,actor.BodyPosition,new Vector2(actor.weaponTipX,actor.weaponTipY),actor.poseTime);
+                    var support=ActorBodySupport.Sample(actor);
+                    presentations[actor.id]=(actor,actor.Position,support.BodyPosition,new Vector2(actor.weaponTipX,actor.weaponTipY),actor.poseTime,support.HasContact);
                 }
                 }
                 finally

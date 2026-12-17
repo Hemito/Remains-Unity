@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Remains.Networking
 {
-    public struct MineDisarmRequest : NetworkMessage {public string world,actor,mine;public int generation,lifecycle;}
-    public struct MineDisarmReply : NetworkMessage {public string mine,reason;public bool accepted;}
+    public struct MineDisarmRequest : NetworkMessage {public string world,actor,mine;public int generation,lifecycle,attempt;}
+    public struct MineDisarmReply : NetworkMessage {public string mine,reason;public bool accepted;public MineRules.DisarmOutcome outcome;}
     // Every client plays the defuse sound where the mine was (its removal alone does not say why it disappeared).
     public struct MineDisarmedMessage : NetworkMessage {public string mine,definition,level;public float x,y;}
     // A player's mine: the client releases the held mine and finds where it falls (its own actor's hold); the host checks
@@ -18,6 +18,7 @@ namespace Remains.Networking
     // Telekinesis of a lying mine: the holding client moves it and sends poses; the host relays them and owns the state.
     public struct MineGrabRequest : NetworkMessage {public string world,actor,mine;public bool release;public int generation,lifecycle;public float x,y,drop;}
     public struct MinePoseMessage : NetworkMessage {public string mine,holder,level;public uint sequence;public bool released;public float x,y,drop;}
+    public struct RemoteItemRequest : NetworkMessage {public string world,level;public int generation,lifecycle;public long selection;}
     public struct MinePlaceRequest : NetworkMessage {public string transaction,world,actor,level,item;public int generation,lifecycle;public float x,y,drop;}
 
     // The host simulates the mines of levels with a connected player (Mine.control): an armed mine checks its zone every
@@ -29,6 +30,7 @@ namespace Remains.Networking
         private readonly Dictionary<string,float> senseClocks=new(StringComparer.Ordinal);   // host-local, not saved
         private readonly List<MineState> exploding=new(),lost=new();
         private readonly ConnectedPlayers connected=new();
+        private readonly ActiveLevelSchedule<MineState> schedule=new(item=>item.level);
         private string pending;
         private double deadline;
         public int Explosions {get;private set;}
@@ -36,7 +38,7 @@ namespace Remains.Networking
         public bool Pending=>pending!=null;
         public event Action<MineDisarmedMessage> DisarmHeard;
         public SessionMines(CoopSession session) {this.session=session;}
-        public void ResetServer() {senseClocks.Clear();exploding.Clear();heldClocks.Clear();receivedPoses.Clear();held.Clear();heldWorld=null;waiting.Clear();}
+        public void ResetServer() {schedule.Clear();lost.Clear();senseClocks.Clear();exploding.Clear();heldClocks.Clear();receivedPoses.Clear();held.Clear();heldWorld=null;waiting.Clear();}
         // Host: the mines held in telekinesis (a handful), checked every step whatever their level's activity, so a
         // holder that left, fell or disconnected drops its mine (the rest of the world's mines cost nothing then).
         private readonly HashSet<MineState> held=new();
@@ -134,6 +136,7 @@ namespace Remains.Networking
         public void RegisterServer()
         {
             session.RegisterServerHandler<MineDisarmRequest>(MessageTiming.Server<MineDisarmRequest>(Receive));
+            session.RegisterServerHandler<RemoteItemRequest>(MessageTiming.Server<RemoteItemRequest>(ReceiveRemote));
             session.RegisterServerHandler<MinePlaceRequest>(MessageTiming.Server<MinePlaceRequest>(ReceivePlace));
             session.RegisterServerHandler<MineGrabRequest>(MessageTiming.Server<MineGrabRequest>(ReceiveGrab));
             session.RegisterServerHandler<MinePoseMessage>(MessageTiming.Server<MinePoseMessage>(ReceivePose));
@@ -144,7 +147,12 @@ namespace Remains.Networking
             NetworkClient.RegisterHandler<MineDisarmReply>(MessageTiming.Client<MineDisarmReply>(reply=>
             {
                 if(reply.mine!=pending) return;
-                pending=null;if(!reply.accepted) session.ShowNotice(reply.reason);
+                pending=null;
+                if(reply.outcome==MineRules.DisarmOutcome.Trigger)
+                    session.ShowNotice(GameLocalization.Text("info:remineZhopa[0]/n[0]","Мина сработала!",nameof(SessionMines)));
+                else if(reply.outcome==MineRules.DisarmOutcome.Retry)
+                    session.ShowNotice(GameLocalization.Text("info:remineFail[0]/n[0]","Не удалось обезвредить мину.",nameof(SessionMines)));
+                else if(!reply.accepted && !string.IsNullOrEmpty(reply.reason)) session.ShowNotice(reply.reason);
             }));
             NetworkClient.RegisterHandler<MineDisarmedMessage>(MessageTiming.Client<MineDisarmedMessage>(message=>DisarmHeard?.Invoke(message)));
             NetworkClient.RegisterHandler<MinePlaceRequest>(MessageTiming.Client<MinePlaceRequest>(message=>PlaceHeard?.Invoke(message)));
@@ -156,7 +164,7 @@ namespace Remains.Networking
             }));
         }
 
-        // Disarming (interim rule: always succeeds) turns the mine into its item lying where it was, as the original's
+        // A successful disarm turns the mine into its item lying where it was, as the original's
         // remine (LootGen.lootId at the mine); the player picks it up through the common loose-item protocol.
         public bool RequestDisarm(string mineId)
         {
@@ -168,7 +176,7 @@ namespace Remains.Networking
             if(reason!=null) {session.ShowNotice(reason);return false;}
             pending=mine.id;deadline=Time.unscaledTimeAsDouble+10;
             session.PublishActor(actor);
-            session.SendToServer(new MineDisarmRequest {world=session.World.worldId,actor=actor.id,mine=mine.id,generation=actor.generation,lifecycle=actor.lifecycleSequence});
+            session.SendToServer(new MineDisarmRequest {world=session.World.worldId,actor=actor.id,mine=mine.id,generation=actor.generation,lifecycle=actor.lifecycleSequence,attempt=mine.disarmAttempts??0});
             return true;
         }
         // Whether the actor holds a mine in telekinesis (an ordinary held item that places a mine).
@@ -179,10 +187,12 @@ namespace Remains.Networking
         public bool RequestPlace(RoomLayout room)
         {
             var actor=session.LocalActor;
-            if(actor==null || actor.down || room==null || !NetworkClient.isConnected || session.World==null) return false;
+            if(actor==null || actor.down || Stimulants.AttackBlocked(actor) || room==null || !NetworkClient.isConnected || session.World==null) return false;
             if(session.Pause.IsPaused(actor.level)) {session.ShowNotice("Локация на паузе.");return false;}
             var stack=HeldItemSelection.Selected(actor);string weapon=MineRules.PlacedWeapon(stack?.definition);
             if(weapon==null || InventoryAvailability.Count(actor,stack)<=0) {session.ShowNotice("Удерживаемая мина закончилась. Выберите другой предмет.");return false;}
+            string requirement=ProgressionCatalog.Original.WeaponRequirementRejection(actor.progression,weapon,nameof(SessionMines));
+            if(requirement!=null) {session.ShowNotice(requirement);return false;}
             if(!actor.heldItemPoseValid) {session.ShowNotice("Мину нельзя отпустить: точка удержания перекрыта.");return false;}
             var profile=MineRules.Profile(new MineState {id=stack.id,definition=weapon});
             // The held mine is drawn with its feet at the hold point (HeldItemVisuals: world-scale artwork).
@@ -196,7 +206,7 @@ namespace Remains.Networking
         private void ReceivePlace(NetworkConnectionToClient connection,MinePlaceRequest request)
         {
             var world=session.ServerWorld;var actor=session.ConnectedActor(connection);
-            string reason=world==null || request.world!=world.worldId || actor==null || request.actor!=actor.id || actor.down || actor.level!=request.level ||
+            string reason=world==null || request.world!=world.worldId || actor==null || request.actor!=actor.id || actor.down || Stimulants.AttackBlocked(actor) || actor.level!=request.level ||
                 actor.generation!=request.generation || actor.lifecycleSequence!=request.lifecycle?"Мина не поставлена: мир или персонаж изменился.":
                 session.Pause.IsServerPaused(actor.level)?"Мина не поставлена: локация на паузе.":
                 string.IsNullOrWhiteSpace(request.transaction) || world.completedTransactions.Contains(request.transaction)?"Мина уже поставлена.":
@@ -205,15 +215,50 @@ namespace Remains.Networking
             var stack=reason==null?actor.inventory.Find(item=>item.id==InventoryStacks.ResolveId(actor.inventoryAliases,request.item)):null;
             string weapon=MineRules.PlacedWeapon(stack?.definition);
             if(reason==null && weapon==null) reason="Мина не поставлена: в инвентаре нет этой мины.";
+            if(reason==null)
+            {
+                var requirement=ProgressionCatalog.Original.WeaponRequirement(actor.progression,weapon);
+                if(requirement!=WeaponRequirementFailure.None)
+                {connection.Send(new NoticeMessage {weaponRequirement=requirement});return;}
+            }
             if(reason==null && !SharedInventory.Consume(actor,stack.definition,request.item,request.transaction)) reason="Мина не поставлена: стопка недоступна.";
             if(reason!=null) {connection.Send(new NoticeMessage {text=reason});return;}
             world.completedTransactions.Add(request.transaction);actor.revision++;
+            float? damageMultiplier=CoopSession.ProgressionAttackMultiplier(actor,weapon);
+            float? sapperBonus=ProgressionCatalog.Original.PlacedMineDamageBonus(actor.progression);
+            if(sapperBonus is float mineBonus)
+                damageMultiplier=(damageMultiplier??1f)*mineBonus;
             var mine=new MineState {id="placed:"+request.transaction,level=actor.level,definition=weapon,side=MineRules.PlayerSide,author=actor.id,
+                progressionDamageMultiplier=damageMultiplier,
+                sapperProtected=sapperBonus>1f,
+                blastRadiusMultiplier=ProgressionCatalog.Original.BlastRadiusBonus(actor.progression),
                 x=request.x,y=request.y,arming=MineRules.PlacedArmingSeconds};
             MineRules.Validate(mine);
             world.mines.Add(mine);Placed++;
             session.CommitWorld();
             NetworkServer.SendToAll(request);
+        }
+        public void RequestRemote(ActorState actor)
+        {
+            if(!NetworkClient.isConnected || session.Pause.IsPaused(actor.level))return;
+            session.PublishActor(actor);
+            session.SendToServer(new RemoteItemRequest {world=session.World.worldId,level=actor.level,generation=actor.generation,
+                lifecycle=actor.lifecycleSequence,selection=actor.weaponSelectionRevision});
+        }
+        private void ReceiveRemote(NetworkConnectionToClient connection,RemoteItemRequest request)
+        {
+            var actor=session.ConnectedActor(connection);var world=session.ServerWorld;
+            if(world==null || request.world!=world.worldId || !MineRules.RemoteSelected(actor) || actor.level!=request.level ||
+               actor.lifecycleSequence!=request.lifecycle || actor.generation!=request.generation ||
+               actor.weaponSelectionRevision!=request.selection || session.Pause.IsServerPaused(actor.level))return;
+            connected.RefreshActors(session.ServerPlayers);
+            bool changed=false;
+            foreach(var mine in schedule.Select(world.mines,connected))
+            {
+                if(!MineRules.RemoteTrigger(mine,actor))continue;
+                WorldChanges.Mark(world,mine);changed=true;
+            }
+            if(changed)session.CommitWorld();
         }
         public int Placed {get;private set;}
 
@@ -231,19 +276,47 @@ namespace Remains.Networking
                 actor.generation!=request.generation || actor.lifecycleSequence!=request.lifecycle?"Обезвреживание отменено: мир или персонаж изменился.":
                 mine==null?"Мина больше недоступна.":session.Pause.IsServerPaused(mine.level)?"Локация на паузе.":
                 MineRules.DisarmRejection(mine,actor,MineRules.Profile(mine));
+            if(reason==null && !MineRules.DisarmPathClear(session.CurrentServerInteractionRoom(actor.level),actor,MineRules.Bounds(mine,MineRules.Profile(mine))))
+                reason="Мина не видна.";
             if(reason!=null) {connection.Send(new MineDisarmReply {mine=request.mine,reason=reason});return;}
+            if(request.attempt!=(mine.disarmAttempts??0))
+            {connection.Send(new MineDisarmReply {mine=mine.id});return;}
+            if(mine.side==MineRules.LevelSide)
+            {
+                int difficulty=mine.disarmDifficulty??MineRules.RollDisarmDifficulty(mine.factoryEnemy?.enemyLevel??0,chance.NextDouble());
+                int ability=ProgressionCatalog.Original.MineDisarmRating(actor.progression);
+                var outcome=MineRules.ResolveDisarm(difficulty,ability,chance.NextDouble(),chance.NextDouble());
+                if(outcome!=MineRules.DisarmOutcome.Success)
+                {
+                    mine.disarmDifficulty=difficulty;
+                    mine.disarmAttempts=request.attempt==int.MaxValue?int.MaxValue:request.attempt+1;
+                    if(outcome==MineRules.DisarmOutcome.Trigger) MineRules.Trigger(mine,MineRules.Profile(mine));
+                    WorldChanges.Mark(world,mine);
+                    session.CommitWorld();
+                    connection.Send(new MineDisarmReply {mine=mine.id,outcome=outcome});
+                    return;
+                }
+            }
             string itemId="drop:mine:"+mine.id;
             if(WorldProps.Find(world,itemId)!=null) throw new InvalidOperationException("Предмет обезвреженной мины уже существует: "+itemId);
             var item=ExportedContentCatalog.Load().CreateFormalItem("weapon:"+mine.definition,0,1);
             var size=DroppedItemTransfer.Size(item.definition);
-            world.mines.Remove(mine);senseClocks.Remove(mine.id);
+            world.mines.Remove(mine);Forget(world,mine);
             world.containers.Add(new ContainerState {id=itemId,definition="loose-item",presentationItem=item.definition,level=mine.level,
                 x=mine.x,y=mine.y+size.y*.5f,width=size.x,height=size.y,anchorHeight=size.y*.5f,
                 mass=.1f,generation=1,items=new List<ItemStack> {item}});
+            if(mine.side==MineRules.LevelSide) session.AwardSkillPractice(actor,"explosives");
             Disarmed++;
             session.CommitWorld();
             connection.Send(new MineDisarmReply {mine=mine.id,accepted=true});
             NetworkServer.SendToAll(new MineDisarmedMessage {mine=mine.id,definition=mine.definition,level=mine.level,x=mine.x,y=mine.y});
+        }
+
+        private void Forget(WorldState world,MineState mine)
+        {
+            schedule.Removed(world.mines,mine);
+            held.Remove(mine);waiting.Remove(mine.id);
+            heldClocks.Remove(mine.id);receivedPoses.Remove(mine.id);senseClocks.Remove(mine.id);
         }
 
         public void Step(float dt)
@@ -259,7 +332,7 @@ namespace Remains.Networking
             }
             if(held.Count>0)
             {
-                held.RemoveWhere(mine=>mine.holder==null || !world.mines.Contains(mine));
+                held.RemoveWhere(mine=>mine.holder==null);
                 foreach(var mine in held)
                 {
                     var holder=mine.holder==MineRules.LostHolder?null:world.Find(mine.holder);
@@ -269,9 +342,11 @@ namespace Remains.Networking
                 lost.Clear();
             }
             connected.RefreshActors(session.ServerPlayers);
-            foreach(var mine in world.mines)
+            var active=schedule.Select(world.mines,connected);
+            for(int index=0;index<active.Count;index++)
             {
-                if(!connected.OnLevel(mine.level) || session.Pause.IsServerPaused(mine.level)) continue;
+                var mine=active[index];
+                if(session.Pause.IsServerPaused(mine.level)) continue;
                 var profile=MineRules.Profile(mine);
                 if(mine.holder!=null)
                 {
@@ -307,17 +382,25 @@ namespace Remains.Networking
                 var candidates=mine.side==MineRules.LevelSide?connected.AllPlayers:world.actors;
                 for(int i=0;i<candidates.Count;i++)
                     if(MineRules.Senses(mine,candidates[i],profile))
-                    {MineRules.Trigger(mine,profile);WorldChanges.Mark(world,mine);triggered=true;break;}
+                    {
+                        bool grace=MineRules.RecordLightStepGrace(mine,candidates[i]);
+                        if(!grace) MineRules.Trigger(mine,profile);
+                        WorldChanges.Mark(world,mine);
+                        triggered=true;
+                        if(!grace) break;
+                    }
             }
             foreach(var mine in exploding)
             {
                 var attack=MineRules.Attack(mine,MineRules.Profile(mine));
                 var hits=world.actors.Where(actor=>!actor.player && AttackScope.Includes(attack,actor) && HitGeometry.Contacts(actor,attack)).Select(actor=>actor.id).ToArray();
-                var explosion=MineRules.Detonate(world,mine,hits);
-                senseClocks.Remove(mine.id);Explosions++;
+                var room=session.CurrentServerBlastRoom(mine.level);
+                var explosion=MineRules.Detonate(world,mine,hits,room);
+                session.ApplyWallBlockBlast(explosion.attack,room,explosion.grenadeCover);
+                Forget(world,mine);Explosions++;
                 session.CommitWorld();
                 NetworkServer.SendToAll(AttackMessage.From(explosion.attack));
-                session.Hazards.Blast(explosion.attack);
+                session.Hazards.Blast(explosion.attack,explosion.grenadeCover);
             }
             if(exploding.Count==0 && triggered) session.CommitWorldAtFrameEnd();
         }

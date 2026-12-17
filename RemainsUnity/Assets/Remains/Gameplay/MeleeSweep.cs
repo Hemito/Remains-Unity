@@ -23,6 +23,7 @@ namespace Remains.Gameplay
         private readonly string weapon;
         private readonly Vector2 direction;
         private readonly float restReach;
+        private readonly float? reachLimit;
         private readonly bool stopAtTerrain;
         public const float ContactRadius=.08f;
         private Vector2 previousOrigin,previousTip,previousSampleOrigin;
@@ -32,10 +33,14 @@ namespace Remains.Gameplay
         public bool Finished=>sample>Samples;
         public float Elapsed=>elapsed;
         public MeleeSweep(string weapon,Vector2 origin,Vector2 direction,float? restReach=null,RoomLayout room=null)
+            :this(weapon,origin,direction,restReach,room,1f) {}
+
+        public MeleeSweep(string weapon,Vector2 origin,Vector2 direction,float? restReach,RoomLayout room,float speedScale,float? reachLimit=null)
         {
-            Duration=Remains.Content.WeaponCatalog.Get(weapon).cooldown;interval=Duration/Samples;
             var definition=Remains.Content.WeaponCatalog.Get(weapon);
+            Duration=definition.cooldown/speedScale;interval=Duration/Samples;
             this.restReach=restReach??definition.range;
+            this.reachLimit=reachLimit;
             stopAtTerrain=definition.stopAtTerrain;
             contactStart=definition.meleeContactStart*Duration;contactEnd=definition.meleeContactEnd*Duration;
             this.weapon=weapon;this.direction=direction;previousOrigin=previousSampleOrigin=origin;
@@ -66,7 +71,7 @@ namespace Remains.Gameplay
         }
         private Vector2 SampleTip(RoomLayout room,Vector2 origin,float progress)
         {
-            var proposed=WeaponPose.Tip(weapon,origin,direction,progress,restReach);
+            var proposed=WeaponPose.Tip(weapon,origin,direction,progress,restReach,reachLimit);
             // A null room is the explicit geometry-free sampler used by trajectory checks.
             return room==null?proposed:MeleeTerrainOcclusion.ClipTip(room,origin,proposed,ContactRadius,stopAtTerrain);
         }

@@ -11,6 +11,8 @@ namespace Remains.Presentation
         // Partial absorption stays below the wall threshold (0.99): an object stays an object (lit through its body,
         // no wall bounce) even when it stops all light across its thickness.
         public const double MaxObjectTexelAbsorption=0.985;
+        public static double ClosedOpeningOpacity(string id,double authored)
+            =>id is "door1" or "door1a" or "door1b" or "hatch1" || authored<=0 ? 1 : authored;
 
         // The table gives what the whole object stops; per texel so that crossing its thickness (smaller side, in
         // texels) stops that much: 1 - (1 - A)^(1 / thickness).

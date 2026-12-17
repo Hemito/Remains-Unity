@@ -27,7 +27,7 @@ namespace Remains.Domain
         {
             if(actor==null || actor.health<=0 || actor.down || !ActorPresence.IsPresent(actor)) return false;
             var type=ActorTypes.Get(actor.actorType);
-            return type.activateTrap>0 && !NpcCreatureBehaviours.Flies(type.behavior);
+            return ProgressionCatalog.Original.TrapActivation(actor)>0 && !NpcCreatureBehaviours.Flies(type.behavior);
         }
 
         // The damage before protection when this actor is hit by the spike now, otherwise 0.

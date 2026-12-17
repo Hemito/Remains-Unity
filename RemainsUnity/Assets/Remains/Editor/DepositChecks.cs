@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using Remains.Domain;
+using Remains.Content;
+using Remains.Networking;
 using Remains.Persistence;
 using Remains.Serialization;
 
@@ -12,6 +14,40 @@ namespace Remains.Editor
         private sealed class Deny : IDepositRule
         {public string AccessRejection(LootAccessContext context)=>new NearbyLootRule().AccessRejection(context);
          public string Rejection(DepositContext context)=>"Тест: контейнер не принимает предмет.";}
+        public static void ImportNotices()
+        {
+            var fields=typeof(DepositNotice).GetFields(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Static);
+            WorldCatalogUiAuthoring.RegisterStrings();
+            foreach(var field in fields)LocalizationOwnAuthoring.Apply("deposit."+field.Name.ToLowerInvariant());
+            LocalizationOwnAuthoring.ValidateCoverage();
+            var ui=UnityEditor.Localization.LocalizationEditorSettings.GetStringTableCollection(GameLocalization.UiTable);
+            UnityEditor.AssetDatabase.SaveAssetIfDirty(ui.SharedData);
+            foreach(var table in ui.StringTables)UnityEditor.AssetDatabase.SaveAssetIfDirty(table);
+            GameLocalization.Initialize();
+            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+            var apply=typeof(GameLocalization).GetMethod("Apply",flags);
+            string original=GameLocalization.CurrentLanguage;
+            try
+            {
+                foreach(var language in GameLocalization.Languages)
+                {
+                    apply.Invoke(null,new object[]{language.code});
+                    var table=ui.StringTables.Single(t=>t.LocaleIdentifier.Code==language.code);
+                    foreach(var field in fields)
+                    {
+                        string text=DepositNotice.Localize((string)field.GetRawConstantValue());
+                        Require(!string.IsNullOrWhiteSpace(text) && text==table.GetEntry("deposit."+field.Name.ToLowerInvariant())?.LocalizedValue,
+                            language.code+" "+field.Name);
+                    }
+                }
+                Require(DepositNotice.Localize("mod:notice")=="mod:notice","Подмена сообщения мода");
+                CheckReconcileNotifications(code=>apply.Invoke(null,new object[]{code}));
+            }
+            finally{apply.Invoke(null,new object[]{original});}
+            UnityEngine.Debug.Log($"Deposit notices PASS: {fields.Length} × {GameLocalization.Languages.Count}, повтор и смена языка.");
+            InventoryItemActionChecks.CheckGuestToss();
+        }
+
         public static void Run()
         {
             CheckReconcileNotifications();
@@ -59,7 +95,7 @@ namespace Remains.Editor
             finally {if(Directory.Exists(directory)) Directory.Delete(directory,true);}
             UnityEngine.Debug.Log("DepositChecks PASS: резерв, отказ, журнал, перезапуск, commit/отмена и неизвестные поля.");
         }
-        private static void CheckReconcileNotifications()
+        private static void CheckReconcileNotifications(Action<string> switchLanguage=null)
         {
             var root=new UnityEngine.GameObject("Проверка уведомлений внесения");
             try
@@ -74,6 +110,23 @@ namespace Remains.Editor
                 void Publish()=>changed.Invoke(session,new object[] {WorldChangeKind.Actors,null});
                 Publish();Require(notifications==0,"Пустое Changed дублирует уведомление внесения");
                 var requests=(System.Collections.Generic.Dictionary<string,Remains.Networking.DepositRequest>)typeof(Remains.Networking.SessionDeposits).GetField("requests",flags).GetValue(deposits);
+                if(switchLanguage!=null)
+                {
+                    switchLanguage("ru");
+                    var reply=new DepositReply {transaction="lamp",accepted=true,reason=DepositNotice.Throwing};
+                    requests.Add("lamp",new DepositRequest {transaction="lamp",toss=true,item="stack",quantity=1});
+                    var messages=new System.Collections.Generic.List<string>();
+                    session.Notice+=messages.Add;
+                    var receive=typeof(SessionDeposits).GetMethod("ReceiveReply",flags);
+                    switchLanguage("en");
+                    receive.Invoke(deposits,new object[]{reply});receive.Invoke(deposits,new object[]{reply});
+                    Require(messages.Count==1 && messages[0]==DepositNotice.Localize(DepositNotice.Throwing),"Повтор подтверждения");
+                    switchLanguage("ja");
+                    world.completedTransactions.Add("lamp");Publish();Publish();
+                    receive.Invoke(deposits,new object[]{reply});
+                    Require(messages.Count==2 && messages[1]==DepositNotice.Localize(DepositNotice.Thrown),"Завершение на языке гостя");
+                    notifications=0;
+                }
                 requests.Add("proof",new Remains.Networking.DepositRequest {transaction="proof",item="stack",quantity=2});
                 Publish();Require(notifications==1 && actor.inventoryReservations["stack"]==2,"Pending не создал reservation/уведомление");
                 world.completedTransactions.Add("proof");Publish();

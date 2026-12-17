@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1897bacc50b3944d943418309220653, type: 3}
+  m_Name: protect1-roboplam-inventory
+  m_EditorClassIdentifier: 
+  table:
+    id: protect1-roboplam-inventory
+    version: source-lootDrop-v1
+    entries:
+    - id: gun
+      definition: weapon:roboplam:grade:0
+      weaponState:
+        rid: 7151861654270246917
+      minimum: 1
+      maximum: 1
+      probability: 1
+      afterFailure: 
+      afterSuccess: 
+    - id: scrap
+      definition: item:scrap
+      weaponState:
+        rid: -2
+      minimum: 3
+      maximum: 3
+      probability: 0.3
+      afterFailure: 
+      afterSuccess: 
+    - id: frag
+      definition: item:frag
+      weaponState:
+        rid: -2
+      minimum: 1
+      maximum: 1
+      probability: 0.25
+      afterFailure: 
+      afterSuccess: 
+    - id: batt
+      definition: item:batt
+      weaponState:
+        rid: -2
+      minimum: 20
+      maximum: 20
+      probability: 0.9
+      afterFailure: 
+      afterSuccess: 
+    - id: metal_comp
+      definition: item:metal_comp
+      weaponState:
+        rid: -2
+      minimum: 1
+      maximum: 1
+      probability: 0.4
+      afterFailure: 
+      afterSuccess: 
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
+    - rid: 7151861654270246917
+      type: {class: WeaponItemState, ns: Remains.Domain, asm: Assembly-CSharp}
+      data:
+        revision: 0
+        rounds: 0
+        jammed: 0

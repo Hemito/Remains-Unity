@@ -10,11 +10,12 @@ namespace Remains.Gameplay
     // may set an armed held mine off (SessionMines). Releasing drops it straight onto the support below.
     public sealed class MineTelekinesis
     {
-        private const float Speed=10,ConfirmSeconds=1;
+        private const float ConfirmSeconds=1;
         private readonly CoopSession session;
         private readonly SimulationGeometry geometry;
         private readonly ReplicationCadence poses=new(.05);
         private readonly MovementHull hull=new();
+        private readonly PropState heldView=new();
         private string held;
         private Vector2 position;
         private float waiting;
@@ -39,8 +40,7 @@ namespace Remains.Gameplay
         public void Begin(ActorState actor,MineState mine)
         {
             var rules=session.Rules.Telekinesis;var body=MineRules.TelekinesisBody(mine,MineRules.Profile(mine));
-            string rejection=rules.Rejection(actor,body,false);
-            if(rejection==null && rules is ITelekinesisSightRule sight) rejection=sight.SightRejection(actor,body,geometry.Get(actor.level));
+            string rejection=TelekinesisGrab.Rejection(rules,actor,body,geometry.Get);
             if(rejection!=null) {session.ShowNotice(rejection);return;}
             held=mine.id;position=mine.Position;waiting=0;
             session.Mines.RequestGrab(mine,false);
@@ -60,18 +60,23 @@ namespace Remains.Gameplay
                 return 0;
             }
             var profile=MineRules.Profile(mine);var room=geometry.Get(mine.level);
-            var body=MineRules.TelekinesisBody(mine,profile);body.x=position.x;body.y=position.y;
-            string rejection=session.Rules.Telekinesis.Rejection(actor,body,true);
+            var rule=session.Rules.Telekinesis;
+            var body=rule is MassLimitedTelekinesisRule
+                ?MineRules.TelekinesisBody(mine,profile,heldView):MineRules.TelekinesisBody(mine,profile);
+            body.Position=position;
+            string rejection=rule.Rejection(actor,body,true);
             if(!key || rejection!=null)
             {
                 if(rejection!=null) session.ShowNotice(rejection);
                 Release(mine,profile,room);return 0;
             }
             hull.width=profile.width;hull.height=profile.height;
-            var target=session.Rules.Telekinesis.Target(actor,aim)-Vector2.up*(profile.height*.5f);
-            position=ActorTerrainMotion.Move(room,hull,position,Vector2.ClampMagnitude(target-position,Speed*dt),false,bodyTops:false);
+            var target=rule.Target(actor,aim)-Vector2.up*(profile.height*.5f);
+            var limits=TelekinesisFollow.Limits(rule,actor);
+            position=BodyMotion.Follow(room,hull,position,position,target,dt,HoldMotion.Placed,
+                limits.responseScale,limits.axisSpeed,direct:rule is not MassLimitedTelekinesisRule).Feet;
             if(poses.TryAdvance(Time.unscaledTimeAsDouble)) session.Mines.SendPose(mine,position);
-            return session.Rules.Telekinesis.ManaPerSecond(actor,body)*dt;
+            return rule.ManaPerSecond(actor,body)*dt;
         }
 
         private void Release(MineState mine,MineProfile profile,RoomLayout room)

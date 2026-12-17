@@ -26,14 +26,22 @@ namespace Remains.Content
         [SerializeField,InspectorName("Геометрия уровня")] private RoomAuthoring authoring;
         [SerializeField,InspectorName("Контейнер комнат")] private Transform rooms;
         public PreparedFactory Prepared {get;private set;}
+        public TrialWavePlan Waves {get;private set;}
         public FactoryCatalogAsset Catalog=>catalog;
         public RoomAuthoring Authoring=>authoring;
         public Transform Rooms=>rooms;
         public IReadOnlyList<FactoryPlacedObject> Objects {get;private set;}
+        internal readonly List<TravelPoint> Lifts=new();
         public IReadOnlyList<FactoryRolePoint> RolePoints {get;private set;}
         private readonly Dictionary<FactoryRoomPlacement,RoomTemplateInstance> instances=new();
         private readonly Dictionary<FactoryRoomPlacement,Dictionary<int,List<SpriteRenderer>>> objectArtwork=new();
         public void HideObjectArtwork(FactoryPlacedObject placement)
+        {
+            if(ObjectArtwork(placement) is { } targets)
+                foreach(var renderer in targets)renderer.enabled=false;
+        }
+
+        public IReadOnlyList<SpriteRenderer> ObjectArtwork(FactoryPlacedObject placement)
         {
             if(!instances.TryGetValue(placement.Room,out var room))
                 throw new InvalidOperationException("Не установлена комната объекта: "+placement.Id);
@@ -48,8 +56,7 @@ namespace Remains.Content
                 }
                 objectArtwork.Add(placement.Room,artwork);
             }
-            if(artwork.TryGetValue(placement.Index,out var targets))
-                foreach(var renderer in targets)renderer.enabled=false;
+            return artwork.TryGetValue(placement.Index,out var targets)?targets:null;
         }
         public void Configure(FactoryCatalogAsset source,RoomAuthoring geometry,Transform roomParent)
         {
@@ -71,11 +78,13 @@ namespace Remains.Content
         {
             if(Prepared!=null) throw new InvalidOperationException("Повторная подготовка корня завода запрещена: "+level);
             if(catalog==null || authoring==null || rooms==null) throw new InvalidOperationException("Корень завода: отсутствуют сериализованные ссылки.");
+            string land=WorldFactories.Land(level);
+            if(land!=catalog.Land)catalog=FactoryCatalogAsset.ForLand(land);
             var prepared=FactoryPreparation.Prepare(world,catalog,level);
             var placed=new List<FactoryPlacedObject>();var ids=new HashSet<string>(StringComparer.Ordinal);
             foreach(var room in prepared.Grid.Rooms)
             {
-                var prefab=catalog.Prefab(room.Cell.Template,room.Cell.Mirror);
+                var prefab=prepared.Templates.Prefab(room.Cell.Template,room.Cell.Mirror);
                 var points=prefab.GetComponentsInChildren<RoomTemplateObjectPoint>(true);
                 var source=room.Template;
                 var offset=Offset(prepared,room);
@@ -91,30 +100,43 @@ namespace Remains.Content
                         Vector2.Distance(new Vector2(rect.x,rect.y),anchor)>.0001f ||
                         Mathf.Abs(rect.width-1)+Mathf.Abs(rect.height-1)>.0001f)
                         throw new InvalidOperationException($"Корень завода {level}: точка {point.Id} в {prefab.name} не соответствует клетке/ширине/якорю шаблона.");
-                    string id=$"{level}:{room.Cell.X},{room.Cell.Y}:{point.Id}";
+                    string id=FactoryInteriors.ObjectId(level,room.Cell,point.Id);
                     if(!ids.Add(id)) throw new InvalidOperationException("Повтор мирового ID объекта завода: "+id);
                     placed.Add(new FactoryPlacedObject(id,room,obj,point.Index,offset+anchor));
                 }
             }
-            var arrival=FactoryArrival.Require(prepared,placed);
-            prepared.Physics.spawnX=arrival.Position.x;prepared.Physics.spawnY=arrival.Position.y;
+            bool exit=WorldFactories.IsExitRoom(level);
+            var arrival=exit?placed.Find(p=>p.Source.Type=="remains:obj:player")
+                :prepared.Trial!=null
+                ?placed.Find(p=>p.Source.Id==prepared.Trial.entry && p.Source.Type=="remains:obj:player")
+                :prepared.Interiors.TryRoom(level,out _)
+                ?placed.Find(p=>prepared.Interiors.TryDestination(p.Id,out _))
+                :FactoryArrival.Require(prepared,placed);
+            if(arrival==null)throw new InvalidOperationException($"Нет входа в комнату {level}.");
+            var spawn=exit || prepared.Trial!=null || prepared.Interiors.TryRoom(level,out _)?FactoryArrival.InteriorLanding(prepared.Physics,arrival):arrival.Position;
+            prepared.Physics.spawnX=spawn.x;prepared.Physics.spawnY=spawn.y;
             authoring.ConfigurePrepared(prepared.Physics);
             Prepared=prepared;Objects=placed.AsReadOnly();
             RolePoints=Array.AsReadOnly(FactoryRolePoints.Read(prepared,Objects));
             if(!TryGetComponent<FactoryEntrance>(out var entrance))
                 throw new InvalidOperationException("Корень завода: нет авторского входа/выхода.");
             entrance.Prepare(this);
+            TrialDoors.Install(this,arrival);
+            Waves=TrialWavePlan.Prepare(world,this);
         }
         public void InstantiateRooms()
         {
             if(Prepared==null || rooms.childCount!=0) throw new InvalidOperationException("Корень завода: комнаты не подготовлены или уже установлены.");
             foreach(var room in Prepared.Grid.Rooms)
             {
-                var instance=Instantiate(catalog.Prefab(room.Cell.Template,room.Cell.Mirror),rooms,false);
+                var instance=Instantiate(Prepared.Templates.Prefab(room.Cell.Template,room.Cell.Mirror),rooms,false);
                 instance.name=$"Комната {room.Cell.X},{room.Cell.Y}: {room.Cell.Template}";
                 instance.transform.localPosition=Offset(room);
                 instances.Add(room,instance);
             }
+            if(Prepared.Trial!=null)
+                foreach(var marker in Objects)
+                    if(marker.Source.Type=="remains:obj:doorout")HideObjectArtwork(marker);
         }
         public static FactoryLevelRoot Create(WorldState world,string level)
         {

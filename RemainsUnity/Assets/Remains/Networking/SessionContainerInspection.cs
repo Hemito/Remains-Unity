@@ -16,7 +16,7 @@ namespace Remains.Networking
     {
         private readonly CoopSession session;
         private readonly Dictionary<string,(ContainerInspectionContext context,double deadline)> pending=new(StringComparer.Ordinal);
-        private string clientWorld;
+        private string clientWorld,clientBranch;
         public event Action<ContainerInspectReply> Finished;
         public event Action<ContainerInspectRequest> Requested;
         public SessionContainerInspection(CoopSession session)=>this.session=session;
@@ -34,13 +34,13 @@ namespace Remains.Networking
                 Finished?.Invoke(reply);
             }));
         }
-        public void ResetClient() {pending.Clear();clientWorld=null;}
+        public void ResetClient() {pending.Clear();clientWorld=clientBranch=null;}
         public bool Request(string sourceId)
         {
             var actor=session.LocalActor;var world=session.World;
             if(actor==null || world==null || !NetworkClient.isConnected) return false;
-            if(clientWorld!=world.worldId) {ResetClient();clientWorld=world.worldId;}
-            var container=world.containers.Find(value=>value.id==sourceId);
+            if(clientWorld!=world.worldId || clientBranch!=world.branchId) {ResetClient();clientWorld=world.worldId;clientBranch=world.branchId;}
+            var container=WorldProps.Find(world,sourceId) as ContainerState;
             if(container==null || container.presentationItem!=null || session.Pause.IsPaused(actor.level)) return false;
             // An explicit later E can retry; no lookup/retry work in Update.
             foreach(var key in new List<string>(pending.Keys))
@@ -59,7 +59,7 @@ namespace Remains.Networking
         private void Receive(NetworkConnectionToClient connection,ContainerInspectRequest message)
         {
             var actor=session.ConnectedActor(connection);var world=session.ServerWorld;
-            ContainerInspectionContext context=null;string reason;
+            ContainerInspectionContext context=null;string reason;long revision=0;
             ContainerInspectChange change=ContainerInspectChange.Rejected;
             try
             {
@@ -67,15 +67,15 @@ namespace Remains.Networking
                     throw new InvalidOperationException("Неполный/слишком большой запрос просмотра контейнера.");
                 context=Remains.Serialization.StateJson.FromJson<ContainerInspectionContext>(message.json);
                 change=ContainerInspectionRules.Apply(world,actor,context,actor!=null && session.Pause.IsServerPaused(actor.level),
-                    session.Rules.Loot,session.Rules.Deposit,out reason);
+                    session.Rules.Loot,session.Rules.Deposit,out reason,out int experience,out revision);
+                if(experience>0) session.AwardSharedExperience(actor.level,experience,context.source);
             }
-            catch(Exception error) when(error is InvalidOperationException || error is System.IO.InvalidDataException)
+            catch(Exception error) when(error is InvalidOperationException || error is System.IO.InvalidDataException || error is NotSupportedException)
             {reason="Просмотр контейнера не подтверждён: "+error.Message;Debug.LogWarning($"world={world?.worldId}, source={context?.source}, request={message.request}: {reason}");change=ContainerInspectChange.Rejected;}
             // Persistence failures propagate visibly; never send acceptance without a recoverable snapshot.
             if(change==ContainerInspectChange.Changed) session.CommitWorld();
-            var result=world?.containers.Find(container=>container.id==context?.source);
             connection.Send(new ContainerInspectReply {request=message.request,source=context?.source,accepted=change!=ContainerInspectChange.Rejected,
-                changed=change==ContainerInspectChange.Changed,appearanceRevision=result?.appearance?.revision??0,
+                changed=change==ContainerInspectChange.Changed,appearanceRevision=revision,
                 reason=reason??"Просмотр контейнера подтверждён."});
         }
     }

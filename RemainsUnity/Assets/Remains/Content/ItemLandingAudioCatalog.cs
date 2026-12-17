@@ -21,13 +21,12 @@ namespace Remains.Content
         }
         private readonly Dictionary<string,Sound> sounds=new(StringComparer.Ordinal);
         private ItemLandingAudioCatalog() { }
-        public int Count=>sounds.Count;
-        public static ItemLandingAudioCatalog Load()
-        {
-            var asset=GameAssets.Load<TextAsset>(Resource);
-            if(asset==null) throw new InvalidOperationException("Нет каталога звуков личных вещей: "+Resource+".");
-            return Create(JsonUtility.FromJson<Settings>(asset.text),GameAssets.Load<AudioClip>);
-        }
+        private ItemPickupAudioCatalog contacts;
+        public int Count=>contacts?.Count??sounds.Count;
+        // The small legacy declaration is an authoring input. In play both events use the compiled assignments.
+        public static ItemLandingAudioCatalog Load()=>Shared(ItemPickupAudioCatalog.Load());
+        public static ItemLandingAudioCatalog Shared(ItemPickupAudioCatalog bank)=>
+            new ItemLandingAudioCatalog {contacts=bank??throw new ArgumentNullException(nameof(bank))};
         public static ItemLandingAudioCatalog Create(Settings settings,Func<string,AudioClip> loadClip)
         {
             if(settings?.schema!=1 || settings.entries==null || loadClip==null)
@@ -60,6 +59,12 @@ namespace Remains.Content
         }
         public bool TryGet(string itemDefinition,out AudioClip clip,out string reason)
         {
+            if(contacts!=null)
+            {
+                bool found=contacts.TryGet(itemDefinition,out clip,out reason);
+                if(!found)reason="action=landing, item="+itemDefinition+"; "+reason;
+                return found;
+            }
             clip=null;
             if(itemDefinition!=null && sounds.TryGetValue(itemDefinition,out var sound))
             {

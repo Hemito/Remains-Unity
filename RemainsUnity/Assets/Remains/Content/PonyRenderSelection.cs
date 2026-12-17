@@ -72,6 +72,7 @@ namespace Remains.Content
                 }
                 prepared.Add((hair,eyes,secondary==1,CharacterAppearance.OriginalHeadStyleId),clips);
             }
+            RaiderHair.Prepare(asset.Clips[0].frames[0].parts.First(p=>p.sourceShape=="221").material);
             foreach(var pair in prepared) selections.Add(pair.Key,pair.Value);
             baseline=asset;headResolver=resolver;Capacity=checked(Capacity+WearableRenderCatalog.MaximumAdditionalParts);
             timer.Stop();PrepareElapsedMilliseconds=timer.Elapsed.TotalMilliseconds;
@@ -108,7 +109,7 @@ namespace Remains.Content
         {
             var key=(appearance.HairStyle,appearance.EyeStyle,appearance.SecondaryEnabled,appearance.HeadStyleId);
             if(selections.ContainsKey(key)) return;
-            if(!selections.TryGetValue((appearance.HairStyle,appearance.EyeStyle,appearance.SecondaryEnabled,CharacterAppearance.OriginalHeadStyleId),out var original))
+            if(!selections.TryGetValue((RaiderHair.Selector(appearance.HairStyle),appearance.EyeStyle,appearance.SecondaryEnabled,CharacterAppearance.OriginalHeadStyleId),out var original))
                 throw new InvalidOperationException($"Нет исходного сочетания внешности: head={appearance.HeadStyleId}, hair={appearance.HairStyle}, eyes={appearance.EyeStyle}, secondary={appearance.SecondaryEnabled}.");
             var timer=Stopwatch.StartNew();var prepared=new Dictionary<string,Clip>(StringComparer.Ordinal);
             foreach(var entry in original)
@@ -120,6 +121,11 @@ namespace Remains.Content
                     for(int p=0;p<parts.Length;p++) if(parts[p].sourceShape==PonyHeadRenderResolver.SourceShape)
                     {parts[p]=headResolver.Resolve(appearance.HeadStyleId,entry.Key,f,parts[p]);replaced++;}
                     if(replaced!=1) throw new InvalidOperationException($"Нет единственной головы в исходном сочетании: head={appearance.HeadStyleId}, clip={entry.Key}, frame={f}, matches={replaced}.");
+                    if(appearance.HairStyle>=RaiderHair.First)
+                    {
+                        var frame=source.frames[f];
+                        parts=Array.FindAll(Array.ConvertAll(parts,p=>RaiderHair.Resolve(appearance,p,frame)),p=>p!=null);
+                    }
                     PrepareExpressions(clip,f,parts,entry.Key);
                     clip.bounds[f]=clip.rig[f].Bounds;
                 }
@@ -127,19 +133,25 @@ namespace Remains.Content
             }
             selections.Add(key,prepared);timer.Stop();LastShapePrepareMilliseconds=timer.Elapsed.TotalMilliseconds;
         }
+        public static Vector2 ArtworkPosition(ActorState actor)
+        {
+            var position=actor.SampleBody(out bool footContact);
+            if(footContact) position.y-=FootSupportCatalog.HoofDepth;
+            return position;
+        }
         public static Bounds CameraBounds(ActorState actor)
         {
             if(selections.Count==0) throw new InvalidOperationException("Графика пони не подготовлена перед расчётом камеры.");
-            var body=actor.BodyPosition;
+            var body=ArtworkPosition(actor);
             var plan=Prepared(actor);
-            var bounds=plan?.HasEquipment==true?PonyRigDrawPlan.For(plan).CameraEnvelope:cameraEnvelope;bounds.center+=new Vector3(body.x,body.y,0);return bounds;
+            var bounds=plan!=null && (plan.HasEquipment || actor.appearance?.hairStyle>=RaiderHair.First)?PonyRigDrawPlan.For(plan).CameraEnvelope:cameraEnvelope;bounds.center+=new Vector3(body.x,body.y,0);return bounds;
         }
         public static Bounds WorldBounds(ActorState actor)
         {
             string pose=ActorPose.Clip(actor);int frame=PonyMotionFrames.Sample(actor,actor.poseTime);
             var plan=Prepared(actor);
             var bounds=plan?.HasEquipment==true?PonyRigDrawPlan.For(plan).Get(pose,frame).Bounds:Get(PonyAppearance.Snapshot(actor),pose).bounds[frame];
-            var body=actor.BodyPosition;
+            var body=ArtworkPosition(actor);
             bounds.center=new Vector3(body.x+bounds.center.x*actor.facing,body.y+bounds.center.y,bounds.center.z);return bounds;
         }
         // Called by Bind / UI state refresh only. Identical snapshots share prepared
@@ -194,6 +206,6 @@ namespace Remains.Content
             if(warnings.Add(key)) Debug.LogWarning($"{reason}: actor={actor.id}, anatomy={actor.anatomy}, visual={visual??"<не указан>"}, item={item??"<не указан>"}. Данные сохранены; неподключённый слой пропущен.");
         }
         public static void ResetPrepared()
-        {selections.Clear();plans.Clear();planOrder.Clear();bindings=new();baseline=null;headResolver=null;PonyRigDrawPlan.Reset();PonyAmbientMotion.Reset();PonyNestedEyeFrames.Reset();Capacity=0;PrepareElapsedMilliseconds=0;LastShapePrepareMilliseconds=0;}
+        {selections.Clear();plans.Clear();planOrder.Clear();bindings=new();baseline=null;headResolver=null;RaiderHair.Reset();PonyRigDrawPlan.Reset();PonyAmbientMotion.Reset();PonyNestedEyeFrames.Reset();Capacity=0;PrepareElapsedMilliseconds=0;LastShapePrepareMilliseconds=0;}
     }
 }

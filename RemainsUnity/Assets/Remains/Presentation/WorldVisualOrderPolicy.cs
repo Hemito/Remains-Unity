@@ -73,14 +73,23 @@ namespace Remains.Presentation
         public int Rebuilds {get;private set;}
         public int SparseReconciles {get;private set;}
         private long reconciledPolicy=-1;
-        private bool emptySkeleton;
+        private readonly List<Key> skeleton=new(),candidate=new();
         public event Action Changed;
-        // A sparse notification is authoritative for all replaced live parts. Skeleton mechanisms/grenades
-        // deliberately remain on the full path until they have an explicit change contract of their own.
+        // Only transient effects can occupy the effect band. Ordinary bindings
+        // never need to refresh when just this band is re-ranked.
+        public event Action NonEffectChanged;
+        private void Publish(bool effectsOnly)
+        {
+            Rebuilds++;
+            if(!effectsOnly) NonEffectChanged?.Invoke();
+            Changed?.Invoke();
+        }
+        // Mechanisms and flights can be replaced without part notifications. Check their actual
+        // visible identities before trusting a sparse update, including same-count replacements.
         public void Reconcile(WorldState world,string visibleLevel,IReadOnlyCollection<string> changedParts)
         {
             if(world!=null && visibleLevel!=null && worldId==world.worldId && level==visibleLevel && changedParts!=null &&
-                reconciledPolicy==WorldVisualOrderPolicy.Generation && emptySkeleton && EmptySkeleton(world))
+                reconciledPolicy==WorldVisualOrderPolicy.Generation && SameSkeleton(world))
             {
                 bool same=true;
                 foreach(string part in changedParts) if(!SamePart(world,part)) {same=false;break;}
@@ -88,7 +97,20 @@ namespace Remains.Presentation
             }
             Reconcile(world,visibleLevel);
         }
-        private static bool EmptySkeleton(WorldState world)=>world.movingPlatforms.Count==0 && world.mechanismButtons.Count==0 && world.grenades.Count==0;
+        private void CollectSkeleton(WorldState world,List<Key> result)
+        {
+            result.Clear();
+            foreach(var platform in world.movingPlatforms) if(platform.level==level && !platform.removed) result.Add(new Key(WorldVisualKind.Platform,platform.id));
+            foreach(var button in world.mechanismButtons) if(button.level==level && !button.removed) result.Add(new Key(WorldVisualKind.Button,button.id));
+            foreach(var grenade in world.grenades) if(grenade.level==level) result.Add(new Key(WorldVisualKind.Grenade,grenade.id));
+        }
+        private bool SameSkeleton(WorldState world)
+        {
+            CollectSkeleton(world,candidate);
+            if(candidate.Count!=skeleton.Count) return false;
+            for(int i=0;i<candidate.Count;i++) if(!candidate[i].Equals(skeleton[i])) return false;
+            return true;
+        }
         private bool SamePart(WorldState world,string part)
         {
             int colon=part.IndexOf(':');if(colon<0) return true;
@@ -103,10 +125,10 @@ namespace Remains.Presentation
                 case "props":
                 case "containers":
                     kind=name=="props"?WorldVisualKind.Prop:WorldVisualKind.Container;
-                    PropState prop=name=="props"?world.props.Find(value=>value.id==id):world.containers.Find(value=>value.id==id);
-                    visible=prop!=null && prop.level==level;if(visible) category=WorldVisualOrderPolicy.Category(prop);break;
+                    var prop=WorldProps.Find(world,id);
+                    visible=prop!=null && (prop is ContainerState)==(kind==WorldVisualKind.Container) && prop.level==level;if(visible) category=WorldVisualOrderPolicy.Category(prop);break;
                 case "doors":
-                    kind=WorldVisualKind.Door;var door=world.doors.Find(value=>value.id==id);visible=door!=null && door.level==level;break;
+                    kind=WorldVisualKind.Door;var door=world.FindDoor(id);visible=door!=null && door.level==level;break;
                 case "mines":
                     kind=WorldVisualKind.Mine;var mine=world.mines.Find(value=>value.id==id);visible=mine!=null && mine.level==level;break;
                 case "hazards":
@@ -119,7 +141,7 @@ namespace Remains.Presentation
         }
         public void Reconcile(WorldState world,string visibleLevel)
         {
-            reconciledPolicy=WorldVisualOrderPolicy.Generation;emptySkeleton=world!=null && EmptySkeleton(world);
+            reconciledPolicy=WorldVisualOrderPolicy.Generation;skeleton.Clear();
             bool identityChanged=worldId!=world?.worldId || level!=visibleLevel;
             worldId=world?.worldId;level=visibleLevel;desired.Clear();worldKeys.Clear();
             if(world!=null && visibleLevel!=null)
@@ -128,9 +150,9 @@ namespace Remains.Presentation
                 foreach(var prop in world.props) if(prop.level==visibleLevel) Add(WorldVisualKind.Prop,prop.id,WorldVisualOrderPolicy.Category(prop));
                 foreach(var container in world.containers) if(container.level==visibleLevel) Add(WorldVisualKind.Container,container.id,WorldVisualOrderPolicy.Category(container));
                 foreach(var door in world.doors) if(door.level==visibleLevel) Add(WorldVisualKind.Door,door.id,WorldVisualCategory.OrdinaryObject);
-                foreach(var platform in world.movingPlatforms) if(platform.level==visibleLevel && !platform.removed) Add(WorldVisualKind.Platform,platform.id,WorldVisualCategory.OrdinaryObject);
-                foreach(var button in world.mechanismButtons) if(button.level==visibleLevel && !button.removed) Add(WorldVisualKind.Button,button.id,WorldVisualCategory.Scenery);
-                foreach(var grenade in world.grenades) if(grenade.level==visibleLevel) Add(WorldVisualKind.Grenade,grenade.id,WorldVisualCategory.OrdinaryObject);
+                CollectSkeleton(world,skeleton);
+                foreach(var key in skeleton)
+                    Add(key.kind,key.id,key.kind==WorldVisualKind.Button?WorldVisualCategory.Scenery:WorldVisualCategory.OrdinaryObject);
                 foreach(var mine in world.mines) if(mine.level==visibleLevel) Add(WorldVisualKind.Mine,mine.id,WorldVisualCategory.OrdinaryObject);
                 foreach(var hazard in world.hazards) if(hazard.level==visibleLevel) Add(WorldVisualKind.Hazard,hazard.id,WorldVisualCategory.OrdinaryObject);
                 foreach(var pair in transients) if(pair.Key.world==worldId && pair.Value.level==visibleLevel)
@@ -199,25 +221,35 @@ namespace Remains.Presentation
             }
             categories.Clear();orders.Clear();
             foreach(var entry in sorted) {categories.Add(entry.key,entry.category);orders.Add(entry.key,entry.order);}
-            Rebuilds++;Changed?.Invoke();
+            Publish(false);
         }
         // Orders are ranked per category from its own first order, so a transient (a shot's casing or trail) changes
         // only its category: re-rank that one instead of sorting the whole level's table on every effect.
         private void RebuildCategory(WorldVisualCategory category)
         {
             sorted.Clear();
-            foreach(var pair in desired) if(pair.Value==category) sorted.Add(new Entry {key=pair.Key,category=category});
+            if(category==WorldVisualCategory.Effect)
+            {
+                foreach(var pair in transients)
+                    if(pair.Key.world==worldId && pair.Value.level==level && pair.Value.category==category)
+                        sorted.Add(new Entry {key=pair.Key.key,category=category});
+            }
+            else
+                foreach(var pair in desired) if(pair.Value==category) sorted.Add(new Entry {key=pair.Key,category=category});
             sorted.Sort(Compare);
             int first=WorldVisualOrderPolicy.FirstOrder(category);
             if(sorted.Count>0 && first+sorted.Count-1>WorldVisualOrderPolicy.LastOrder(category))
                 throw new InvalidOperationException($"Недостаточно порядка изображений: category={category}, count={sorted.Count}, level={level}.");
             for(int i=0;i<sorted.Count;i++) {categories[sorted[i].key]=category;orders[sorted[i].key]=first+i;}
             ranks[(int)category]=sorted.Count;
-            Rebuilds++;Changed?.Invoke();
+            Publish(category==WorldVisualCategory.Effect);
         }
         private static int Compare(Entry a,Entry b)
         {
             int category=((int)a.category).CompareTo((int)b.category);if(category!=0) return category;
+            // The door is part of the opening. Portable objects must cover it regardless of stable ID.
+            if(a.category==WorldVisualCategory.OrdinaryObject && (a.key.kind==WorldVisualKind.Door)!=(b.key.kind==WorldVisualKind.Door))
+                return a.key.kind==WorldVisualKind.Door ? -1 : 1;
             int id=StringComparer.Ordinal.Compare(a.key.id,b.key.id);return id!=0?id:((int)a.key.kind).CompareTo((int)b.key.kind);
         }
     }

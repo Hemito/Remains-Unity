@@ -16,13 +16,20 @@ namespace Remains.Gameplay
     // The gun turns at a limited rate, so it fires where it points: a fast target outruns it.
     public static class NpcTurret
     {
-        public const string Watch="watch",Alert="alert",Attack="attack",Search="search";
+        public const string Watch=RoomLayout.TurretWatch,Alert="alert",Attack="attack",Search="search";
+
+        static float[] WatchAngles(ActorState actor,TurretSettings settings,RoomLayout room)=>
+            room?.wallPatrol!=null && room.wallPatrol.TryGetValue(actor.id,out var track)?track.angles:settings.patrolAngles;
+
+        public static void Prepare(ActorState actor,TurretSettings settings,RoomLayout room)=>
+            actor.creature??=Initial(actor,settings,WatchAngles(actor,settings,room));
 
         // Returns whether the turret may fire this step (attack state and the target in sight).
         public static bool Step(ActorState actor,ActorTypeDefinition type,ActorState target,bool visible,Vector2? known,RoomLayout room,float dt,System.Random random)
         {
             var settings=type.turret;
-            var state=actor.creature??=Initial(actor,settings);
+            var angles=WatchAngles(actor,settings,room);
+            var state=actor.creature??=Initial(actor,settings,angles);
             // UnitTurret.control: a held hostile turret wakes straight into attack,
             // without surrendering its body position to ordinary AI locomotion.
             if(ActorHoldRules.Active(actor) && state.mode==Watch) state.mode=Attack;
@@ -52,8 +59,20 @@ namespace Remains.Gameplay
                     }
                     // Unit.findCel: a heard noise gives it a place to turn to; an armored turret stays on its side.
                     if(known.HasValue && !settings.fixedFacing) {state.mode=Search;state.timer=settings.searchSeconds;break;}
-                    if(state.timer<=0) {state.directionX=(state.directionX+1)%settings.patrolAngles.Length;state.timer=settings.periodSeconds;}
-                    TurnTo(actor,Patrol(actor,settings,(int)state.directionX),settings.watchTurnDegreesPerSecond,dt,settings);
+                    if(room?.wallPatrol!=null && room.wallPatrol.TryGetValue(actor.id,out var track) && track.travel>0)
+                    {
+                        state.patrolSeconds=(state.patrolSeconds+dt)%(2*(track.travel+track.wait));
+                        float progress=(float)MovingPlatformMotion.RoundTrip(state.patrolSeconds,track.travel,track.wait,out _);
+                        var position=track.origin+track.delta*progress;
+                        actor.x=position.x;actor.y=position.y;
+                    }
+                    if(room?.TurretSightScale(actor)<1f)
+                    {
+                        TurnTo(actor,-90f,settings.watchTurnDegreesPerSecond,dt,settings);
+                        break;
+                    }
+                    if(state.timer<=0) {state.directionX=(state.directionX+1)%angles.Length;state.timer=settings.periodSeconds;}
+                    TurnTo(actor,Patrol(actor,settings,angles,(int)state.directionX),settings.watchTurnDegreesPerSecond,dt,settings);
                     break;
             }
             ActorPose.Select(actor,state.mode==Watch?"idle":state.mode);
@@ -65,7 +84,7 @@ namespace Remains.Gameplay
         public static bool Alarm(ActorState actor,ActorTypeDefinition type,Vector2 attacker)
         {
             if(type.turret.fixedFacing) return false;
-            var state=actor.creature??=Initial(actor,type.turret);
+            var state=actor.creature??=Initial(actor,type.turret,type.turret.patrolAngles);
             state.mode=Attack;state.timer=type.turret.searchSeconds;actor.facing=attacker.x<actor.x?-1:1;
             return true;
         }
@@ -73,18 +92,18 @@ namespace Remains.Gameplay
         public static void Follow(ActorState actor,ActorTypeDefinition type,ActorState target,bool visible,RoomLayout room,float dt)
         {if(visible) Turn(actor,target.BodyPosition+Vector2.up*.55f,type.turret.attackTurnDegreesPerSecond,room,dt,type.turret);}
 
-        private static NpcCreatureState Initial(ActorState actor,TurretSettings settings)
+        private static NpcCreatureState Initial(ActorState actor,TurretSettings settings,float[] angles)
         {
             // UnitTurret.putLoc: a random watch angle to start with (stable per turret here), the gun already there.
-            int index=(int)((uint)actor.id.Aggregate(17,(hash,c)=>unchecked(hash*31+c))%(uint)settings.patrolAngles.Length);
+            int index=(int)((uint)actor.id.Aggregate(17,(hash,c)=>unchecked(hash*31+c))%(uint)angles.Length);
             var state=new NpcCreatureState {mode=Watch,timer=settings.periodSeconds,directionX=index};
-            actor.weaponAngle=Patrol(actor,settings,index);actor.weaponFlipY=Mathf.Cos(actor.weaponAngle*Mathf.Deg2Rad)<0;
+            actor.weaponAngle=Patrol(actor,settings,angles,index);actor.weaponFlipY=Mathf.Cos(actor.weaponAngle*Mathf.Deg2Rad)<0;
             return state;
         }
         // The watch angles are given for a turret facing right; an armored turret facing left watches mirrored.
-        private static float Patrol(ActorState actor,TurretSettings settings,int index)
+        private static float Patrol(ActorState actor,TurretSettings settings,float[] angles,int index)
         {
-            float angle=settings.patrolAngles[index%settings.patrolAngles.Length];
+            float angle=angles[index%angles.Length];
             return settings.fixedFacing && actor.facing<0?180-angle:angle;
         }
         private static void Turn(ActorState actor,Vector2 point,float speed,RoomLayout room,float dt,TurretSettings settings)

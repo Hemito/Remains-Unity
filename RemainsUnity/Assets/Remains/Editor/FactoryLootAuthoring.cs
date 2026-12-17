@@ -18,6 +18,27 @@ namespace Remains.Editor
     {
         public const string CatalogPath="Assets/Remains/Resources/Content/FactoryLoot.asset";
         private const string Folder="Assets/Remains/FactoryLoot";
+        public static void AddInformationTerminal()
+        {
+            var catalog=AssetDatabase.LoadAssetAtPath<FactoryLootCatalog>(CatalogPath);
+            var factory=AssetDatabase.LoadAssetAtPath<FactoryCatalogAsset>(FactoryCatalogAuthoring.AssetPath);
+            var entities=EntityAssetCatalog.Load();
+            const string id="term3";
+            if(!catalog.definitions.Any(d=>d.id==id))
+            {
+                var obj=((JArray)JObject.Parse(File.ReadAllText(ContentPackage.Catalog))["definitions"]).OfType<JObject>()
+                    .Single(d=>(string)d["category"]=="obj" && (string)d["id"]==id);
+                var raw=(string)obj["rawXml"];
+                var asset=CreateStationary(factory,id,(string)obj["name"],XElement.Parse(raw));
+                if(asset==null)throw new InvalidOperationException("Нет определения информационного терминала");
+                entities.AddProp(asset);
+                var entry=new FactoryContainerDefinition {id=id,rawXml=raw,physical=asset};
+                catalog.Configure(catalog.source,catalog.sourceHash,catalog.definitions.Append(entry).ToArray());
+                EditorUtility.SetDirty(entities);EditorUtility.SetDirty(catalog);
+                AssetDatabase.SaveAssets();
+            }
+            FactoryRadBarrelChecks.Run();
+        }
         public static void InstallBatch()
         {
             try {Install();EditorApplication.Exit(0);}
@@ -61,7 +82,7 @@ namespace Remains.Editor
             foreach(var item in ((JArray)package["definitions"]).OfType<JObject>().Where(i=>(string)i["category"]=="obj"))
             {
                 string xmlText=(string)item["rawXml"];var xml=XElement.Parse(xmlText);
-                if(xml.Attribute("cont")==null || (string)xml.Attribute("inter")!="1")continue;
+                if(xml.Attribute("cont")==null || ((string)xml.Attribute("inter")!="1" && (string)xml.Attribute("id")!="term3"))continue;
                 string id=(string)xml.Attribute("id");
                 if(!existing.TryGetValue(id,out var physical))
                 {
@@ -95,6 +116,33 @@ namespace Remains.Editor
             var adapter=root.GetComponent<FactoryContainerAdapter>()??root.gameObject.AddComponent<FactoryContainerAdapter>();
             adapter.Configure(catalog);
         }
+        // Batch-only incremental import. Do not resave the level prefab or replace other catalogue entries.
+        public static void InstallMovable()
+        {
+            if(!Application.isBatchMode) throw new InvalidOperationException("Для импорта нужен отдельный пакетный Editor.");
+            var catalog=AssetDatabase.LoadAssetAtPath<FactoryLootCatalog>(CatalogPath);
+            var entities=EntityAssetCatalog.Load();
+            foreach(var (id,title) in new[]{("bigmed","Медицинский шкаф"),("ccup","Кухонный стол"),
+                ("weapcase","Оружейный ящик"),("tap","Мойка"),("fridge","Холодильник"),("tumba1","Тумбочка"),
+                ("tumba2","Железная тумбочка"),("bigexpl","Большой ящик с взрывчаткой")})
+            {
+                var entry=catalog.definitions.Single(d=>d.id==id);
+                if(entry.physical==null)
+                {
+                    Sprite Frame(int frame)=>AssetDatabase.LoadAssetAtPath<Sprite>(
+                        $"Assets/Remains/Rooms/Original/Tiles/objects/{id}-f{frame}.png") ??
+                        throw new InvalidOperationException($"Нет кадра контейнера {id}, кадр {frame}.");
+                    entry.physical=Build(id,title,XElement.Parse(entry.rawXml),Frame(1),id is "tumba1" or "tumba2"?null:Frame(2),true);
+                }
+                entities.AddProp(entry.physical);
+            }
+            EditorUtility.SetDirty(entities);
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssetIfDirty(entities);
+            AssetDatabase.SaveAssetIfDirty(catalog);
+            Debug.Log("Factory movable containers PASS");
+        }
+
         private static PropAsset CreateStationary(FactoryCatalogAsset factory,string id,string title,XElement xml)
         {
             string path=Folder+"/"+id;
@@ -108,13 +156,24 @@ namespace Remains.Editor
             }
             var sprite=factory.Art.Tile("object:"+definition.Art+":1").sprite;
             if(sprite==null)throw new InvalidOperationException("Нет исходного спрайта контейнера: "+id);
+            return Build(id,title,xml,sprite,null,false);
+        }
+
+        private static PropAsset Build(string id,string title,XElement xml,Sprite sprite,Sprite opened,bool movable)
+        {
+            string path=Folder+"/"+id;
             var profile=ScriptableObject.CreateInstance<ContainerArtworkProfileAsset>();
-            // Multiple source frames alone do not establish an opening animation.
-            profile.Configure(id,ContainerArtworkMode.Static,sprite,wallMounted:Number(xml,"wall")>0);AssetDatabase.CreateAsset(profile,path+"-art.asset");
+            profile.Configure(id,opened==null?ContainerArtworkMode.Static:ContainerArtworkMode.ClosedOpened,
+                sprite,opened,wallMounted:Number(xml,"wall")>0);AssetDatabase.CreateAsset(profile,path+"-art.asset");
             var material=WorldArtworkMaterial.Create(sprite.texture);AssetDatabase.CreateAsset(material,path+".mat");
             var asset=ScriptableObject.CreateInstance<PropAsset>();
-            asset.SetDefinition(new PropDefinition {id=id,name=title,resource="FactoryLoot/"+id,width=sprite.bounds.size.x,height=sprite.bounds.size.y,
-                mass=0,movable=false,hasPhysicalBody=false});
+            // Box.setXmlParam uses source pixels, then converts its mass units to kg.
+            float width=(float?)xml.Attribute("scx")??sprite.rect.width;
+            float height=(float?)xml.Attribute("scy")??sprite.rect.height;
+            float kg=(float?)xml.Attribute("massa")??width*height*height/5000f*((float?)xml.Attribute("massaMult")??1);
+            asset.SetDefinition(new PropDefinition {id=id,name=title,resource="FactoryLoot/"+id,
+                width=movable?width/50f:sprite.bounds.size.x,height=movable?height/50f:sprite.bounds.size.y,
+                mass=movable?kg:0,movable=movable,hasPhysicalBody=movable});
             var root=new GameObject(title??id);
             try
             {

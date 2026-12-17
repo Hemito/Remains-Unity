@@ -1,11 +1,50 @@
 using System;
 using Remains.Domain;
+using Remains.Networking;
+using Remains.Content;
 using UnityEngine;
 
 namespace Remains.Editor
 {
     public static class PropPoseScopeChecks
     {
+        public static void CheckRelease()
+        {
+            var room=new RoomLayout {left=-30,right=30,bottom=-30,top=30,
+                ladders=Array.Empty<RoomLadder>(),platforms=Array.Empty<RoomSurface>()};
+            var rule=new MassLimitedTelekinesisRule(TelekinesisSettings.Load());
+            foreach(int rank in new[]{0,20})
+            foreach(int rate in new[]{30,60,144})
+            {
+                var player=new ActorState {id="holder",player=true,connected=true,level="hub",owner="guest",
+                    progression=new CharacterProgression {skills={["tele"]=rank}}};
+                var limits=TelekinesisFollow.Limits(rule,player);
+                var world=new WorldState();world.actors.Add(player);
+                var host=new ContainerState {id="drop:sample",level="hub",owner=player.owner,held=true,generation=4};
+                world.containers.Add(host);
+                var local=Remains.Serialization.StateJson.Copy(host);
+                var hull=new MovementHull();
+                bool Receive(PropPoseMessage msg)=>PropPoseScope.CanPublish(world,player,host,false) &&
+                    PropReplication.Accept(host,msg.generation,msg.sequence,msg.x,msg.y,msg.vx,msg.vy);
+                PropPoseMessage Move(Vector2 target)
+                {
+                    PropMotion.StepHeld(local,room,1f/rate,target,null,hull,limits.responseScale,limits.axisSpeed);
+                    return PropPoseMessage.Capture(local,true);
+                }
+                var fast=Move(new Vector2(8,8));
+                Require(Receive(fast) && Mathf.Abs(host.vx-limits.axisSpeed)<.001f &&
+                    Mathf.Abs(host.vy-limits.axisSpeed)<.001f,"Скорость удержания различается у хозяина предмета и хоста.");
+                var late=Move(new Vector2(8,8));
+                var stop=Move(local.Position);
+                Require(host.vx>0 && local.vx==0 && Receive(stop) && host.Position==local.Position &&
+                    host.vx==0 && host.vy==0,"Перед отпусканием осталась прежняя скорость.");
+                Require(!Receive(late),"Позднее движение отменило остановку.");
+                host.held=false;host.generation++;
+                Require(!Receive(stop) && !Receive(late),"После отпускания принята старая поза.");
+                Debug.Log($"Отпускание: PASS — навык {rank}, {rate} Гц, диагональ {new Vector2(fast.vx,fast.vy).magnitude:F2} м/с, остановка 0.");
+            }
+        }
+
         public static void Run()
         {
             CheckDormantOwnership();

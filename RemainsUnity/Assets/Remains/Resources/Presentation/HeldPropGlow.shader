@@ -3,6 +3,8 @@ Shader "Remains/HeldPropGlow"
     Properties
     {
         _MainTex ("Изображение", 2D) = "white" {}
+        [HideInInspector] _UpdatedTex ("Обновлённое оформление", 2D) = "white" {}
+        [HideInInspector] _UpdatedUV ("Область оформления", Vector) = (1,1,0,0)
         _Color ("Цвет магии", Color) = (0.1,1,0.15,0.7)
         _SpriteRect ("Область спрайта", Vector) = (0,0,1,1)
         _Radius ("Радиус", Vector) = (.05,.05,0,0)
@@ -19,6 +21,11 @@ Shader "Remains/HeldPropGlow"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_local _ REMAINS_UPDATED
+            #ifdef REMAINS_UPDATED
+            sampler2D _UpdatedTex;
+            float4 _UpdatedUV;
+            #endif
             #include "UnityCG.cginc"
             sampler2D _MainTex;
             float4 _SpriteRect,_Radius,_Color,_MainTex_TexelSize;
@@ -40,7 +47,11 @@ Shader "Remains/HeldPropGlow"
                 float2 texel=.5*_MainTex_TexelSize.xy;
                 float2 sampleUV=clamp(_SpriteRect.xy+saturate(uv)*_SpriteRect.zw,
                     _SpriteRect.xy+texel,_SpriteRect.xy+_SpriteRect.zw-texel);
+                #ifdef REMAINS_UPDATED
+                return tex2D(_UpdatedTex,sampleUV*_UpdatedUV.xy+_UpdatedUV.zw).a*inside;
+                #else
                 return tex2D(_MainTex,sampleUV).a*inside;
+                #endif
             }
             float4 frag(outputData i):SV_Target
             {

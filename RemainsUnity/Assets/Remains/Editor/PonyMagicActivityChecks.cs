@@ -19,6 +19,53 @@ namespace Remains.Editor
             Debug.Log("Свечение рога: PASS — настоящие выбранные экземпляры/резервы, приоритет обычной вещи, подтверждённое удержание 25/50 кг и тела, stale epoch/release/down; actual bare и antirad PonyVisual меняют только opacity/enabled на прежнем кадре, сохраняют RGB/emission/mesh/material/матрицы/слои и пул. Heavy state здесь detached fixture, не штатный Q при лимите 30 кг.");
         }
 
+        public static void CheckSparseHolds()
+        {
+            Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();PropCatalog.Load();PonyVisual.Prepare();
+            NpcPerceptionIntegrationChecks.CheckObjectReveal();
+            var fixture=new Fixture();
+            var world=fixture.World;
+            for(int i=0;i<4094;i++)world.containers.Add(new ContainerState {id="idle:"+i,level="hub"});
+            var root=new GameObject("Смена удержания среди 4096 предметов");
+            try
+            {
+                var session=root.AddComponent<Remains.Networking.CoopSession>();
+                var type=session.GetType();
+                type.GetProperty("World").SetValue(session,world);
+                const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                var notify=type.GetMethod("DeliverChanged",flags);
+                var source=new PonyMagicActivitySource();
+                var initial=session.HeldBodiesForRefresh();
+                var index=(HeldPropIndex)type.GetField("heldBodies",flags).GetValue(session);
+                Require(initial.Count==0 && index.LastInspected==4096,"Неверная начальная выборка удержаний");
+                session.Changed+=()=>
+                {
+                    fixture.Colors.Rebuild(world);
+                    source.Rebuild(world,fixture.Colors,session.HeldBodiesForRefresh());
+                };
+                session.Changed+=()=>Require(ReferenceEquals(initial,session.HeldBodiesForRefresh()),"Повторный список удержаний");
+                void Check(WorldChangeKind kind,string part,int visited,PropState held)
+                {
+                    notify.Invoke(session,new object[]{kind,new[]{part}});
+                    Require(index.LastInspected==visited && initial.Count==(held==null?0:1),"Лишняя работа или потеря удержания "+part);
+                    AssertActivity(source.Get(fixture.Actor),held==null?0:held.mass>=50?1:.5f,
+                        held==null?PonyMagicAction.None:PonyMagicAction.Telekinesis,held?.id,held?.mass??0,part);
+                }
+                fixture.Light.held=true;
+                Check(WorldChangeKind.Containers,"containers:"+fixture.Light.id,1,fixture.Light);
+                Check(WorldChangeKind.Actors,"actors:"+fixture.Actor.id,0,fixture.Light);
+                world.containers[0]=StateJson.Copy(fixture.Light);
+                world.containers[0].held=false;
+                Check(WorldChangeKind.Containers,"containers:"+fixture.Light.id,1,null);
+                fixture.Heavy.held=true;
+                Check(WorldChangeKind.Props,"props:"+fixture.Heavy.id,1,fixture.Heavy);
+                world.branchId="another-branch";fixture.Heavy.held=false;
+                Check(WorldChangeKind.Actors,"actors:"+fixture.Actor.id,4096,null);
+                Debug.Log("PASS удержания: 4096 тел, захват/замена/отпускание по одному, актёр без обхода тел, новая ветка.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+
         private static void CheckRoles()
         {
             Require(PonyMagicRenderRoles.Contains(new PonyRenderPart {sourceShape="238",sourcePath="head/morda/magic/2",slot="magic"}),

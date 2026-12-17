@@ -37,6 +37,27 @@ namespace Remains.Content
             catalog=data;templates=roomTemplates;prefabs=roomPrefabs;roomInstances=container;
         }
 
+        public CraftingStation[] ReadStations(string level)
+        {
+            var result=new List<CraftingStation>();
+            int column=0;
+            foreach(var template in templates)
+            {
+                var room=template.Room;
+                foreach(var obj in room.Objects)
+                {
+                    if(!CraftingStation.Supports(obj.Type)) continue;
+                    var shape=Definitions.Require(obj.Type,obj.Id);
+                    int left=RoomSpriteLayout.ObjectCellX(room,obj,shape,false);
+                    result.Add(new CraftingStation {id=level+":"+column+":"+obj.Id,kind=obj.Type.Substring(12),level=level,
+                        x=(float)((column+left+shape.ObjectSize*.5)*room.Cell),y=(float)(obj.Y*room.Cell),
+                        width=(float)(shape.ObjectSize*room.Cell),height=(float)(shape.ObjectWidth*room.Cell)});
+                }
+                column+=room.Width;
+            }
+            return result.ToArray();
+        }
+
         public void Build(RoomLayout layout)
         {
             if(grid!=null) throw new InvalidOperationException("Хаб из шаблонов уже собран.");
@@ -70,7 +91,7 @@ namespace Remains.Content
                 // would draw them twice. The previous hub import did not draw them either; decor stays.
                 int hidden=0;
                 foreach(var picture in instance.GetComponentsInChildren<RoomSpriteAuthoring>(true))
-                    if(picture.Kind==RoomSpriteKind.Object) {picture.gameObject.SetActive(false);hidden++;}
+                    if(picture.Kind==RoomSpriteKind.Object && !CraftingStation.Supports(picture.Definition)) {picture.gameObject.SetActive(false);hidden++;}
                 if(hidden>0) Debug.Log($"Хаб, {room.Template}: скрыто картинок объектов шаблона {hidden} — объекты хаба задаёт его игровой префаб.",this);
                 column+=room.Width;
             }

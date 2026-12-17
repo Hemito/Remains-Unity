@@ -61,7 +61,7 @@ namespace Remains.Content
                 if(room.Template.Width!=RoomWidth || room.Template.Height!=RoomHeight)
                     throw new InvalidOperationException($"Случайные враги завода: комната {room.Template.Template} {room.Template.Width}×{room.Template.Height}, ожидалась {RoomWidth}×{RoomHeight}.");
                 var random=Random(layout,room.Cell);
-                double danger=room.Cell.Y/2.0;   // the same half-floor locDifLevel as FactoryEnemyScaling
+                double danger=FactoryEnemyScaling.Difficulty(root.Prepared.Level,room.Cell.Floor);
                 // On the room's own stream, so the main factory's plan stays what it always was.
                 int enemyType=root.Prepared.Profile.EnemyType(random.Unit);
                 var (counts,hidden)=RandomEncounterRules.Counts(danger,enemyType,random.Unit);
@@ -97,12 +97,15 @@ namespace Remains.Content
 
         // A placement's own stream for its variant choice (randomCid, getXmlWeapon): stable per layout and point, apart
         // from the rooms' plans.
-        public static Func<double> VariantRandom(FactoryLevelRoot root,string localId)=>Random(root.Prepared.Grid.Layout,"variant|"+localId).Unit;
+        public static Func<double> VariantRandom(FactoryLevelRoot root,string localId)=>VariantRandom(root.Prepared.Grid.Layout,localId);
+        public static Func<double> VariantRandom(FactoryLayout layout,string localId)=>Random(layout,"variant|"+localId).Unit;
         private static LayoutRandom Random(FactoryLayout layout,FactoryCell cell)=>
             Random(layout,cell.X.ToString(CultureInfo.InvariantCulture)+","+cell.Y.ToString(CultureInfo.InvariantCulture));
         private static LayoutRandom Random(FactoryLayout layout,string scope)
         {
             ulong hash=14695981039346656037UL;
+            if(layout.Cells.Count==1 && layout.Cells[0].Entrance is { } parent)
+                scope=FormattableString.Invariant($"back:{parent.X},{parent.Y}|{scope}");
             string key=Version+"|"+layout.Seed.ToString(CultureInfo.InvariantCulture)+"|"+layout.Index.ToString(CultureInfo.InvariantCulture)+"|"+scope;
             foreach(byte value in Encoding.UTF8.GetBytes(key)) hash=unchecked((hash^value)*1099511628211UL);
             return new LayoutRandom(hash);

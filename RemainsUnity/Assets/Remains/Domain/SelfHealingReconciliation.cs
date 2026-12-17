@@ -13,13 +13,16 @@ namespace Remains.Domain
         {
             public string transaction,world,actor,owner,level;
             public int generation,lifecycle,damage,acceptedLifecycle;
-            public readonly Dictionary<int,float> healthByDamage=new();
+            public readonly Dictionary<int,(float health,float pending,OrganHealth organs)> healthByDamage=new();
         }
         private readonly Action<string> diagnostic;
         public SelfHealingReconciliation(Action<string> diagnostic)
         {this.diagnostic=diagnostic??throw new ArgumentNullException(nameof(diagnostic));}
         private readonly Dictionary<string,Request> pending=new(StringComparer.Ordinal);
         private readonly Dictionary<string,Request> acknowledged=new(StringComparer.Ordinal);
+        // A pending request can be confirmed by a journal-only tick. Acknowledged requests
+        // only guard against older actor projections, which require an actual actor update.
+        public bool HasPending=>pending.Count!=0;
         public bool RequiresCanonical(string actorId)
         {
             if(acknowledged.ContainsKey(actorId)) return true;
@@ -66,6 +69,36 @@ namespace Remains.Domain
                     !completed.Contains(request.transaction)) return true;
             return false;
         }
+        // A new dose changes lifecycle. Within one life the owner can only spend the
+        // remaining healing, even when a host-side action has advanced the revision.
+        public static void PreserveOwnerHealth(ActorState local,ActorState incoming,bool newerLocalRevision)
+        {
+            if(local.player && local.lifecycleSequence==incoming.lifecycleSequence && local.poison<=incoming.poison)
+            {
+                incoming.poison=local.poison;
+                incoming.poisonElapsed=local.poisonElapsed;
+            }
+            bool spent=local.player && local.pendingSelfHealing<incoming.pendingSelfHealing &&
+                !incoming.down && incoming.damageSequence<=local.damageSequence;
+            if(!newerLocalRevision && !spent)return;
+            long pulses=incoming.hydraPulses;
+            incoming.hydraPulses=local.hydraPulses;
+            incoming.organs=local.organs;
+            incoming.organs?.Sync(incoming.progression??=new CharacterProgression());
+            incoming.health=local.health;incoming.down=local.down;
+            incoming.pendingSelfHealing=local.pendingSelfHealing;
+            if(spent)
+            {
+                incoming.radiation=local.radiation;
+                incoming.oxygenSpent=local.oxygenSpent;
+            }
+            Stimulants.Pulse(incoming,pulses-local.hydraPulses);
+            incoming.hydraPulses=Math.Max(pulses,local.hydraPulses);
+            incoming.damageSequence=local.damageSequence;
+            incoming.resolvedExplosions=local.resolvedExplosions;
+            incoming.resolvedAttacks=local.resolvedAttacks;
+        }
+
         public bool DiscardPreHealingState(string worldId,ActorState current,ActorState incoming,string localOwner)
         {
             return current!=null && acknowledged.TryGetValue(current.id,out var request) && request.world==worldId &&
@@ -92,8 +125,14 @@ namespace Remains.Domain
                     if(revision==long.MaxValue) throw new InvalidOperationException("Исчерпана ревизия самолечения: actor="+current.id);
                     var authoritative=incoming;
                     incoming=current.Copy();incoming.inventory=inventory;incoming.inventoryUses=uses;
+                    CarriedItems.Bind(incoming);
+                    incoming.pendingSelfHealing=0f;
                     incoming.inventoryAliases=authoritative.inventoryAliases;incoming.inventoryReservations=authoritative.inventoryReservations;
                     incoming.holdEpoch=authoritative.holdEpoch;incoming.hold=StateJson.Copy(authoritative.hold);
+                    incoming.levitationResistanceSeconds=authoritative.levitationResistanceSeconds;
+                    incoming.levitationRecovering=authoritative.levitationRecovering;
+                    incoming.mana=WeaponAmmunition.ManaAfterHostDebits(current,authoritative.telekineticThrowManaSpent);
+                    incoming.telekineticThrowManaSpent=authoritative.telekineticThrowManaSpent;
                     incoming.lifecycleSequence=Math.Max(current.lifecycleSequence,authoritative.lifecycleSequence);incoming.revision=revision+1;
                     if(current.lifecycleSequence>authoritative.lifecycleSequence)
                         diagnostic($"Сохранено позднее падение после самолечения: world={worldId}, transaction={request.transaction}, actor={current.id}, lifecycle={current.lifecycleSequence}/{authoritative.lifecycleSequence}. Публикация сохранённого тела допустима только при совпадении текущей жизни с координатором.");
@@ -107,16 +146,30 @@ namespace Remains.Domain
                 float health=authoritativeHealth;
                 if(current.damageSequence>=authoritativeDamage)
                 {
-                    if(!request.healthByDamage.TryGetValue(authoritativeDamage,out float observed))
+                    if(!request.healthByDamage.TryGetValue(authoritativeDamage,out var observed))
                         throw new InvalidOperationException($"Нет локальной выборки урона для самолечения: transaction={request.transaction}, actor={current.id}, damage={authoritativeDamage}, local={current.damageSequence}, lifecycle={current.lifecycleSequence}.");
                     // Authoritative health already includes the heal and damage through its
                     // sequence. Add only owner changes after that exact health observation.
-                    health=Mathf.Clamp(authoritativeHealth+current.health-observed,0,PlayerRadiation.HealthLimit(current));
+                    if(current.organs!=null && incoming.organs!=null)
+                    {
+                        var body=incoming.organs;
+                        body.head+=current.organs.head-observed.organs.head;
+                        body.torso+=current.organs.torso-observed.organs.torso;
+                        body.legs+=current.organs.legs-observed.organs.legs;
+                        body.blood+=current.organs.blood-observed.organs.blood;
+                        body.Sync(incoming.progression??=new CharacterProgression());
+                    }
+                    health=Mathf.Clamp(authoritativeHealth+current.health-observed.health,0,PlayerRadiation.HealthLimit(current));
+                    incoming.pendingSelfHealing=Mathf.Max(0f,incoming.pendingSelfHealing-
+                        Mathf.Max(0f,observed.pending-current.pendingSelfHealing));
                 }
                 if(current.revision>authoritativeRevision)
-                {incoming.extensions=current.extensions;incoming.mana=current.mana;incoming.magazines=current.magazines;}
+                {incoming.extensions=current.extensions;incoming.mana=WeaponAmmunition.ManaAfterHostDebits(current,incoming.telekineticThrowManaSpent);incoming.magazines=current.magazines;}
                 // Radiation is the owner's alone (PlayerRadiation): the coordinator's copy may only be older.
                 incoming.radiation=current.radiation;
+                incoming.oxygenSpent=current.oxygenSpent;
+                incoming.poison=current.poison;
+                incoming.poisonElapsed=current.poisonElapsed;
                 incoming.health=health;
                 if(current.damageSequence>authoritativeDamage)
                 {
@@ -140,7 +193,8 @@ namespace Remains.Domain
         {
             if(!float.IsFinite(actor.health) || actor.damageSequence<request.damage)
                 throw new InvalidOperationException($"Некорректная выборка самолечения: transaction={request.transaction}, actor={actor.id}, health={actor.health}, damage={actor.damageSequence}/{request.damage}.");
-            if(!request.healthByDamage.ContainsKey(actor.damageSequence)) request.healthByDamage.Add(actor.damageSequence,actor.health);
+            if(!request.healthByDamage.ContainsKey(actor.damageSequence))
+                request.healthByDamage.Add(actor.damageSequence,(actor.health,actor.pendingSelfHealing,actor.organs==null?OrganHealth.FromRanks(actor.progression):StateJson.Copy(actor.organs)));
         }
         private static bool Identity(Request request,ActorState actor)=>actor!=null && actor.id==request.actor && actor.owner==request.owner &&
             actor.generation==request.generation && actor.level==request.level && actor.player && actor.connected;

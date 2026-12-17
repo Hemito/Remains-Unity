@@ -24,6 +24,9 @@ namespace Remains.Runtime
         public CoopSession Session { get; private set; }
         public CombatController Combat { get; private set; }
         public ItemShortcutActions ItemActions {get;private set;}
+        private readonly ContainerPointerIndex pointerContainers=new();
+        private readonly DoorPointerIndex pointerDoors=new();
+        private readonly BodyTopSources bodyTops=new();
         public InteractionFocus InteractionFocus {get;}=new();
         public LooseItemPickup Pickup {get;private set;}
         public MechanismInteraction MechanismInteraction {get;private set;}
@@ -31,6 +34,10 @@ namespace Remains.Runtime
         private readonly PassengerMotionRegistry passengers=new();
         public HeldItemVisuals HeldItems {get;private set;}
         private Vector2? lastGameplayAim;
+        private string pendingLockTool;
+        private readonly PaintBrush paintBrush=new();
+        private readonly WallPaintView wallPaint=new();
+        private InteractionAttempt pendingLockContext;
         public LaunchOptions Options { get; private set; }
         public RevivalController Revival { get; private set; }
         public InteractionAdapter Interactions { get; private set; }
@@ -76,8 +83,9 @@ namespace Remains.Runtime
         private bool roomFailurePending;
         private bool automaticStartCancelled;
         private MovementController movement;
-        private MovementSettings passiveMovementSettings;
+        private MovementSettings movementSettings;
         private NpcController npcs;
+        private FactorySecurityController factorySecurity;
         private SpikeController spikes;
         public FireController Fires {get;private set;}
         private RadiationController radiation;
@@ -90,7 +98,7 @@ namespace Remains.Runtime
         private ActorShadowPresentation actorShadows;
         private readonly List<ProjectedLightShadow> projectedFlashShadows=new();
         private readonly PonyMagicActivitySource ponyMagic=new();
-        private readonly RemoteActorMotion remoteMotion=new();
+        private RemoteActorMotion remoteMotion;
         private readonly ActorActivity actorActivity=new();
         private InteractionVisuals interactionVisuals;
         internal ActorVisual FindActorVisual(string id)=>visuals.TryGetValue(id,out var visual)?visual:null;
@@ -104,20 +112,26 @@ namespace Remains.Runtime
         private readonly ReplicationCadence poseCadence=new(.05);
         private readonly WeaponElevation weaponElevation=new();
         private GameObject roomObject;
+        private FactoryLevelView suspendedParent;
         private string shownLevel="hub";
         private string shownRoom="base:hub";
         private CameraFollower cameraFollower;
-        private bool releaseRequested;
+        private CameraZoom cameraZoom;
+        private readonly RoomAssetCleanup assetCleanup=new();
+        private bool quitting;
         private System.IDisposable roomCatalogLease;
         private readonly List<GameObject> ownedObjects=new();
         private GameObject networkObject;
         private bool disposed;
         private string bodyWorld;
         private string hitchLevel;private int hitchProps=-1;   // FrameHitchLog context: rebuilt only on change
-        public bool ReleasingUnusedAssets {get;private set;}
+        public bool ReleasingUnusedAssets=>assetCleanup.Running;
 
         private async void Awake()
         {
+#if DEVELOPMENT_BUILD && !UNITY_EDITOR && UNITY_STANDALONE
+            gameObject.AddComponent<DevelopmentBuildLabel>();
+#endif
             Remains.Diagnostics.FrameHitchLog.Install();
             enabled=false;
             if(LocalizationProbe.IsRequested)return;
@@ -130,6 +144,7 @@ namespace Remains.Runtime
             catch(System.Exception failure)
             {
                 enabled=false;
+                Remains.Content.RoomAuthoring.PartitionProbeEnabled=false;
                 try {DisposeRuntime();}
                 catch(System.Exception cleanup) {Debug.LogError("Не удалось завершить частичную загрузку игры: "+cleanup,this);}
                 StartupFailure.Show(failure);
@@ -139,6 +154,7 @@ namespace Remains.Runtime
         private void Initialize()
         {
             Options=LaunchOptions.Parse();
+            Remains.Content.RoomAuthoring.PartitionProbeEnabled=Options.Smoke?.StartsWith("training-wall-partition",System.StringComparison.Ordinal)==true;
             if(Options.Smoke=="pony-render-validation")
             {
                 enabled=false;
@@ -159,8 +175,11 @@ namespace Remains.Runtime
                 roomCatalogLease=RoomCatalogAsset.AcquireRuntime("PrototypeRuntime:"+GetInstanceID());
             Anatomy.Load();
             FootSupportCatalog.Load();
-            passiveMovementSettings=MovementSettings.Load();
+            movementSettings=MovementSettings.Load();
+            remoteMotion=new RemoteActorMotion(movementSettings);
             WeaponCatalog.Load();
+            CraftingCatalog.Load();
+            _=StimulantCatalog.Original;
             Application.runInBackground=true;
             // Vertical sync off (user decision 2026-10-15): the quality level enabled it, which ignored the frame-rate
             // target and turned every frame over one refresh into a doubled frame. A menu setting may enable it later.
@@ -218,13 +237,16 @@ namespace Remains.Runtime
             Combat.DamageApplied+=DamageFeedback.Publish;
             Revival=new RevivalController(Session,Geometry);
             Interactions=new InteractionAdapter(Session,Geometry.Find);
+            Interactions.PropMoved+=pointerContainers.Moved;
+            Session.Changed+=RefreshBodySources;
+            RefreshBodySources();
             Grenades=new GrenadeController(Session,Interactions,Combat,Geometry);
             Telekinesis=new TelekinesisController(Session,Interactions,Geometry,Grenades);
             freeProps=new FreePropSimulation(Session,Geometry,Interactions,Platforms);
             visualLayers=new ActorVisualLayers(transform,visualOrders);
             interactionVisuals=CreateOwnedObject("Визуальные взаимодействия").AddComponent<InteractionVisuals>();
             interactionVisuals.Initialize(Session,Interactions,Grenades,Geometry,visualLayers,Combat.Reload);
-            interactionVisuals.ConfigureActorFrame(actorFrames.Frame);
+            interactionVisuals.ConfigureActorFrame(actorFrames);
             interactionVisuals.PresentationActor=PresentActor;
             actorShadows=new ActorShadowPresentation(this,transform);
             FireVisuals fireVisuals=null;
@@ -235,12 +257,14 @@ namespace Remains.Runtime
                 var lightArea=Session.LocalActor is {} litViewer?(Rect?)cameraFollower.AnimationArea(litViewer):null;
                 if(fireVisuals!=null)foreach(var e in fireVisuals.Lights.Emissions)
                     if(!lightArea.HasValue || lightArea.Value.Overlaps(Rect.MinMaxRect(e.Bounds.xMin-e.Reach,e.Bounds.yMin-e.Reach,e.Bounds.xMax+e.Reach,e.Bounds.yMax+e.Reach)))worldLightEmissions.Add(e);
-                hornLights.Append(activeVisuals,worldLightEmissions,lightArea,Geometry.Get(shownLevel));
+                travelPointVisuals.AppendMapLights(worldLightEmissions,lightArea);
+                var lightRoom=Geometry.Get(shownLevel);
+                hornLights.Append(activeVisuals,worldLightEmissions,lightArea,lightRoom);
                 flashlights.Begin();
                 foreach(var pair in activeVisuals)
                 {
                     var sourceActor=actorFrames.Find(pair.Key);
-                    if(sourceActor!=null) flashlights.Append(PresentActor(sourceActor),worldLightEmissions,lightArea);
+                    if(sourceActor!=null && sourceActor.level==shownLevel) flashlights.Append(PresentActor(sourceActor),worldLightEmissions,lightArea,lightRoom);
                 }
                 flashlights.End();
                 throwableLights.Append(Grenades,shownLevel,worldLightEmissions,lightArea);
@@ -250,6 +274,7 @@ namespace Remains.Runtime
                 using(Remains.Diagnostics.FrameHitchLog.Section("Тени: проекции вспышек")) actorShadows.CollectProjectedLightShadows(projectedFlashShadows);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Свет: вспышки и тени")) ActiveFactoryLighting.RenderMuzzleFlashes(emissions,projectedFlashShadows,interactionVisuals.MuzzleSourceIds,worldLightEmissions);
                 DoorVisuals.PublishPreparedArtwork();
+
             },(attack,emission)=>
             {
                 if(LevelPresentationReady && ActiveFactoryLighting?.Light!=null)
@@ -262,33 +287,39 @@ namespace Remains.Runtime
             var room=RoomLayout.Load(shownLevel);
             movement=CreateMovement(room);
             npcs=new NpcController(Session,Geometry,Combat);
+            Session.Hazards.EventHeard+=HearChime;
+            factorySecurity=new FactorySecurityController();
             npcs.LevelBrightness=(level,position)=>LevelBrightness.Read(ActiveFactoryLighting,level,position);
             spikes=new SpikeController(Session,Geometry,Combat);
             Fires=new FireController(Session,Geometry,Combat);
-            fireVisuals=CreateOwnedObject("Огонь").AddComponent<FireVisuals>();fireVisuals.Initialize(Session,Fires,Grenades);
-            radiation=new RadiationController(Session,Combat);
+            fireVisuals=CreateOwnedObject("Огонь").AddComponent<FireVisuals>();fireVisuals.Initialize(Session,Fires,Grenades,actorFrames);
+            radiation=new RadiationController(Session,Combat,Geometry);
             roomObject=AuthoredRoomVisual.Create(shownLevel,room);
             ActiveLevelLighting=roomObject.GetComponent<IRoomLighting>();
             travelPointVisuals.Bind(roomObject);
             cameraView=CameraFollower.RequireCamera(Camera.main);
+            cameraZoom=new CameraZoom(cameraView);
             roomPresentation=new RoomPresentationGate(cameraView);roomPresentation.Failed+=RoomPreparationFailed;
             roomPresentation.Bind(ActiveLevelLighting);
             cameraFollower=new CameraFollower(cameraView,room);
             Audio=CreateOwnedObject("Звуки игры").AddComponent<GameplayAudio>();Audio.Initialize(Session,Combat.Reload,cameraView);
             Audio.ObserveFire(fireVisuals);
+            Audio.ObserveVortex();
             Audio.ObservePickups(Pickup);
             HealingAudio=CreateOwnedObject("Звуки лечения").AddComponent<HealingItemAudio>();HealingAudio.Initialize(Session.HealingAudio,Audio);
             DeathAudio=CreateOwnedObject("Звуки смерти NPC").AddComponent<ActorDeathAudio>();DeathAudio.Initialize(Session,DamageFeedback,Audio);
             DoorVisuals=CreateOwnedObject("Двери мира").AddComponent<DoorVisuals>();DoorVisuals.Initialize(Session,Audio,visualOrders,DoorArtworkReady);
-            var mechanismVisuals=CreateOwnedObject("Механизмы мира").AddComponent<MechanismVisuals>();mechanismVisuals.Initialize(Session,Platforms,visualOrders);
-            MineVisuals=CreateOwnedObject("Мины мира").AddComponent<MineVisuals>();MineVisuals.Initialize(Session,Audio,visualOrders);
-            HazardVisuals=CreateOwnedObject("Ловушки мира").AddComponent<HazardVisuals>();HazardVisuals.Initialize(Session,Audio,visualOrders);
+            NaturalHits.BindContacts(Combat,Geometry,DoorVisuals,interactionVisuals);
+            var mechanismVisuals=CreateOwnedObject("Механизмы мира").AddComponent<MechanismVisuals>();mechanismVisuals.Initialize(Session,Platforms,visualOrders,Geometry);
+            MineVisuals=CreateOwnedObject("Мины мира").AddComponent<MineVisuals>();MineVisuals.Initialize(Session,Audio,visualOrders,Geometry.Find);
+            HazardVisuals=CreateOwnedObject("Ловушки мира").AddComponent<HazardVisuals>();HazardVisuals.Initialize(Session,Audio,visualOrders,Geometry.Find);
             GrenadeAudio=CreateOwnedObject("Звуки отскока гранаты").AddComponent<GrenadeImpactAudio>();GrenadeAudio.Initialize(Session,Grenades,Audio);
             CreateOwnedObject("Счётчик Гейгера").AddComponent<GeigerAudio>().Initialize(Session,()=>radiation.LocalDose,Audio);
-            MovementAudio=CreateOwnedObject("Звуки движения").AddComponent<MovementAudio>();MovementAudio.Initialize(Session,Geometry,Audio);
-            PropAudio=CreateOwnedObject("Звуки физических объектов").AddComponent<PropContactAudio>();PropAudio.Initialize(Session,Geometry,Audio,null,Interactions);
+            MovementAudio=CreateOwnedObject("Звуки движения").AddComponent<MovementAudio>();MovementAudio.Initialize(Session,Geometry,Audio,actorFrames);
+            PropAudio=CreateOwnedObject("Звуки физических объектов").AddComponent<PropContactAudio>();PropAudio.Initialize(Session,Geometry,Audio,ItemLandingAudioCatalog.Shared(Audio.ItemContacts),Interactions);
             ContainerAudio=CreateOwnedObject("Звуки контейнеров").AddComponent<ContainerOpenAudio>();ContainerAudio.Initialize(Audio);
             ImpactAudio=CreateOwnedObject("Звуки попаданий").AddComponent<ProjectileAudio>();ImpactAudio.Initialize(Combat.Projectiles,Audio);
+            CreateOwnedObject("Искры Вертушки").AddComponent<VortexSparks>().Initialize(Session,visualOrders);
             CreateOwnedObject("Разрушение ламп").AddComponent<LampBreakEffects>().Initialize(Session,Audio,visualOrders);
             MeleeAudio=CreateOwnedObject("Звуки контактов ближнего оружия").AddComponent<MeleeImpactAudio>();MeleeAudio.Initialize(Combat,Audio);
             CreateOwnedObject("Изображения снарядов").AddComponent<ProjectileVisuals>().Initialize(Session,Combat.Projectiles,visualOrders);
@@ -312,24 +343,48 @@ namespace Remains.Runtime
             musicMixVolume=Music.Volume;AudioPreferences.Changed+=ApplyAudioPreferences;ApplyAudioPreferences();
             PonyVisual.Prepare();
             Session.Changed+=RefreshVisuals;
+            Session.SessionStopped+=ReleaseStoppedRoom;
+            Application.lowMemory+=LowMemory;
             entryRoom=new EntryRoomPreparation(this,Session,Geometry,BindEntryPresentation);
             entryRoom.Prepared+=context=>EntryPresentationPrepared?.Invoke(context);
             ItemActions=new ItemShortcutActions(Session,EquipWeaponItem);
+            ItemActions.SelectPaint=item=>
+            {
+                if(item!=null)
+                {
+                    pendingLockTool=null;
+                    if(hud?.InventoryOpen==true)hud.ToggleInventory();
+                }
+                paintBrush.Select(Session,item);
+            };
+            ItemActions.SelectLockTool=item=>
+            {
+                if(hud?.InventoryOpen!=true)
+                {
+                    Session.RequestLockTool(item,InteractionFocus.Target);
+                    return;
+                }
+                hud.ToggleInventory();
+                pendingLockTool=item;
+                pendingLockContext=new InteractionAttempt(Session.World,Session.LocalActor,0,0);
+                Session.ShowNotice(CoopSession.LockToolPrompt());
+            };
             if (!Application.isBatchMode || Options.Smoke=="characters-delete" || Options.Smoke?.StartsWith("lighting-preparation")==true || (Options.Smoke is "performance-audit" or "seed104-baseline") || Options.Smoke?.StartsWith("characters")==true || Options.Smoke?.StartsWith("prop-body")==true || Options.Smoke?.StartsWith("travel-points")==true || Options.Smoke?.StartsWith("door")==true || Options.Smoke?.Contains("-frames-")==true || Options.Smoke?.Contains("-mismatch-")==true || (Options.Smoke?.StartsWith("pause")==true || Options.Smoke?.StartsWith("body")==true) || Options.Smoke?.Contains("-ffui-")==true || Options.Smoke?.StartsWith("journey")==true || Options.Smoke?.StartsWith("session")==true || Options.Smoke?.StartsWith("container")==true || Options.Smoke=="history" || Options.Smoke=="world-management" || Options.Smoke=="world-library-volume" || Options.Smoke?.StartsWith("lobby")==true || Options.Smoke?.StartsWith("duplicate")==true)
             {
-                hud=CreateOwnedObject("Интерфейс").AddComponent<PrototypeHud>(); hud.Initialize(Session,AudioPreferences,cameraView,InputPreferences);
+                hud=CreateOwnedObject("Интерфейс").AddComponent<PrototypeHud>(); hud.Initialize(Session,AudioPreferences,cameraView,InputPreferences,cameraZoom,actorFrames);
+                ExplorationView.Attach(hud,Session,Geometry,cameraView,DoorArtworkReady,()=>ActiveFactoryLighting,ViewerEye);
                 roomPresentation.SetHud(hud);
                 hud.LocalActorVisual=()=>Session.LocalActor==null?null:FindActorVisual(Session.LocalActor.id);
                 hud.LocalWeaponArtwork=()=>Session.LocalActor==null?null:interactionVisuals.FindWeapon(Session.LocalActor.id)?.Artwork;
                 hud.LocalHeldItemArtwork=()=>Session.LocalActor==null?null:HeldItems.Find(Session.LocalActor.id);
-                var outlineSources=new InteractionOutlineSources(visualLayers,interactionVisuals,DoorVisuals,travelPointVisuals,mechanismVisuals,MineVisuals,HazardVisuals);
+                var outlineSources=new InteractionOutlineSources(visualLayers,FindActorVisual,interactionVisuals,DoorVisuals,travelPointVisuals,mechanismVisuals,MineVisuals,HazardVisuals);
                 hud.ConfigureWorldOutline(cameraView,outlineSources.Resolve);
                 hud.SelectedInteraction=()=>InteractionFocus.Target;
                 hud.ContainerOpened+=ContainerAudio.Play;
                 hud.PickupPending=()=>Pickup.Pending;
                 hud.BedLabel=(actor,id)=>BedRest.Label(FindBed(actor,id));
-                hud.MechanismProgress=()=>MechanismInteraction.Progress;
-                hud.MechanismPending=()=>MechanismInteraction.Pending;
+                hud.MechanismProgress=MechanismInteraction.ProgressFor;
+                hud.MechanismPending=Session.Mechanisms.PendingFor;
                 hud.ReloadRemaining=()=>Combat.Reload.Active?Combat.Reload.Remaining:(float?)null;
                 hud.ReloadClock=()=>Combat.Reload.Active?Combat.Reload.Clock:null;
                 hud.RevivalProgress=()=>Revival.Progress;hud.RevivalPending=()=>Revival.Pending;
@@ -402,6 +457,7 @@ namespace Remains.Runtime
                 else if(Options.Smoke.StartsWith("legacy-doors")) gameObject.AddComponent<FactoryLegacyDoorProbe>().Initialize(this);
                 else if(Options.Smoke.StartsWith("actor-death")) gameObject.AddComponent<NetworkActorDeathAudioProbe>().Initialize(this);
                 else if(Options.Smoke.StartsWith("door")) gameObject.AddComponent<NetworkDoorProbe>().Initialize(this);
+                else if(Options.Smoke.StartsWith("training-wall-partition")) gameObject.AddComponent<WallPartitionProbe>().Initialize(this);
                 else if(Options.Smoke.StartsWith("shot-spread")) gameObject.AddComponent<NetworkShotSpreadProbe>().Initialize(this);
                 else if(Options.Smoke.StartsWith("weapon-reload")) gameObject.AddComponent<NetworkWeaponReloadProbe>().Initialize(this);
                 else if(Options.Smoke.StartsWith("slope-poses")) gameObject.AddComponent<NetworkSlopePoseProbe>().Initialize(this,interactionVisuals);
@@ -477,6 +533,18 @@ namespace Remains.Runtime
 
         private void RefreshVisualOrders()=>visualOrders.Reconcile(Session.World,Session.LocalActor?.level,Session.LastChangedParts);
 
+        private Vector2 ViewerEye(ActorState actor,RoomLayout room)
+        {
+            // Animated eyes can cross a wall even when the movement hull is still on this side.
+            var body=actor.BodyPosition+Vector2.up*(Anatomy.Movement(actor).height*.5f);
+            Vector2 point;
+            if(activeVisuals.TryGetValue(actor.id,out var visual) && visual is PonyVisual pony && pony.TryGetEyeCenter(out point))
+                return RoomVisibility.Clear(room,body,point)?point:body;
+            // Poses without an eye anchor and non-pony actors use the anatomical viewpoint.
+            if(Anatomy.TryRegion(actor,"head",out point,out _) && RoomVisibility.Clear(room,body,point))return point;
+            return body;
+        }
+
         private bool DoorArtworkReady()
         {
             var factory=ActiveFactoryLighting;string level=Session.LocalActor?.level;
@@ -497,6 +565,8 @@ namespace Remains.Runtime
             if (Session.World==null || Session.LocalActor==null)
             {
                 roomPresentation.SetContext(false,null);
+                wallPaint.Clear();paintBrush.Reset();
+                ReleaseSuspendedParent();
                 ActiveLevelLighting?.Release();
                 foreach(var visual in visuals.Values) {visual.SetVisible(false);Destroy(visual.gameObject);}
                 actorVisualWorld=actorVisualLevel=null;
@@ -510,10 +580,34 @@ namespace Remains.Runtime
                 shownLevel=Session.LocalActor.level;shownRoom=definition;
                 var room=Geometry.Get(shownLevel);
                 using(TransitionTiming.Measure("runtime.release-room",shownLevel))
-                {roomPresentation.Bind(null);if(roomObject!=null) roomObject.SetActive(false);ActiveLevelLighting?.Release();}
-                Destroy(roomObject);
+                {
+                    roomPresentation.Bind(null);
+                    if(!adoptEntry && ActiveFactoryLighting is {IsReady:true} previous &&
+                        previous.Room.id!=shownLevel && WorldFactories.ParentLevel(shownLevel)==previous.Room.id)
+                    {
+                        ReleaseSuspendedParent();
+                        suspendedParent=previous;
+                        roomObject.SetActive(false);
+                        roomObject=null;ActiveLevelLighting=null;
+                    }
+                    else ReleaseRoomVisual();
+                }
                 using(Remains.Diagnostics.FrameHitchLog.Section(adoptEntry?"Переход: подготовленная локация":"Переход: создание локации"))
-                    roomObject=adoptEntry?entryRoom.Take(Session.World,shownLevel,room):AuthoredRoomVisual.Create(shownLevel,room,Session.World);
+                {
+                    if(!adoptEntry && suspendedParent!=null && ReferenceEquals(suspendedParent.Room,room))
+                    {
+                        roomObject=suspendedParent.gameObject;
+                        roomObject.SetActive(true);
+                        suspendedParent.RestoreWindow();
+                        suspendedParent=null;
+                    }
+                    else
+                    {
+                        if(adoptEntry || suspendedParent!=null && WorldFactories.ParentLevel(shownLevel)!=suspendedParent.Room.id)
+                            ReleaseSuspendedParent();
+                        roomObject=adoptEntry?entryRoom.Take(Session.World,shownLevel,room):AuthoredRoomVisual.Create(shownLevel,room,Session.World);
+                    }
+                }
                 ActiveLevelLighting=roomObject.GetComponent<IRoomLighting>();
                 roomPresentation.Bind(ActiveLevelLighting);
                 if(ActiveLevelLighting is FactoryLevelView factory)
@@ -526,16 +620,16 @@ namespace Remains.Runtime
                 }
                 movement=CreateMovement(room);
                 cameraFollower.Room=room;
-                releaseRequested=true;
-                if(!ReleasingUnusedAssets) StartCoroutine(ReleaseUnusedAssets());
             }
             travelPointVisuals.Bind(roomObject);
+            travelPointVisuals.RefreshTrial(Session.World,shownLevel);
             var activeRoom=Geometry.Get(Session.LocalActor.level);
             if(ActiveLevelLighting==null) throw new System.InvalidOperationException("Нет света видимой локации: "+Session.LocalActor.level);
             using(Remains.Diagnostics.FrameHitchLog.Section("Представления: свет"))
                 ActiveLevelLighting.Synchronize(activeRoom,Session.World,Geometry.OcclusionRevision(Session.LocalActor.level));
             roomPresentation.SetEntryPending(false);
             roomPresentation.SetContext(true,activeRoom);
+            wallPaint.Reconcile(Session.World,shownLevel,roomObject,Session.LastChange);
             if(!ReferenceEquals(movement.Room,activeRoom)) movement=CreateMovement(activeRoom);
             cameraFollower.Room=activeRoom;
             using(Remains.Diagnostics.FrameHitchLog.Section("Представления: актёры и удаление"))
@@ -598,7 +692,21 @@ namespace Remains.Runtime
             if(visual is PonyVisual pony) pony.ConfigureMagicSource(ponyMagic);
             visual.ConfigurePresentationProjection(Session?.SharedHostWorld==true?remoteMotion.Presentation:null);
             visual.Bind(actor);
+            visual.SetMemoryLayer(ExplorationMemory.LayerForActor(actor,Session.LocalActorId));
             visual.SetVisible(id==Session?.LocalActorId || activeVisuals.ContainsKey(id));
+        }
+
+        private void RefreshBodySources()
+        {
+            pointerDoors.Reconcile(Session.World,Session.LocalActor?.level,Session.LastChange,Session.LastChangedParts);
+            pointerContainers.Reconcile(Session.World,Session.LocalActor?.level,Session.LastChange,Session.LastChangedParts);
+            bodyTops.Reconcile(Session.World,Session.LastChange,Session.LastChangedParts);
+        }
+
+        private void HearChime(Remains.Networking.HazardEventMessage message)
+        {
+            if((message.kind is Remains.Networking.SessionHazards.Ring or Remains.Networking.SessionHazards.Laser) && Session.World!=null)
+                npcs.HearChime(message,actorFrames.Frame);
         }
 
         private void RefreshActorFrameIndex()
@@ -610,8 +718,8 @@ namespace Remains.Runtime
         private void UpdateActorPresentation(string level)
         {
             visibleActors.Clear();sleepingVisuals.Clear();
-            foreach(var actor in actorFrames.Frame)
-                if(actor.level==level && visuals.TryGetValue(actor.id,out var view))
+            for(int i=0;i<actorFrames.Frame.Count;i++)
+                if(actorFrames.CurrentAt(i) is {} actor && actor.level==level && visuals.TryGetValue(actor.id,out var view))
                 {
                     visibleActors.Add(actor.id);
                     if(!activeVisuals.ContainsKey(actor.id))
@@ -636,7 +744,8 @@ namespace Remains.Runtime
 
         private MovementController CreateMovement(RoomLayout room)
         {
-            var controller=new MovementController(room);
+            var controller=new MovementController(room,movementSettings);
+            controller.ObserveEntrySupport(Session.LocalActor);
             controller.PositionRecovered+=recovered=>
             {
                 if(recovered.id==Session.LocalActor?.id) cameraFollower?.ResetMotion();
@@ -669,10 +778,12 @@ namespace Remains.Runtime
         private void RefreshBodyGeometry(string level,RoomLayout changed,long revision)
         {using(Remains.Diagnostics.FrameHitchLog.Section("Двери: опоры тел")) ActorBodySupport.InvalidateRoom(changed);}
 
+        private Vector2? lookPointer;
         private void Update()
         {
+            lookPointer=null;
             using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("PrototypeRuntime.Update");
-            if(roomFailurePending) return;
+            if(roomFailurePending) {Audio?.Vortex?.Stop();return;}
             using(Remains.Diagnostics.FrameHitchLog.Section("Сохранения: очередь")) Session.PumpSaveWrites();
             // Server messages handled in NetworkEarlyUpdate may add a level or actor before this simulation step.
             Session.FlushSharedHostChanged();
@@ -692,7 +803,7 @@ namespace Remains.Runtime
                 if(Session.EntryPreparation.ClientPending && Application.isFocused && hud?.ControlSettings?.ConsumesKeyboard!=true &&
                     InputPreferences.Current.Pressed(Keyboard.current,PlayerBinding.Menu))
                 {if(NetworkServer.active) Session.StopHost();else Session.StopClient();}
-                remoteMotion.Clear();InteractionFocus.Clear();return;
+                Audio.Vortex.Stop();remoteMotion.Clear();InteractionFocus.Clear();return;
             }
             if(actor.level!=hitchLevel || Session.World.props.Count!=hitchProps)
             {
@@ -700,11 +811,12 @@ namespace Remains.Runtime
                 Remains.Diagnostics.FrameHitchLog.Context=$"{(Session.SharedHostWorld?"хост, один мир":NetworkServer.active?"хост, самоотправка":"клиент")}; уровень {actor.level}, игроков {Session.World.actors.FindAll(a=>a.player && a.connected).Count}, тел {hitchProps}, контейнеров {Session.World.containers.Count}";
             }
             // Tops of physical bodies as actor supports, current before any actor moves this frame.
+            actorActivity.Refresh(Session.World,actorFrames.Players);
             using(Remains.Diagnostics.FrameHitchLog.Section("Опоры на телах"))
-                foreach(string level in Geometry.LoadedLevels) BodyTopSurfaces.Update(Geometry.Get(level),Session.World,level);
+                foreach(string level in Geometry.LoadedLevels)
+                    if(actorActivity.Connected.OnLevel(level))bodyTops.Update(Geometry.Get(level),level);
             using(Remains.Diagnostics.FrameHitchLog.Section("Актёры: активность"))
             {
-                actorActivity.Refresh(Session.World,actorFrames.Players);
                 var area=cameraFollower.AnimationArea(actor);
                 actorActivity.SetVisibleArea(actor.level,area);
                 actorFrames.Select(actorActivity,actor.level,area);
@@ -719,20 +831,27 @@ namespace Remains.Runtime
                 if(body.owner==Session.LocalOwner &&
                     actorActivity.Connected.OnLevel(body.level) && !Session.Pause.IsPaused(body.level))
                 {
-                    if(ActorHoldRules.Active(body)) ActorHoldMotion.Step(body,Geometry.Get(body.level),Time.deltaTime);
-                    else if(body!=actor && ActorSessionRules.IsPassive(body)) PassiveActorMotion.Step(body,Geometry.Get(body.level),Time.deltaTime,passiveMovementSettings,passengers.ForActor(body));
+                    if(ActorHoldRules.Active(body))
+                        ActorHoldMotion.Step(body,Geometry.Get(body.level),Time.deltaTime,Session.Rules.Telekinesis,
+                            actorFrames.Find(body.hold.holder));
+                    else if(body!=actor && ActorSessionRules.IsPassive(body)) PassiveActorMotion.Step(body,Geometry.Get(body.level),Time.deltaTime,movementSettings,passengers.ForActor(body));
                 }
+            Audio.Vortex.Begin();
             foreach(var animated in actorFrames.Frame)
             {
+                // Remote interpolation and carried bodies can cross cells after Select, before input.
+                actorFrames.Observe(animated);
+                Audio.Vortex.Include(animated,actor);
                 if(animated.owner==Session.LocalOwner) animated.poseCorrectionRemaining=0;
                 if((!Session.SharedHostWorld || animated.owner==Session.LocalOwner) && actorActivity.Active(animated) && !Session.Pause.IsPaused(animated.level) &&
                     !remoteMotion.ControlsPosePhase(animated))
                 {
                     if(animated.owner==Session.LocalOwner) actorActivity.ObserveSimulation(animated);
-                    ActorPose.Advance(animated,Time.deltaTime);
+                    PlayerGait.Advance(animated,Time.deltaTime,movementSettings);
                 }
             }
             }
+            Audio.ApplyVortex(actor);
             using(Remains.Diagnostics.FrameHitchLog.Section("Отдача и гранаты"))
             {Session.Recoil.Step(Time.deltaTime,actorFrames);Grenades.Step(Time.deltaTime,actorActivity.Connected);}
             if (Options.Smoke==null || Options.Smoke.StartsWith("ledge-climb") || Options.Smoke.StartsWith("grid-door") || Options.Smoke.StartsWith("factory-number") || Options.Smoke.StartsWith("actor-death") || Options.Smoke.StartsWith("legacy-doors") || Options.Smoke.StartsWith("cosmetics") || Options.Smoke.StartsWith("lighting-preparation") || (Options.Smoke is "performance-audit" or "seed104-baseline") || Options.Smoke.StartsWith("warehouse-furniture") || Options.Smoke.StartsWith("warehouse-metal-doors") || Options.Smoke.StartsWith("warehouse-reload") || Options.Smoke.StartsWith("raid-entry") || (Options.Smoke.StartsWith("warehouse-seam") || Options.Smoke.StartsWith("continuation-seam")) || Options.Smoke.StartsWith("office-furniture") || Options.Smoke.StartsWith("office-opening") || Options.Smoke.StartsWith("office-recovery") || Options.Smoke.StartsWith("tool-stand") || Options.Smoke.StartsWith("office-cabinet") || Options.Smoke.StartsWith("ladder-contact") || Options.Smoke.StartsWith("mechanism") || Options.Smoke.StartsWith("crawler") || Options.Smoke.StartsWith("creatures-") || Options.Smoke.StartsWith("surface-audio") || Options.Smoke.StartsWith("contact-audio") || Options.Smoke.StartsWith("prop-body") || Options.Smoke.StartsWith("factory-room") || Options.Smoke.StartsWith("raid-reload") || Options.Smoke.StartsWith("travel-points") || Options.Smoke.StartsWith("door") || Options.Smoke.StartsWith("ladder-body") || Options.Smoke.StartsWith("weapon-transfer") || Options.Smoke.StartsWith("projectile-handoff") || Options.Smoke.StartsWith("training") || Options.Smoke.StartsWith("shot-spread") || Options.Smoke.StartsWith("weapon-reload") || Options.Smoke.StartsWith("held-prop-color") || Options.Smoke.StartsWith("obstacle") || Options.Smoke.StartsWith("journey") || Options.Smoke.StartsWith("session") || Options.Smoke.StartsWith("ammo") || Options.Smoke.StartsWith("revival") || Options.Smoke.StartsWith("grenade") || Options.Smoke.StartsWith("npc") || Options.Smoke.StartsWith("container") || Options.Smoke.StartsWith("receipt") || Options.Smoke.StartsWith("shortcuts") || Options.Smoke.StartsWith("direct-items") || Options.Smoke.StartsWith("slope-poses") || Options.Smoke.StartsWith("body") || Options.Smoke.StartsWith("extensions") || Options.Smoke.StartsWith("freeze") || Options.Smoke.StartsWith("telekinesis") || Options.Smoke.StartsWith("actor-hold") || Options.Smoke.StartsWith("melee") || Options.Smoke.StartsWith("rules") || Options.Smoke.StartsWith("pause"))
@@ -740,14 +859,16 @@ namespace Remains.Runtime
                 // Keep factory content intact; only AI is paused in the isolated climb fixture.
                 if(Options.Smoke?.StartsWith("ledge-climb")!=true)
                     using(Remains.Diagnostics.FrameHitchLog.Section("NPC")) npcs.Step(Time.deltaTime,actorFrames,actorActivity.Connected);
+                factorySecurity.Step(Session,actorFrames,actorActivity.Connected,npcs,Audio);
                 // Do not consume a probe/input source's one-shot actions until its room is
                 // ready. Real Escape still passes through; physics/network continue below.
                 var command=IsLevelPreparing?ReadCommand():CommandSource?.Invoke() ?? ReadCommand();
                 if(!IsLevelPreparing && CommandSource!=null && Options.Smoke!=null) command=ProbeWeaponSelection.Resolve(actor,command);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Управление")) ApplyCommand(command,Time.deltaTime);
             }
+            Combat.ResolveThrowContacts(actorFrames);
             // After every local motion of the frame: the owner decides its actors' spike hits from their motion.
-            using(Remains.Diagnostics.FrameHitchLog.Section("Шипы")) spikes.Step();
+            using(Remains.Diagnostics.FrameHitchLog.Section("Шипы")) spikes.Step(actorFrames,actorActivity);
             using(Remains.Diagnostics.FrameHitchLog.Section("Огонь")) Fires.Step(actorFrames);
             using(Remains.Diagnostics.FrameHitchLog.Section("Радиация")) radiation.Step(Time.deltaTime);
             using(Remains.Diagnostics.FrameHitchLog.Section("Физические тела")) freeProps.Step(Time.deltaTime,actorActivity.Connected.Players);
@@ -769,31 +890,53 @@ namespace Remains.Runtime
             // Follow the resolved body that the visuals will draw in LateUpdate.
             // Input above used the camera from the last displayed frame.
             if(Session.LocalActor is {} renderedActor && NetworkClient.isConnected)
-                using(Remains.Diagnostics.FrameHitchLog.Section("Камера")) cameraFollower.Step(renderedActor,Time.deltaTime);
+                using(Remains.Diagnostics.FrameHitchLog.Section("Камера")) cameraFollower.Step(renderedActor,Time.deltaTime,lookPointer);
         }
 
-        private IEnumerator ReleaseUnusedAssets()
+        private void ReleaseSuspendedParent()
         {
-            ReleasingUnusedAssets=true;
-            do
-            {
-                releaseRequested=false;
-                // Room objects destroy their owned meshes/materials at frame boundaries.
-                yield return null;yield return null;
-                // Measure the issuing call only: the asynchronous operation's wait must not
-                // become a nested main-thread timing scope spanning multiple frames.
-                double unloadStart=Options.Smoke!=null?Time.realtimeSinceStartupAsDouble:0;
-                AsyncOperation unloading;
-                using(TransitionTiming.Measure("runtime.unload-unused-call",shownLevel))
-                    unloading=Resources.UnloadUnusedAssets();
-                yield return unloading;
-                if(Options.Smoke!=null)
-                {
-                    double unloadEnd=Time.realtimeSinceStartupAsDouble;
-                    Debug.Log($"Диагностика выгрузки: level={shownLevel}, начало={unloadStart:F3}с, конец={unloadEnd:F3}с, elapsed={(unloadEnd-unloadStart)*1000:F1}мс; включает ожидание операции и возобновления coroutine, не CPU кадра.");
-                }
-            } while(releaseRequested);
-            ReleasingUnusedAssets=false;
+            if(suspendedParent==null)return;
+            var instance=suspendedParent.gameObject;
+            suspendedParent.Release();suspendedParent=null;Destroy(instance);
+        }
+        private void ReleaseStoppedRoom()
+        {
+            ReleaseSuspendedParent();
+            // CoopSession raises this after both Mirror endpoints stop and FactoryContentSources.Clear().
+            if(disposed || quitting || NetworkClient.active || NetworkServer.active)return;
+            roomPresentation.Bind(null);
+            ReleaseRoomVisual();
+            shownRoom=null;
+            QueueAssetCleanup(false);
+        }
+
+        private void ReleaseRoomVisual()
+        {
+            wallPaint.Clear();paintBrush.Reset();
+            if(roomObject!=null)roomObject.SetActive(false);
+            ActiveLevelLighting?.Release();
+            ActiveLevelLighting=null;
+            if(roomObject!=null)Destroy(roomObject);
+            roomObject=null;
+        }
+
+        private void LowMemory()=>QueueAssetCleanup(true);
+        private void QueueAssetCleanup(bool pressure)
+        {
+            if(disposed || quitting || !gameObject.activeInHierarchy || !assetCleanup.Request(pressure))return;
+            StartCoroutine(assetCleanup.Drain(()=>NetworkClient.active || NetworkServer.active || Session.World!=null,
+                UnloadRoomAssets,AssetCleanupFinished));
+        }
+
+        private AsyncOperation UnloadRoomAssets(bool pressure)
+        {
+            using(TransitionTiming.Measure("runtime.unload-unused-call",pressure?"low-memory":"session-stop"))
+                return Resources.UnloadUnusedAssets();
+        }
+        private void AssetCleanupFinished(bool pressure,double elapsed)
+        {
+            if(Options.Smoke!=null || pressure)
+                Debug.Log($"Диагностика выгрузки: level={shownLevel}, нехватка памяти={pressure}, elapsed={elapsed*1000:F1}мс; включает ожидание операции и возобновления coroutine, не CPU кадра.");
         }
 
         private PlayerCommand ReadCommand()
@@ -805,11 +948,16 @@ namespace Remains.Runtime
             if(mouse!=null)
             {
                 command.pointer=mouse.position.ReadValue();command.hasPointer=true;
-                command.hasAim=true;command.aim=cameraView.ScreenToWorldPoint(mouse.position.ReadValue());
-                command.fire=(WeaponCatalog.IsGrenade(Session.LocalActor?.weapon) || HeldItemSelection.HasSelection(Session.LocalActor)?mouse.leftButton.wasPressedThisFrame:mouse.leftButton.isPressed) &&
-                    !hud.BlocksPointerGameplay(command.pointer) &&
+                command.planUndo=mouse.rightButton.wasPressedThisFrame;
+                command.lookAhead=mouse.rightButton.isPressed;
+                command.hasAim=true;command.aim=cameraView.ScreenToWorldPoint(command.pointer);
+                bool clearPointer=!hud.BlocksPointerGameplay(command.pointer) &&
                     (UnityEngine.EventSystems.EventSystem.current==null || !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject());
+                command.tossHeld&=clearPointer;
+                bool singlePress=!paintBrush.Active && (WeaponCatalog.IsGrenade(Session.LocalActor?.weapon) || HeldItemSelection.HasSelection(Session.LocalActor));
+                command.fire=clearPointer && (singlePress?mouse.leftButton.wasPressedThisFrame:mouse.leftButton.isPressed);
             }
+            command.planClick=command.fire && mouse.leftButton.wasPressedThisFrame;
             return command;
         }
 
@@ -835,19 +983,42 @@ namespace Remains.Runtime
         {
             var actor=Session.LocalActor;
             if(IsLevelPreparing) command=new PlayerCommand {menu=command.menu};
-            if(command.hasPointer && hud?.BlocksPointerGameplay(command.pointer)==true) command.fire=false;
+            if(actor.stunRemaining>0f)
+            {
+                if(!Session.Pause.IsPaused(actor.level)) actor.stunRemaining=Mathf.Max(0f,actor.stunRemaining-dt);
+                command=new PlayerCommand {menu=command.menu,inventory=command.inventory};
+            }
+            if(command.hasPointer && hud?.BlocksPointerGameplay(command.pointer)==true) command.fire=command.tossHeld=false;
             if(command.hasAim && hud?.BlocksGameplayInput!=true && (!command.hasPointer ||
                 hud?.BlocksPointerGameplay(command.pointer)!=true && (UnityEngine.EventSystems.EventSystem.current==null ||
                 !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))) lastGameplayAim=command.aim;
+            if(Session.Sats.Active)command.tossHeld=false;
+            if(Session.Sats.Active && command.menu) {Session.Sats.Cancel(Session,actor);command.menu=false;command.fire=false;}
             if(command.inventory) hud?.ToggleInventory();
             if(command.menu) hud?.ToggleMenu();
+            var interactionRoom=Geometry.Get(actor.level);
             InteractionFocus.Step(Session.World,actor,Session.Rules,command.hasAim?command.aim:(Vector2?)null,
                 IsLevelPreparing || Session.Travel.Pending || hud?.BlocksGameplayInput==true || command.hasPointer &&
                     (hud?.BlocksPointerGameplay(command.pointer)==true || UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject()==true),
-                Session.Travel.Points(actor.level),MechanismInteraction.Points,Geometry.Get(actor.level).beds,Geometry.Get(actor.level));
-            MechanismInteraction.Step(InteractionFocus.Target,command.interact,command.revive,
+                interactionRoom.travelPoints,MechanismInteraction.Points,interactionRoom.beds,interactionRoom,pointerContainers,actorFrames,pointerDoors);
+            if(pendingLockTool!=null)
+            {
+                if(!pendingLockContext.Current(Session.World,actor) || IsLevelPreparing || Session.Travel.Pending ||
+                    command.menu || command.inventory || command.fire || command.telekinesis || !string.IsNullOrEmpty(command.weaponShortcut))
+                    pendingLockTool=null;
+                else if(command.interact && !Session.Pause.IsPaused(actor.level) && hud?.BlocksGameplayInput!=true)
+                {
+                    Session.RequestLockTool(pendingLockTool,InteractionFocus.Target);
+                    pendingLockTool=null;
+                    command.interact=command.revive=false;
+                }
+            }
+            bool powerThrow=command.interact && command.telekinesis && !IsLevelPreparing &&
+                !Session.Travel.Pending && hud?.BlocksGameplayInput!=true && hud?.ContainerOpen!=true &&
+                Telekinesis.TryPowerThrow();
+            MechanismInteraction.Step(InteractionFocus.Target,command.interact && !powerThrow,command.revive,
                 !IsLevelPreparing && !Session.Travel.Pending && hud?.BlocksGameplayInput!=true && hud?.ContainerOpen!=true,dt);
-            if(command.interact && !Session.Travel.Pending)
+            if(command.interact && !powerThrow && !Session.Travel.Pending)
             {
                 if(hud.WorldMap.IsOpen) hud.WorldMap.Close();
                 else if(hud.ContainerOpen) hud.CloseContainer();
@@ -858,16 +1029,19 @@ namespace Remains.Runtime
                     else if(target.kind==InteractionKind.Pickup) Pickup.Request(target);
                     else if(target.kind==InteractionKind.Door)
                     {
-                        var door=Session.World.doors.Find(d=>d.id==target.id);
+                        var door=Session.World.FindDoor(target.id);
                         Session.Doors.Request(door.id,!door.open);
                     }
                     else if(target.kind==InteractionKind.Map) hud.WorldMap.Open(Session.Travel.Find(target.id,actor.level));
                     else if(target.kind==InteractionKind.Exit) Session.Travel.RequestVia(target.id);
                     else if(target.kind==InteractionKind.Mine) Session.Mines.RequestDisarm(target.id);
                     else if(target.kind==InteractionKind.Hazard) Session.Hazards.RequestAction(target.id);
+                    else if(target.kind==InteractionKind.Craft) hud.OpenCrafting(target.station);
                     else if(target.kind==InteractionKind.Bed) LieOnBed(actor,target.id);
                 }
             }
+            if(IsLevelPreparing || hud?.BlocksGameplayInput==true || Session.Travel.Pending || !Application.isFocused)
+                Session.Sats.Cancel(Session,actor);
             if(IsLevelPreparing || hud?.BlocksGameplayInput==true) command=default;
             hud?.CloseContainerForSprint(command.sprint,command.movement);
             if(Session.Pause.IsPaused(actor.level)) {Revival.Step(InteractionFocus.Target,false,0);return;}
@@ -876,13 +1050,22 @@ namespace Remains.Runtime
             if(BedRest.Active(actor))
             {
                 if(!BedRest.Step(actor,command.jump || command.movement.y>.5f)) Session.PublishActor(actor);
-                command.fire=command.strike=command.grenade=false;
+                command.fire=command.strike=command.grenade=command.tossHeld=false;
             }
-            else if(!ActorHoldRules.Active(actor)) movement.Step(actor,command.movement,command.jump,dt,command.sprint,command.jumpHeld);
+            else if(!ActorHoldRules.Active(actor))
+            {
+                bool inCombat=Session.LevelTime.HasLocal(actor.level) &&
+                    PlayerStamina.InCombat(actor,Session.LevelTime.ReadLocal(actor.level));
+                movement.Step(actor,command.movement,command.jump,dt,command.sprint,command.jumpHeld,inCombat:inCombat,dash:command.dash,
+                    teleportCursor:command.hasAim && !command.telekinesis && !Session.Travel.Pending &&
+                        (!command.hasPointer || hud?.BlocksPointerGameplay(command.pointer)!=true)?command.aim:null,
+                    teleportHeld:command.teleport);
+            }
             long selectionBefore=actor.weaponSelectionRevision;
             if(command.weaponItem!=null) EquipWeaponItem(command.weaponItem);
             if(command.weaponShortcut!=null)
                 ItemActions.Activate(command.weaponShortcut,command.hasAim?command.aim:lastGameplayAim,command.shortcutWholeStack);
+            paintBrush.Step(Session,interactionRoom,ref command);
             if(command.weapon!=null)
             {
                 if(actor.weaponInventoryVersion==0) Combat.Weapon=command.weapon;
@@ -890,34 +1073,47 @@ namespace Remains.Runtime
             }
             if(actor.weaponInventoryVersion==1) Combat.Weapon=WeaponInventory.Selected(actor)?.definition;
             actor.weapon=Combat.Weapon;
+            if(command.lookAhead && command.hasPointer && !command.sats && !Session.Sats.Active &&
+                !actor.down && Application.isFocused && hud?.ContainerOpen!=true &&
+                hud?.BlocksPointerGameplay(command.pointer)!=true &&
+                (UnityEngine.EventSystems.EventSystem.current==null || !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))
+                lookPointer=command.pointer;
+            if(Session.Sats.Active || command.sats)
+                Session.Sats.Step(Session,Combat,Geometry.Get(actor.level),actor,actorFrames.Frame,ref command);
             weaponElevation.Step(actor,Geometry.Get(actor.level),command.movement.y>.1f,dt);
             if(command.hasAim)
             {
                 if(HeldItemSelection.HasSelection(actor)) HeldItemPose.Aim(actor,command.aim,Geometry.Get(actor.level));
-                else if(!Combat.IsMeleeActive) WeaponPose.Aim(actor,command.aim,Geometry.Get(actor.level));
+                else if(!Combat.IsMeleeActive) WeaponPose.Aim(actor,command.aim,Geometry.Get(actor.level),dt);
             }
-            if(command.reload && !HeldItemSelection.HasSelection(actor) && !Combat.IsMeleeActive) Combat.Reload.Request(actor,Combat.Weapon);
+            if(command.reload && MineRules.RemoteSelected(actor)) Session.Mines.RequestRemote(actor);
+            else if(command.reload && !HeldItemSelection.HasSelection(actor) && !Combat.IsMeleeActive) Combat.Reload.Request(actor,Combat.Weapon);
             if(command.strike) Combat.Strike(actor,command.sprint);
             Revival.Step(InteractionFocus.Target,command.revive,dt);
             Telekinesis.Step(command.telekinesis,command.aim,dt);
             // G uses the throw slot as the original: a mine held in telekinesis is released, otherwise a grenade is thrown.
             if(command.grenade && !actor.down && command.hasAim)
-            {if(SessionMines.HoldsMine(actor)) Session.Mines.RequestPlace(Geometry.Get(actor.level));else Grenades.TryThrow(command.aim);}
+            {if(SessionMines.HoldsMine(actor)) Session.Mines.RequestPlace(Geometry.Get(actor.level));else Grenades.TryThrow(command.aim,command.sprint);}
             if(command.heal && !actor.down) Session.RequestSelfHeal();
+            if(command.WantsHeldToss && !SessionMines.HoldsMine(actor) && actor.weaponSelectionRevision==selectionBefore &&
+                HeldItemSelection.HasSelection(actor))
+                ItemActions.TryThrow(command.aim,command.throwWholeStack);
             if(command.fire && command.hasAim && (actor.weaponSelectionRevision==selectionBefore ||
                 !HeldItemSelection.HasSelection(actor) && !WeaponCatalog.IsGrenade(actor.weapon)))
             {
                 if(SessionMines.HoldsMine(actor)) Session.Mines.RequestPlace(Geometry.Get(actor.level));
-                else if(HeldItemSelection.HasSelection(actor)) ItemActions.TryThrow(command.aim,command.throwWholeStack);
-                else if(WeaponCatalog.IsGrenade(actor.weapon)) Grenades.TryThrow(command.aim);
-                else Combat.Fire(actor,command.aim);
+                else if(HeldItemSelection.HasSelection(actor)) ItemActions.UseHeldItem(command.aim,command.throwWholeStack);
+                else if(WeaponCatalog.IsGrenade(actor.weapon)) Grenades.TryThrow(command.aim,command.sprint);
+                else Combat.Fire(actor,command.aim,usePreparedAim:!Combat.IsMeleeActive);
             }
         }
 
         private void OnApplicationQuit()
         {
+            quitting=true;
             // Children may be destroyed before this runtime; stop light→HUD callbacks before either disappears.
             roomPresentation?.Dispose();
+            wallPaint.Clear();paintBrush.Reset();
             Session?.SaveLocalCharacter();
             Session?.FlushSaveWrites();
         }
@@ -951,13 +1147,18 @@ namespace Remains.Runtime
         private void DisposeRuntime()
         {
             if(disposed) return;
+            Application.lowMemory-=LowMemory;
             automaticStartCancelled=true;enabled=false;StopAllCoroutines();
             roomPresentation?.Dispose();
             // Stop UI subscriptions before disconnect resets lobby state; children may already be destroyed at exit.
             if(hud!=null) hud.Dispose();
             if(Session!=null)
             {
+                Session.SessionStopped-=ReleaseStoppedRoom;
                 Session.Changed-=RefreshVisualOrders;Session.Changed-=RefreshVisuals;Session.Changed-=RefreshBodyBindings;
+                Session.Changed-=RefreshBodySources;
+                if(Interactions!=null)Interactions.PropMoved-=pointerContainers.Moved;
+                Session.Hazards.EventHeard-=HearChime;
                 Session.Changed-=RefreshActorFrameIndex;Session.PoseReceived-=actorFrames.Observe;
                 Session.GameplayPreparationFailed-=GameplayPreparationFailed;
             }
@@ -975,6 +1176,7 @@ namespace Remains.Runtime
                 }
                 Session.FlushSaveWrites();
             }
+            ReleaseSuspendedParent();
             entryRoom?.Dispose();entryRoom=null;EntryPresentationPrepared=null;
             actorShadows?.Dispose();actorShadows=null;hornLights.Clear();flashlights.Clear();throwableLights.Clear();worldLightEmissions.Clear();
             ActiveLevelLighting?.Release();
@@ -990,6 +1192,7 @@ namespace Remains.Runtime
         }
         private void OnDestroy()
         {
+            Remains.Content.RoomAuthoring.PartitionProbeEnabled=false;
             try {DisposeRuntime();}
             catch(System.Exception failure) {Debug.LogError("Ошибка завершения runtime: "+failure,this);}
         }

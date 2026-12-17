@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Remains.Domain;
 using Remains.Persistence;
 using Remains.Serialization;
@@ -75,6 +76,7 @@ namespace Remains.Editor
         }
         public static void Run()
         {
+            RunGrenadierBatch();
             CheckArtwork();
             CheckRecoveredPresence();
             CheckTerrain();
@@ -89,6 +91,8 @@ namespace Remains.Editor
             CheckExplosionMessage();
             CheckBlastFalloff();
             CheckBlastCover();
+            CheckStructuralImpacts();
+            CheckZonePerkBlast();
             CheckOriginalGrenades();
             var world=new WorldState();
             var source=new ActorState {id="source",owner="a",player=true,connected=true};
@@ -214,6 +218,54 @@ namespace Remains.Editor
             Require(!SharedInventory.Consume(wrong,"heal","chosen","grenade-consume:wrong") && StateJson.ToJson(wrong)==wrongBefore,
                 "Неверное definition выбранного ID списало предмет или записало журнал");
         }
+        public static void RunGrenadierBatch()
+        {
+            Anatomy.Load();
+            var catalog=ProgressionCatalog.Original;
+            var progression=new CharacterProgression();
+            Require(!catalog.HasGrenadeSensor(null) && !catalog.HasGrenadeSensor(progression),
+                "Без перка у гранаты должен быть обычный запал.");
+            progression.perks.Add("grenader",1);
+            var world=new WorldState();
+            var grenade=new GrenadeState {y=.1f,level="factory",contactFuse=catalog.HasGrenadeSensor(progression)};
+            var target=new ActorState {id="grenadier-target",x=2,level=grenade.level,health=10};
+            world.actors.Add(target);
+            var end=new Vector2(4,grenade.y);
+            Require(grenade.contactFuse && GrenadeRules.SensorContact(world,grenade,end) is float time &&
+                time>0 && time<1,"Датчик должен ловить пересечение траектории с живым NPC.");
+            grenade.holder="holder";
+            Require(!GrenadeRules.SensorContact(world,grenade,end).HasValue,
+                "Удерживаемая граната не должна срабатывать от датчика.");
+            grenade.holder=null;
+            grenade.contactFuse=false;
+            Require(!GrenadeRules.SensorContact(world,grenade,end).HasValue,
+                "Граната с обычным запалом не должна срабатывать от контакта.");
+            Require(GrenadeRules.SensorContact(world,grenade,end,openSky:true).HasValue,
+                "Под открытым небом контактный датчик срабатывает независимо от перка.");
+            var grid=new Remains.RoomFormat.FactoryGrid
+            {
+                Layout=new Remains.RoomFormat.FactoryLayout {Width=1,Depth=2},
+                Level=new Remains.RoomFormat.RoomFile {Width=3,Height=5,Cell=1},
+                StepX=2,StepY=2
+            };
+            var sky=new Remains.RoomFormat.RoomFile();
+            sky.Options.Add("sky","1");
+            sky.Options.Add("levitoff","1");
+            sky.Options.Add("portoff","1");
+            grid.Rooms.Add(new Remains.RoomFormat.FactoryRoomPlacement {Template=sky});
+            grid.Rooms.Add(new Remains.RoomFormat.FactoryRoomPlacement {Template=new Remains.RoomFormat.RoomFile()});
+            var layout=new RoomLayout {templateOptionAt=(position,option)=>FactoryPreparation.HasTemplateOptionAt(grid,position,option)};
+            var upper=new Vector2(1f,3.5f);
+            var lower=new Vector2(1f,1.5f);
+            Require(layout.IsOpenSkyAt(upper) && !layout.IsOpenSkyAt(lower) &&
+                !layout.IsOpenSkyAt(new Vector2(1f,5.5f)),
+                "Открытое небо действует только в соответствующей комнате завода.");
+            Require(layout.IsLevitationDisabledAt(upper) && !layout.IsLevitationDisabledAt(lower) &&
+                layout.IsSpatialMagicDisabledAt(upper) && !layout.IsSpatialMagicDisabledAt(lower),
+                "Ограничения магии должны оставаться в границах своей комнаты.");
+            Debug.Log("Grenadier PASS: исходные режимы запала и пересечение траектории.");
+        }
+
         private static void CheckRotation()
         {
             var room=new RoomLayout {left=-100,right=100,platforms=Array.Empty<RoomSurface>()};
@@ -547,7 +599,146 @@ namespace Remains.Editor
             GrenadeRules.Step(dynamite,room,2.5f);
             Require(dynamite.remaining>2.4f && dynamite.Attack().weapon=="item:dinamit","Динамит горит своим запалом и взрывается своим взрывом");
         }
+        public static void CheckTargetPerksBatch()
+        {
+            WeaponCatalog.Load();
+            Anatomy.Load();
+            ActorTypes.Load();
+            var source=new ActorState {id="reader",player=true,connected=true,
+                progression=new CharacterProgression {perks={["dam_zombie"]=1}}};
+            var zombie=new ActorState {id="z",actorType="zombie0",health=1000};
+            var rat=new ActorState {id="r",actorType="rat",health=1000};
+            var world=new WorldState {actors={source,zombie,rat}};
+            var attack=new GrenadeState {id="shared",attacker=source.id,level=source.level,sourcePlayer=true,
+                progressionDamageMultiplier=1.2f}.Attack();
+            var hitIds=new[]{zombie.id,rat.id,source.id};
+            var blast=ExplosionRules.Record(world,attack,hitIds,false);
+            source.progression.perks.Clear();
+            var saved=world.Copy().explosions[0];
+            Require(saved.npcDamageMultipliers is {Count:1} && Mathf.Approximately(saved.npcDamageMultipliers[zombie.id],1.1f),
+                "Снимок должен содержать бонус дневника только для зомби.");
+            var plain=ExplosionRules.Record(world,attack,hitIds,false);
+            Require(plain.npcDamageMultipliers==null,"У второго события остался бонус дневника.");
+            var receiver=new DamageReceiver(new PrototypeDamageRule(),protection:new BeforeArmor());
+            foreach(var victim in new[]{zombie,rat})
+            {
+                var control=StateJson.Copy(victim);
+                Require(GrenadeRules.Resolve(control,plain,receiver,Vector2.zero) &&
+                    GrenadeRules.Resolve(victim,saved,receiver,Vector2.zero),"Пропущено решение цели.");
+                float baseline=1000-control.health;
+                Require(baseline>0 && Mathf.Abs((1000-victim.health)-baseline*(victim==zombie?1.1f:1f))<.001f &&
+                    !GrenadeRules.Resolve(victim,saved,receiver,Vector2.zero),"Ошибка множителя или повторное применение для "+victim.id);
+            }
+            Require(saved.attack.progressionDamageMultiplier==1.2f,"Изменён общий множитель события.");
+            Debug.Log("TargetPerks PASS");
+        }
+
+        private sealed class BeforeArmor : IHitProtectionRule
+        {
+            public float Resolve(ActorState target,AttackEvent attack,float incomingDamage)=>incomingDamage;
+        }
+
         // Bullet.explGas: × 0.7–1.3, whole within half the radius, linear to nothing at it; the same roll on every peer.
+        public static void CheckZonePerkBlast()
+        {
+            WeaponCatalog.Load();
+            Anatomy.Load();
+            ActorTypes.Load();
+            const string level="factory:0";
+            float radius=WeaponCatalog.Get("grenade").range;
+            var progress=new CharacterProgression {perks={["zona"]=1}};
+            var grenade=new GrenadeState {id="zone",attacker="thrower",level=level,
+                blastRadiusMultiplier=ProgressionCatalog.Original.BlastRadiusBonus(progress)};
+            grenade=grenade.Copy();
+            Require(Mathf.Approximately(ExplosionRules.Radius(grenade.Attack()),radius*1.25f),"При загрузке гранаты потерян радиус zona.");
+            foreach(bool covered in new[]{false,true})
+            {
+                var actor=new ActorState {id="zone-victim",level=level,player=true,connected=true,x=radius*1.2f};
+                var world=new WorldState {worldId="zone-test",friendlyFire=true,actors={actor},grenades={grenade}};
+                var room=new RoomLayout {id=level,left=-10,right=10,bottom=-4,top=6,platforms=covered
+                    ? new[]{new RoomSurface {x=radius*1.08f,y=-2,width=.1f,height=6}}
+                    : Array.Empty<RoomSurface>()};
+                RoomSurfaces.Prepare(room);
+                var blast=StateJson.Copy(GrenadeRules.Detonate(world,grenade,Array.Empty<string>(),room));
+                Require(GrenadeRules.Resolve(actor,blast,new DamageReceiver(new PrototypeDamageRule()),grenade.Position),
+                    "Взрыв не обработан.");
+                Require(covered?actor.health==100:actor.health<100,"Расширенный взрыв не учёл цель или укрытие за базовым радиусом.");
+            }
+            Debug.Log("Радиус zona: PASS — сохранение бонуса, урон и укрытие за базовым радиусом.");
+        }
+
+        public static void CheckImpactBatch()
+        {
+            try
+            {
+                Anatomy.Load();WeaponCatalog.Load();
+                CheckBlastCover();CheckBlastFalloff();CheckStructuralImpacts();DoorDamageRequestChecks.Run();
+                UnityEditor.EditorApplication.Exit(0);
+            }
+            catch(Exception error){Debug.LogException(error);UnityEditor.EditorApplication.Exit(1);}
+        }
+
+        private static void CheckStructuralImpacts()
+        {
+            const string level="factory:0";
+            var world=new WorldState {worldId="structural-check"};
+            var door=new DoorState {id="metal-door",definition="door2",level=level,surfaceTexture="wall",
+                x=45.6f,y=375.2f,width=.8f,height=1.6f,integrity=new DoorIntegrity {maxHealth=1000,health=1000}};
+            world.doors.Add(door);
+            var exposed=new WallBlockState {id="exposed",level=level,maxHealth=1000,health=1000};
+            var hidden=new WallBlockState {id="hidden",level=level,maxHealth=1000,health=1000};
+            world.wallBlocks.Add(exposed);world.wallBlocks.Add(hidden);
+            var room=new RoomLayout {id=level,platforms=DoorGeometry.Compose(new[]{
+                new RoomSurface {x=44.8f,y=374.4f,width=.8f,height=.8f,sourceWallBlockId=exposed.id},
+                new RoomSurface {x=47,y=375.2f,width=.8f,height=1.6f,sourceWallBlockId=hidden.id}
+            },world.doors,level)};
+            RoomSurfaces.Prepare(room);
+            var model=WeaponCatalog.Get(OriginalWeaponIds.Runtime("mlau",0));
+            Require(new CatalogDoorImpactDamage().Damage(door,new AttackEvent {weapon=model.id},model)==0,
+                "Прямой контакт дублирует урон взрыва по двери.");
+            var blast=new AttackEvent {id="impact:first",level=level,weapon=model.impactBlast,
+                originX=door.x,endX=door.x,originY=376.102448f,endY=376.102448f};
+            var cover=GrenadeRules.CaptureCover(room,world,blast);
+            void Hit()=>StructuralBlast.Apply(world,room,blast,cover,damageDoors:true);
+            var near=new ActorState {id="near",level=level,x=44.5f,y=375.2f,health=1000};
+            var behind=new ActorState {id="behind",level=level,x=46.95f,y=375.2f,health=1000};
+            world.actors.Add(near);world.actors.Add(behind);
+            blast.attacker="source";
+            var explosion=ExplosionRules.Record(world,StateJson.Copy(blast),new[]{near.id,behind.id},true);
+            explosion.grenadeCover=cover;
+            var receiver=new DamageReceiver(new PrototypeDamageRule());
+            Require(GrenadeRules.Resolve(near,explosion,receiver,blast.End) && near.health<1000 &&
+                GrenadeRules.Resolve(behind,explosion,receiver,blast.End) && behind.health==1000,
+                $"Взрыв у двери: здоровье рядом {near.health}, за дверью {behind.health}.");
+            Hit();Hit();
+            Require(door.integrity.health==400 && door.revision==1 && WorldChanges.IsMarked(world,door) &&
+                exposed.health==400 && hidden.health==1000,
+                $"Взрыв и повтор: дверь {door.integrity.health}, открытый блок {exposed.health}, за дверью {hidden.health}.");
+            blast.id="impact:second";blast.originY=blast.endY=376.2447f;
+            cover=GrenadeRules.CaptureCover(room,world,blast);
+            Hit();
+            Require(door.Destroyed && door.revision==2 && exposed.Destroyed && hidden.health==1000,
+                "Второй взрыв должен разрушить дверь, сохранив укрытие за ней до конца события.");
+            door.integrity.health=1000;blast.id="impact:sealed";door.trialSealed=true;Hit();
+            door.trialSealed=false;door.open=true;blast.id="impact:open";Hit();
+            door.open=false;blast.id="impact:weak";blast.weapon=WeaponCatalog.Get(OriginalWeaponIds.Runtime("incin",0)).impactBlast;Hit();
+            Require(door.integrity.health==1000,"Задета запечатанная или открытая дверь либо проигнорирован порог прочности.");
+            int checkedCount=0;
+            var catalog=ExportedContentCatalog.Load();
+            foreach(var weapon in WeaponCatalog.All)
+            {
+                if(string.IsNullOrEmpty(weapon.impactBlast) || !weapon.id.StartsWith("weapon:",StringComparison.Ordinal))continue;
+                var parts=weapon.id.Split(':');
+                Require(catalog.TryItem("weapon:"+parts[1],out var entry),weapon.id);
+                var rows=System.Xml.Linq.XElement.Parse(entry.rawXml).Elements("char").ToArray();
+                var value=rows.ElementAtOrDefault(int.Parse(parts[3]))?.Attribute("destroy")??rows[0].Attribute("destroy");
+                Require(value!=null && WeaponCatalog.Get(weapon.impactBlast).wallBlockDamage==(float)value,weapon.impactBlast);
+                checkedCount++;
+            }
+            Require(checkedCount>=13,"Не проверены все варианты взрывных снарядов.");
+            Debug.Log($"Взрывы снарядов: PASS, определений {checkedCount}, дверь 1000 → 400 → 0, блок за дверью 1000, NPC рядом {near.health}, за дверью {behind.health}.");
+        }
+
         private static void CheckBlastCover()
         {
             const string level="factory:0";

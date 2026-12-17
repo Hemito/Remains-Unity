@@ -26,7 +26,7 @@ namespace Remains.RoomConvert
                 if (args.Length > 0 && args[0] == "grid-checks") return FactoryGridChecks.Run(Options(args), Required);
                 if (args.Length > 0 && args[0] == "trace") return LightReference.Run(Options(args), Required);
                 if (args.Length > 0 && args[0] == "widen-hairlines") { var o = Options(args); return HairlineSwf.Run(Required(o, "ffdec"), Required(o, "swf"), Required(o, "out"), o.TryGetValue("pony", out string pony) ? pony : null); }
-                Console.Error.WriteLine("Использование:\n  convert --rooms <Rooms> --alldata <AllData.as> --gamedata <GameData.as> --forms <original-forms.json> --out <папка> [--overwrite]\n  validate --dir <папка>\n  geometry --room <файл.room.json> --definitions <definitions.json> [--compare <черновик geometry.json> --landings <factory-ladder-landings.json> --source-index <N>]\n  tiles --ffdec <ffdec.jar> --dlc <Remains/DLC> --masks <tile-masks.json> --definitions <definitions.json> --lands <lands.json> --rooms-dir <папка комнат> --out <папка> [--java <java.exe>]\n  widen-hairlines --ffdec <ffdec.jar> --swf <in.swf> --out <out.swf> [--pony <pony.json>] [--java <java.exe>]\n  layout --rooms-dir <комнаты земли> --definitions <definitions.json> --lands <lands.json> --seed <сид мира> [--land plant --index 0 --width 4 --depth 21] --out <layout.json> [--grid-out <сетка.room.json>] [--png <схема.png> --scale 3]\n  grid-checks --definitions <definitions.json>\n  trace --room <файл.room.json> --definitions <definitions.json> --lands <lands.json> --lighting <room-lighting.json> --out <итог.png> [--albedo-image <предпросмотр без света.png> --ambient <0..1> --resolution 10 --rays 256 --bounces 2 --element-rays 512 --albedo 0.5 --power 1 --lamp-size 0.5 --disk-samples 8 --exposure 1]");
+                Console.Error.WriteLine("Использование:\n  convert --rooms <Rooms> --alldata <AllData.as> --gamedata <GameData.as> --forms <original-forms.json> --out <папка> [--overwrite]\n  validate --dir <папка> [--interiors]\n  geometry --room <файл.room.json> --definitions <definitions.json> [--compare <черновик geometry.json> --landings <factory-ladder-landings.json> --source-index <N>]\n  tiles --ffdec <ffdec.jar> --dlc <Remains/DLC> --masks <tile-masks.json> --definitions <definitions.json> --lands <lands.json> --rooms-dir <папка комнат> --out <папка> [--java <java.exe>]\n  widen-hairlines --ffdec <ffdec.jar> --swf <in.swf> --out <out.swf> [--pony <pony.json>] [--java <java.exe>]\n  layout --rooms-dir <комнаты земли> --definitions <definitions.json> --lands <lands.json> --seed <сид мира> [--land plant --index 0 --width 4 --depth 21] --out <layout.json> [--grid-out <сетка.room.json>] [--png <схема.png> --scale 3]\n  grid-checks --definitions <definitions.json>\n  trace --room <файл.room.json> --definitions <definitions.json> --lands <lands.json> --lighting <room-lighting.json> --out <итог.png> [--albedo-image <предпросмотр без света.png> --ambient <0..1> --resolution 10 --rays 256 --bounces 2 --element-rays 512 --albedo 0.5 --power 1 --lamp-size 0.5 --disk-samples 8 --exposure 1]");
                 return 2;
             }
             catch (Exception e) when (e is FormatException || e is IOException || e is ArgumentException || e is InvalidOperationException)
@@ -172,6 +172,7 @@ namespace Remains.RoomConvert
         {
             string dir = Required(options, "dir");
             int files = 0, errors = 0;
+            var interiors = options.ContainsKey("interiors") ? new List<RoomFile>() : null;
             foreach (string file in Directory.GetFiles(dir, "*.room.json", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal))
             {
                 files++;
@@ -179,10 +180,30 @@ namespace Remains.RoomConvert
                 {
                     string text = File.ReadAllText(file, Encoding.UTF8);
                     var room = RoomSerializer.Read(text, file);
+                    interiors?.Add(room);
                     foreach (string error in RoomValidator.Validate(room, file)) { errors++; Console.WriteLine(error); }
                     if (RoomSerializer.Write(room) != text.Replace("\r\n", "\n")) { errors++; Console.WriteLine(file + ": файл не в канонической записи (повторная запись отличается)."); }
                 }
                 catch (FormatException e) { errors++; Console.WriteLine(e.Message); }
+            }
+            if (interiors != null)
+            {
+                var byName = interiors.Where(r => r.Source?.Room != null).ToLookup(r => (r.Source.File, r.Source.Room));
+                int doors = 0, rooms = 0;
+                foreach (var front in interiors.Where(r => r.Options.ContainsKey("back")))
+                {
+                    var target = front.Options["back"];
+                    var candidates = byName[(front.Source?.File, target)].ToArray();
+                    if (candidates.Length != 1)
+                    {
+                        errors++;
+                        Console.WriteLine($"{front.Template}: для «{target}» найдено комнат {candidates.Length}, ожидалась одна.");
+                        continue;
+                    }
+                    try { doors += InteriorDoors.Pair(front, candidates[0]).Count; rooms++; }
+                    catch (FormatException e) { errors++; Console.WriteLine(e.Message); }
+                }
+                Console.WriteLine($"Внутренних комнат: {rooms}, пар дверей: {doors}.");
             }
             Console.WriteLine($"Файлов: {files}; ошибок: {errors}.");
             return errors == 0 ? 0 : 3;

@@ -10,6 +10,7 @@ namespace Remains.Domain
                 throw new System.InvalidOperationException("Стартовое оснащение можно выдать только новому персонажу: "+actor.character);
             InventoryStacks.Add(actor,SharedInventory.Create("heal",5));
             InventoryStacks.Add(actor,SharedInventory.Create("grenade",5));
+            InventoryStacks.Add(actor,SharedInventory.Create("item:screwdriver",1));
             var flashlight=InventoryStacks.Add(actor,SharedInventory.Create(LightTestItems.Flashlight,1));
             actor.weaponShortcuts.Add(new WeaponShortcut {slot="5",item=flashlight.id});
             string[] weapons={"spear","crowbar","pistol","energy"};
@@ -17,7 +18,7 @@ namespace Remains.Domain
             {
                 var definition=WeaponCatalog.Get(weapons[i]);
                 var item=SharedInventory.Create(definition.id,1);
-                item.weaponState=new WeaponItemState {rounds=definition.magazineSize};
+                item.weaponState=new WeaponItemState {rounds=definition.magazineSize,conditionFraction=1};
                 actor.inventory.Add(item);actor.weaponShortcuts.Add(new WeaponShortcut {slot=(i+1).ToString(),item=item.id});
                 if(actor.weapon==definition.id) actor.equippedWeaponItem=item.id;
                 if(!string.IsNullOrEmpty(definition.ammo)) InventoryStacks.Add(actor,SharedInventory.Create(definition.ammo,definition.magazineSize*3));

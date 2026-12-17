@@ -131,5 +131,16 @@ Shader "Hidden/Remains/LightScene"
             float4 RectFrag(Varyings i) : SV_Target { return float4(_Absorption,0,0,0); }
             ENDHLSL
         }
+        // A removed solid clears the original absorption before overlapping doors are applied.
+        Pass
+        {
+            Blend Off
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Opening
+            float4 Opening(Varyings i) : SV_Target { return 0; }
+            ENDHLSL
+        }
     }
 }

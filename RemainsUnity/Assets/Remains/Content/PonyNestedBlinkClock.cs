@@ -7,7 +7,14 @@ namespace Remains.Content
     {
         public const int FramesPerSecond=30,InitialTicks=300,MinimumIntervalTicks=50,IntervalChoices=200,ClosedFromTick=5,OpenFromTick=1;
         private string actorId;
-        private uint random;
+        private uint random,gazeRandom;
+        public float GazeX {get;private set;}
+        public float GazeY {get;private set;}
+        private float GazeSample()
+        {
+            gazeRandom^=gazeRandom<<13;gazeRandom^=gazeRandom>>17;gazeRandom^=gazeRandom<<5;
+            return (gazeRandom>>8)*(1f/16777216);
+        }
         private int remaining=InitialTicks;
         private double fraction;
         public bool Closed {get;private set;}
@@ -20,6 +27,7 @@ namespace Remains.Content
             foreach(char value in id){random^=value;random=unchecked(random*16777619);}
             if(random==0)random=0x9e3779b9;
             remaining=InitialTicks;fraction=0;Closed=false;
+            gazeRandom=random;GazeX=GazeY=0;
         }
         // An inactive/dead/down/covered expression is paused, preserving its existing authored eye frame.
         // Call only from the live visual clock, not from raw pose/portrait sampling.
@@ -38,6 +46,12 @@ namespace Remains.Content
                     // Stable per-actor PRNG replaces Flash Math.random only for cosmetic intervals.
                     random^=random<<13;random^=random>>17;random^=random<<5;
                     remaining=MinimumIntervalTicks+(int)(random%IntervalChoices);
+                }
+                // UnitPlayer.klip uses a 30 Hz clock. Bound the vertical walk inside the authored eye.
+                if(remaining>ClosedFromTick && remaining%10==3 && GazeSample()<.2f)
+                {
+                    GazeX=Math.Clamp(GazeX+GazeSample()*8-4,-4.5f,4.5f);
+                    GazeY=Math.Clamp(GazeY+GazeSample()*4-2,-2f,2f);
                 }
             }
             bool next=remaining<=ClosedFromTick && remaining>OpenFromTick;

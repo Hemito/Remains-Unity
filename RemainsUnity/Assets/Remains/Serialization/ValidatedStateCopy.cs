@@ -37,6 +37,7 @@ namespace Remains.Serialization
                 type==typeof(byte) || type==typeof(sbyte) || type==typeof(short) || type==typeof(ushort) ||
                 type==typeof(int) || type==typeof(uint) || type==typeof(long) || type==typeof(ulong) ||
                 type==typeof(float) || type==typeof(double) || type==typeof(decimal)) return value;
+            if(value is HashSet<string> ids)return new HashSet<string>(ids,ids.Comparer);
             if(type.IsArray)
             {
                 var source=(Array)value;
@@ -72,6 +73,8 @@ namespace Remains.Serialization
                     foreach(var pair in sourceState.extensions) target.extensions.Add(pair.Key,pair.Value?.DeepClone());
                 }
             }
+            // The inventory is detached by now. Rebuild only its non-serialized link to this actor's progression.
+            if(copy is Remains.Domain.ActorState actor) Remains.Domain.CarriedItems.Bind(actor);
             return copy;
         }
 
@@ -85,6 +88,9 @@ namespace Remains.Serialization
                         attribute is OnDeserializingAttribute || attribute is OnDeserializedAttribute))
                     {
                         if(current==typeof(ExtensibleState) && method.Name=="CheckExtensionNames") continue;
+                        // CharacterProgression.ValidateAfterRead only validates the parsed graph; it never mutates it.
+                        if(current==typeof(Remains.Domain.CharacterProgression) && method.Name=="ValidateAfterRead") continue;
+                        if(current==typeof(Remains.Domain.ActorState) && method.Name==nameof(Remains.Domain.ActorState.BindInventory)) continue;
                         // Normalizes legacy text on reading. A validated graph has already been read, so its copy needs nothing.
                         if(current==typeof(Remains.Domain.PropImpactContact) && method.Name==nameof(Remains.Domain.PropImpactContact.ReadLegacyGeneration)) continue;
                         throw Unsupported(type,"callback сериализации "+method.Name);

@@ -1,0 +1,523 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02a03fba3eeeaf84590034745b3664a0, type: 3}
+  m_Name: pfeUI-4286-24
+  m_EditorClassIdentifier: 
+  weapons:
+  - weapon:flamer:grade:0
+  - weapon:cflamer:grade:0
+  legacyTrace: {fileID: 0}
+  legacyImpact: []
+  traceReference:
+    key: Imported/Art/edd3d485e27a5ac8419a55fb5705dffcb47bb1154519e3996db6115063c95ec0
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 524, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 1
+    sourceCanvas: {x: 1048, y: 408}
+  impactReferences:
+  - key: Imported/Art/d5e250f3c486595fb38ced2b0a1f62f66d4694e0fdaef972410b830e32a0ae2c
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/bc418160731adcc5f430137848f38b2845677d2164abfe98697c4cb8bf0a914f
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/31dcbe3edb4705c115c55b21f2348711fc5fa663cc8e9f950a31053a05454b8d
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/aee601fcc7a2de5faacd86b7aca08d9887bc14f219f1629fccadd8333bf6fbe4
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/697f19217beaa80d4b9a9950d829265d8261a7554696e36f60dc39e6f622a71d
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/811ed7d08d8e63e7df30a929943d54d3df69b461a8a9cb2a806d69d52f70266a
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/008c86dcc62afa12890e897547be432cd3a90393599e579350f3019d5252ae83
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/413aa297ce24eb5091ce1e99e710e397667e1eb81eb88befb6afd9c5201a60cc
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/80a81a17668696a266af4cbc4aff28102df3b973ccad80ee92ceea35bbe0079f
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/147459f571f40d69df8a54b91f4b414494ebbeb504fb384490579c4d98431172
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/ca53ad6251b3fded241aa142242518dd5c618a520384e18b9a0e2d95feab0786
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/f3248da8574e2b3478d8151283d829efd42d2b828f2b8d2d669814d6888d43c8
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/34b3dac46e49364174d11613a772b1ae3719e2bffe03756b6c39f0918e53f043
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/1db5ec0631cccc977cd65e2d809295ceee0a430322719bf6fec238980111c698
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/e84f79b3721e7edbbf25bb1b4e4cc708dbcbfbc10bd75095528eba231a9321fb
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/0c47da13983c5234a5c89a3b1d884d7ccad1b8f0b5f62373e5c6d8cdf9d89ae9
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/b92747941875fe92c436a24255db267495ad49c509b4e12b5a30d02a183de145
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/09058ed4ba1e7566233e07c69bfefa31306c4d06a9d31479b8aab887000fad76
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/60bdbc538917a227853223a30a8c4e69188ac646b3205ae1f4109c4687b22b19
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/6441c38293a7043ce712ad20e9f6c63008bfd0808f13d946d999806661d85cf7
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/ff3f6cb11cac367a29281590909c090d8c4dfbaf74095d10a507d74fce4c443a
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/30216d9aa89fcfe37bac9bedf663746371ce33ca06d484f610bf4cae05568e22
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/a5243e5151bddb31ec60b69518f2fde88412d68190a5871bcd33dcae65db0129
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/1b6a1e7d754b1533153846fb4210b9a9309a53d2a83a61a0377f5514682bd4b4
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/306c4cdbf00420a953d8af5efaa8faef05d7ef6d4c20dfb1b185fa6589e5a155
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/469afae896337c899c78b1fb30aae90c7a9160d098a31ce0fe3b6a397316c19a
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/f940e644a0f01531704051a55f0ddb64de1f65187f7d83233ecd2a8162f58eae
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/f49d1541fb91d5bac95df31ed45dee5bd6538280ae07dbe271bc28587789cecb
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/88f6f721bbb70697aeb4211dec8332d1a09f3b541cc8162afe03ee31fc1f1cb7
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  - key: Imported/Art/c1b4c38099deb73e6f4a8e625c27772d3d059ced04e112ab8b0ed42ec13487cb
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1048
+      height: 408
+    pivot: {x: 520.8, y: 204}
+    pixelsPerUnit: 400
+    bounds:
+      m_Center: {x: 0.008000016, y: 0, z: 0}
+      m_Extent: {x: 1.31, y: 0.51, z: 0.1}
+    rasterReason: 
+    reframe: 0
+    sourceCanvas: {x: 1048, y: 408}
+  keyedImpacts: 1
+  beam: 0
+  speed: 24
+  length: 1.048
+  lifetime: 0.13333334
+  impactFramesPerSecond: 30

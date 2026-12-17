@@ -31,6 +31,10 @@ namespace Remains.Presentation
                     using(Remains.Diagnostics.FrameHitchLog.Section("Переход: шипы")) FactorySpikeAdapter.Install(factory);
                     foreach(var door in factory.GetComponentsInChildren<RoomDoorAuthoring>(true)) door.gameObject.SetActive(false);
                     using(Remains.Diagnostics.FrameHitchLog.Section("Переход: вид уровня")) view.Initialize(factory,room);
+                    var layout=FactoryContentSources.Security(world,level);
+                    if(layout==null) throw new InvalidOperationException("Нет подготовленного плана сигнализации "+level);
+                    view.InstallSecurity(factory,layout);
+                    RoomWaterView.Install(factory.transform,room.water);
                     return factory.gameObject;
                 }
                 catch {ReleaseFailed(factory.gameObject);throw;}

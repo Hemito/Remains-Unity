@@ -18,7 +18,7 @@ namespace Remains.Gameplay
             if(world!=session.World?.worldId) {clocks.Clear();world=session.World?.worldId;}
             if(actor==null || actor.owner!=session.LocalOwner || actor.down || actor.health<=0 || dt<=0 || session.Pause.IsPaused(actor.level)) return;
             var item=WeaponInventory.Selected(actor);
-            if(item?.weaponState==null || !WeaponInventory.Available(actor,item.definition)) return;
+            if(item?.weaponState==null || session.HasPendingWeaponShots(item.id) || !WeaponInventory.Available(actor,item.definition)) return;
             var key=(actor.id,actor.generation,actor.lifecycleSequence,item.id);
             if(!clocks.TryGetValue(key,out var clock))
             {
@@ -47,12 +47,16 @@ namespace Remains.Gameplay
         public bool Start(ActorState actor,string selected)
         {
             if(Active || string.IsNullOrEmpty(selected) || actor==null || actor.down || session.Pause.IsPaused(actor.level)) return false;
+            if(session.HasPendingWeaponShots(actor.equippedWeaponItem)) return false;
             var definition=WeaponCatalog.Get(selected);
-            if(definition.rechargeSeconds>0) {session.ShowNotice(Remains.Content.GameLocalization.UiText("source.WeaponReloadController.dd43af1b085f5c2a", "Оружие подзаряжается автоматически.", "RemainsUnity/Assets/Remains/Gameplay/WeaponReloadController.cs"));return false;}
-            if(WeaponAmmunition.ReloadAmount(actor,definition)==0)
+            bool jammed=WeaponAmmunition.Magazine(actor,selected)?.jammed==true;
+            if(!jammed && definition.rechargeSeconds>0) {session.ShowNotice(Remains.Content.GameLocalization.UiText("source.WeaponReloadController.dd43af1b085f5c2a", "Оружие подзаряжается автоматически.", "RemainsUnity/Assets/Remains/Gameplay/WeaponReloadController.cs"));return false;}
+            if(!jammed && WeaponAmmunition.ReloadAmount(actor,definition)==0)
             { session.ShowNotice(Remains.Content.GameLocalization.UiText("source.WeaponReloadController.ee3a1557bea6de6a", "Перезарядка не нужна или нет подходящих патронов в запасе.", "RemainsUnity/Assets/Remains/Gameplay/WeaponReloadController.cs"));return false; }
             settings??=ActiveReloadSettings.Load();
-            clock.Start(definition.reloadSeconds,settings.windowStart,settings.windowWidth);
+            float duration = System.Math.Max(definition.reloadSeconds,jammed?1f:0f) *
+                ProgressionCatalog.Original.ReloadDurationMultiplier(actor.progression);
+            clock.Start(duration,settings.windowStart,settings.WindowWidthFor(actor.progression,definition.id));
             actorId=actor.id;weapon=selected;generation=actor.generation;lifecycle=actor.lifecycleSequence;
             weaponItem=actor.equippedWeaponItem;
             world=session.World?.worldId;level=actor.level;selectionRevision=actor.weaponSelectionRevision;
@@ -97,9 +101,11 @@ namespace Remains.Gameplay
         {
             actorId=null;
             Finished?.Invoke();
+            bool jammed=WeaponAmmunition.Magazine(actor,weapon)?.jammed==true;
             if(WeaponAmmunition.CompleteReload(actor,WeaponCatalog.Get(weapon)))
             {session.PublishActor(actor);session.ShowNotice(Remains.Content.GameLocalization.UiText("source.WeaponReloadController.16b77d5305c86072", "Оружие перезаряжено.", "RemainsUnity/Assets/Remains/Gameplay/WeaponReloadController.cs"));}
-            else session.ShowNotice(Remains.Content.GameLocalization.UiText("source.WeaponReloadController.fd3b5c6d17c20546", "Перезарядка не выполнена: запас патронов изменился.", "RemainsUnity/Assets/Remains/Gameplay/WeaponReloadController.cs"));
+            else if(!jammed) session.ShowNotice(Remains.Content.GameLocalization.UiText("source.WeaponReloadController.fd3b5c6d17c20546", "Перезарядка не выполнена: запас патронов изменился.", "RemainsUnity/Assets/Remains/Gameplay/WeaponReloadController.cs"));
+            if(jammed) session.RequestClearWeaponJam(actor,weaponItem);
         }
     }
 }

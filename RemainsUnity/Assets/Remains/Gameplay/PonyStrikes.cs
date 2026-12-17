@@ -35,7 +35,7 @@ namespace Remains.Gameplay
             foreach(var pair in active)
             {
                 var strike=pair.Value;var actor=world?.Find(pair.Key);
-                if(actor==null || actor.down || actor.owner!=owner || actor.level!=strike.level || actor.generation!=strike.generation ||
+                if(actor==null || actor.down || Stimulants.AttackBlocked(actor) || actor.owner!=owner || actor.level!=strike.level || actor.generation!=strike.generation ||
                     actor.lifecycleSequence!=strike.lifecycle) {finished.Add(pair.Key);continue;}
                 if(paused(actor.level)) continue;
                 var weapon=WeaponCatalog.Get(strike.weapon);

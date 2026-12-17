@@ -36,7 +36,7 @@ namespace Remains.Content
                 // Unit.getXmlParam default knocked=1; UnitDamager/UnitTrigger set noBox=true in their constructors.
                 // Those types are hazards, not entries of CreatureCatalog (the represented creature constructors don't set noBox).
                 Register(creature.actorType,new PropImpactBody(Number("massafix",Number("massa",50)),Number("knocked",1),20d/30,
-                    NpcCreatureBehaviours.Fixed(type.behavior)));
+                    NpcCreatureBehaviours.Immobile(type.behavior)));
             }
             // Explicit Unity training content: immovable targets still receive physical damage/receipts.
             Register("training-dummy",new PropImpactBody(0,0,20d/30,true));

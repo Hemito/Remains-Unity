@@ -22,11 +22,15 @@ namespace Remains.Editor
         }
         public static void Run()
         {
+            CheckLocomotion();
+            Capture();
+        }
+        public static void CheckLocomotion()
+        {
             ActorTypes.Load();WeaponCatalog.Load();Anatomy.Load();PonyAnimationData.Load();
             PonyStrikeClipAuthoring.Check();PonyStrikeChecks.Run();
             foreach(bool kick in new[]{false,true}) foreach(int fps in new[]{30,60,120}) CheckMotion(kick,fps);
-            Capture();
-            Debug.Log("PT-20261103-04/31: PASS — полные punch/kick20кадров, прежний контакт8/30 и cooldown13/30, пауза/повтор/прерывание/копия позы, реальные меши без одежды/антирад.");
+            Debug.Log("Удары пони: PASS — ходьба и бег после удара, запрет повтора в движении, 20 кадров в покое, контакт 8/30 и интервал 13/30.");
         }
         private static ActorState Actor()=>new() {id="strike-visual",player=true,connected=true,owner="owner",level="test",
             actorType="pony",anatomy="pony",health=100,pose="idle",facing=1};
@@ -58,7 +62,17 @@ namespace Remains.Editor
             Require(strikes.Begin(actor,kick,room) && actor.poseTime==0 && actor.poseSequence>sequence,"Та же поза не перезапущена новым действием.");
             var copy=StateJson.Copy(actor);ActorPose.Advance(copy,.1f);
             Require(copy.pose==id && PonyMotionFrames.Sample(copy,copy.poseTime)==3,"Сохранённая/удалённая поза не имеет той же фазы.");
-            StanceAnimation.Select(actor,"walk",false);Require(actor.pose==id,"Ходьба стёрла удар.");
+            for(int i=0;i<fps;i++)
+            {
+                ActorPose.Advance(actor,dt);
+                movement.Step(actor,Vector2.right,false,dt,kick);
+                strikes.Step(world,"owner",dt,_=>false,attacks.Add);
+                if(!ActorTerrainMotion.GroundStride(actor))continue;
+                Require(actor.pose==(kick?"run":"walk"),"Удар скрыл шаг при движении.");
+                Require(!strikes.Begin(actor,kick,room),"Спам F на ходу перезапустил удар.");
+            }
+            Require(actor.x>1 && !strikes.Busy(actor),"Не проверено движение после удара.");
+            actor.pose=id;actor.poseTime=.1f;
             StanceAnimation.Select(actor,"climb",false);Require(actor.pose=="climb","Лестница не прервала удар.");
             actor.pose=id;actor.poseTime=.1f;actor.crouched=true;StanceAnimation.Select(actor,"crouch",false);
             Require(actor.pose=="crouchLower","Приседание не прервало удар.");

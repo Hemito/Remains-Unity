@@ -19,15 +19,37 @@ namespace Remains.Presentation
         public void UseAuthoredStructure()=>authoredStructure=true;
         private ActorState state;
         private readonly HeldActorAppearance heldAppearance=new();
+        private bool cloaked;
+        private Color BodyTint(Color color)
+        {
+            var result=heldAppearance.Tint(color);
+            if(cloaked)result.a*=.5f;
+            return result;
+        }
         public bool HeldGlowVisible=>heldAppearance.Active && hasDrawnBounds && gameObject.activeInHierarchy;
+        private int memoryParts;
+        private int memoryLayer;
+        public override void SetMemoryLayer(int layer)
+        {
+            if(memoryLayer!=layer){memoryLayer=layer;memoryParts=0;}
+            for(;memoryParts<renderers.Count;memoryParts++)
+                ExplorationMemory.SetDetail(renderers[memoryParts],layer);
+        }
         public override void ApplyHeldAppearance(HeldPropColorSource colors)
         {
             if(!heldAppearance.Apply(state,colors,this) || drawnParts==null || !appearance.HasValue)return;
             for(int i=0;i<drawnParts.Length;i++)
             {
                 if(PonyMagicRenderRoles.Contains(drawnParts[i]))continue;
-                properties.SetColor("_Color",heldAppearance.Tint(PonyAppearance.Tint(drawnParts[i].slot,appearance.Value)));
-                properties.SetFloat("_Emission",heldAppearance.Active || drawnParts[i].slot=="magic"?1:0);renderers[i].SetPropertyBlock(properties);
+                var tint=properties;
+                if(drawnGaze!=Vector2.zero && i==pupil)
+                {
+                    tint=gazeBlock;
+                    renderers[i].GetPropertyBlock(tint);
+                }
+                tint.SetColor("_Color",BodyTint(PonyAppearance.Tint(drawnParts[i].slot,appearance.Value)));
+                tint.SetFloat("_Emission",heldAppearance.Active || drawnParts[i].slot=="magic"?1:0);
+                renderers[i].SetPropertyBlock(tint);
             }
         }
         private string pose;
@@ -49,6 +71,10 @@ namespace Remains.Presentation
         private int magicRoleVersion=-1;
         private PonyRenderPart[] drawnParts;
         private readonly PonyNestedBlinkClock blink=new();
+        private Vector2 drawnGaze;
+        private int eyeWhite=-1,pupil=-1;
+        private PonyRigDrawPlan.Frame viewpointRig;
+        private MaterialPropertyBlock gazeBlock;
         private readonly PonyAmbientClock ambient=new();
         private PonyRigDrawPlan.Frame drawnRig;
         private int lastAmbientClip=-2,lastAmbientFrame=-1,lastDamage;
@@ -56,6 +82,13 @@ namespace Remains.Presentation
         public PonyFacialExpression DrawnExpression {get;private set;}
         public string DrawnIdle {get;private set;}
         public bool DrawnEyeClosed {get;private set;}
+        public bool TryGetEyeCenter(out Vector2 center)
+        {
+            center=default;
+            if(drawnParts==null || viewpointRig==null || viewpointRig.EyeNode<0 || !gameObject.activeInHierarchy)return false;
+            center=rigInner[viewpointRig.EyeNode].TransformPoint(viewpointRig.EyeLocal);
+            return true;
+        }
         public bool UsesMagicPreview=>magicSource==null;
         public PonyMagicActivity DrawnMagicActivity {get;private set;}
         public void ConfigureMagicSource(IPonyMagicActivitySource source)
@@ -135,7 +168,7 @@ namespace Remains.Presentation
             if(string.IsNullOrEmpty(actor?.id) || actor.id!=state?.id)
             {appearance=null;frame=-1;hasDrawnBounds=false;DrawnPartCount=0;drawnParts=null;magicDirty=true;lastDamage=actor?.damageSequence??0;alertRemaining=0;drawnRig=null;lastAmbientClip=-2;}
             state = actor;
-            if(actor!=null)blink.Bind(actor.id);
+            if(actor!=null){blink.Bind(actor.id);PonyGaze.Prepare();}
             var prepared=actor==null?null:PonyRenderSelection.PrepareEquipment(actor);
             // Preparing a different wardrobe does not draw it. Keep the published
             // frame/mesh metadata truthful until the next actual DrawPose, while
@@ -219,7 +252,7 @@ namespace Remains.Presentation
             if (state == null) return;
             DrawnTime=sampleTime;
             properties ??=new MaterialPropertyBlock();
-            var body=state.BodyPosition;
+            var body=PonyRenderSelection.ArtworkPosition(state);
             transform.position = new Vector3(body.x, body.y, 0);
             transform.localScale = new Vector3(state.facing, 1, 1);
             string next = ActorPose.Clip(state);
@@ -231,6 +264,8 @@ namespace Remains.Presentation
                 return;
             }
             var nextAppearance=PonyAppearance.Snapshot(state);
+            bool stealth=state.player && Stimulants.Scale(state.progression,"stealthMult")<1;
+            if(cloaked!=stealth){cloaked=stealth;frame=-1;}
             if(!appearance.HasValue || !appearance.Value.Equals(nextAppearance)) {appearance=nextAppearance;frame=-1;}
             if (pose != next) { pose = next; frame = -1; }
             if(drawPlan==null) throw new InvalidOperationException("Нет подготовленного плана пони: actor="+state.id+".");
@@ -242,15 +277,23 @@ namespace Remains.Presentation
             var expression=Expression(rawClip);bool closed=expression==PonyFacialExpression.Closed;
             var frames = drawPlan.HasEquipment?drawPlan.Frames(pose,expression):PonyRenderSelection.Frames(nextAppearance,pose,expression);
             int nextFrame = rawClip?PonyAnimationData.FrameIndex(pose,sampleTime,ActorPose.HoldsLastFrame(state),ActorPose.StationaryClimb(state)):PonyMotionFrames.Sample(state,sampleTime);
+            var gaze=!rawClip && expression==PonyFacialExpression.Neutral?new Vector2(blink.GazeX,blink.GazeY):Vector2.zero;
             if (nextFrame == frame && DrawnExpression==expression && !drawPlanDirty && magicRoleVersion==PonyMagicRenderRoles.Version)
-            {RefreshMotion(rawClip);RefreshMagic(nextAppearance);RefreshDrawnBounds();return;}
+            {
+                if(gaze!=drawnGaze)ApplyGaze(gaze);
+                RefreshMotion(rawClip);RefreshMagic(nextAppearance);RefreshDrawnBounds();return;
+            }
             frame = nextFrame;
             DrawnEyeClosed=closed;
             DrawnExpression=expression;
             var parts = frames[frame];
             var rig=drawPlan.HasEquipment?rigPlan.Get(pose,frame,expression):PonyRenderSelection.RigFrame(nextAppearance,pose,frame,expression);
+            // Expressions replace eye meshes. Use the same pose's open-eye anchor on the live rig.
+            viewpointRig=expression==PonyFacialExpression.Neutral?rig:
+                drawPlan.HasEquipment?rigPlan.Get(pose,frame):PonyRenderSelection.RigFrame(nextAppearance,pose,frame);
             drawnRig=rig;lastAmbientClip=-2;RefreshMotion(rawClip);
             drawnParts=parts;
+            eyeWhite=pupil=-1;
             for (int i = 0; i < renderers.Count; i++)
             {
                 renderers[i].enabled = i < parts.Length && parts[i].visible;
@@ -265,13 +308,39 @@ namespace Remains.Presentation
                 filters[i].sharedMesh = parts[i].mesh;
                 renderers[i].sharedMaterial = parts[i].material;
                 renderers[i].sortingOrder = i + WorldVisualOrderPolicy.ActorPartOrder;
-                properties.SetColor("_Color", heldAppearance.Tint(PonyAppearance.Tint(parts[i].slot,nextAppearance)));
+                properties.SetColor("_Color", BodyTint(PonyAppearance.Tint(parts[i].slot,nextAppearance)));
                 properties.SetFloat("_Emission",parts[i].slot=="magic" || heldAppearance.Active?1:0);
                 renderers[i].SetPropertyBlock(properties);
+                if(expression!=PonyFacialExpression.Neutral)continue;
+                if(parts[i].sourceShape=="201" && PonyNestedEyeFrames.IsEyePart(parts[i]))eyeWhite=i;
+                if(parts[i].sourceShape=="202" && parts[i].sourcePath?.Contains("/zrak/")==true)
+                {
+                    if(eyeWhite<0 || rig.PartNodes[eyeWhite]!=rig.PartNodes[i])
+                        throw new InvalidOperationException($"Нет общей опоры зрачка и белка {state.id}/{pose}/{frame}/{parts[i].sourcePath}.");
+                    pupil=i;
+                }
             }
+            drawnGaze=Vector2.zero;
+            if(gaze!=Vector2.zero)ApplyGaze(gaze);
             drawPlanDirty=false;
             magicDirty=true;RefreshMagic(nextAppearance);
             RefreshDrawnBounds();
+        }
+        private void ApplyGaze(Vector2 gaze)
+        {
+            drawnGaze=gaze;
+            if(pupil<0)return;
+            var part=drawnParts[pupil];
+            if(gaze!=Vector2.zero)
+            {
+                PonyGaze.Apply(drawnParts[eyeWhite],part,gaze,filters[pupil],renderers[pupil],gazeBlock??=new MaterialPropertyBlock());
+                return;
+            }
+            filters[pupil].sharedMesh=part.mesh;
+            renderers[pupil].sharedMaterial=part.material;
+            properties.SetColor("_Color",BodyTint(PonyAppearance.Tint(part.slot,appearance.Value)));
+            properties.SetFloat("_Emission",heldAppearance.Active?1:0);
+            renderers[pupil].SetPropertyBlock(properties);
         }
         private void RefreshMotion(bool raw)
         {

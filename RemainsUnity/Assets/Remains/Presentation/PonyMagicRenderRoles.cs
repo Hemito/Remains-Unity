@@ -9,8 +9,8 @@ namespace Remains.Presentation
     public static class PonyMagicRenderRoles
     {
         private static readonly Dictionary<(string shape,string path),bool> roles=new()
-        {{("238","head/morda/magic/2"),true},
-         {("238","head/morda/wear:273//magic/2"),true}};
+        {{(Remains.Domain.HornPose.GlowShape,"head/morda/magic/2"),true},
+         {(Remains.Domain.HornPose.GlowShape,"head/morda/wear:273//magic/2"),true}};
         public static int Version {get;private set;}
         public static bool Contains(PonyRenderPart part)=>part!=null && roles.TryGetValue((part.sourceShape,part.sourcePath),out bool enabled) && enabled;
         public static void Register(string sourceShape,string sourcePath,bool enabled=true,bool replace=false)

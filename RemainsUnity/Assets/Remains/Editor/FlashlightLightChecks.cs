@@ -18,7 +18,7 @@ namespace Remains.Editor
         [Serializable] private sealed class Report
         {
             public bool success;
-            public float forward,edge,far,foreignLightError;
+            public float forward,edge,far,foreignLightError,reflectedRatio;
             public int buildsBeforeRotation,buildsAfterRotation;
             public long cachedBytes,residualBytes;
         }
@@ -27,11 +27,11 @@ namespace Remains.Editor
         public static void Run()
         {
             Directory.CreateDirectory(Output);var report=new Report();
-            Anatomy.Load();CheckSelection();CheckCone();long before=LightTextureBudget.Bytes;CheckGpu(report);
+            Anatomy.Load();CheckSelection();CheckDoorPose();CheckCone();long before=LightTextureBudget.Bytes;CheckGpu(report);
             Require(LightTextureBudget.Bytes==before,"Фонарик оставил текстуры после Dispose.");
             report.residualBytes=LightTextureBudget.Bytes-before;report.success=true;
             File.WriteAllText(Path.Combine(Output,"flashlight-checks.json"),JsonUtility.ToJson(report,true));
-            Debug.Log("Фонарик: PASS — выбранный предмет, поза, направление, плавный конус/дальность, поворот без transport, свои тени, преграды, отсутствие отражений и очистка.");
+            Debug.Log("Фонарик: PASS — выбранный предмет, поза, направление, плавный конус/дальность, поворот без transport, свои тени, преграды, одно рассеянное отражение и очистка.");
         }
         private static ActorState Actor()
         {
@@ -39,12 +39,32 @@ namespace Remains.Editor
                 weaponInventoryVersion=1,heldItemId="flashlight-stack",heldItemPoseValid=true,heldItemPoseX=.4f,heldItemPoseY=.2f};
             actor.inventory.Add(new ItemStack{id="flashlight-stack",definition=FlashlightLightSources.ItemDefinition,count=1});return actor;
         }
+        public static void InstallSwitch()
+        {
+            const string key=LightTestItems.Flashlight+"/description";
+            var ui=UnityEditor.Localization.LocalizationEditorSettings.GetStringTableCollection(Remains.Content.GameLocalization.ItemsTable);
+            var ru=(UnityEngine.Localization.Tables.StringTable)ui.GetTable("ru");
+            var texts=new Remains.Content.ItemTextCatalog(Remains.Content.GameAssets.Load<TextAsset>(Remains.Content.ItemTextCatalog.Resource).text);
+            ru.AddEntry(key,texts.Description(LightTestItems.Flashlight,nameof(FlashlightLightChecks)));
+            EditorUtility.SetDirty(ru);
+            LocalizationOwnAuthoring.Apply(key);
+            LocalizationOwnAuthoring.ValidateCoverage();
+            foreach(var table in ui.StringTables)AssetDatabase.SaveAssetIfDirty(table);
+            Anatomy.Load();
+            InventoryItemActionChecks.CheckFlashlightButton();
+            CheckSelection();
+            Debug.Log("Flashlight toggle PASS");
+        }
         private static void CheckSelection()
         {
             var actor=Actor();var sources=new FlashlightLightSources();var output=new List<WorldLightEmission>();
             void Append(){output.Clear();sources.Begin();sources.Append(actor,output);sources.End();}
             Append();Require(output.Count==1 && output[0].Position==HeldItemPose.Mount(actor) &&
                 output[0].Cone.Direction==Vector2.right,"Фонарик не совпал с подтверждённой позой предмета.");
+            Require(HeldItemSelection.ToggleFlashlight(actor),"Не переключён свет");
+            Append();Require(output.Count==0,"Выключенный фонарик оставил луч.");
+            Require(HeldItemSelection.ToggleFlashlight(actor),"Не включён свет");
+            Append();Require(output.Count==1,"Повторное включение не вернуло луч.");
             int geometry=output[0].GeometrySignature(),composition=output[0].CompositionSignature();
             actor.weaponAngle=180;actor.weaponFlipY=true;Append();Require(output.Count==1 && output[0].Cone.Direction.x<-.999f &&
                 output[0].GeometrySignature()==geometry && output[0].CompositionSignature()!=composition,
@@ -55,12 +75,82 @@ namespace Remains.Editor
             actor.connected=true;actor.heldItemPoseValid=false;Append();Require(output.Count==0,"Неподтверждённая поза дала выдуманный фонарик.");
             sources.Clear();
         }
+        private static void CheckDoorPose()
+        {
+            var actor=Actor();
+            actor.heldItemPoseY=0;
+            var anchor=HeldItemPose.Anchor(actor);
+            var position=HeldItemPose.Mount(actor);
+            var room=new RoomLayout {id=actor.level,left=-5,right=5,bottom=-5,top=5,
+                platforms=new[]{new RoomSurface {x=anchor.x+.1f,y=anchor.y-.1f,width=.1f,height=.2f,oneWay=true}},
+                ladders=Array.Empty<RoomLadder>(),artwork=Array.Empty<RoomArtwork>()};
+            var world=new WorldState();
+            world.actors.Add(actor);
+            var door=new DoorState {id="light-door",level=actor.level,definition="door",surfaceTexture="door:metal",
+                x=anchor.x+.2f,y=anchor.y-1,width=.1f,height=2,open=true};
+            world.doors.Add(door);
+            using var geometry=new SimulationGeometry(_=>room);
+            geometry.Reconcile(world);
+            var sources=new FlashlightLightSources();
+            var output=new List<WorldLightEmission>();
+            void Check(bool expected,bool reflected=false)
+            {
+                output.Clear();sources.Begin();
+                sources.Append(actor,output,room:geometry.Get(actor.level));
+                sources.End();
+                Require(output.Count==(expected?(reflected?2:1):0) && (!expected || output[0].Position==position) &&
+                    actor.heldItemPoseValid && !actor.flashlightOff && HeldItemPose.Mount(actor)==position,
+                    $"Фонарик у двери x={door.x}, открыта={door.open}, источник {position}, получено {output.Count}");
+            }
+            Check(true);
+            door.open=false;door.revision++;geometry.Reconcile(world,WorldChangeKind.Doors);
+            Check(false);
+            door.x=position.x-.05f;door.revision++;geometry.Reconcile(world,WorldChangeKind.Doors);
+            Check(false);
+            door.x=position.x+.1f;door.revision++;geometry.Reconcile(world,WorldChangeKind.Doors);
+            Check(true,true);
+            door.x=anchor.x+.2f;door.open=true;door.revision++;geometry.Reconcile(world,WorldChangeKind.Doors);
+            Check(true);
+            Debug.Log("Flashlight door PASS — одна поза, сквозная балка, перекрытие, стена впереди и открытие.");
+        }
+
         private static void CheckCone()
         {
             var cone=new LightEmissionCone(Vector2.right,15,30);
             float middle=cone.Weight(new Vector2(Mathf.Cos(22.5f*Mathf.Deg2Rad),Mathf.Sin(22.5f*Mathf.Deg2Rad)));
             Require(cone.Weight(Vector2.right)==1 && cone.Weight(Vector2.left)==0 && cone.Weight(Vector2.up)==0 &&
                 middle>0 && middle<1 && default(LightEmissionCone).Weight(Vector2.left)==1,"Неверный плавный профиль конуса или сломан круговой свет.");
+        }
+        private static WorldLightEmission[] CheckReflection(Vector2 origin)
+        {
+            var actor=Actor();
+            var shift=origin-HeldItemPose.Mount(actor);
+            actor.x+=shift.x;actor.y+=shift.y;
+            var room=new RoomLayout{id=actor.level,left=-4,right=14,bottom=-3,top=9,platforms=new[]{
+                new RoomSurface{x=3,y=-3,width=.3f,height=12},
+                new RoomSurface{x=-.9f,y=-3,width=.3f,height=12}}};
+            RoomSurfaces.Prepare(room);
+            var lights=new List<WorldLightEmission>();var sources=new FlashlightLightSources();
+            void Append(){lights.Clear();sources.Begin();sources.Append(actor,lights,room:room);sources.End();}
+            Append();
+            Require(lights.Count==2 && lights[0].Cone.Directed && !lights[1].Cone.Directed && lights[1].Gain==.5f &&
+                Mathf.Abs(lights[1].Incident.z-2)<.001f && Mathf.Abs(lights[1].Reach-5.5f)<.001f,
+                "Неверная мощность, направление, остаток пути или число отражений между стенами.");
+
+            actor.weaponAngle=30;Append();
+            Require(lights.Count==2 && !lights[1].Cone.Directed && lights[1].Position.y>origin.y,
+                "При наклонном освещении стены пятно не переместилось или появился второй конус.");
+            actor.inventory[0].definition=LightTestItems.Penlight;Append();
+            Require(lights.Count==2 && Mathf.Abs(lights[0].Reach-4.5f)<.001f && Mathf.Abs(lights[0].Width-.099f)<.001f &&
+                Mathf.Abs(lights[0].Cone.OuterCos-Mathf.Cos(18*Mathf.Deg2Rad))<.001f &&
+                Mathf.Abs(lights[0].Radiance.r-3.6f)<.001f && lights[1].Gain==.5f && !lights[1].Cone.Directed,"Неверный профиль фонарика-ручки.");
+            actor.flashlightOff=true;Append();
+            Require(lights.Count==0,"После выключения осталось отражение.");
+            // Emission sample buffers are reused when the owner turns. Rebuild the
+            // original pose after testing the penlight before sampling it on the GPU.
+            actor.flashlightOff=false;actor.weaponAngle=0;actor.inventory[0].definition=LightTestItems.Flashlight;
+            Append();
+            return lights.ToArray();
         }
         private static void CheckGpu(Report report)
         {
@@ -100,6 +190,20 @@ namespace Remains.Editor
                 Require(!light.HasWork,"Очередь препятствия фонарика не завершилась.");Draw(new[]{beam});
                 Require(Red(origin+Vector2.right*3)<.001f && Red(origin+Vector2.right)>.05f,"Стена не блокирует луч фонарика.");
                 Save("flashlight-blocked-front.png","_RemainsRadiance");
+                var pair=CheckReflection(origin);
+                fill=light.Fill.Revision;Draw(pair);
+                report.reflectedRatio=Red(pair[1].Position+Vector2.left*3)/far;
+                Require(Mathf.Abs(report.reflectedRatio-.5f)<.05f && Red(origin+Vector2.right*3)<.001f &&
+                    Red(new Vector2(-3,1))<.001f && light.Fill.Revision==fill,
+                    $"Отражение фонарика нарушает дальность, преграду или мощность, доля {report.reflectedRatio:F3}, за стеной {Red(origin+Vector2.right*3):F4}, за пределом {Red(new Vector2(-3,1)):F4}.");
+                Save("flashlight-reflected.png","_RemainsRadiance");
+                builds=view.WorldLightBuilds;Draw(pair);
+                Require(view.WorldLightBuilds==builds,"Неподвижное отражение пересобрано повторно.");
+                // At the same optical distance a side receiver outside both beam cones
+                // should get the same light as the receiver on the old specular axis.
+                float side=Red(pair[1].Position+new Vector2(-1,1).normalized*3)/far;
+                Require(Mathf.Abs(side-report.reflectedRatio)<.035f,$"Отражённый свет остался направленным, сбоку {side:F3}, по оси {report.reflectedRatio:F3}.");
+                Debug.Log($"Рассеянный свет на пути 5 м, доля прямого света по оси {report.reflectedRatio:F3}, сбоку {side:F3}.");
                 report.forward=front;report.edge=edge;report.far=far;report.foreignLightError=error;report.cachedBytes=view.WorldLightBytes;
                 Draw(Array.Empty<WorldLightEmission>());Require(view.WorldLightBytes==0 && Read("_RemainsRadiance").All(c=>c.maxColorComponent<.001f),"Выключенный фонарик оставил поле.");
                 Debug.Log($"Фонарик GPU: ось={front:F4}, край={edge:F4}, дальний={far:F4}, ошибка чужого света={error:F6}; transport при повороте сохранён.");

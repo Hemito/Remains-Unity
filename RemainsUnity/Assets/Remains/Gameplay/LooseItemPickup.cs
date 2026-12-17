@@ -42,7 +42,7 @@ namespace Remains.Gameplay
             var item=source.items[0];reason=ContainerAccess.ClaimRejection(actor,source,item,session.Rules.Loot);
             if(reason!=null) {session.ShowNotice(reason);return false;}
             string transaction=session.RequestTrackedClaim(source.id,item.id,0);
-            if(transaction==null || !claim.Capture(transaction,actor,source.id,item.id,session.World.worldId)) return false;
+            if(transaction==null || !claim.Capture(transaction,actor,source.id,item.id,session.World)) return false;
             requestedDefinition=item.definition;
             session.ShowNotice(Remains.Content.GameLocalization.UiText("source.LooseItemPickup.86834ee1c83cebbd", "Подбор подтверждается…", "RemainsUnity/Assets/Remains/Gameplay/LooseItemPickup.cs"));return true;
         }

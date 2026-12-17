@@ -4,6 +4,7 @@ using System.Linq;
 using System.Xml.Linq;
 using System.Threading.Tasks;
 using Remains.Content;
+using Remains.Domain;
 using Remains.Presentation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -15,6 +16,46 @@ namespace Remains.Editor
 {
     public static class LocalizationChecks
     {
+        public static void CheckProgressionTables()
+        {
+            var catalog=ProgressionCatalog.Original;
+            var progress=new CharacterProgression();
+            var data=GameAssets.Load<TextAsset>("Content/progression-original");
+            foreach(var perk in XElement.Parse(data.text).Elements("perk"))
+                progress.perks.Add((string)perk.Attribute("id"),1);
+            var ids=catalog.SkillIds.Concat(catalog.VisiblePerkIds(progress)).ToArray();
+            var tables=UnityEditor.Localization.LocalizationEditorSettings.GetStringTableCollection(GameLocalization.OriginalTable);
+            Require(tables!=null && tables.StringTables.Count==9,"Не найдены девять таблиц исходных переводов.");
+            foreach(var table in tables.StringTables)
+            {
+                string Read(string key)
+                {
+                    string value=table.GetEntry(key)?.LocalizedValue;
+                    Require(!string.IsNullOrWhiteSpace(value),$"Пустой перевод прогрессии: {table.LocaleIdentifier.Code}, {key}.");
+                    return value;
+                }
+                foreach(string id in ids)
+                {
+                    if(ProgressionCatalog.IsMemoryPerk(id))
+                    {
+                        var ui=UnityEditor.Localization.LocalizationEditorSettings.GetStringTableCollection(GameLocalization.UiTable);
+                        var local=(UnityEngine.Localization.Tables.StringTable)ui.GetTable(table.LocaleIdentifier);
+                        foreach(string suffix in new[]{"name","info"})
+                            Require(!string.IsNullOrWhiteSpace(local.GetEntry($"progression.{id}.{suffix}")?.LocalizedValue),
+                                $"Нет перевода памяти: {table.LocaleIdentifier.Code}, {id}.{suffix}");
+                        continue;
+                    }
+                    Read($"eff:{id}[0]/n[0]");
+                    string description=Read($"eff:{id}[0]/info[0]");
+                    Require(!System.Text.RegularExpressions.Regex.IsMatch(catalog.FormatDescription(id,1,description),@"#[1-5]"),
+                        $"Не заполнен параметр описания прогрессии: {table.LocaleIdentifier.Code}, {id}.");
+                }
+                foreach(string label in new[]{"is1","is5","level","expa","perkpoint","skillpoint"})
+                    Read($"pip:{label}[0]/n[0]");
+            }
+            Debug.Log($"Прогрессия Unity Localization: {ids.Length} навыков и перков, 9 языков, подписи и параметры проверены.");
+        }
+
         public static async void RunBatch()
         {try{Run();await RenderSnapshots();EditorApplication.Exit(0);}catch(Exception failure){Debug.LogException(failure);EditorApplication.Exit(1);}}
         public static void BuildBatch()
@@ -22,6 +63,7 @@ namespace Remains.Editor
         [MenuItem("Remains/Локализация/Проверить пакет")]
         public static void Run()
         {
+            CheckProgressionTables();
             var pack=GameLocalization.Parse(File.ReadAllText(LocalizationAuthoring.AssetPath));
             Require(pack.languages.Length==9,"Не импортированы все девять исходных языков.");
             var russian=pack.languages.Single(x=>x.code=="ru");

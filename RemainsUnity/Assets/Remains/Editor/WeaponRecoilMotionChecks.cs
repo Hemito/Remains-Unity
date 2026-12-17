@@ -42,6 +42,11 @@ namespace Remains.Editor
         public static void Run()
         {
             int count=RunPure();
+            var catalog=ProgressionCatalog.Original;
+            var progress=new CharacterProgression {perks={["hardness"]=1}};
+            float angle=catalog.RecoilMultiplier(progress);
+            if(!Mathf.Approximately(angle,.2f) || !Mathf.Approximately(catalog.RecoilDisplacementMultiplier("p10mm",angle),.6f))
+                throw new InvalidOperationException("Отдача 10-мм пистолета: ожидается 20% поворота и 3/5 смещения.");
             Debug.Log($"Отдача владельца: PASS {count} — непрерывность/30–60–144 Гц, пределы, captured side, snapshot/context/pause/reject, модовая кривая и content fingerprint.");
         }
         // No Unity native calls, resource loads, network/session setup or gameplay state injection.

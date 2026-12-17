@@ -7,6 +7,8 @@ namespace Remains.Editor
 {
     public static class CombatHudPrefabChecks
     {
+        public static void RunBatch() {WeaponCatalog.Load();Run();}
+
         public static void Run()
         {
             var root=new GameObject("Проверка HUD",typeof(RectTransform));
@@ -16,8 +18,30 @@ namespace Remains.Editor
                 var hud=new CombatHud(root.transform,id=>{selected=id;calls++;},null,slot=>{selected=slot;calls++;});
                 var view=root.GetComponentInChildren<CombatHudView>();
                 var normal=view.Health.sprite;
+                CheckGrenadeSelection(hud,view);
+                CheckHealing(hud,view);
                 var actor=new ActorState {id="hud-check",character="Проверка",weapon="pistol",health=19,mana=36};WeaponAmmunition.Initialize(actor,true);
                 hud.Refresh(actor,true);
+                Require(!view.PendingHealing.enabled,"Виден прогноз без лечения");
+                actor.player=true;actor.pendingSelfHealing=21;hud.Refresh(actor,true);
+                Require(view.PendingHealing.enabled && Mathf.Approximately(view.PendingHealing.rectTransform.anchorMax.x,.4f) &&
+                    Mathf.Approximately(view.Health.fillAmount,.19f),"Прогноз лечения не равен 19+21 или заменил текущие HP");
+                actor.radiation=70;hud.Refresh(actor,true);
+                Require(Mathf.Approximately(view.PendingHealing.fillAmount,.3f),"Прогноз превысил радиационный предел");
+                actor.down=true;hud.Refresh(actor,true);
+                Require(!view.PendingHealing.enabled,"Прогноз остался при нокдауне");
+                actor.down=false;actor.radiation=0;actor.pendingSelfHealing=0;hud.Refresh(actor,true);
+                Require(!view.PendingHealing.enabled,"Прогноз остался после лечения");
+                float manaHeight=view.ManaText.rectTransform.rect.height;
+                actor.player=true;actor.stamina=.49f;hud.Refresh(actor,true);
+                Require(view.ManaText.text.Contains("\nЗапас сил 49%") &&
+                    view.ManaText.rectTransform.rect.height>=2*manaHeight,"HUD не вместил отдельную строку запаса сил");
+                actor.stamina=-.02f;actor.staminaExhausted=true;hud.Refresh(actor,true);
+                Require(view.ManaText.text.Contains("<color=#ffc28c>Запас сил 0%</color>"),
+                    "HUD показал отрицательный запас сил или пропустил блокировку бега");
+                actor.stamina=.5f;actor.staminaExhausted=false;hud.Refresh(actor,true);
+                Require(!view.ManaText.text.Contains("\n") && Mathf.Approximately(view.ManaText.rectTransform.rect.height,manaHeight),
+                    "Строка не скрылась при восстановлении запаса сил");
                 Require(view.Grenades.text=="G · Гранаты: 0","Пустой запас гранат не показан");
                 actor.inventory.Add(SharedInventory.Create("grenade",3));hud.Refresh(actor,true);
                 Require(view.Grenades.text=="G · Гранаты: 3","HUD не прочитал запас гранат из инвентаря");
@@ -62,6 +86,57 @@ namespace Remains.Editor
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
         }
+        private static void CheckHealing(CombatHud hud,CombatHudView view)
+        {
+            var actor=new ActorState {id="healing",health=10,player=true,connected=true,weaponInventoryVersion=1};
+            actor.inventory.Add(SharedInventory.Create("heal",2));
+            Require(HealingRules.Apply(actor,actor,true) && HealingRules.Apply(actor,actor,true),"Две аптечки не применились");
+            hud.Refresh(actor,true);
+            Require(view.PendingHealing.enabled && Mathf.Approximately(view.Health.fillAmount,.38f) &&
+                Mathf.Approximately(view.PendingHealing.fillAmount,.8f),"Прогноз не суммирует обе аптечки");
+            HealingRules.AdvanceSelfHealing(actor,.1f);
+            hud.Refresh(actor,true);
+            Require(view.Health.fillAmount>.38f && Mathf.Approximately(view.PendingHealing.fillAmount,.8f),
+                "Прогноз изменился при переходе запаса лечения в здоровье");
+            var other=new ActorState {id="other",health=30.5f,radiation=69.5f,player=true,connected=true,weaponInventoryVersion=1};
+            hud.Refresh(other,true);
+            Require(!view.PendingHealing.enabled && view.HealthText.text.StartsWith("31/31") &&
+                Mathf.Approximately(view.Health.fillAmount,.305f),"Дробный предел или прогноз другого игрока: "+view.HealthText.text);
+            other.health=.25f;other.radiation=99.75f;hud.Refresh(other,true);
+            Require(view.HealthText.text.StartsWith("1/1"),"Положительный предел показан нулём: "+view.HealthText.text);
+            actor=Remains.Serialization.StateJson.Copy(actor);
+            hud.Refresh(actor,true);
+            Require(view.PendingHealing.enabled && Mathf.Approximately(view.PendingHealing.fillAmount,.8f),
+                "После загрузки потерян прогноз остатка");
+            HealingRules.AdvanceSelfHealing(actor,1000);
+            hud.Refresh(actor,true);
+            Require(!view.PendingHealing.enabled && Mathf.Approximately(view.Health.fillAmount,.8f),"Лечение не дошло до прогноза");
+        }
+
+        private static void CheckGrenadeSelection(CombatHud hud,CombatHudView view)
+        {
+            var empty=view.GrenadeIcon.sprite;
+            var actor=new ActorState {id="hud-selection",character="Проверка",player=true,connected=true,weaponInventoryVersion=1};
+            var first=InventoryStacks.Add(actor,SharedInventory.Create("grenade",2));
+            var other=InventoryStacks.Add(actor,SharedInventory.Create("item:plagr",1));
+            var artwork=new InventoryArtwork();
+            void Verify(ItemStack expected,int total)
+            {
+                hud.Refresh(actor,true);
+                Require(GrenadeItems.Next(actor)==expected && view.GrenadeIcon.enabled &&
+                    view.GrenadeIcon.sprite==(expected==null?empty:artwork.Require(expected.definition)) &&
+                    view.Grenades.text.EndsWith(": "+total,StringComparison.Ordinal),"Неверный значок или остаток G: "+expected?.definition);
+            }
+            Verify(first,3);
+            var original=view.GrenadeIcon.sprite;
+            Require(WeaponInventory.Select(actor,other.id,out var reason),reason);
+            Verify(other,3);
+            Require(view.GrenadeIcon.sprite!=original,"При смене типа G значок остался прежним.");
+            actor.inventoryReservations[other.id]=1;Verify(first,2);
+            actor.inventoryReservations[first.id]=2;Verify(null,0);
+            actor.inventoryReservations.Clear();Verify(other,3);
+        }
+
         public static void RenderAndCheck() {WeaponCatalog.Load();Run();CombatHudRender.Render();HealthWarningRender.Render();}
         private static void Require(bool value,string message) {if(!value) throw new InvalidOperationException(message);}
     }

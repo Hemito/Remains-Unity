@@ -79,7 +79,7 @@ namespace Remains.Presentation
         public Vector2 TrailStart {get;private set;}
         public Vector2 TrailEnd {get;private set;}
         public float TrailTailDistance {get;private set;}
-        public bool TrailVisible=>view!=null && view.enabled && !flight.path.Finished;
+        public bool TrailVisible=>view!=null && view.enabled && !artwork.animatedFlight && !flight.path.Finished;
         public string AttackId=>flight.state.launch.id;
         public Vector2 PhysicalHead=>flight.path.Position;
         public string AttackerId=>flight.state.launch.attacker;
@@ -123,6 +123,14 @@ namespace Remains.Presentation
             // Recovery resumes a canonical flight, not a fresh muzzle departure.
             if(join!=null && joinFlightGeneration!=flight.state.generation) {join=null;MuzzlePoseState="flight-recovered";}
             if(beamMuzzle!=null && beamGeneration!=flight.state.generation) beamMuzzle=null;
+            if(artwork.animatedFlight)
+            {
+                // All frames belong to the moving sprite. Contact has its own effect.
+                if(path.Finished) {view.enabled=false;Destroy(gameObject);return;}
+                SpriteArtworkMaterial.Apply(view,artwork.FlightFrame(path.Elapsed));
+                transform.position=path.Position;
+                return;
+            }
             if(path.Finished && !artwork.beam)
             {
                 int frame=Mathf.FloorToInt(flight.finishedAge*artwork.impactFramesPerSecond);
@@ -135,7 +143,7 @@ namespace Remains.Presentation
             if(alpha<=0) {Destroy(gameObject);return;}
             float head=path.Traveled,tail=artwork.beam?0:Mathf.Max(0,head-artwork.length);
             TrailTailDistance=tail;
-            TrailStart=path.Origin+path.Direction*tail;TrailEnd=path.Position;
+            TrailStart=path.PositionAt(tail);TrailEnd=path.Position;
             if(artwork.beam && beamMuzzle!=null && path.Finished)
             {
                 var offset=beamMuzzle.Offset(session.World?.Find(flight.state.launch.attacker));

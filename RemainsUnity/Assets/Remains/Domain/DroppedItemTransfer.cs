@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Remains.Domain
@@ -29,7 +30,7 @@ namespace Remains.Domain
         public static bool Prepare(WorldState world,ActorState actor,string transaction,string itemId,int quantity,
             Vector2 origin,Vector2 velocity,IDepositRule rule,out string reason,bool paused=false,float angle=0,bool mirrored=false)
         {
-            reason="Бросок предмета недоступен: состояние или точка запуска изменились.";
+            reason=DepositNotice.Origin;
             if(actor==null || !actor.player || !actor.connected || actor.down ||
                 !float.IsFinite(angle) || !float.IsFinite(origin.x) || !float.IsFinite(origin.y) || !float.IsFinite(velocity.sqrMagnitude) ||
                 Vector2.Distance(origin,actor.Position)>2 || InventoryTransactions.Contains(world,transaction)) return false;
@@ -39,21 +40,42 @@ namespace Remains.Domain
             if(amount<=0 || amount>available) return false;
             if(!HasPreparedShape(item.definition))
             {
-                reason="Бросок недоступен: у предмета не подготовлена физическая форма. Подробности — в журнале.";
+                reason=DepositNotice.Shape;
                 Debug.LogWarning($"Бросок отклонён без расхода предмета: actor={actor.id}, item={item.id}, definition={item.definition}, transaction={transaction}; нет формы изображения.");
                 return false;
             }
             string id="drop:"+transaction;
-            if(WorldProps.Find(world,id)!=null) return false;
             var drop=Preview(actor,transaction,item.definition,origin,velocity,angle,mirrored);
-            world.containers.Add(drop);
+            if(!WorldProps.TryAppendDrop(world,drop)) return false;
             if(new SharedDeposits(world,rule).Prepare(transaction,actor,id,item.id,amount,out reason,paused,InventoryTransactions.TossPurpose)) return true;
-            world.containers.Remove(drop);return false;
+            // The deposit rule normally leaves the appended target at the tail.
+            // A changed count invalidates the index on its next lookup.
+            int last=world.containers.Count-1;
+            if(last>=0 && ReferenceEquals(world.containers[last],drop)) world.containers.RemoveAt(last);
+            else world.containers.Remove(drop);
+            return false;
+        }
+        private static bool EmptyDrop(ContainerState container)=>container.presentationItem!=null && container.items.Count==0;
+        private static int PruneUnreserved(WorldState world)
+        {
+            HashSet<string> reserved=null;
+            return world.containers.RemoveAll(container=>
+            {
+                if(!EmptyDrop(container)) return false;
+                if(reserved==null)
+                {
+                    reserved=new HashSet<string>(StringComparer.Ordinal);
+                    foreach(var deposit in world.pendingDeposits) reserved.Add(deposit.containerId);
+                    foreach(var grant in world.pendingGrants) reserved.Add(grant.containerId);
+                }
+                return !reserved.Contains(container.id);
+            });
         }
         public static bool PruneEmpty(WorldState world)
         {
-            int count=world.containers.RemoveAll(container=>container.presentationItem!=null && container.items.Count==0 &&
-                !world.pendingDeposits.Exists(value=>value.containerId==container.id) && !world.pendingGrants.Exists(value=>value.containerId==container.id));
+            if(world.containers.Count==0) return false;
+            int count=world.pendingDeposits.Count==0 && world.pendingGrants.Count==0
+                ?world.containers.RemoveAll(EmptyDrop):PruneUnreserved(world);
             if(count>0) world.revision++;
             return count>0;
         }

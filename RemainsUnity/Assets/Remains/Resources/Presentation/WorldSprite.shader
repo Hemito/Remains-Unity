@@ -9,6 +9,8 @@ Shader "Remains/WorldSprite"
     Properties
     {
         [PerRendererData] _MainTex ("Спрайт", 2D) = "white" {}
+        [HideInInspector] _UpdatedTex ("Обновлённое оформление", 2D) = "white" {}
+        [HideInInspector] _UpdatedUV ("Область оформления", Vector) = (1,1,0,0)
         _Color ("Tint", Color) = (1,1,1,1)
         [Enum(Normal,0,Multiply,1,Overlay,2)] _BlendMode ("Смешивание (оригинал blend)", Float) = 0
         [HideInInspector] _SrcBlend ("", Float) = 5
@@ -30,6 +32,10 @@ Shader "Remains/WorldSprite"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_local _ REMAINS_UPDATED
+            #ifdef REMAINS_UPDATED
+            TEXTURE2D(_UpdatedTex); SAMPLER(sampler_UpdatedTex);
+            #endif
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
 
             struct Attributes
@@ -53,6 +59,7 @@ Shader "Remains/WorldSprite"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
+                float4 _UpdatedUV;
                 half4 _Color;
                 float _BlendMode;
                 float _EraseAffected;
@@ -89,7 +96,11 @@ Shader "Remains/WorldSprite"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                #ifdef REMAINS_UPDATED
+                half4 main=SAMPLE_TEXTURE2D(_UpdatedTex,sampler_UpdatedTex,i.uv*_UpdatedUV.xy+_UpdatedUV.zw)*i.color;
+                #else
                 half4 main=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv)*i.color;
+                #endif
                 main.a*=RemainsEraseKeep(i.world,_EraseAffected);
                 if(main.a<=0) discard;
                 if(_BlendMode>1.5) return half4(lerp(half3(0.5,0.5,0.5),main.rgb,main.a),main.a);

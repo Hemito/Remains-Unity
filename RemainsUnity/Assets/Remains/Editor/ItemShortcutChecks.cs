@@ -12,9 +12,49 @@ namespace Remains.Editor
 {
     public static class ItemShortcutChecks
     {
+        private static void CheckDropIndex()
+        {
+            var world=new WorldState();
+            for(int i=0;i<4096;i++)
+            {
+                var drop=new ContainerState {id="drop:"+i,presentationItem="p10"};
+                world.containers.Add(drop);
+                if(i%4==0)world.pendingDeposits.Add(new PendingDeposit {containerId=drop.id});
+                if(i%4==1)world.pendingGrants.Add(new PendingGrant {containerId=drop.id});
+                if(i%4==2)drop.items.Add(SharedInventory.Create("p10",1));
+            }
+            var box=new ContainerState {id="box"};
+            world.containers.Add(box);
+            var sender=new ActorState {id="drop-owner",character="drop-owner",player=true,connected=true,loadoutVersion=1,weaponInventoryVersion=1};
+            world.actors.Add(sender);
+            var stack=InventoryStacks.Add(sender,SharedInventory.Create("p10",2));
+            bool Toss()=>DroppedItemTransfer.Prepare(world,sender,"tail",stack.id,1,new Vector2(.3f,.7f),Vector2.zero,new NearbyDepositRule(),out _);
+            Require(Toss() && ReferenceEquals(WorldProps.Find(world,"drop:tail"),world.containers[4097]) &&
+                !Toss() && WorldProps.IndexBuilds(world)==1,"Повторный обход или дублирование при броске.");
+            Require(new SharedDeposits(world).Cancel("tail") && sender.inventory.Count==1 && sender.inventory[0].count==2,
+                "Отмена броска не вернула предмет.");
+            long revision=world.revision;
+            Require(DroppedItemTransfer.PruneEmpty(world) && world.revision==revision+1 &&
+                !DroppedItemTransfer.PruneEmpty(world) && world.revision==revision+1 && world.containers.Count==3073,
+                "Неверная очистка пустых стопок.");
+            for(int i=0;i<3072;i++)
+            {
+                string expected="drop:"+(i/3*4+i%3);
+                Require(world.containers[i].id==expected && ReferenceEquals(WorldProps.Find(world,expected),world.containers[i]),
+                    "Потерян резерв или сдвинут индекс "+expected);
+            }
+            Require(WorldProps.IndexBuilds(world)==2 && ReferenceEquals(WorldProps.Find(world,"box"),box),
+                "Повторная индексация после очистки.");
+            world.pendingDeposits.Clear();world.pendingGrants.Clear();
+            Require(DroppedItemTransfer.PruneEmpty(world) && world.containers.Count==1025 &&
+                world.containers[1024]==box,"После завершения передач остались пустые стопки.");
+            Debug.Log("Drop index PASS: 4096 стопок, 2048 резервов, одна сборка при добавлении и одна после удаления.");
+        }
+
         public static void Run()
         {
             Remains.Content.WeaponCatalog.Load();
+            CheckDropIndex();
             var world=new WorldState();var sender=new ActorState {id="sender",character="sender",player=true,connected=true,loadoutVersion=1,weaponInventoryVersion=1,x=0};
             var recipient=new ActorState {id="recipient",character="recipient",player=true,connected=true,loadoutVersion=1,weaponInventoryVersion=1,x=.5f};
             world.actors.Add(sender);world.actors.Add(recipient);

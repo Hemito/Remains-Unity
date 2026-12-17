@@ -44,6 +44,7 @@ namespace Remains.Domain
                 throw Error(actor,"некорректная разрешаемая запись слота");
             var item=InventoryStacks.Find(actor,selection.item);
             if(item==null || item.count<=0) {reason="Выбранная стопка снаряжения больше отсутствует.";return false;}
+            if(item.armorDurability<0) return false;
             if(item.definition!=selection.definition) throw Error(actor,"определение выбранной стопки не совпало");
             catalog??=CosmeticCatalog.Current;
             if(!catalog.TryGet(selection.definition,out definition))
@@ -64,6 +65,11 @@ namespace Remains.Domain
             var item=InventoryStacks.Find(actor,itemId);
             if(item==null || InventoryAvailability.Count(actor,item)<=0)
             {reason="Предмет отсутствует или зарезервирован для передачи.";return false;}
+            if(item.armorDurability<0)
+            {
+                reason=GameLocalization.Text("info:brokenArmor[0]/n[0]","Броня сломана",nameof(CosmeticEquipment));
+                return false;
+            }
             catalog??=CosmeticCatalog.Current;
             Validate(actor,catalog);
             if(!catalog.TryGet(item.definition,out var definition))
@@ -100,12 +106,16 @@ namespace Remains.Domain
             {
                 if(selection.item==null) continue;
                 var live=InventoryStacks.Find(actor,selection.item);
-                if(live==null || live.id!=selection.item) changed=true;
+                if(live==null || live.armorDurability<0 || live.id!=selection.item) changed=true;
             }
             if(!changed) return false;
             long revision=checked(state.revision+1);
             foreach(var selection in state.entries)
-                if(selection.item!=null) selection.item=InventoryStacks.Find(actor,selection.item)?.id;
+                if(selection.item!=null)
+                {
+                    var live=InventoryStacks.Find(actor,selection.item);
+                    selection.item=live!=null && !(live.armorDurability<0)?live.id:null;
+                }
             state.revision=revision;return true;
         }
         public static void PreserveSelection(ActorState current,ActorState incoming)

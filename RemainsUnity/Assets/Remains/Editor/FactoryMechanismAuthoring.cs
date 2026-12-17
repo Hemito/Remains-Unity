@@ -41,7 +41,7 @@ namespace Remains.Editor
                     plain=ScriptableObject.CreateInstance<MechanismButtonAsset>();plain.Configure(type,closed,opened);
                     AssetDatabase.CreateAsset(plain,folder+"/knop1.asset");
                 }
-                catalog.Configure(new[]{platform,quick},new[]{repair,plain});
+                catalog.Configure(new[]{platform,quick},new[]{repair,plain,Terminal(plain),Target(plain)});
                 EditorUtility.SetDirty(catalog);AssetDatabase.SaveAssets();
                 var root=PrefabUtility.LoadPrefabContents(Root);
                 try
@@ -67,6 +67,62 @@ namespace Remains.Editor
         {
             if(!root.TryGetComponent<FactoryMechanismAdapter>(out var adapter)) adapter=root.AddComponent<FactoryMechanismAdapter>();
             adapter.Configure(platform,quick,plain,repair);
+        }
+        private static MechanismButtonAsset Terminal(MechanismButtonAsset plain)
+        {
+            const string path=FactoryWorkshopMechanismAuthoring.DefinitionFolder+"/lift-terminal.asset";
+            var asset=AssetDatabase.LoadAssetAtPath<MechanismButtonAsset>(path);
+            if(asset!=null)return asset;
+            var type=plain.CreateDefinition();
+            type.id=FactoryMechanismAdapter.TerminalId;
+            // object:term:1, 40×40 с опорой в середине нижней грани.
+            type.graphicWidth=type.graphicHeight=.8f;
+            type.graphicOffsetX=-.4f;
+            type.graphicOffsetY=0;
+            var art=FactoryWorkshopMechanismAuthoring.Artwork("lift-terminal",Texture("term-f1"),
+                new Rect(type.graphicOffsetX,type.graphicOffsetY,type.graphicWidth,type.graphicHeight),"Терминал платформы");
+            asset=ScriptableObject.CreateInstance<MechanismButtonAsset>();
+            asset.Configure(type,art,art);
+            AssetDatabase.CreateAsset(asset,path);
+            return asset;
+        }
+        private static MechanismButtonAsset Target(MechanismButtonAsset plain)
+        {
+            string path=FactoryWorkshopMechanismAuthoring.DefinitionFolder+"/knop2.asset";
+            var asset=AssetDatabase.LoadAssetAtPath<MechanismButtonAsset>(path);
+            if(asset!=null)return asset;
+            var type=plain.CreateDefinition();
+            type.id=MechanismCatalogAsset.TargetId;
+            type.graphicWidth=type.graphicHeight=.76f;
+            type.graphicOffsetX=-.38f;
+            var bounds=new Rect(type.graphicOffsetX,type.graphicOffsetY,type.graphicWidth,type.graphicHeight);
+            var closed=FactoryWorkshopMechanismAuthoring.Artwork("knop2-closed",Texture("knop2-f1"),bounds,"Мишень");
+            var opened=FactoryWorkshopMechanismAuthoring.Artwork("knop2-open",Texture("knop2-f15"),bounds,"Мишень · нажата");
+            asset=ScriptableObject.CreateInstance<MechanismButtonAsset>();
+            asset.Configure(type,closed,opened);
+            AssetDatabase.CreateAsset(asset,path);
+            return asset;
+        }
+        public static void InstallTarget()
+        {
+            var catalog=AssetDatabase.LoadAssetAtPath<MechanismCatalogAsset>(FactoryWorkshopMechanismAuthoring.CatalogPath);
+            var buttons=new System.Collections.Generic.List<MechanismButtonAsset>(catalog.Buttons);
+            var target=Target(catalog.Button(PlainButtonId));
+            if(!buttons.Contains(target))buttons.Add(target);
+            catalog.Configure(catalog.Platforms,buttons.ToArray());
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssets();
+        }
+        public static void InstallTerminal()
+        {
+            var catalog=AssetDatabase.LoadAssetAtPath<MechanismCatalogAsset>(FactoryWorkshopMechanismAuthoring.CatalogPath);
+            var buttons=new System.Collections.Generic.List<MechanismButtonAsset>(catalog.Buttons);
+            var terminal=Terminal(catalog.Button(PlainButtonId));
+            if(!buttons.Contains(terminal))buttons.Add(terminal);
+            catalog.Configure(catalog.Platforms,buttons.ToArray());
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssets();
+            StableTerminalChecks.Run();
         }
         private static Texture2D Texture(string key)=>AssetDatabase.LoadAssetAtPath<Texture2D>(Objects+key+".png")
             ??throw new InvalidOperationException("Нет рисунка кнопки: "+key);

@@ -66,8 +66,52 @@ namespace Remains.Editor
             player.connected=false;activity.Refresh(world);Require(!activity.Active(player),"Отключённый персонаж хаба активен.");
             player.connected=true;activity.Refresh(world);Require(activity.Active(player),"Возвращение игрока не обновило активность.");
             CheckIndex();
+            CheckInactiveLevels();
             Debug.Log("Активность писателей поз: PASS — сон/граница/пробуждение, атака, пассивное и удерживаемое тело, уход/возврат и recovery.");
         }
+        private static void CheckInactiveLevels()
+        {
+            var world=new WorldState();
+            var host=new ActorState {id="host",level="hub",player=true,connected=true};
+            var guest=new ActorState {id="guest",level="factory:0",player=true,connected=true};
+            var body=new ActorState {id="body",level=guest.level,down=true,x=400};
+            world.actors.AddRange(new[]{host,guest,body});
+            var index=new ActorFrameIndex();
+            var activity=new ActorActivity();
+            void Select()
+            {
+                activity.Refresh(world,index.Players);
+                index.Select(activity,null,default);
+            }
+            index.Reconcile(world);Select();
+            int baseline=index.Visited;
+            Require(index.Frame.Count==3 && index.Frame[2]==body,"Дальний лежащий NPC на уровне гостя пропал.");
+            for(int batch=0;batch<2;batch++)
+            {
+                for(int i=0;i<1000;i++)
+                    world.actors.Add(new ActorState {id="away-"+world.actors.Count,level="factory:1",down=i%2==0,attackBusy=i%2!=0});
+                index.Reconcile(world);
+                for(int step=0;step<60;step++)
+                {
+                    Select();
+                    Require(index.Visited==baseline && index.Frame.Count==3,"Обход актёров пустой локации.");
+                }
+            }
+            guest.level="hub";Select();
+            int hubVisits=index.Visited;
+            Require(index.Frame.Count==2,"После перехода гостя локация не уснула.");
+            body.level="hub";index.Observe(body);Select();
+            Require(index.Frame.Count==3 && index.Frame[2]==body,"Пропало тело после перехода.");
+            var next=body.Copy();next.level="factory:0";world.actors[2]=next;
+            index.Reconcile(world,new[]{"actors:body"});Select();
+            Require(index.Frame.Count==2 && index.Visited==hubVisits,"Снимок оставил тело в старом уровне.");
+            guest.level="factory:1";Select();
+            Require(index.Frame.Count==2002,"Гость не пробудил оба типа NPC.");
+            guest.connected=false;Select();
+            Require(index.Frame.Count==1 && index.Frame[0]==host,"Отключение гостя оставило уровень активным.");
+            Debug.Log($"TD-36 NPC PASS: 0/1000/2000 вне уровня, посещений за шаг {baseline}, переходы, снимок и отключение.");
+        }
+
         private static void CheckIndex()
         {
             const string level="factory:0";
@@ -90,6 +134,22 @@ namespace Remains.Editor
             Require(index.Frame.Count==1,"Локально сдвинувшийся NPC остался в старой корзине.");
             npc.x=70;index.Observe(npc);Select(new Rect(60,-10,30,20));
             Require(index.Frame.Count==2,"Авторитетное движение не пробудило NPC в широком кадре.");
+            foreach(string item in new[]{"pistol","energy","crowbar","spear"})
+            {
+                var updated=npc.Copy();
+                updated.weapon=item;
+                world.actors[1]=updated;
+                index.Reconcile(world,new[]{"actors:target"});
+                Require(index.Frame[1]==npc && index.CurrentAt(1)==updated && index.CurrentAt(1).weapon==item,
+                    "Отрисовка не получила смену предмета между выбором кадра и LateUpdate: "+item);
+            }
+            world.actors.RemoveAt(1);
+            index.Reconcile(world,new[]{"actors:target"});
+            Require(index.CurrentAt(1)==null,"Удалённый персонаж оставил предмет в кадре.");
+            world.actors.Insert(1,npc);
+            index.Reconcile(world);
+            Require(index.CurrentAt(1)==npc,"Полный снимок не вернул персонажа в кадр.");
+            Debug.Log("Представление кадра: PASS — четыре смены предмета, удаление и снимок до следующего Select.");
             var replacement=npc.Copy();
             replacement.x=300;replacement.attackBusy=true;world.actors[1]=replacement;
             index.Reconcile(world,new[]{"actors:target"});Select(camera);

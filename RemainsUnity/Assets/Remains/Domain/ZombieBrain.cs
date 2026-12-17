@@ -21,6 +21,26 @@ namespace Remains.Domain
     {
         // The zombie states other peers must know (NpcCreatureState.mode): hidden in the ground, digging out, flaring.
         public const string BuriedMode="buried",EmergingMode="emerging",FlareMode="flare";
+        // dig=3: only the host's accepted objective removes the gate. The movement owner
+        // then publishes the same emerging pose used for a normal buried zombie.
+        public static bool ScriptedBurial(WorldState world,RoomLayout room,ActorState actor,out bool started)
+        {
+            started=false;
+            if(actor.creature?.mode!=BuriedMode || room.wakeAfterDefeat==null ||
+                !room.wakeAfterDefeat.TryGetValue(actor.id,out var trigger))return false;
+            if(world.trials==null || !world.trials.TryGetValue(actor.level,out var progress))
+                throw new InvalidOperationException($"Нет прогресса пробуждения {actor.level}/{actor.id} после {trigger}.");
+            if(!progress.remaining.ContainsKey(trigger))
+            {
+                actor.creature.mode=EmergingMode;
+                actor.vx=actor.vy=0;
+                ActorPose.Select(actor,EmergingMode);
+                actor.revision++;
+                started=true;
+            }
+            return true;
+        }
+
         public static string Mode(RaiderState state)=>state switch
             {RaiderState.Buried=>BuriedMode,RaiderState.Emerging=>EmergingMode,RaiderState.Super=>FlareMode,_=>null};
         private const int MaxAlert=RaiderBrain.MaxAlert;

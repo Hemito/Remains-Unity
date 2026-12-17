@@ -7,6 +7,7 @@ namespace Remains.Gameplay
         private bool held;
         private float sinceRelease=float.PositiveInfinity;
         public ReleasedTapGesture(float window) => this.window=window;
+        public void Reset() {held=false;sinceRelease=float.PositiveInfinity;}
         public bool Step(bool pressed,float dt)
         {
             sinceRelease+=dt;

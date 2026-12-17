@@ -123,14 +123,34 @@ namespace Remains.Editor
                 typeof(CoopSession).GetProperty("LocalActorId").SetValue(session,listener.id);
                 geometry=new SimulationGeometry(_=>fixture.room);geometry.Reconcile(world);
                 var playback=root.AddComponent<GameplayAudio>();playback.Initialize(session,new WeaponReloadController(session),root.AddComponent<Camera>());
-                var audio=root.AddComponent<MovementAudio>();audio.Initialize(session,geometry,playback);
+                var frames=new ActorFrameIndex();frames.Reconcile(world);
+                var audio=root.AddComponent<MovementAudio>();audio.Initialize(session,geometry,playback,frames);
                 var reconcile=typeof(MovementAudio).GetMethod("Reconcile",Private);var step=typeof(MovementAudio).GetMethod("LateUpdate",Private);
                 reconcile.Invoke(audio,null);step.Invoke(audio,null);
+                if(remote && uphill && fps==30)
+                {
+                    Require(audio.CandidateCount==2,"Исходный набор звуковых кандидатов.");
+                    for(int batch=0;batch<2;batch++)
+                    {
+                        for(int n=0;n<1000;n++)world.actors.Add(new ActorState {id="far-"+world.actors.Count,
+                            actorType="raider",level=listener.level,Position=fixture.start+Vector2.right*200});
+                        frames.Reconcile(world);
+                        step.Invoke(audio,null);
+                        Require(audio.CandidateCount==2,"Дальние NPC попали в расчёт шагов.");
+                    }
+                    var far=world.actors[2];
+                    far.Position=fixture.start;far.actorType="training-dummy";frames.Observe(far);
+                    step.Invoke(audio,null);
+                    Require(audio.CandidateCount==3,"Переход между ячейками без сетевого события не обновил звук.");
+                    far.Position=fixture.start+Vector2.right*200;frames.Observe(far);
+                    step.Invoke(audio,null);
+                    Require(audio.CandidateCount==2,"Удалившийся NPC остался в выборке.");
+                }
                 var hull=Anatomy.Movement(actor);int voices=0;
                 void Sample(float phase,float distance=0)
                 {
                     if(distance!=0) actor.Position=ActorTerrainMotion.Move(fixture.room,hull,actor.Position,new Vector2(fixture.direction*distance,-.001f),false);
-                    actor.poseTime=phase;step.Invoke(audio,null);
+                    actor.poseTime=phase;frames.Observe(actor);step.Invoke(audio,null);
                 }
                 void Expect(int added,string context)
                 {
@@ -173,6 +193,7 @@ namespace Remains.Editor
                 actor.generation++;Sample(0);Expect(0,"Новая owner generation");
                 var restored=StateJson.Copy(actor);int index=world.actors.IndexOf(actor);world.actors[index]=restored;actor=restored;
                 if(!remote) listener=actor;
+                frames.Reconcile(world);
                 reconcile.Invoke(audio,null);Sample(0);Expect(0,"Rebind того же восстановленного снимка");
                 Sample(.18f,.001f);Expect(1,"Новый шаг после generation/rebind");
                 ActorSessionRules.Disconnect(actor);Sample(1);Expect(0,"Отключённое тело");

@@ -31,7 +31,7 @@ namespace Remains.Gameplay
             // This is the exact phase that ActorPose.Select will publish. A climb
             // cycle never advances privately while another pose is being drawn.
             sample.pose=heldPose;sample.poseTime=actor.pose==heldPose?actor.poseTime:0;
-            if(ClearContacts(room)) return heldPose;
+            if(ClearContacts(room) || ActorBodySupport.TryGripPosition(sample,room,out _)) return heldPose;
             sample.pose=entryPose;sample.poseTime=actor.pose==entryPose?actor.poseTime:0;
             if(ClearContacts(room)) return entryPose;
             throw new InvalidOperationException($"Нет безопасной позы входа лестницы: actor={actor.id}, anatomy={actor.anatomy}, room={room.id}, position={actor.Position}, entry={entryPose}, held={heldPose}.");

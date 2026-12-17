@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Remains.Content;
+using Remains.RoomFormat;
 using UnityEngine;
 
 namespace Remains.Domain
@@ -21,13 +22,14 @@ namespace Remains.Domain
         public string author;      // the player who rearmed a trap (null for a level hazard)
         public float x,y;          // bottom centre on its support
         public float health;
+        public bool occupied;
         public bool closed;        // a trap that snapped shut by disarming and waits to be rearmed
         public Vector2 Position=>new(x,y);
     }
 
     public static class HazardRules
     {
-        public const string Trap="trap",Charge="charge";
+        public const string Trap="trap",Charge="charge",Chime="chime";
         // Original UnitTrap.control: the actors are checked every 5th frame at 30 fps.
         public const float TrapSensePeriod=5f/30;
         // Original Unit.activateTrap: 2 springs traps (players, most units); 1 (small creatures) and 0 do not.
@@ -62,23 +64,51 @@ namespace Remains.Domain
             return new Rect(hazard.x-width*.5f,hazard.y,width,height);
         }
 
-        // Hidden until noticed (UnitTrap/UnitDamager setVis(false), visibility 300 px) by the mines' interim rule; a
-        // player's trap is always seen.
+        // Hidden level traps and charges share the viewer-specific mine detection rule.
         public static bool Visible(HazardState hazard,ActorState viewer,HazardDefinition profile)=>
-            hazard.side==MineRules.PlayerSide || MineRules.Within(hazard.level,hazard.Position,viewer,profile.visibility);
+            hazard.side==MineRules.PlayerSide || MineRules.WithinDetectionRange(hazard.level,hazard.Position,viewer,profile.visibility);
 
         // The player's action on it: an open trap is disarmed (snaps), a closed one rearmed, a charge disarmed.
         public static string Action(HazardState hazard,HazardDefinition profile)=>profile.kind==Trap && hazard.closed?"Взвести":"Обезвредить";
 
-        // Interim rule (decisions.md, 2026-10-15, as mines): the action always succeeds; the original's skill checks
-        // (repair 1 to disarm, 3 to rearm a trap; explosives for a charge) come with skills.
-        public static string DisarmRejection(HazardState hazard,ActorState actor,HazardDefinition profile)
+        public static (string skill,int rank) SkillRequirement(HazardState hazard,HazardDefinition profile)
+            => profile.kind==Trap ? ("repair",hazard.closed?3:1) : (profile.kind==Chime?"sneak":"explosives",ChargeDisarmRank(hazard));
+
+        private static int ChargeDisarmRank(HazardState hazard)
         {
-            if(hazard==null) return "Ловушка больше недоступна.";
+            var scale=hazard.factoryEnemy;
+            if(scale==null) return 1; // An authored charge without factory scaling uses the minimum.
+            ulong hash=14695981039346656037UL;
+            foreach(char character in "charge-disarm-v1|"+scale.placement)
+                hash=unchecked((hash^character)*1099511628211UL);
+            var random=new LayoutRandom(hash^unchecked((ulong)scale.seed));
+            // UnitDamager.setLevel: round(level * .25 * uniform(.3, 1)), clamped to 1–5.
+            return Math.Clamp((int)Math.Floor(scale.enemyLevel*.25*(.3+.7*random.Unit())+.5),1,5);
+        }
+
+        public static bool MeetsSkillRequirement(ActorState actor,string skill,int rank)
+            => actor.progression!=null && ProgressionCatalog.Original.SkillRank(actor.progression,skill)>=rank;
+
+        public static string DisarmRejection(HazardState hazard,ActorState actor,HazardDefinition profile,RoomLayout room=null)
+        {
+            if(hazard==null || profile.kind==Chime && (hazard.closed || hazard.occupied)) return "Ловушка больше недоступна.";
             if(actor==null || actor.down || !actor.connected || actor.health<=0) return "Действие недоступно: персонаж не может действовать.";
             if(actor.level!=hazard.level || !Visible(hazard,actor,profile)) return profile.title+": не видно.";
             if(Vector2.Distance(actor.Position,hazard.Position)>MineRules.DisarmRadius) return "Подойдите ближе: "+profile.title.ToLowerInvariant()+".";
+            if(room!=null && !MineRules.DisarmPathClear(room,actor,Bounds(hazard,profile))) return profile.title+": не видно.";
             return null;
+        }
+
+        // Only the transition from an empty area to at least one player makes a sound.
+        public static bool UpdateChime(HazardState hazard,HazardDefinition profile,System.Collections.Generic.IReadOnlyList<ActorState> players)
+        {
+            if(profile.kind!=Chime || hazard.closed)return false;
+            bool occupied=false;
+            for(int i=0;i<players.Count;i++)
+                if(Springs(hazard,players[i],profile)){occupied=true;break;}
+            if(hazard.occupied==occupied)return false;
+            hazard.occupied=occupied;
+            return true;
         }
 
         // Whether this actor springs the trap (UnitTrap.control → attKorp): a present, standing actor of the other side
@@ -89,7 +119,7 @@ namespace Remains.Domain
         {
             if(trap.closed || actor==null || actor.level!=trap.level || !ActorPresence.IsPresent(actor) || actor.down || actor.health<=0) return false;
             if(trap.side==MineRules.LevelSide?!actor.player:actor.player) return false;
-            if(ActorTypes.Get(actor.actorType).activateTrap<SpringsTraps) return false;
+            if(ProgressionCatalog.Original.TrapActivation(actor)<(profile.kind==Chime?1:SpringsTraps)) return false;
             var hull=Anatomy.Movement(actor);
             return Body(trap,profile).Overlaps(new Rect(actor.x-hull.width*.5f,actor.y,hull.width,hull.height));
         }
@@ -126,7 +156,7 @@ namespace Remains.Domain
         }
         // Whether an explosion reaches the hazard: its body within the blast weapon's range of the blast centre.
         public static bool InBlast(HazardState hazard,HazardDefinition profile,AttackEvent blast)=>
-            hazard.level==blast.level && BlastDistance(hazard,profile,blast)<=WeaponCatalog.Get(blast.weapon).range;
+            hazard.level==blast.level && BlastDistance(hazard,profile,blast)<=ExplosionRules.Radius(blast);
         // From the blast to the nearest point of the hazard's body.
         public static float BlastDistance(HazardState hazard,HazardDefinition profile,AttackEvent blast)
             =>Vector2.Distance(ClosestBlastPoint(hazard,profile,blast.End),blast.End);

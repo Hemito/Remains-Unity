@@ -30,15 +30,20 @@ namespace Remains.Networking
         }
 
         // After the death is stored: records the explosion, commits the world with both and sends the blast.
-        public void Detonate(AttackEvent blast)
+        public void Detonate(AttackEvent blast,bool projectile=false)
         {
             var world=session.ServerWorld;
             if(world==null || blast==null) throw new InvalidOperationException("Взрыв гибели вне мира хозяина: "+blast?.id);
             var hits=world.actors.Where(actor=>!actor.player && AttackScope.Includes(blast,actor) && HitGeometry.Contacts(actor,blast)).Select(actor=>actor.id).ToArray();
-            ExplosionRules.Record(world,blast,hits,true);Explosions++;
+            var explosion=ExplosionRules.Record(world,blast,hits,true);
+            var room=session.CurrentServerBlastRoom(blast.level);
+            if(projectile)
+                explosion.grenadeCover=GrenadeRules.CaptureCover(room,world,blast);
+            else Explosions++;
+            session.ApplyWallBlockBlast(blast,room,explosion.grenadeCover,projectile);
             session.CommitWorld();
             NetworkServer.SendToAll(AttackMessage.From(blast));
-            session.Hazards.Blast(blast);
+            session.Hazards.Blast(blast,explosion.grenadeCover);
         }
     }
 }

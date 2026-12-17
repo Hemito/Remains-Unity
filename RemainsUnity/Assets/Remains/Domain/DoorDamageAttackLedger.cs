@@ -11,6 +11,7 @@ namespace Remains.Domain
         {
             public string owner,actor,level,weapon;
             public int generation,lifecycle;
+            public bool strikeWallsResolved;
             public readonly HashSet<string> segments=new();
         }
         public const int MaximumAttacks=256,MaximumSegmentsPerAttack=256;
@@ -34,13 +35,38 @@ namespace Remains.Domain
             if(entry.owner!=source.owner || entry.actor!=source.id || entry.level!=source.level || entry.weapon!=attack.weapon ||
                 entry.generation!=source.generation || entry.lifecycle!=source.lifecycleSequence)
                 return "ID атаки повторно использован другой сущностью или эпохой.";
-            string segment=StateJson.ToJson(attack);
+            string segment=SegmentIdentity(attack);
             if(entry.segments.Contains(segment)) return null;
             if(entry.segments.Count>=MaximumSegmentsPerAttack) return "Превышено число принятых сегментов одной атаки.";
             entry.segments.Add(segment);return null;
         }
         public bool Contains(string worldId,ActorState source,AttackEvent attack)=>world==worldId && source!=null && attack!=null &&
             attacks.TryGetValue(attack.id,out var entry) && entry.owner==source.owner && entry.actor==source.id &&
-            entry.generation==source.generation && entry.lifecycle==source.lifecycleSequence && entry.segments.Contains(StateJson.ToJson(attack));
+            entry.generation==source.generation && entry.lifecycle==source.lifecycleSequence && entry.segments.Contains(SegmentIdentity(attack));
+
+        public bool BeginStrikeWallResolution(string attackId)
+        {
+            if(!attacks.TryGetValue(attackId,out var entry) || entry.weapon is not (PonyStrikeRules.Kick or PonyStrikeRules.Punch) || entry.strikeWallsResolved)
+                return false;
+            entry.strikeWallsResolved=true;
+            return true;
+        }
+
+        private static string SegmentIdentity(AttackEvent attack)
+        {
+            if(attack.weapon is not (PonyStrikeRules.Punch or PonyStrikeRules.Kick)) return StateJson.ToJson(attack);
+            // A predicted hoof contact and its host echo carry different combat bonuses.
+            // Keep the accepted geometry exact and calculate object damage from host state.
+            var segment=StateJson.Copy(attack);
+            segment.progressionDamageMultiplier=null;
+            segment.progressionFlatDamage=null;
+            segment.progressionArmorPiercing=null;
+            segment.disintegrationChance=null;
+            segment.projectileAccuracy=null;
+            segment.weaponImpact=null;
+            segment.criticalHit=null;
+            segment.sneakCriticalHit=false;
+            return StateJson.ToJson(segment);
+        }
     }
 }

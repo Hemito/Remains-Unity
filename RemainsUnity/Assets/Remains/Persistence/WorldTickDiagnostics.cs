@@ -53,6 +53,7 @@ namespace Remains.Persistence
             text.Append(", ").Append(list.name).Append(' ').Append(parts).Append(" частей ").Append(total/1024).Append(" КБ");
             if(largestKey!=null) text.Append(" (больше всех ").Append(largestKey).Append(' ').Append(largest/1024).Append(" КБ)");
             if(list.removed?.Length>0) text.Append(" удалено ").Append(list.removed.Length);
+            if(list.appended>0) text.Append(" добавлено ").Append(list.appended);
             if(list.order!=null) text.Append(" порядок ").Append(list.order.Length);
         }
         private static void AppendChangedFields(StringBuilder text,WorldTick tick,WorldState before)

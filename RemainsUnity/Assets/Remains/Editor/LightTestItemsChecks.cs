@@ -26,7 +26,7 @@ namespace Remains.Editor
                 Require(GrenadeArtwork.LoadPrefab(definition.id)!=null,"Нет префаба полёта: "+definition.id);
             }
             var menu=DebugItems.Build();
-            foreach(string id in new[]{LightTestItems.Ball,LightTestItems.Stick,LightTestItems.Flashlight})
+            foreach(string id in new[]{LightTestItems.Ball,LightTestItems.Stick,LightTestItems.Flashlight,LightTestItems.Penlight})
             {
                 Require(menu.Any(x=>x.id==id),"Нет тестового предмета в меню выдачи: "+id);
                 Require(ItemTextCatalog.Load().Contains(id),"Нет русского текста: "+id);
@@ -40,7 +40,7 @@ namespace Remains.Editor
             Require(filter.Includes(starterLight,InventoryCategory.Weapons) && !filter.Includes(starterLight,InventoryCategory.Items),"Фонарик не попал в раздел оружия.");
             var loot=new List<(string Id,int Count)>();
             LightToolLootRules.Generate("instr",()=>0,(id,count)=>loot.Add((id,count)));
-            Require(loot.Count==2 && loot[0]==(LightTestItems.Stick,1) && loot[1]==(LightTestItems.Ball,1),"Не выданы световые припасы из инструментального лута.");
+            Require(loot.Count==3 && loot[2]==(LightTestItems.Penlight,1) && loot[0]==(LightTestItems.Stick,1) && loot[1]==(LightTestItems.Ball,1),"Не выданы световые припасы из инструментального лута.");
             loot.Clear();LightToolLootRules.Generate("ammo",()=>.999,(id,count)=>loot.Add((id,count)));
             Require(loot.Count==0,"Световые припасы выдаются независимо от вероятности.");
             LightToolLootRules.Generate("empty",()=>throw new InvalidOperationException("Пустой контейнер не должен расходовать поток лута."),(id,count)=>loot.Add((id,count)));

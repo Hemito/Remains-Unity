@@ -34,7 +34,7 @@ namespace Remains.Editor
                 var saved=new SerializedObject(visual);
                 if(!saved.FindProperty("customDeadPresentation").boolValue)
                     throw new InvalidOperationException("Оформление тела радтаракана не соответствует исходному авторингу.");
-                visual.ConfigureDeadPresentation(saved.FindProperty("deadFlipY").boolValue,0,saved.FindProperty("deadTint").colorValue);
+                visual.ConfigureDeadPresentation(saved.FindProperty("deadFlipY").boolValue,0);
                 if(PrefabUtility.SaveAsPrefabAsset(root,path)==null) throw new InvalidOperationException("Не сохранено исправление опоры тела радтаракана.");
             }
             finally {PrefabUtility.UnloadPrefabContents(root);}
@@ -73,7 +73,7 @@ namespace Remains.Editor
             {
                 var renderer=root.AddComponent<SpriteRenderer>();renderer.sprite=atlas.Frames("idle")[0];renderer.sortingOrder=20;
                 var material=WorldArtworkMaterial.Create(atlas.Texture);AssetDatabase.CreateAsset(material,"Assets/Remains/Prefabs/Actors/radroach.mat");renderer.sharedMaterial=material;
-                var visual=root.AddComponent<AtlasActorVisual>();visual.SetRenderer(renderer);visual.ConfigureDeadPresentation(true,0,new Color(.55f,.55f,.55f,1));
+                var visual=root.AddComponent<AtlasActorVisual>();visual.SetRenderer(renderer);visual.ConfigureDeadPresentation(true,0);
                 type.SetPrefab(PrefabUtility.SaveAsPrefabAsset(root,"Assets/Remains/Prefabs/Actors/radroach.prefab").GetComponent<AtlasActorVisual>());
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}

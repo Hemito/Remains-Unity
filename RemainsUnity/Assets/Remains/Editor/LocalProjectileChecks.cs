@@ -13,7 +13,31 @@ namespace Remains.Editor
     {
         private const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
         public static void Run()
-        {CheckSpeedSelection();Check(false);Check(true);}
+        {CheckSpeedSelection();CheckPlasmaProgressionFlight();Check(false);Check(true);}
+
+        public static void CheckPlasmaProgressionFlight()
+        {
+            WeaponCatalog.Load();
+            const string weapon="weapon:plap:grade:0";
+            var definition=WeaponCatalog.Get(weapon);
+            var progress=new CharacterProgression {perks={["plasma"]=1}};
+            var catalog=ProgressionCatalog.Original;
+            float multiplier=catalog.ProjectileSpeedMultiplier(progress,weapon);
+            Require(Mathf.Approximately(multiplier,1.5f) &&
+                catalog.ProjectileSpeedMultiplier(progress,"energy")==1f,"Бонус скорости должен действовать только на оружие с меткой plasma.");
+            var shot=new AttackEvent {id="plasma-test",weapon=weapon,attacker="player",sourceOwner="owner",level="hub",endX=10};
+            ProjectileLaunch.PrepareOwnerLaunch(shot,definition,.5f,.5f,new UniformAngularShotDirectionRule(),1f,multiplier);
+            var flight=ProjectileLaunch.Create(shot,definition,multiplier);
+            flight.traveled=1f;
+            var restored=flight.Copy();
+            Require(restored.Path().Speed==shot.speed && restored.traveled==1f && restored.launch.End==shot.End,
+                "Сохранение потеряло скорость, путь или дальность плазмы.");
+            bool rejected=false;
+            try {ProjectileLaunch.Create(shot,definition);}
+            catch(ArgumentException) {rejected=true;}
+            Require(rejected,"Хост принял ускоренный снаряд без перка.");
+            Debug.Log("Плазма: PASS — применение бонуса, проверка запуска и сохранение полёта.");
+        }
         private static void CheckSpeedSelection()
         {
             foreach(var weapon in new[]{"npc-shot","pistol","energy"})

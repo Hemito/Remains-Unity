@@ -270,7 +270,7 @@ namespace Remains.Editor
             Require((entry.rawAssetPath!=null)==(entry.unityPayload!=null),"Неполная регистрация audio conversion: "+id);
             if(entry.unityPayload==null) return "Assets/Remains/Resources/"+entry.resource+extension;
             var converted=entry.unityPayload;
-            Require(converted.version==1 && extension==".mp3" && entry.rawAssetPath==ResearchPrefix+"SourceAudio/"+id+extension &&
+            Require(converted.version==1 && (extension==".mp3" || (id=="break_metal" && extension==".wav")) && entry.rawAssetPath==ResearchPrefix+"SourceAudio/"+id+extension &&
                 converted.path=="RemainsUnity/Assets/Remains/Resources/"+entry.resource+".wav" && ValidHash(converted.sha256) && converted.bytes>0 &&
                 converted.conversionManifest!=null && converted.conversionManifest.StartsWith(ResearchPrefix,StringComparison.Ordinal) &&
                 converted.conversionManifest.EndsWith(".json",StringComparison.Ordinal) && SafeRelative(converted.conversionManifest),
@@ -300,7 +300,7 @@ namespace Remains.Editor
                 byte[] pcm=ReadSoundPayload(Path.Combine(projectPath,assetPath),entry.unityPayload.sha256,entry.unityPayload.bytes,entry.id+" PCM");
                 ValidatePcmPayload(pcm,conversion.output,entry.id);
                 string stale=Path.Combine(projectPath,"Assets/Remains/Resources/"+entry.resource+Path.GetExtension(entry.sourceFile));
-                Require(!File.Exists(stale) && !File.Exists(stale+".meta"),"Исходный неимпортируемый MP3 остался в Unity Assets: id="+entry.id+", path="+stale);
+                Require(stale==Path.Combine(projectPath,assetPath) || (!File.Exists(stale) && !File.Exists(stale+".meta")),"Исходный неимпортируемый MP3 остался в Unity Assets: id="+entry.id+", path="+stale);
             }
         }
         internal static void ValidateConversion(SoundEntry entry,SoundConversion conversion)

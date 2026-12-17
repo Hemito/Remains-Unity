@@ -19,6 +19,8 @@ namespace Remains.Editor
         {
             WeaponCatalog.Load();ActorTypesLoad();
             CheckWick();
+            CheckCells();
+            CheckFlameSelection();
             CheckDropletPaths();
             CheckSurfaceAttachments();
             CheckFireLoopClip();
@@ -82,7 +84,83 @@ namespace Remains.Editor
             Require(!FireRules.Expire(world,_=>4) && FireRules.Expire(world,_=>3+FireRules.Duration(broke)+.01) && world.fires.Count==1 && world.fires[0]==lit,"догоревший огонь убирается");
             Debug.Log($"Огонь: PASS — оригинальные числа, порог разбивания, брызги бутылки {splash.Count} по ходу и до стены, граната во все стороны, повторяемость, горелка, вспышки, касание, хост и догорание.");
         }
-        private static void CheckDropletPaths()
+        public static void CheckFlameSelection()
+        {
+            var world=new WorldState();
+            var first=new ActorState {id="first",level="hub",x=300};
+            var second=new ActorState {id="second",level="hub",burnLevel="hub",burnUntil=3};
+            var absent=new ActorState {id="absent",player=true,connected=false,level="hub",burnLevel="hub",burnUntil=7};
+            var acid=new ActorState {id="acid",level="hub",acidPulses=1};
+            world.actors.AddRange(new[]{first,second,absent,acid});
+            var index=new ActorFrameIndex();
+            var output=new List<ActorState>();
+            void Compare(string level,double now,int visits)
+            {
+                int count=index.CollectFlames(level,now,output);
+                var expected=world.actors.Where(a=>a.level==level && a.burnLevel==level && a.burnUntil>now && ActorPresence.IsPresent(a));
+                Require(count==visits && output.SequenceEqual(expected),$"Свет актёров {level}: {count} вместо {visits}, t={now}");
+            }
+            for(int batch=0;batch<=2;batch++)
+            {
+                if(batch>0)for(int i=0;i<1000;i++)
+                {
+                    world.actors.Add(new ActorState {id="sleep"+world.actors.Count,level="hub",x=200});
+                    world.actors.Add(new ActorState {id="away"+world.actors.Count,level="factory:0",burnLevel="factory:0",burnUntil=8});
+                }
+                index.Reconcile(world);
+                Compare("hub",1,3);
+                first.burnLevel="hub";first.burnUntil=5;index.Observe(first);
+                Compare("hub",1,4);Compare("hub",3,4);
+                first.level="other";index.Observe(first);
+                Compare("hub",1,3);Compare("other",1,1);
+                first.level="hub";first.burnLevel=null;index.Observe(first);
+                Compare("other",1,0);
+            }
+            var updated=second.Copy();updated.burnLevel=null;
+            world.actors[1]=updated;index.Reconcile(world,new[]{"actors:second"});
+            Compare("hub",1,2);
+            world.actors.Remove(absent);index.Reconcile(world,new[]{"actors:absent"});
+            Compare("hub",1,1);
+            index.CollectBurning(output);
+            Require(output.Count==2001 && output.Contains(acid),"Потеряны продолжающиеся эффекты симуляции.");
+            Debug.Log("TD-36 свет актёров PASS: 0/1000/2000 спящих и столько же эффектов вне уровня, 4 кандидата, порядок, переход, истечение, снимок и удаление.");
+        }
+        private static void CheckCells()
+        {
+            var world=new WorldState();
+            var actor=new ActorState {id="p",level="a",player=true,connected=true,anatomy="pony",x=60};
+            var acid=new ActorState {id="acid",level="a",acidPulses=1,x=300};
+            var burn=new ActorState {id="burn",level="b",burnLevel="b",x=400};
+            var edge=new ActorState {id="edge",level="a",anatomy="pony",x=-24.1f};
+            var other=new ActorState {id="other",level="b",x=-24.1f};
+            world.actors.AddRange(new[]{actor,acid,burn,edge,other});
+            var index=new ActorFrameIndex();
+            var activity=new ActorActivity();
+            var candidates=new List<ActorState>();
+            var fire=new FireState {id="1",level="a"};
+            var second=new FireState {id="2",level="a"};
+            var patch=new FirePatch(new Vector2(-23.9f,0),.5f);
+            var areas=new[]{patch,patch};
+            for(int batch=0;batch<=2;batch++)
+            {
+                if(batch>0)for(int i=0;i<1000;i++)
+                    world.actors.Add(new ActorState {id="sleep"+world.actors.Count,level="a",x=200});
+                actor.x=60;
+                index.Reconcile(world);activity.Refresh(world,index.Players);index.Select(activity,null,default);
+                actor.x=-23.8f;
+                index.BeginFireContacts();
+                index.IncludeFireContacts(fire,areas);index.IncludeFireContacts(second,areas);
+                index.CollectFireContacts(candidates);
+                Require(index.FireVisited==2 && candidates.SequenceEqual(new[]{actor,acid,burn,edge}),"переход ячейки, порядок, удалённые эффекты или чужой уровень");
+                Require(index.NearbyFires(edge).SequenceEqual(new[]{fire,second}) && index.NearbyFires(acid).Count==0 &&
+                    FireRules.Touches(patch,edge) && FireRules.Touches(patch,actor),"контакт через границу или повтор источника");
+                index.BeginFireContacts();index.CollectFireContacts(candidates);
+                Require(index.NearbyFires(edge).Count==0 && candidates.SequenceEqual(new[]{acid,burn}),"погасший очаг остался в ячейке");
+            }
+            Debug.Log("TD-36 огонь PASS: 0/1000/2000 спящих, 2 посещения, смена ячейки и два продолжающихся эффекта.");
+        }
+
+        internal static void CheckDropletPaths()
         {
             foreach(string weapon in new[]{"item:molotov","item:fgren"})
             {
@@ -121,7 +199,7 @@ namespace Remains.Editor
             Debug.Log("Полёт горящих капель: PASS — Молотов и граната, план хоста, точный переход в очаг и восстановление.");
         }
 
-        private static void CheckSurfaceAttachments()
+        internal static void CheckSurfaceAttachments()
         {
             foreach(float origin in new[]{0f,395f})
             {

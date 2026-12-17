@@ -27,6 +27,8 @@ namespace Remains.Presentation
             CeilingFlame=Quaternion.Euler(0,0,180);
         private CoopSession session;private FireController fires;private GrenadeController grenades;private FireArtwork artwork;
         private readonly List<SpriteRenderer> flames=new();private int used;
+        private ActorFrameIndex actors;
+        private readonly List<ActorState> burning=new();
         private readonly List<FirePatch> activePatches=new();
         private readonly List<FireAudioPoint> audioPoints=new();
         private readonly Dictionary<string,SpriteRenderer> bottles=new(System.StringComparer.Ordinal);
@@ -38,8 +40,8 @@ namespace Remains.Presentation
         internal event Action<IReadOnlyList<FireAudioPoint>> AudioFrame;
         public FireLightSources Lights {get;}=new();
 
-        public void Initialize(CoopSession coop,FireController controller,GrenadeController flights)
-        {session=coop;fires=controller;grenades=flights;artwork=FireArtwork.Load();properties=new MaterialPropertyBlock();}
+        public void Initialize(CoopSession coop,FireController controller,GrenadeController flights,ActorFrameIndex index)
+        {actors=index??throw new ArgumentNullException(nameof(index));session=coop;fires=controller;grenades=flights;artwork=FireArtwork.Load();properties=new MaterialPropertyBlock();}
 
         private void LateUpdate()
         {
@@ -102,9 +104,12 @@ namespace Remains.Presentation
                         Lights.Bottle(flight.state.id,wick);
                         audioPoints.Add(new FireAudioPoint(flight.state.id,flight.state.level,wick,.4f));
                     }
-                foreach(var actor in world.actors)
-                    if(actor.level==viewer.level && actor.burnLevel==actor.level && actor.burnUntil>now && ActorPresence.IsPresent(actor))
-                    {Flame(actor.BodyPosition+Vector2.down*.3f,ActorScale,(float)now,actor.id.GetHashCode(),1);Lights.Actor(actor.id,actor.BodyPosition);}
+                actors.CollectFlames(viewer.level,now,burning);
+                foreach(var actor in burning)
+                {
+                    Flame(actor.BodyPosition+Vector2.down*.3f,ActorScale,(float)now,actor.id.GetHashCode(),1);
+                    Lights.Actor(actor.id,actor.BodyPosition);
+                }
             }
             Lights.End();
             AudioFrame?.Invoke(audioPoints);

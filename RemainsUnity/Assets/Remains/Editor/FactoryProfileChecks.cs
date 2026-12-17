@@ -19,7 +19,7 @@ namespace Remains.Editor
         }
         public static void Run()
         {
-            Numbers();Routes();Layouts();StoredVersions();
+            Numbers();Routes();Layouts();StoredVersions();CheckConnections();
             var catalog=FactoryProfileCatalog.Load();
             Choice(catalog);
             Populations(catalog);
@@ -41,6 +41,63 @@ namespace Remains.Editor
             Require(TravelRules.Rejection(actor,"factory:-1","factory:2",0,0)!=null,"между заводами нет прямого пути");
         }
         // Only the entry is fixed and a factory reaches for rooms it has not used (user 2026-11-06).
+        public static void CheckConnections()
+        {
+            foreach(string land in new[]{"plant",WorldFactories.Sewer,WorldFactories.Stable})
+            {
+                var templates=FactoryCatalogAsset.ForLand(land).Templates;
+                var rooms=templates.Values.ToArray();
+                var (width,depth)=WorldFactories.Dimensions(land);
+                int edges=0,mirrored=0,closed=0;
+                int Slot(Remains.RoomFormat.FactoryCell cell,int slot)
+                {
+                    if(cell.Mirror)
+                        slot=slot<6?slot+11:slot<11?16-slot:slot<17?slot-11:38-slot;
+                    return templates[cell.Template].Connectors[slot];
+                }
+                for(ulong seed=104;seed<116;seed++)
+                {
+                    var layout=Remains.RoomFormat.FactoryLayoutGenerator.Generate(rooms,land,seed,0,width,depth);
+                    var seams=layout.Seams.ToLookup(s=>(s.X,s.Y,s.Down));
+                    foreach(var cell in layout.Cells)
+                    foreach(bool down in new[]{true,false})
+                    {
+                        int x=cell.X+(down?0:1),y=cell.Y+(down?1:0);
+                        var actual=seams[(cell.X,cell.Y,down)].ToArray();
+                        if(x==width || y==depth)
+                        {
+                            Require(actual.Length==0,"Проход за край "+land);
+                            continue;
+                        }
+                        var next=layout.Cell(x,y);
+                        var allowed=new Dictionary<int,int>();
+                        for(int i=down?6:0;i<(down?11:6);i++)
+                        {
+                            int span=Math.Min(Slot(cell,i),Slot(next,i+11));
+                            if(span>=2)allowed.Add(i,span);
+                        }
+                        string context=$"{land} {seed} {cell.Template} ({cell.X},{cell.Y}) → {next.Template}";
+                        Require((allowed.Count==0)==(actual.Length==0) && actual.Length<=(down?1:3) &&
+                            actual.Select(s=>s.Slot).Distinct().Count()==actual.Length,"Число проходов "+context);
+                        foreach(var seam in actual)
+                            Require(allowed.TryGetValue(seam.Slot,out int span) && span==seam.Width,"Запрещённый стык "+context);
+                        edges++;
+                        if(cell.Mirror || next.Mirror)mirrored++;
+                        if(allowed.Count==0)closed++;
+                    }
+                }
+                Debug.Log($"Стыки {land}: пар {edges}, с зеркалом {mirrored}, без общих разъёмов {closed}.");
+            }
+            foreach(int count in new[]{1,21,23})
+            {
+                var broken=new Remains.RoomFormat.RoomFile {Template="invalid-connectors",Connectors=new int[count]};
+                try {Remains.RoomFormat.FactoryLayoutGenerator.Generate(new[]{broken},"plant",104,0,1,1);}
+                catch(FormatException error) when(error.Message.Contains(broken.Template)) {continue;}
+                throw new InvalidOperationException("Неверное число разъёмов позволило открыть проходы: "+count);
+            }
+            Debug.Log("Стыки PASS: проверены парные разъёмы, ширина, зеркала и повреждённые шаблоны.");
+        }
+
         private static void Layouts()
         {
             var rooms=new List<Remains.RoomFormat.RoomFile>(FactoryCatalogAsset.Load().Templates.Values);

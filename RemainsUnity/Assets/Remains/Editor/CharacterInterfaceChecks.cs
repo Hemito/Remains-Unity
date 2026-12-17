@@ -65,11 +65,11 @@ namespace Remains.Editor
                 view.HeadPrevious.onClick.Invoke();string selectedHead=panel.Preview.appearance.headStyleId;
                 view.HairPrevious.onClick.Invoke();view.EyePrevious.onClick.Invoke();view.SecondaryEnabled.isOn=true;
                 view.Colors[2].onClick.Invoke();view.Hex.text="BEEF12";view.Hex.onEndEdit.Invoke(view.Hex.text);
-                if(panel.Preview.appearance.hairStyle!=5 || panel.Preview.appearance.eyeStyle!=6 || panel.Preview.appearance.secondaryHair!=0xBEEF12 ||
+                if(panel.Preview.appearance.hairStyle!=RaiderHair.Last || panel.Preview.appearance.eyeStyle!=6 || panel.Preview.appearance.secondaryHair!=0xBEEF12 ||
                     selectedHead!=styles[(originalIndex+styles.Count-1)%styles.Count].id || panel.Preview.appearance.headStyleId!=selectedHead)
                     throw new InvalidOperationException("Настройки редактора не применились к превью.");
                 view.HeadNext.onClick.Invoke();
-                if(panel.Preview.appearance.hairStyle!=5 || panel.Preview.appearance.eyeStyle!=6 || panel.Preview.appearance.secondaryHair!=0xBEEF12)
+                if(panel.Preview.appearance.hairStyle!=RaiderHair.Last || panel.Preview.appearance.eyeStyle!=6 || panel.Preview.appearance.secondaryHair!=0xBEEF12)
                     throw new InvalidOperationException("Выбор головы заменил независимые настройки гривы, глаз или цветов.");
                 CheckHeadLayout(view);
                 view.SecondaryEnabled.isOn=false;

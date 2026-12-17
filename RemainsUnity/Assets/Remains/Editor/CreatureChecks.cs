@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Remains.Content;
 using Remains.Domain;
+using Remains.Gameplay;
 using Remains.Serialization;
 using UnityEditor;
 using UnityEngine;
@@ -71,7 +72,10 @@ namespace Remains.Editor
                 var spawned=creature.spawn.Create(new TrainingPlacement {id="check",type=creature.actorType,facing=1},"level");
                 Require(Mathf.Approximately(spawned.health,hp) && spawned.anatomy==creature.actorType,$"{creature.actorType}: здоровье {spawned.health} ≠ AllData {hp}");
                 Require(voices.TrySelect(creature.actorType,0,out _),"голос смерти "+creature.actorType);
-                Animates(creature.actorType,art);
+                if(type.behavior==NpcCreatureBehaviours.Nest)
+                    Require(!type.telekinesisMovable && !type.bodyInventory && type.naturalAttack.approachSpeed==0 && hp==300 && art.Clip("idle").count==1,"гнездо "+creature.actorType);
+                else if(type.behavior==NpcCreatureBehaviours.Vortex)CheckVortex(type,spawned);
+                else Animates(creature.actorType,art);
                 Require(type.attackSounds is {Length:>0} && type.attackSounds.All(key=>AudioClipSource.Load(key)!=null),"звуки касания "+creature.actorType);
                 Require(type.hitMaterial is "flesh" or "metal" or "slime",$"{creature.actorType}: материал попадания {type.hitMaterial}");
             }
@@ -84,31 +88,45 @@ namespace Remains.Editor
                 var room=FactoryContentSources.Require(world,"factory:0");
                 var root=room.GetComponent<FactoryLevelRoot>();
                 // A danger-chosen object (raiders) is placed only when its chosen variant and weapon are connected.
-                bool Placed(string objectId,double danger,string localId)=>catalog.TryObject(objectId,out var rule) &&
+                bool Placed(string objectId,double danger,string localId,bool generated=false)=>(objectId=="ebloat" || !FactoryCreatureAdapter.TrialOnly(objectId,generated)) && catalog.TryObject(objectId,out var rule) &&
                     (string.IsNullOrEmpty(rule.variantRule) || CreatureCatalog.ChooseVariant(rule,danger,FactoryRandomEncounters.VariantRandom(root,localId),out _)!=null);
-                int explicitCount=root.Objects.Count(o=>o.Source.Type.StartsWith("remains:obj:",StringComparison.Ordinal) && o.Source.Params.Count==0 && o.Source.Items.Count==0 && o.Source.Links.Count==0 && o.Source.Extra==null &&
+                var buried=root.Objects.Where(o=>o.Source.Type=="remains:obj:zombie" && o.Source.Params.Count==1 &&
+                    o.Source.Params.TryGetValue("dig",out var depth) && depth=="1").Select(o=>o.Id).ToHashSet();
+                var facing=root.Objects.Where(o=>o.Source.Params.Count==1 && o.Source.Params.ContainsKey("turn") &&
+                    o.Source.Type.StartsWith("remains:obj:",StringComparison.Ordinal) && catalog.TryObject(o.Source.Type.Substring("remains:obj:".Length),out _))
+                    .Select(o=>o.Id).ToHashSet();
+                int explicitCount=buried.Count+facing.Count+root.Objects.Count(o=>o.Source.Type.StartsWith("remains:obj:",StringComparison.Ordinal) && o.Source.Params.Count==0 && o.Source.Items.Count==0 && o.Source.Links.Count==0 && o.Source.Extra==null &&
                     Placed(o.Source.Type.Substring("remains:obj:".Length),o.Room.Cell.Y/2.0,$"{o.Room.Cell.X},{o.Room.Cell.Y}:{o.Source.Id}"));
                 // Random room enemies (v5) of the connected creatures, as the plan places them.
-                var random=new System.Collections.Generic.HashSet<string>(FactoryRandomEncounters.Plan(root).Where(e=>(!e.Hidden || e.Unit=="zombie") && Placed(e.Unit,e.Danger,e.LocalId))
+                var random=new System.Collections.Generic.HashSet<string>(FactoryRandomEncounters.Plan(root).Where(e=>(!e.Hidden || e.Unit=="zombie") && (e.Unit=="slmine" || Placed(e.Unit,e.Danger,e.LocalId,true)))
                     .Select(e=>"factory:0:"+e.LocalId),StringComparer.Ordinal);
                 int expected=explicitCount+random.Count;
+
                 var batch=RoomContentBatch.Read(room,"factory:0");
                 Require(batch.npcs!=null && batch.npcs.actors.Length==expected && expected>0,$"на заводе {batch.npcs?.actors.Length} существ из {expected}");
                 Require(RoomContentInstaller.Apply(world,batch),"первая установка");
                 int installed=world.actors.Count(a=>catalog.Creatures.Any(c=>c.actorType==a.actorType));
                 Require(installed==expected && !RoomContentInstaller.Apply(world,batch),"повторная установка");
                 // A world that installed an earlier placement version gets only what it lacks.
-                bool V6(ActorState a)=>ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.Raider;
+                bool V19(ActorState a)=>a.actorType=="raider3-unarmed" || a.actorType.StartsWith("raider6-",StringComparison.Ordinal) ||
+                    a.actorType.StartsWith("raider8-",StringComparison.Ordinal) || a.actorType.StartsWith("raider9-",StringComparison.Ordinal);
+                bool V6(ActorState a)=>ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.Raider && !V19(a);
                 bool V5(ActorState a)=>random.Contains(a.id) || V6(a);
                 bool V3(ActorState a)=>!V5(a) && (a.actorType=="bloodwing" || a.actorType=="slime" || a.actorType.StartsWith("bloat",StringComparison.Ordinal));
                 bool V2(ActorState a)=>!V5(a) && a.actorType.StartsWith("scorp",StringComparison.Ordinal);
+                bool V15(ActorState a)=>a.actorType.StartsWith("protect-",StringComparison.Ordinal) ||
+                    a.actorType.StartsWith("protect1-",StringComparison.Ordinal) || a.actorType.StartsWith("eqd-",StringComparison.Ordinal);
+                bool V17(ActorState a)=>a.actorType.StartsWith("sentinel-",StringComparison.Ordinal);
+                bool V16(ActorState a)=>a.actorType.StartsWith("gutsy-",StringComparison.Ordinal);
                 void Upgrade(string patch,Func<ActorState,bool> missing,string what)
                 {
                     var older=StateJson.Copy(world);
-                    int lacking=older.actors.RemoveAll(a=>missing(a));
-                    older.contentPatches.Remove("factory:0:"+FactoryCreatureAdapter.Patch);older.contentPatches.Add("factory:0:"+patch);
+                    bool Missing(ActorState a)=>ConcealedSlime.Stationary(a) || facing.Contains(a.id) || a.actorType=="vortex" || buried.Contains(a.id) || missing(a) || a.actorType=="ebloat" || ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.Ant || V19(a) || V17(a) ||
+                        (patch!="base:factory-generated:creatures-v16" && (V16(a) || patch!="base:factory-generated:creatures-v15" && V15(a)));
+                    int lacking=older.actors.RemoveAll(Missing);
+                    older.contentPatches.Remove(batch.npcs.patch);older.contentPatches.Add("factory:0:"+patch);
                     int kept=older.actors.Count;
-                    Require(lacking>0 && RoomContentInstaller.Apply(older,batch) && older.actors.Count==kept+lacking && older.actors.Count(a=>missing(a))==lacking,what);
+                    Require(lacking>0 && RoomContentInstaller.Apply(older,batch) && older.actors.Count==kept+lacking && older.actors.Count(Missing)==lacking,what);
                 }
                 bool V4(ActorState a)=>!V5(a) && a.actorType.StartsWith("turret",StringComparison.Ordinal);
                 Require(random.Count>0 && random.All(id=>world.actors.Any(a=>a.id==id)),"случайные враги комнат установлены");
@@ -116,7 +134,7 @@ namespace Remains.Editor
                 bool V8(ActorState a)=>ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.SpriteBot;
                 bool V9(ActorState a)=>ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.SpiderMine;
                 bool V10(ActorState a)=>ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.Roller;
-                bool V11(ActorState a)=>ActorTypes.Get(a.actorType).behavior==NpcCreatureBehaviours.Robobrain;
+                bool V11(ActorState a)=>a.actorType.StartsWith("robobrain-",StringComparison.Ordinal);
                 Require(world.actors.Any(V6),"рейдеры завода установлены");
                 Require(world.actors.Any(V7),"рукопашные рейдеры завода установлены");
                 Require(world.actors.Any(V8) && world.actors.Any(a=>V8(a) && random.Contains(a.id)) && world.actors.Any(a=>V8(a) && !random.Contains(a.id)),
@@ -133,6 +151,9 @@ namespace Remains.Editor
                     $"зомби завода установлены: разные варианты, часть закопана ({zombies.Count(ActorPresence.Hidden)} из {zombies.Length})");
                 Debug.Log($"Зомби seed104: {zombies.Length} ({string.Join(", ",zombies.GroupBy(a=>a.actorType).OrderBy(g=>g.Key).Select(g=>$"{g.Key} {g.Count()}"))}), закопано {zombies.Count(ActorPresence.Hidden)}.");
                 bool Robots(ActorState a)=>V8(a) || V9(a) || V10(a) || V11(a) || V12(a);
+                if(world.actors.Any(V17))Upgrade("base:factory-generated:creatures-v16",V17,"переход v16 → v17 добавляет Стражей");
+                Upgrade("base:factory-generated:creatures-v15",V16,"переход v15 → v16 добавляет Храбрецов");
+                Upgrade("base:factory-generated:creatures-v12",V15,"переход v12 → v15 добавляет наземных роботов");
                 Upgrade("base:factory-generated:creatures-v11",V12,"переход v11 → v12 добавляет только зомби");
                 Upgrade("base:factory-generated:creatures-v10",a=>V11(a) || V12(a),"переход v10 → v12 добавляет только робомозгов и зомби");
                 Upgrade("base:factory-generated:creatures-v9",a=>V10(a) || V11(a),"переход v9 → v11 добавляет только роллеров и робомозгов");
@@ -148,6 +169,7 @@ namespace Remains.Editor
                 int clinging=world.actors.Count(a=>V9(a) && SpiderMineCling(StateJson.Copy(a),layout)!=NpcCreatureState.NoCling);
                 Debug.Log($"Мины-пауки seed104: {world.actors.Count(V9)}, из них на потолке или стене {clinging}.");
                 CheckLevelWithoutLaterVersion(batch.npcs);
+                SlimeDiscovery();
                 Behaviours(world,room.CreateLayout(false));
                 string saved=StateJson.ToJson(world);
                 Require(StateJson.ToJson(StateJson.FromJson<WorldState>(saved))==saved,"сохранение мира с существами");
@@ -162,6 +184,46 @@ namespace Remains.Editor
             }
             finally {FactoryContentSources.Clear();}
         }
+        private static void CheckVortex(ActorTypeDefinition type,ActorState initial)
+        {
+            Require(initial.health==15 && type.hitProtection==3 && !type.bodyInventory && type.perception.hearingDistance==0 &&
+                Mathf.Approximately(type.motion.runSpeed,7.2f) && NpcCreatureBehaviours.Flies(type.behavior),"Вертушка: определение");
+            var room=new RoomLayout {left=-30,right=30,bottom=-30,top=30,platforms=new[]{new RoomSurface {x=6,y=-10,width=1,height=20}}};
+            RoomSurfaces.Prepare(room);
+            foreach(int hz in new[]{30,60,144})
+            {
+                var brain=new NpcCreatureController();
+                var actor=StateJson.Copy(initial);
+                actor.Position=Vector2.zero;
+                bool bounced=false;
+                for(int i=0;i<2*hz;i++)
+                {
+                    if(i==hz)actor=StateJson.Copy(actor);
+                    brain.Step(actor,type,null,new Vector2(12,1),room,null,1f/hz);
+                    Require(actor.x<6,"Вертушка прошла через стену");
+                    if(actor.vx<0){bounced=true;break;}
+                }
+                Require(bounced && actor.y>0,"Вертушка не достигла стены, Гц "+hz);
+                brain.Step(actor,type,null,null,room,null,1f/hz);
+                Require(actor.creature.mode==NpcCreatureController.Calm,"Вертушка не вернулась к патрулю");
+            }
+            Debug.Log("Vortex motion PASS");
+        }
+        public static void CheckCorpseLightingBatch()
+        {
+            try
+            {
+                Anatomy.Load();WeaponCatalog.Load();
+                var creatures=CreatureCatalog.Load().Creatures;
+                Require(creatures.Count>0,"каталог пуст");
+                CheckCorpseFrameBounds();
+                foreach(var creature in creatures)CheckCorpsePresentation(creature,ActorTypes.Get(creature.actorType));
+                Debug.Log($"Освещение и опора тел PASS: {creatures.Count}.");
+                EditorApplication.Exit(0);
+            }
+            catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);}
+        }
+
         private static void CheckCorpseFrameBounds()
         {
             var pixels=new Color32[8*10];
@@ -197,6 +259,7 @@ namespace Remains.Editor
                 var expected=visual.Rolls?actor.Position+centre-(Vector2)(visual.transform.rotation*centre):actor.Position;
                 Require(Vector2.Distance(visual.transform.position,expected)<.00001f,"опора трупа сдвинула живое существо "+actor.actorType);
                 var view=visual.GetComponent<SpriteRenderer>();
+                var liveTint=view.color;
                 var frames=atlas.Frames("down");var bounds=atlas.OpaqueVerticalBounds("down");
                 var clip=atlas.CreateDefinition().clips.Single(c=>c.pose=="down");
                 actor.down=true;actor.health=0;actor.pose="down";
@@ -204,6 +267,7 @@ namespace Remains.Editor
                 for(int frame=0;frame<clip.count;frame++)
                 {
                     actor.facing=facing;actor.poseTime=(frame+.01f)/clip.framesPerSecond;visual.Draw();
+                    Require(view.color==liveTint,$"Изменён цвет тела: {actor.actorType}, кадр {frame}, направление {facing}.");
                     int drawn=Array.IndexOf(frames,view.sprite);
                     Require(drawn>=0,"труп рисует неизвестный кадр "+actor.actorType);
                     float bottom=view.flipY?-bounds[drawn].y:bounds[drawn].x;
@@ -222,7 +286,7 @@ namespace Remains.Editor
         {
             string id=creature.actorType;
             bool levitated=type.raider?.attacker==RaiderAttacker.Levitated;
-            Require(type.combatAi && type.hasWeapon && type.atlasWeaponSocket!=levitated && type.naturalAttack==null && type.presentation=="atlas" && type.bodyInventory && type.raider!=null,
+            Require(type.combatAi && type.atlasWeaponSocket==type.raider?.weaponInTeeth && type.naturalAttack==null && type.presentation=="atlas" && type.bodyInventory && type.raider!=null,
                 $"{id}: рейдер — боевой ИИ с оружием (в зубах — на точке атласа, телекинезом — перед телом) и настройками рейдера");
             type.raider.Validate(id);type.perception.Validate();
             var art=AtlasAnimationData.Get(type.artwork);
@@ -232,8 +296,20 @@ namespace Remains.Editor
             Require(Anatomy.Movement(new ActorState {anatomy=id}).width>0,"анатомия "+id);
             var unit=System.Xml.Linq.XElement.Parse(exported.Require("unit:"+creature.sourceId).rawXml);
             float hp=float.Parse((string)unit.Element("comb").Attribute("hp"),System.Globalization.CultureInfo.InvariantCulture);
+            Require(type.raider.weaponInTeeth==(type.hasWeapon && (int?)unit.Element("comb").Attribute("krep")!=0),$"{id}: неверное крепление");
             var spawned=creature.spawn.Create(new TrainingPlacement {id="check",type=id,facing=1},"level");
             var items=creature.spawn.ReadInventory().Generate("check-world",spawned.id);
+            if(!type.hasWeapon)
+            {
+                spawned.inventory.AddRange(items);
+                bool valid=id=="raider3-unarmed"?type.raider.attacker==RaiderAttacker.Teeth:
+                    type.raider.attacker==RaiderAttacker.Thrower && GrenadeItems.Next(spawned)?.definition==
+                        (id.EndsWith("-grenade",StringComparison.Ordinal)?"grenade":"item:"+id.Split('-')[1]);
+                Require(valid && string.IsNullOrEmpty(spawned.weapon) && type.raider.bodyHit!=null &&
+                    Mathf.Approximately(spawned.health,hp) && voices.TrySelect(id,0,out _),"Рейдер без экипировки "+id);
+                Animates(id,art,creature.sourceId);
+                return;
+            }
             var weapon=WeaponCatalog.Get(spawned.weapon);
             var gun=items.Single(i=>i.definition==spawned.weapon);
             Require(Mathf.Approximately(spawned.health,hp) && spawned.anatomy==id && gun.weaponState?.rounds==weapon.magazineSize &&
@@ -363,7 +439,12 @@ namespace Remains.Editor
         // A seed whose factory has no spritebot keeps the level at v7: no update step is empty; only the first creatures: no update.
         private static void CheckLevelWithoutLaterVersion(NpcLayout installed)
         {
-            Require(FactoryCreatureAdapter.Generated(installed) && installed.patch==installed.level+":"+FactoryCreatureAdapter.Patch,"seed104 — на последней версии расстановки");
+            bool concealed=installed.actors.Any(ConcealedSlime.Stationary);
+            bool vortex=installed.actors.Any(a=>a.actorType=="vortex");
+            Require(FactoryCreatureAdapter.Generated(installed) &&
+                installed.patch==installed.level+":base:factory-generated:creatures-v"+(concealed?28:27) &&
+                installed.expansion.previousPatch==installed.level+":base:factory-generated:creatures-v"+(concealed?27:vortex?26:25) &&
+                !installed.actors.Any(a=>a.actorType is "zombie5" or "zombie6"),"seed104 — переход к v28 и варианты биома 0");
             var (patch,expansion)=FactoryCreatureAdapter.Versions(new System.Collections.Generic.Dictionary<string,System.Collections.Generic.List<string>>
                 {{"rat",new() {"a"}},{"raider1",new() {"b"}}});
             Require(patch=="base:factory-generated:creatures-v7" && expansion.previousPatch=="base:factory-generated:creatures-v1" &&
@@ -532,6 +613,23 @@ namespace Remains.Editor
             var room=new RoomLayout {id="zombie-check",left=-30,right=30,bottom=-1,top=30,ladders=Array.Empty<RoomLadder>(),
                 platforms=new[]{new RoomSurface {x=-30,y=-1,width=60,height=1}}};
             RoomSurfaces.Prepare(room);
+            if(id=="zombie0")
+            {
+                var seeker=StateJson.Copy(spawned);seeker.id="seeker";seeker.level="l";seeker.x=seeker.y=0;seeker.facing=-1;
+                seeker.creature=new NpcCreatureState {mode=ZombieBrain.BuriedMode};
+                var bait=new ActorState {id="bait",player=true,connected=true,level="l",health=100,actorType="pony",anatomy="pony"};
+                var search=new Remains.Gameplay.NpcRaiderController(MovementSettings.Load(),new System.Random(7));
+                var frames=new System.Collections.Generic.HashSet<int>();
+                for(int tick=0;tick<840 && frames.Count<4;tick++)
+                {
+                    bait.x=seeker.x-9;
+                    search.Step(seeker,type,bait,tick<92,room,1f/60);
+                    ActorPose.Advance(seeker,1f/60);
+                    if(seeker.pose=="trot" && Mathf.Abs(seeker.vx)>.1f)
+                        frames.Add(art.Clip("trot").FrameIndex(seeker.poseTime,false));
+                }
+                Require(frames.Count>=4,"zombie0: при поиске цели рысь не меняет кадры");
+            }
             var zombie=StateJson.Copy(spawned);zombie.id="z";zombie.level="l";zombie.x=0;zombie.y=0;zombie.facing=-1;zombie.creature=new NpcCreatureState {mode=ZombieBrain.BuriedMode};
             var target=new ActorState {id="p",player=true,connected=true,level="l",x=-20,y=0,health=100,actorType="pony",anatomy="pony"};
             var raiders=new Remains.Gameplay.NpcRaiderController(MovementSettings.Load(),new System.Random(7));float dt=1f/30;
@@ -560,38 +658,62 @@ namespace Remains.Editor
         // back, runs only while searching and fires in bursts of aiAttackOch.
         private static void Robobrain(CreatureEntry creature,ActorTypeDefinition type,ExportedContentCatalog exported,ActorDeathAudioCatalog voices)
         {
-            string id=creature.actorType;var s=type.raider;
+            string id=creature.actorType;var s=type.raider;bool original=creature.sourceId=="robobrain",eqd=creature.sourceId=="eqd",hover=creature.sourceId=="gutsy",guard=creature.sourceId=="sentinel";
             Require(type.combatAi && type.hasWeapon && type.atlasWeaponSocket && type.naturalAttack==null && type.presentation=="atlas" && type.bodyInventory &&
-                type.hitMaterial=="metal" && s!=null && s.robot && s.attacker==RaiderAttacker.Ranged && s.jumpSpeed==0 && !s.climbsLadders && s.burstFrames==100 &&
+                type.hitMaterial=="metal" && s!=null && s.robot && s.attacker==RaiderAttacker.Ranged && (original?s.jumpSpeed==0:s.jumpSpeed>0) && !s.climbsLadders && s.burstFrames==100 &&
                 Mathf.Approximately(s.holdDistance,20) && NpcCreatureBehaviours.UsesRaiderBrain(type.behavior) && !NpcCreatureBehaviours.IsFamily(type.behavior),
-                $"{id}: робомозг — ИИ робота (стрелок, без прыжка и лестниц, очередь 100 кадров, стойка в 20 м)");
+                $"{id}: ИИ робота (стрелок, без лестниц, очередь 100 кадров, стойка в 20 м)");
             s.Validate(id);type.perception.Validate();
             var unit=System.Xml.Linq.XElement.Parse(exported.Require("unit:"+creature.sourceId).rawXml);
             float Num(string element,string name)=>float.Parse((string)unit.Element(element).Attribute(name),System.Globalization.CultureInfo.InvariantCulture);
-            Require(Mathf.Approximately(s.walkSpeed,Num("move","speed")*.6f) && Mathf.Approximately(s.RunSpeed,s.walkSpeed*2),$"{id}: шаг {s.walkSpeed} не по AllData");
+            Require(Mathf.Approximately(s.walkSpeed,Num("move","speed")*.6f) && Mathf.Approximately(s.RunSpeed,s.walkSpeed*(original || hover || guard?2:eqd?2.5f:3)) && (original || Mathf.Approximately(s.jumpSpeed,Num("move","jump")*.6f*(hover?.25f:1))) && s.hoverDescent==hover,$"{id}: шаг {s.walkSpeed} не по AllData");
             var art=AtlasAnimationData.Get(type.artwork);
             foreach(string pose in new[]{"idle","walk","run","jump","down"})
                 Require(art.Clip(pose).count>0 && art.Clip(pose).weaponSockets?.Length==art.Clip(pose).count,$"{id}: поза {pose} с точкой оружия на каждом кадре");
-            Require(art.Clip("walk").count==20 && art.Clip("down").count==10 && !art.Clip("down").loop,$"{id}: шаг 20 кадров, гибель 10");
+            Require(art.Clip("walk").count==(guard?1:original?20:hover?40:24) && art.Clip("down").count==(guard?1:original?10:eqd || hover?20:16) && !art.Clip("down").loop,$"{id}: кадры шага и гибели");
             var spawned=creature.spawn.Create(new TrainingPlacement {id="check",type=id,facing=1},"level");
             var items=creature.spawn.ReadInventory().Generate("check-world",spawned.id);
             var gun=items.Single(i=>i.definition==spawned.weapon);var weapon=WeaponCatalog.Get(spawned.weapon);
-            Require(Mathf.Approximately(spawned.health,Num("comb","hp")) && (weapon.id=="weapon:robolaser:grade:0" || weapon.id=="weapon:robospark:grade:0") &&
+            Require(Mathf.Approximately(spawned.health,Num("comb","hp")) && unit.Elements("w").Any(w=>weapon.id=="weapon:"+(string)w.Attribute("id")+":grade:0") &&
                 !weapon.UsesMagazine && gun.weaponState!=null && WeaponRigs.Get(weapon.id).HasMuzzle && Remains.Presentation.ShotArtwork.TryGet(weapon.id,out _),
                 $"{id}: здоровье AllData, ствол {weapon.id} без магазина, с дулом и снарядом");
             var table=creature.spawn.ReadInventory();
-            Require(table.entries.Length==5 && new[]{"item:scrap","item:frag","item:batt","item:metal_comp"}.All(d=>table.entries.Any(e=>e.definition==d)),
-                $"{id}: в теле ствол и добыча LootGen robobrain");
-            Require(voices.TrySelect(id,0,out _),"голос смерти "+id);
+            Require(table.entries.Length==(eqd || hover || guard?6:5) && (guard?new[]{"item:scrap","item:frag","item:p5","item:crystal","item:rocket"}:hover?new[]{"item:scrap","item:frag","item:battle_comp","item:fuel","item:energ"}:eqd?new[]{"item:scrap","item:frag","item:magus_comp","item:energ","item:data"}:new[]{"item:scrap","item:frag","item:batt","item:metal_comp"}).All(d=>table.entries.Any(e=>e.definition==d)),
+                $"{id}: в теле ствол и добыча LootGen");
+            if(!eqd)Require(voices.TrySelect(id,0,out _),"голос смерти "+id);
             var actor=new ActorState {id="b",actorType=id,anatomy=id,level="l",x=0,y=0,facing=1,health=spawned.health,weapon=weapon.id};
             gun.id="gun";actor.inventory.Add(gun);actor.weaponInventoryVersion=1;actor.equippedWeaponItem="gun";
             var mount=AtlasWeaponSockets.Anchor(actor);
-            Require(Mathf.Abs(mount.x)<.05f && Mathf.Abs(mount.y-.8f)<.05f,$"{id}: точка ствола {mount} на 40 px над опорой");
+            Require(Mathf.Abs(mount.x-(hover?.72f:0))<.05f && Mathf.Abs(mount.y-(guard?1.8f:hover?.52f:.8f))<.05f,$"{id}: неверная точка крепления {mount}");
 
             // UnitAIRobot.control: a target in sight 8 m away.
             var room=new RoomLayout {id="robobrain-check",left=-30,right=30,bottom=-1,top=30,ladders=Array.Empty<RoomLadder>(),
                 platforms=new[]{new RoomSurface {x=-30,y=-1,width=60,height=1}}};
             RoomSurfaces.Prepare(room);
+            if(hover)
+            {
+                var covered=new RoomLayout {id="hover-ceiling",left=-30,right=30,bottom=-1,top=30,ladders=Array.Empty<RoomLadder>(),
+                    platforms=new[]{new RoomSurface {x=-30,y=-1,width=60,height=1},new RoomSurface {x=-30,y=4,width=60,height=1}}};
+                RoomSurfaces.Prepare(covered);
+                foreach(var testRoom in new[]{room,covered})
+                foreach(int hz in new[]{30,60,144})
+                {
+                    var pilot=StateJson.Copy(actor);
+                    pilot.perception.hasKnownPosition=true;
+                    pilot.perception.knownY=8;
+                    var controller=new Remains.Gameplay.NpcRaiderController(MovementSettings.Load(),new System.Random(4));
+                    float peak=0;
+                    for(int i=0;i<6*hz;i++)
+                    {
+                        controller.Step(pilot,type,null,false,testRoom,1f/hz);
+                        peak=Mathf.Max(peak,pilot.y);
+                    }
+                    Debug.Log($"Парение {id}, {testRoom.id}, {hz} Гц, высота {peak:F2}");
+                    if(testRoom==covered)
+                        Require(peak>0 && peak+Anatomy.Movement(pilot).height<=4.001f,$"{id}: потолок 4 м, пик {peak} при {hz} Гц");
+                    else Require(peak>7 && peak<9,$"{id}: подъём к точке поиска на 8 м, пик {peak} при {hz} Гц");
+                }
+            }
             var mind=new RaiderMind();var random=new System.Random(4);
             var senses=new RaiderSenses(true,new Vector2(8,.7f),true,new Vector2(8,.7f));
             var states=new System.Collections.Generic.HashSet<RaiderState>();int shots=0,attackFrames=0;
@@ -662,27 +784,128 @@ namespace Remains.Editor
 
         // A few seconds of each family on the real factory geometry with a target nearby: no NaN, never inside walls,
         // flyers move and change pose, a crawling slime stays on its floor.
+        private static void SlimeDiscovery()
+        {
+            var room=new RoomLayout {id="slime-hide",left=-10,right=10,bottom=-1,top=10,
+                ladders=Array.Empty<RoomLadder>(),platforms=new[]{new RoomSurface{x=1,y=0,width=1,height=4}}};
+            RoomSurfaces.Prepare(room);
+            var actor=new ActorState {id="s",level=room.id,actorType="slime",anatomy="slime",health=100,facing=1};
+            ConcealedSlime.Initialize(actor);
+            var player=new ActorState {id="p",level=room.id,actorType="pony",anatomy="pony",x=3,player=true,connected=true,health=100};
+            var players=new[]{player};
+            var prefab=AssetDatabase.LoadAssetAtPath<Remains.Presentation.AtlasActorVisual>("Assets/Remains/Prefabs/Actors/Creatures/slime.prefab");
+            var visual=UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var scale=visual.transform.localScale;
+                visual.Bind(actor);
+                var view=visual.GetComponent<SpriteRenderer>();
+                Require(!view.enabled && actor.health==1 && !ConcealedSlime.Step(actor,room,players,.34f),"Слизь видна через стену.");
+                player.x=-3;player.connected=false;
+                Require(!ConcealedSlime.Step(actor,room,players,.34f),"Отключённый игрок обнаружил слизь.");
+                player.connected=true;player.level="hub";
+                Require(!ConcealedSlime.Step(actor,room,players,.34f),"Слизь обнаружена из хаба.");
+                player.level=room.id;player.facing=-1;
+                Require(!ConcealedSlime.Step(actor,room,players,.34f),"Слизь обнаружена за спиной издалека.");
+                player.facing=1;
+                Require(!ConcealedSlime.Step(actor,room,players,.05f),"Обнаружение до следующей проверки.");
+                Require(ConcealedSlime.Step(actor,room,players,.34f) && !ConcealedSlime.Step(actor,room,players,.34f),"Повторное обнаружение слизи.");
+                actor=StateJson.Copy(actor);
+                visual.Bind(actor);
+                var sprite=view.sprite;
+                actor.poseTime=.8f;visual.Draw();
+                Require(view.enabled && sprite!=null && view.sprite==sprite && visual.transform.localScale.y==scale.y*.5f &&
+                    ActorHoldRules.Rejection(new WorldState(),player,actor)!=null,"Кадр или захват обнаруженной слизи.");
+                var controller=new NpcCreatureController();
+                var ground=new MovementController(room,MovementSettings.Load());
+                Require(!controller.Step(actor,ActorTypes.Get("slime"),player,player.Position,room,ground,.1f) &&
+                    actor.Position==Vector2.zero && actor.creature.mode==ConcealedSlime.Revealed,"Слизь уползла после загрузки.");
+                var other=StateJson.Copy(player);other.id="other";other.x=-2.5f;
+                var blocked=StateJson.Copy(player);blocked.id="blocked";blocked.x=2.5f;
+                var world=new WorldState();world.actors.AddRange(new[]{actor,player,other,blocked});
+                var contacts=new System.Collections.Generic.List<AttackEvent>();
+                Require(!ConcealedSlime.TryActivate(actor,room,players,.2f,contacts.Add),"Слизь сработала издалека.");
+                player.x=-1;
+                Require(ConcealedSlime.TryActivate(actor,room,new[]{other,blocked,player},.2f,contacts.Add) &&
+                    contacts.Count==2 && contacts.Select(c=>c.naturalAttackTarget).ToHashSet().SetEquals(new[]{player.id,other.id}) &&
+                    contacts[0].id!=contacts[1].id,"Контакты слизи для пары игроков и соседа за стеной.");
+                var receiver=new DamageReceiver(new FixedDamage());
+                foreach(var contact in contacts)
+                {
+                    var copy=Remains.Networking.AttackMessage.From(contact).Read();
+                    NpcNaturalAttack.ValidateEvent(copy,actor);
+                    Require(NpcNaturalAttack.Contacts(world,copy,room).Count==1,"Потерян контакт слизи после передачи.");
+                    var target=world.Find(copy.naturalAttackTarget);
+                    float hp=target.health;
+                    Require(receiver.Apply(target,copy,true) && target.health<hp && !receiver.Apply(target,copy,true),
+                        "Контакт слизи не снял здоровье или применился дважды: "+target.id);
+                    target.x=3;
+                    Require(NpcNaturalAttack.Contacts(world,copy,room).Count==0,"Контакт сквозь стену.");
+                }
+                player.x=-1;
+                Require(blocked.health==100 && receiver.SelfDestruct(actor,"slime-end:s:0") && actor.down &&
+                    !ConcealedSlime.TryActivate(StateJson.Copy(actor),room,players,.2f,contacts.Add),"Повторное срабатывание слизи.");
+                actor.creature=null;actor.down=false;visual.Bind(actor);
+                Require(visual.transform.localScale==scale,"Масштаб остался у обычной слизи.");
+                Debug.Log("Обнаружение слизи PASS: стена, игрок, сохранение, кадр и масштаб.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(visual.gameObject);}
+        }
+        private static void SlimeCeiling(ActorState source)
+        {
+            var actor=StateJson.Copy(source);
+            actor.x=0;actor.y=3;actor.vx=actor.vy=0;actor.creature=null;
+            var floor=new RoomSurface {x=-10,y=-1,width=20,height=1};
+            var center=new RoomSurface {x=-.7f,y=3.9f,width=.8f,height=.8f};
+            var edge=new RoomSurface {x=.1f,y=3.9f,width=.8f,height=.8f};
+            var room=new RoomLayout {id="slime-ceiling",left=-10,right=10,bottom=-1,top=10,
+                ladders=Array.Empty<RoomLadder>(),platforms=new[]{floor,center,edge}};
+            RoomSurfaces.Prepare(room);
+            var controller=new Remains.Gameplay.NpcCreatureController();
+            var ground=new Remains.Gameplay.MovementController(room,MovementSettings.Load());
+            var type=ActorTypes.Get(actor.actorType);
+            void Step()=>controller.Step(actor,type,null,null,room,ground,1f/60);
+            Step();
+            Require(actor.creature.inverted && actor.creature.mode=="hang","Слизь не зацепилась за потолок.");
+            actor=StateJson.Copy(actor);
+            Step();
+            Require(actor.creature.inverted && actor.y==3,"Слизь отцепилась при загрузке.");
+            room.platforms=new[]{floor,edge};
+            RoomSurfaces.Prepare(room);
+            Require(!ActorTerrainMotion.IsClear(room,Anatomy.Movement(actor),actor.Position+Vector2.up),
+                "Соседняя клетка должна пересекать смещённый корпус для воспроизведения ошибки.");
+            Step();
+            Require(!actor.creature.inverted && actor.creature.mode=="crawl","После разрушения опоры слизь висит на соседней клетке.");
+            for(int i=0;i<30;i++)Step();
+            Require(actor.y<3,"После разрушения опоры слизь не начала падать.");
+            actor.creature=null;actor.x=0;actor.y=3;actor.vx=actor.vy=0;
+            Step();
+            Require(!actor.creature.inverted,"Слизь зацепилась за боковую клетку при создании.");
+            Debug.Log("Слизь: потолок, загрузка, удаление средней клетки, падение и боковая клетка PASS.");
+        }
         private static void Behaviours(WorldState world,RoomLayout room)
         {
             var controller=new Remains.Gameplay.NpcCreatureController();
             foreach(string kind in new[]{NpcCreatureBehaviours.Bat,NpcCreatureBehaviours.Bloat,NpcCreatureBehaviours.Slime,NpcCreatureBehaviours.SpriteBot,NpcCreatureBehaviours.SpiderMine,NpcCreatureBehaviours.Roller})
             {
                 var actor=StateJson.Copy(world.actors.Where(a=>ActorTypes.Get(a.actorType).behavior==kind).OrderBy(a=>world.doors.Exists(d=>Mathf.Abs(d.x-a.x)<6 && Mathf.Abs(d.y-a.y)<4)?1:0).First());
+                if(kind==NpcCreatureBehaviours.Slime)SlimeCeiling(actor);
                 var type=ActorTypes.Get(actor.actorType);var hull=Anatomy.Movement(actor);
                 var settings=MovementSettings.Load();settings.walkSpeed=type.naturalAttack?.approachSpeed??settings.walkSpeed;settings.runSpeed=Math.Max(settings.runSpeed,settings.walkSpeed);
                 var ground=new Remains.Gameplay.MovementController(room,settings);
                 var start=actor.Position;var poses=new System.Collections.Generic.HashSet<string>();
                 Vector2 target=start+new Vector2(4,-1);
-                bool crawling=false;float lowest=float.MaxValue;int wants=0;
+                bool crawling=false;float lowest=float.MaxValue,furthest=0;int wants=0;
                 for(int i=0;i<600;i++)
                 {
                     if(controller.Step(actor,type,null,target,room,ground,1f/60)) wants++;
                     Require(float.IsFinite(actor.x) && float.IsFinite(actor.y),$"{kind}: нечисловое положение");
                     if(NpcCreatureBehaviours.Flies(kind)) Require(ActorTerrainMotion.IsClear(room,hull,actor.Position),$"{kind}: внутри стены в {actor.Position}");
+                    furthest=Mathf.Max(furthest,Vector2.Distance(start,actor.Position));
                     poses.Add(actor.pose);
                     if(kind==NpcCreatureBehaviours.Slime && actor.creature.mode=="crawl") {crawling=true;lowest=Math.Min(lowest,actor.y);}
                 }
-                if(NpcCreatureBehaviours.Flies(kind)) Require(Vector2.Distance(start,actor.Position)>.5f,$"{kind}: не сдвинулся за 10 с ({start} → {actor.Position})");
+                if(NpcCreatureBehaviours.Flies(kind)) Require(furthest>.5f,$"{kind}: за 10 с удалился от {start} максимум на {furthest} м");
                 if(kind==NpcCreatureBehaviours.Bat) Require(poses.Contains("walk") && poses.Contains("idle"),$"летучая мышь: позы {string.Join(",",poses)}");
                 // A target in sight from the start: hostile at once, firing at some of its frames (0.1 a frame), not every one.
                 if(kind==NpcCreatureBehaviours.SpriteBot)

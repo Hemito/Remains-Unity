@@ -1,0 +1,310 @@
+#pragma kernel Remember
+#pragma kernel Recall
+#pragma kernel Gather
+#pragma kernel Outline
+#pragma kernel Pack
+#pragma kernel Restore
+#pragma kernel Refine
+
+Texture2D<float4> _Scenery, _Fog, _History;
+SamplerState sampler_Fog;
+RWTexture2D<unorm float4> _Page, _Result;
+int4 _Region; // origin in target, width and height
+int2 _Offset, _Dimensions;
+float4 _FogUV;
+float _Brightness, _Blur;
+int _Monochrome;
+// 20x20 blocks per page. Each record contains a 4x4 visibility mask, a signature
+// of the known pixels and sixteen RGB565 samples of the last observed scenery.
+RWStructuredBuffer<uint> _Cells;
+
+// One alpha byte holds the page state and four base-3 subpixels
+// (background, item, actor). No extra persistent texture or disk sample.
+// 0 unknown, 32 coarse REM1, 64..144 refined, 160..240 directly observed.
+Texture2D<float4> _Shapes;
+int _HasObjects;
+uint ShapeAt(int2 p)
+{
+    if(!_HasObjects)return 0;
+    uint shape=0;
+    [unroll]for(int j=3;j>=0;j--)
+    {
+        float a=_Shapes[p*2+int2(j%2,j/2)].a;
+        shape=shape*3+(a>.73?1u:a<.27?2u:0u);
+    }
+    return shape;
+}
+
+uint ShapeCode(float a)
+{
+    uint value=(uint)round(a*255);
+    return value<64?0u:value-(value>=160?160u:64u);
+}
+
+uint Signature(uint hash,float3 color,uint shape)
+{
+    uint3 rgb=(uint3)round(saturate(color)*255);
+    return (hash^(rgb.r|(rgb.g<<8)|(rgb.b<<16)|(shape<<24)))*16777619u;
+}
+
+uint Encode(float3 color)
+{
+    uint3 rgb=(uint3)round(saturate(color)*float3(31,63,31));
+    return rgb.r|(rgb.g<<5)|(rgb.b<<11);
+}
+
+float3 Decode(uint value)
+{
+    return float3(value&31,(value>>5)&63,(value>>11)&31)/float3(31,63,31);
+}
+
+// The disk grid is fixed. Only the number of GPU texels per saved sample changes.
+int _SampleSide;
+#define BLOCK_SIDE (_SampleSide*4)
+#define SAMPLE_AREA (_SampleSide*_SampleSide)
+int2 SampleOrigin(int2 block,uint i){return block*BLOCK_SIDE+int2(i%4,i/4)*_SampleSide;}
+int2 SampleOffset(int j){return int2(j%_SampleSide,j/_SampleSide);}
+
+[numthreads(4,4,1)]
+void Pack(uint3 id:SV_DispatchThreadID)
+{
+    uint at=(id.y*20+id.x)*10;
+    uint bits=0,hash=2166136261u;
+    bool fresh=false;
+    uint colors[8];
+    [loop]for(uint i=0;i<16;i++)
+    {
+        int2 start=SampleOrigin(id.xy,i);
+        float3 sum=0;
+        uint candidate=hash;
+        bool seen=true;
+        [loop]for(int j=0;j<SAMPLE_AREA;j++)
+        {
+            float4 c=_History[start+SampleOffset(j)];
+            seen=seen && c.a>0;
+            fresh=fresh || c.a>.6;
+            sum+=c.rgb;
+            candidate=Signature(candidate,c.rgb,ShapeCode(c.a));
+        }
+        // A partly visible sample cannot disclose the far side of a thin wall.
+        if(seen){bits|=1u<<i;hash=candidate;}
+        uint rgb=seen?Encode(sum/SAMPLE_AREA):0;
+        if(i%2==0)colors[i/2]=rgb;
+        else colors[i/2]|=rgb<<16;
+    }
+    if(!fresh || bits==0)return;
+    _Cells[at]=bits|65536u;
+    _Cells[at+1]=hash;
+    [unroll]for(int k=0;k<8;k++)_Cells[at+2+k]=colors[k];
+}
+
+[numthreads(8,8,1)]
+void Restore(uint3 id:SV_DispatchThreadID)
+{
+    uint2 cell=id.xy/(uint)_SampleSide;
+    uint at=((cell.y/4)*20+cell.x/4)*10;
+    uint i=cell.y%4*4+cell.x%4;
+    if((_Cells[at]&(1u<<i))==0 || _Page[id.xy].a>0)return;
+    uint value=_Cells[at+2+i/2]>>((i%2)*16);
+    _Page[id.xy]=float4(Decode(value),32./255.);
+}
+
+// Recover fine detail only when the entire previously seen part still matches.
+// Changed doors, lights and terrain keep their saved appearance until observed.
+[numthreads(4,4,1)]
+void Refine(uint3 id:SV_DispatchThreadID)
+{
+    int2 block=int2(id.xy)+(_Offset/BLOCK_SIDE);
+    int2 screen=_Region.xy+block*BLOCK_SIDE-_Offset;
+    if(any(block>=20) || any(screen<_Region.xy) || any(screen+BLOCK_SIDE>_Region.xy+_Region.zw))return;
+    uint at=(block.y*20+block.x)*10;
+    uint bits=_Cells[at];
+    if(bits==0 || bits>=65536u)return;
+    _Cells[at]=bits|65536u;
+    uint hash=2166136261u;
+    [loop]for(uint i=0;i<16;i++)
+    {
+        if((bits&(1u<<i))==0)continue;
+        int2 start=screen+SampleOrigin(0,i);
+        [loop]for(int j=0;j<SAMPLE_AREA;j++)
+        {
+            int2 uv=start+SampleOffset(j);
+            hash=Signature(hash,_Scenery[uv].rgb,ShapeAt(uv));
+        }
+    }
+    if(hash!=_Cells[at+1])return;
+    [loop]for(int k=0;k<BLOCK_SIDE*BLOCK_SIDE;k++)
+    {
+        int2 delta=int2(k%BLOCK_SIDE,k/BLOCK_SIDE),p=block*BLOCK_SIDE+delta;
+        float alpha=_Page[p].a;
+        if(alpha>0 && alpha<.2)_Page[p]=float4(_Scenery[screen+delta].rgb,(64.+ShapeAt(screen+delta))/255.);
+    }
+}
+
+float FogAt(float2 p)
+{
+    float2 uv=_FogUV.xy+((p+.5)/_Dimensions)*_FogUV.zw;
+    if(any(uv<0) || any(uv>=1))return 1;
+    return _Fog.SampleLevel(sampler_Fog,uv,0).a;
+}
+
+[numthreads(8,8,1)]
+void Remember(uint3 id:SV_DispatchThreadID)
+{
+    if(any(id.xy>=uint2(_Region.zw)))return;
+    int2 screen=_Region.xy+int2(id.xy);
+    // Never update a remembered pixel through a partially occluded edge.
+    if(FogAt(screen)<.005)
+        _Page[_Offset+int2(id.xy)]=float4(_Scenery[screen].rgb,(160.+ShapeAt(screen))/255.);
+}
+
+[numthreads(8,8,1)]
+void Recall(uint3 id:SV_DispatchThreadID)
+{
+    if(any(id.xy>=uint2(_Region.zw)))return;
+    int2 screen=_Region.xy+int2(id.xy);
+    int2 p=_Offset+int2(id.xy);
+    float fog=FogAt(screen);
+    float4 known=_History[p];
+    known.a=step(.1,known.a);
+    float3 color=known.rgb;
+    if(_Monochrome!=0 && known.a>0 && fog>0)
+    {
+        [branch] if(_Blur>0)
+        {
+            float4 sum=known*4;
+            [unroll]for(int y=-1;y<=1;y++)
+            [unroll]for(int x=-1;x<=1;x++)
+                if(x!=0 || y!=0)
+                {
+                    float4 neighbor=_History.Load(int3(p+int2(x,y),0));
+                    sum+=float4(neighbor.rgb,step(.1,neighbor.a));
+                }
+            color=lerp(color,sum.rgb/max(sum.a,1),_Blur);
+        }
+        color=dot(color,float3(.2126,.7152,.0722)).xxx;
+    }
+    // Feather inward at the boundary of recorded coverage. Never sample live
+    // colour or reduce fog opacity. Clamp at page seams instead of adding a rim.
+    float coverage=known.a;
+    [branch] if(coverage>0 && fog>0)
+    {
+        uint width,height;
+        _History.GetDimensions(width,height);
+        float neighbors=0;
+        [unroll]for(int dy=-1;dy<=1;dy++)
+        [unroll]for(int dx=-1;dx<=1;dx++)
+        {
+            int2 q=clamp(p+int2(dx,dy),int2(0,0),int2(width,height)-1);
+            neighbors+=step(.1,_History[q].a);
+        }
+        coverage=smoothstep(3.,9.,neighbors);
+    }
+    _Result[screen]=float4(color*_Brightness*coverage,fog);
+}
+
+// Gather only previously observed texels, never the live scene or hidden silhouettes.
+[numthreads(8,8,1)]
+void Gather(uint3 id:SV_DispatchThreadID)
+{
+    if(any(id.xy>=uint2(_Region.zw)))return;
+    _Result[_Region.xy+int2(id.xy)]=_History[_Offset+int2(id.xy)];
+}
+
+// Shared halo for smoothing, finding the gradient and thinning the stroke.
+groupshared float4 rawTile[196];
+groupshared uint shapes[196];
+groupshared float4 tile[144];
+groupshared float3 edges[100];
+
+float3 InkSample(int index,float3 center)
+{
+    float4 v=tile[index];
+    return v.a>.1?v.rgb:center;
+}
+
+float3 Gradient(int i)
+{
+    float3 c=tile[i].rgb;
+    float3 tl=InkSample(i-13,c),tr=InkSample(i-11,c);
+    float3 bl=InkSample(i+11,c),br=InkSample(i+13,c);
+    float3 dx=(tr+br-tl-bl+2*(InkSample(i+1,c)-InkSample(i-1,c)))*.25;
+    float3 dy=(bl+br-tl-tr+2*(InkSample(i+12,c)-InkSample(i-12,c)))*.25;
+    // Principal direction in RGB, including boundaries between equally bright colors.
+    float xx=dot(dx,dx), yy=dot(dy,dy), xy=dot(dx,dy);
+    float2 dir=xx>yy?float2(xx,xy):float2(xy,yy);
+    dir/=max(.000001,max(abs(dir.x),abs(dir.y)));
+    return float3(dir,tile[i].a>.1?sqrt((xx+yy)/3):0);
+}
+
+// Use the last observed silhouette, never the current object's bounds.
+// Smooth the signed coverage before placing a narrow stroke at the transition.
+uint ClassAt(int2 uv,uint center)
+{
+    int index=(uv.y>>1)*14+(uv.x>>1);
+    if(rawTile[index].a==0)return center;
+    int shift=(uv.x&1)*2+(uv.y&1)*4;
+    return (shapes[index]>>shift)&3u;
+}
+
+float Silhouette(int2 uv,out bool inside)
+{
+    uint c=ClassAt(uv,0);
+    inside=c!=0;
+    float different=0;
+    [unroll]for(int y=-1;y<=1;y++)
+    [unroll]for(int x=-1;x<=1;x++)
+        different+=ClassAt(uv+int2(x,y),c)!=c?(x*y==0?2.:1.):0.;
+    return smoothstep(.5,4.5,different);
+}
+
+[numthreads(8,8,1)]
+void Outline(uint3 id:SV_DispatchThreadID,uint3 group:SV_GroupID,uint threadIndex:SV_GroupIndex)
+{
+    int2 basePixel=int2(group.xy)*8-3;
+    for(uint k=threadIndex;k<196;k+=64)
+    {
+        int2 uv=clamp(basePixel+int2(k%14,k/14),0,_Dimensions-1);
+        float4 v=_History[uv];
+        uint s=ShapeCode(v.a);
+        shapes[k]=(s%3u)|((s/3u%3u)<<2)|((s/9u%3u)<<4)|((s/27u)<<6);
+        rawTile[k]=float4(sqrt(saturate(v.rgb)),step(.1,v.a));
+    }
+    GroupMemoryBarrierWithGroupSync();
+    for(uint k2=threadIndex;k2<144;k2+=64)
+    {
+        int p=15+k2%12+14*(k2/12);
+        // Unknown surroundings cannot contribute a dark edge to an explored surface.
+        float4 sum=4*rawTile[p]+2*(rawTile[p-1]+rawTile[p+1]+rawTile[p-14]+rawTile[p+14])
+                   +rawTile[p-15]+rawTile[p-13]+rawTile[p+13]+rawTile[p+15];
+        tile[k2]=float4(sum.rgb/max(sum.a,1),rawTile[p].a);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    for(uint n=threadIndex;n<100;n+=64)
+        edges[n]=Gradient(13+n%10+(n/10)*12);
+    GroupMemoryBarrierWithGroupSync();
+    if(any(id.xy>=uint2(_Dimensions)))return;
+    int i=11+int(threadIndex%8)+10*int(threadIndex/8);
+    float3 e=edges[i];
+    int2 axis=int2(round(e.xy));
+    int offset=axis.x+10*axis.y;
+    float before=edges[i-offset].z,after=edges[i+offset].z;
+    float curvature=max(.0001,2*e.z-before-after);
+    float peak=.5*(after-before)/curvature;
+    float sharp=smoothstep(.01,.18,curvature/max(.001,e.z));
+    float2 normal=e.xy*rsqrt(max(.0001,dot(e.xy,e.xy)));
+    int2 local=int2(threadIndex%8,threadIndex/8)+3;
+    [unroll]for(int j=0;j<4;j++)
+    {
+        int2 sub=int2(j%2,j/2);
+        float2 delta=(sub-.5)*.5;
+        bool inside;
+        float stroke=Silhouette(local*2+sub,inside);
+        float distanceToPeak=abs(peak*dot(axis,normal)-dot(delta,normal));
+        float thin=sharp*(1-smoothstep(.08,.58,distanceToPeak));
+        float strength=inside?.60*smoothstep(.065,.25,e.z):.36*smoothstep(.13,.35,e.z);
+        float ink=max(stroke,strength*lerp(thin,.58,_Blur))*rawTile[local.y*14+local.x].a;
+        float fog=FogAt(float2(id.xy)+delta);
+        _Result[id.xy*2+sub]=float4(float3(.78,.97,.94)*ink*_Brightness,fog);
+    }
+}

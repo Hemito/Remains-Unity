@@ -32,7 +32,7 @@ namespace Remains.Editor
                 string id=(string)row["id"];
                 if(id?.StartsWith("armor.",StringComparison.Ordinal)!=true) continue;
                 row["description"]=id=="armor.pip"?"Комбинезон жителя Стойла.":
-                    id=="armor.antirad"?"Защитный костюм. Защита от радиации пока не подключена.":"Нательный комплект снаряжения.";
+                    id=="armor.antirad"?(string)row["description"]:"Нательный комплект снаряжения.";
             }
             File.WriteAllText(path,root.ToString(Formatting.Indented)+"\n",new UTF8Encoding(false));AssetDatabase.ImportAsset(path);
         }

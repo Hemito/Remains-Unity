@@ -3,6 +3,8 @@ using System.Linq;
 using Remains.Content;
 using Remains.Domain;
 using Remains.Persistence;
+using Remains.Presentation;
+using Remains.Networking;
 using Remains.Serialization;
 using UnityEditor;
 using UnityEngine;
@@ -22,9 +24,44 @@ namespace Remains.Editor
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
+        private static void CheckActiveLevels()
+        {
+            var schedule=new ActiveLevelSchedule<HazardState>(item=>item.level);
+            var connected=new ConnectedPlayers();
+            var world=new WorldState();
+            var a=new ActorState {player=true,connected=true,level="hub"};
+            var b=new ActorState {player=true,connected=true,level="hub"};
+            world.actors.Add(a);world.actors.Add(b);
+            connected.Refresh(world);
+            var first=new HazardState {level="a"};
+            var second=new HazardState {level="b"};
+            world.hazards.AddRange(new[]{first,second,new HazardState {level="a"}});
+            for(int batch=1;batch<=2;batch++)
+            {
+                for(int i=0;i<5000;i++)world.hazards.Add(new HazardState {level="sleep"});
+                for(int step=0;step<120;step++)Require(schedule.Select(world.hazards,connected).Count==0,"хаб без активных ловушек");
+                Require(schedule.IndexedEntries==batch*5000+3 && schedule.SelectionChanges==batch,"повторный обход спящих локаций");
+            }
+            a.level="b";b.level="a";connected.Refresh(world);
+            Require(schedule.Select(world.hazards,connected).SequenceEqual(world.hazards.Take(3)),"порядок мира между уровнями");
+            a.level="a";connected.Refresh(world);
+            Require(schedule.Select(world.hazards,connected).Count==2,"общая локация");
+            world.hazards.Remove(first);schedule.Removed(world.hazards,first);
+            world.hazards.Add(new HazardState {level="a"});
+            Require(schedule.Select(world.hazards,connected).SequenceEqual(world.hazards.Where(h=>h.level=="a")),"замена при том же количестве");
+            b.connected=false;a.level="b";connected.Refresh(world);
+            Require(schedule.Select(world.hazards,connected).Single()==second,"отключение и переход");
+            var restored=new WorldState();
+            restored.hazards.Add(new HazardState {level="b"});
+            Require(schedule.Select(restored.hazards,connected).Single()==restored.hazards[0],"обновление мира");
+            Debug.Log("TD-36: PASS, хаб 5000/10000, 240 шагов, две выборки, переход и замена.");
+        }
+
         public static void Run()
         {
+            CheckActiveLevels();
             Anatomy.Load();WeaponCatalog.Load();
+            CheckChimes();
             CheckDisarmPreflight();
             var trap=HazardCatalog.All.Single(d=>d.kind==HazardRules.Trap);var charge=HazardCatalog.All.Single(d=>d.kind==HazardRules.Charge);
             Require(trap.id=="mtrap" && trap.objects.Contains("trap") && Mathf.Approximately(trap.health,10) && Mathf.Approximately(trap.skin,10) &&
@@ -52,6 +89,77 @@ namespace Remains.Editor
                 Debug.Log($"PASS ловушки: seed104 factory:0 капканов={traps}, зарядов={charges}; стороны/acttrap/укус/кожа/взрыв/досягаемость, видимость и действия, изображение и звуки, сохранение, дельта изменения и удаления.");
             }
             finally {FactoryContentSources.Clear();}
+        }
+
+        private static void CheckChimes()
+        {
+            var profile=HazardCatalog.ForObject("trcans");
+            Require(profile?.kind==HazardRules.Chime && profile.snapSound=="sound_unit:60" &&
+                profile.artwork=="pfeUI:3126","каталог банок");
+            var chime=HazardRules.Create("c","l",profile,Vector2.zero);
+            var first=new ActorState {id="p",player=true,connected=true,level="l",health=100,actorType="pony"};
+            var second=StateJson.Copy(first);second.id="guest";second.x=10;
+            var players=new[]{first,second};
+            bool Change()=>HazardRules.UpdateChime(chime,profile,players);
+            Require(Change() && chime.occupied && !Change(),"первый звон");
+            second.x=0;first.x=-5;
+            Require(!Change() && chime.occupied,"смена игрока без освобождения зоны");
+            var host=new WorldState();host.hazards.Add(chime);
+            WorldChanges.Track(host);
+            var composer=new WorldTickComposer();composer.Next(host,part=>WorldChanges.IsMarked(host,part));
+            var guest=StateJson.Copy(host);
+            chime=StateJson.Copy(chime);
+            Require(!Change() && chime.occupied,"повтор при загрузке");
+            second.level="other";
+            Require(Change() && !chime.occupied,"возврат в исходное состояние");
+            host.hazards[0]=chime;host.revision++;WorldChanges.Mark(host,chime);
+            var tick=composer.Next(host,part=>WorldChanges.IsMarked(host,part));
+            WorldTickApplier.Apply(guest,WorldTickApplier.Parse(guest,tick),ValidatedStateCopy.Copy);
+            Require(!guest.hazards.Single().occupied,"гость не получил освобождение зоны");
+            first.x=0;
+            Require(Change() && chime.occupied,"повторный вход");
+            first.x=8;Change();
+            chime.closed=true;first.x=0;
+            Require(!Change() && !chime.occupied && HazardRules.DisarmRejection(chime,first,profile)!=null,"отключённые банки");
+            var listener=new ActorState {id="listener",actorType="raider",health=100,level="l",x=1};
+            var policy=new NpcPerception(ActorTypes.Get(listener.actorType).perception);
+            Require(policy.Listen(listener,listener.perception,"other",Vector2.zero)==HearingResult.Inaudible &&
+                policy.Listen(listener,listener.perception,"l",Vector2.right*1000)==HearingResult.Inaudible &&
+                policy.Listen(listener,listener.perception,"l",Vector2.zero)==HearingResult.New,"слух при звоне банок");
+            CheckChimeView(profile);
+            Debug.Log("Банки PASS: контакт двух игроков, повтор, загрузка, отключение, слух.");
+        }
+
+        private static void CheckChimeView(HazardDefinition profile)
+        {
+            var root=new GameObject("Кадры банок");
+            try
+            {
+                var session=root.AddComponent<CoopSession>();
+                var world=new WorldState();
+                var player=new ActorState {id="viewer",player=true,connected=true,level="hub",actorType="pony",health=100};
+                world.actors.Add(player);
+                var cans=HazardRules.Create("hub:cans","hub",profile,Vector2.zero);
+                world.hazards.Add(cans);
+                typeof(CoopSession).GetProperty("World").SetValue(session,world);
+                typeof(CoopSession).GetProperty("LocalActorId").SetValue(session,player.id);
+                var orders=new WorldVisualOrderTable();orders.Reconcile(world,"hub");
+                var view=root.AddComponent<HazardVisuals>();view.Initialize(session,null,orders,_=>null);
+                var changed=(Action)typeof(CoopSession).GetField("Changed",System.Reflection.BindingFlags.Instance|
+                    System.Reflection.BindingFlags.NonPublic).GetValue(session);
+                var catalog=ExportedContentCatalog.Load();
+                var frames=catalog.Resource(profile.artwork).frames.OrderBy(f=>f.frame).Select(catalog.FrameSprite).ToArray();
+                Require(!view.Shown(cans.id),"банки видны до обнаружения");
+                cans.occupied=true;changed();
+                Require(view.Shown(cans.id) && view.Find(cans.id).sprite==frames[1],"кадр звона");
+                cans.occupied=false;changed();
+                Require(view.Shown(cans.id) && view.Find(cans.id).sprite==frames[0],"кадр после звона");
+                cans.closed=true;changed();
+                Require(view.Shown(cans.id) && view.Find(cans.id).sprite==frames[2],"кадр отключения");
+                WorldHistory.BeginContinuation(world);cans.closed=false;changed();
+                Require(!view.Shown(cans.id),"обнаружение перенесено в другую ветку");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
         }
 
         private static void CheckRules(HazardDefinition trapProfile,HazardDefinition chargeProfile)

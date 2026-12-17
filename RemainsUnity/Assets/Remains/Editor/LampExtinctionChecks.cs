@@ -109,7 +109,7 @@ namespace Remains.Editor
             Anatomy.Load();WeaponCatalog.Load();var world=new WorldState{seed=104};
             FactoryPreparation.Create(world,AssetDatabase.LoadAssetAtPath<FactoryCatalogAsset>(FactoryCatalogAuthoring.AssetPath),0);
             FactoryContentSources.Prepare(world,"factory:0");var authoring=RoomAuthoring.Load("factory:0",world);
-            DoorContentInstaller.Apply(world,RoomDoorContent.Read(authoring,"factory:0"));var room=authoring.CreateLayout(false);
+            Remains.Editor.RegionWallChecks.InstallObstacles(world,authoring,"factory:0");var room=authoring.CreateLayout(false);
             visual=AuthoredRoomVisual.Create("factory:0",room,world);view=visual.GetComponent<FactoryLevelView>();view.Synchronize(room,world,1);
             // Diagnostic inspection only; the ID and placement still come from the production catalog.
             var lamps=(Dictionary<string,(RoomSpriteAuthoring picture,int frame,Sprite sprite,Remains.RoomFormat.RoomDefinition definition)>)

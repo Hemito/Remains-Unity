@@ -41,6 +41,7 @@ namespace Remains.Networking
         }
         public void ResetClient() {reported.Clear();order.Clear();clientWorld=null;predictedLedger.Clear();}
         public void ResetServer()=>ledger.Clear();
+        internal bool BeginStrikeWallResolution(string attackId)=>ledger.BeginStrikeWallResolution(attackId);
         internal string RecordAccepted(AttackEvent attack,ActorState source)
         {
             if(NpcNaturalAttack.IsNatural(attack) || WeaponCatalog.Get(attack.weapon).projectileSpeed>0 || Remains.Content.WeaponCatalog.IsExplosive(attack.weapon)) return null;
@@ -49,15 +50,16 @@ namespace Remains.Networking
         public bool Report(AttackEvent attack,string sourceDoorId,Vector2 contact,int projectileGeneration=0)
         {
             if(string.IsNullOrEmpty(sourceDoorId) || attack==null || !NetworkClient.isConnected || session.World==null) return false;
-            var door=session.World.doors.Find(value=>value.id==sourceDoorId);
-            // Legacy and ordinary terrain intentionally have no damage contract.
-            if(door?.integrity==null) return false;
+            var door=session.World.FindDoor(sourceDoorId);
+            // A queued contact may outlive the closed surface it hit.
+            if(door?.integrity==null || !door.Blocks) return false;
             var participant=session.LocalActor;
             if(participant==null || session.Pause.IsPaused(attack.level)) return false;
             var source=session.World.Find(attack.attacker);
             var weapon=WeaponCatalog.Get(attack.weapon);
             if(weapon.projectileSpeed>0)
             {
+                if(session.Rules.DoorDamage is CatalogDoorImpactDamage && !string.IsNullOrEmpty(weapon.impactBlast)) return false;
                 var flight=session.World.projectiles.Find(value=>value.launch?.id==attack.id);
                 if(flight==null || flight.owner!=session.LocalOwner || flight.generation!=projectileGeneration) return false;
             }
@@ -88,7 +90,7 @@ namespace Remains.Networking
                     if(source!=null && WeaponCatalog.Get(copy.attack.weapon).projectileSpeed<=0) predictedLedger.Record(live.worldId,source,copy.attack);
                     return DoorDamageRequestRules.Apply(live,live.Find(copy.decisionActor),copy,false,predictedLedger,session.Rules.DoorDamage,WeaponCatalog.Get,out _)==DoorChange.Changed;
                 },
-                canonical=>{var door=canonical.doors.Find(d=>d.id==copy.door);return door!=null && door.revision>revision;},
+                canonical=>{var door=canonical.FindDoor(copy.door);return door!=null && door.revision>revision;},
                 (canonical,live)=>SessionDoors.RestoreDoor(canonical,live,copy.door));
         }
         private static string Key(string door,string attack)=>(door?.Length??0)+":"+door+attack;
@@ -107,7 +109,7 @@ namespace Remains.Networking
             }
             catch(Exception failure) when(failure is ArgumentException || failure is InvalidOperationException || failure is IOException)
             {outcome=DoorChange.Rejected;reason="Не удалось подтвердить урон закреплённому объекту: "+failure.Message;}
-            var door=session.ServerWorld?.doors.Find(value=>value.id==request?.door);
+            var door=session.ServerWorld?.FindDoor(request?.door);
             if(outcome==DoorChange.Rejected)
                 Debug.LogWarning($"Контакт закреплённого объекта отклонён: world={request?.world}, door={request?.door}, attack={request?.attack?.id}, connection={connection.connectionId}, reason={reason}.");
             connection.Send(new DoorDamageReply {door=request?.door,attack=request?.attack?.id,accepted=outcome!=DoorChange.Rejected,

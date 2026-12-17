@@ -15,7 +15,7 @@ namespace Remains.Editor
         }
         public static void Run()
         {
-            Remains.Content.ActorTypes.Load();
+            Anatomy.Load();Remains.Content.ActorTypes.Load();
             var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();var room=new RoomLayout {platforms=Array.Empty<RoomSurface>()};
             var actor=new ActorState {id="player",player=true,connected=true,x=0,y=0};world.actors.Add(actor);
             var container=new ContainerState {id="box",level=actor.level,x=1.5f,y=0};world.containers.Add(container);
@@ -39,8 +39,38 @@ namespace Remains.Editor
             Require(InteractionSelection.Select(world,actor,rules).kind==InteractionKind.None,"Выбрана цель из другой локации.");
             door.level=actor.level;actor.down=true;
             Require(InteractionSelection.Select(world,actor,rules).kind==InteractionKind.None,"Тело может взаимодействовать.");
+            CheckIndexedPointer();
             CursorSelection();PointerRequired();LooseReservation();PendingClaims();
             Debug.Log("Выбор E: PASS — совместимость инструментов, только наведение в игре, союзник, габариты, движущиеся источники, тело, дальность, блокировка и целый подтверждаемый подбор.");
+        }
+        private static void CheckIndexedPointer()
+        {
+            var world=new WorldState();var rules=GameplayRuleSet.CreateDefault();
+            var room=new RoomLayout {platforms=Array.Empty<RoomSurface>()};
+            var actor=new ActorState {id="me",player=true,connected=true,x=23,y=23};
+            actor.inventory.Add(new ItemStack {id="heal",definition="heal",count=1});
+            world.actors.Add(actor);
+            var ally=new ActorState {id="first",player=true,connected=true,down=true,x=23.99f,y=23.99f};
+            world.actors.Add(ally);
+            world.actors.Add(new ActorState {id="second",player=true,connected=true,down=true,x=24,y=23.99f});
+            world.containers.Add(new ContainerState {id="under",level=actor.level,x=24,y=24,width=1,height=1});
+            for(int i=0;i<2048;i++)world.actors.Add(new ActorState {id="far"+i,x=i%2==0?24:500+i,y=24,level=i%2==0?"other":actor.level});
+            var index=new ActorFrameIndex();index.Reconcile(world);
+            var cursor=new Vector2(24.01f,24.01f);
+            void Compare(Vector2 point)
+            {
+                var before=InteractionSelection.Select(world,actor,rules,point,room:room);
+                var after=InteractionSelection.Select(world,actor,rules,point,room:room,actors:index);
+                Require(before.kind==after.kind && before.id==after.id && before.bounds==after.bounds,"Индекс изменил цель у "+point);
+            }
+            Require(InteractionSelection.Select(world,actor,rules,cursor,room:room,actors:index).id==ally.id,"Потерян приоритет первого союзника на границе ячеек");
+            for(int i=-6;i<=6;i++)for(int j=-6;j<=6;j++)Compare(cursor+new Vector2(i*.25f,j*.25f));
+            ally.x=-.01f;index.Observe(ally);Compare(cursor);Compare(new Vector2(.01f,24.01f));
+            Require(index.AtPointer(actor.level,new Vector2(.01f,24.01f)).Count==1,"Переход через нулевую координату");
+            var branch=new WorldState {worldId=world.worldId,branchId="other-branch"};
+            index.Reconcile(branch,Array.Empty<string>());
+            Require(index.AtPointer(actor.level,cursor).Count==0 && index.Find(actor.id)==null,"Остались тела другой ветки");
+            Debug.Log("Indexed pointer PASS");
         }
         private static void CursorSelection()
         {
@@ -128,19 +158,19 @@ namespace Remains.Editor
         {
             var actor=new ActorState {id="intent-player",generation=2,lifecycleSequence=3};var world=new WorldState();
             var pending=new PendingItemClaim();
-            Require(pending.Capture("intent-one",actor,"drop:one","item-one") && !pending.Capture("intent-two",actor,"drop:two","item-two"),
+            Require(pending.Capture("intent-one",actor,"drop:one","item-one",world) && !pending.Capture("intent-two",actor,"drop:two","item-two",world),
                 "Повтор E заменил уже отправленную цель.");
             pending.Prepared("unrelated",false);pending.Step(world,actor,true);
             Require(pending.Pending && pending.SourceId=="drop:one" && pending.ItemId=="item-one","Чужой ответ или отсутствие визуального источника сбросили запрос.");
             actor.x=100;pending.Prepared("intent-one",true);pending.Prepared("intent-one",true);pending.Prepared("intent-one",false);
             Require(pending.Pending && pending.ReservationAccepted && actor.inventory.Count==0,"Принятый резерв выдан заранее или повторный ответ сбросил его.");
             world.completedTransactions.Add("intent-one");pending.Step(world,actor,true);Require(!pending.Pending,"Подтверждённый commit не завершил локальное ожидание.");
-            pending.Capture("intent-two",actor,"drop:two","item-two");pending.Prepared("intent-one",false);
+            pending.Capture("intent-two",actor,"drop:two","item-two",world);pending.Prepared("intent-one",false);
             Require(pending.Transaction=="intent-two","Поздний ответ прежней цели сбросил новый запрос.");
             pending.Prepared("intent-two",false);Require(!pending.Pending,"Явный отказ не завершил ожидание.");
-            pending.Capture("intent-three",actor,"drop:three","item-three");actor.lifecycleSequence++;pending.Step(world,actor,true);
+            pending.Capture("intent-three",actor,"drop:three","item-three",world);actor.lifecycleSequence++;pending.Step(world,actor,true);
             Require(!pending.Pending,"Смена жизненного цикла оставила старый запрос в интерфейсе.");
-            pending.Capture("intent-four",actor,"drop:four","item-four");pending.Step(world,actor,false);
+            pending.Capture("intent-four",actor,"drop:four","item-four",world);pending.Step(world,actor,false);
             Require(!pending.Pending,"Отключение не очистило локальный запрос.");
         }
         private static void Require(bool condition,string reason) {if(!condition) throw new InvalidOperationException(reason);}

@@ -13,6 +13,18 @@ namespace Remains.Gameplay
         private readonly CoopSession session;
         private readonly SimulationGeometry geometry;
         private DamageReceiver damage;
+        public void ResolveThrowContacts(ActorFrameIndex actors)
+        {
+            var frame=actors.Frame;
+            for(int i=0;i<frame.Count;i++)
+            {
+                var actor=frame[i];
+                if(actor.throwImpact==null || actor.owner!=session.LocalOwner || !ActorPresence.IsPresent(actor) ||
+                    session.Pause.IsPaused(actor.level) || !session.LevelTime.HasLocal(actor.level)) continue;
+                if(ThrownBodyImpact.Resolve(actor,session.LevelTime.ReadLocal(actor.level),damage))
+                    session.PublishActor(actor);
+            }
+        }
         public bool ApplyPhysicalContact(ActorState actor,PropImpactContact contact)
         {
             if(damage==null) throw new InvalidOperationException("Получатель физического урона не готов: "+actor?.id);
@@ -24,6 +36,8 @@ namespace Remains.Gameplay
             return damage.ApplyContact(actor,contactId,damageType,amount);
         }
         // The radiation limit of a player's health (PlayerRadiation): the loss of a hit, knockdown at 0.
+        public bool AdvancePoison(ActorState actor,float seconds)=>PlayerPoison.Advance(actor,seconds,damage);
+        public bool Suffocate(ActorState actor,float seconds)=>damage.Suffocate(actor,seconds);
         public bool LimitHealth(ActorState actor)
         {
             if(damage==null) throw new InvalidOperationException("Получатель урона радиации не готов: "+actor?.id);
@@ -40,9 +54,13 @@ namespace Remains.Gameplay
         public event Action<DamageResult> DamageApplied;
         // A locally observed contact is cosmetic evidence, not confirmation of damage.
         public event Action<AttackEvent,ActorState> ContactObserved;
+        public event Action<AttackEvent,ActorState> LocalPlayerHurt;
         public event Action<AttackEvent,string,Vector2> SurfaceContactObserved;
         public event Action<AttackEvent,string,string,Vector2> PropContactObserved;
-        private readonly SimulationTimer shotCooldown=new();
+        private readonly SimulationTimer shotCooldown=new(),preparation=new();
+        private string preparingItem;
+        private int lastPreparationFrame=-2;
+        public bool Preparing {get;private set;}
         public float ShotCooldownRemaining=>shotCooldown.Remaining;
         private ActorState swingActor;
         private MeleeSweep swingSweep;
@@ -70,7 +88,8 @@ namespace Remains.Gameplay
             this.session = session;
             this.geometry=geometry;
             session.ClientReady+=()=>{damage=new DamageReceiver(session.Rules.Damage,session.Rules.Knockdown,
-                new TypeHitProtectionRule(actor=>DamageTargetContact.InDryRoom(actor,geometry.Get(actor.level))),session.Rules.NaturalAttackDamage);
+                new TypeHitProtectionRule(actor=>DamageTargetContact.InRoom(actor,geometry.Get(actor.level))),session.Rules.NaturalAttackDamage);
+                damage.LevelSeconds=session.LevelTime.ReadLocal;
                 damage.Applied+=result=>DamageApplied?.Invoke(result);AttackerDecidedHits=VictimDecidedHits=0;};
             Reload=new WeaponReloadController(session);
             recharge=new WeaponRechargeController(session);
@@ -95,20 +114,31 @@ namespace Remains.Gameplay
             Weapon=actor.weapon;shotCooldown.Restart(0);swingActor=null;
         }
 
-        public bool Fire(ActorState attacker, Vector2 aim)
+        public bool Fire(ActorState attacker, Vector2 aim,bool usePreparedAim=false,SatsTarget sats=null)
         {
-            if(HeldItemSelection.HasSelection(attacker)) return false;
+            Preparing=false;
+            if(Stimulants.AttackBlocked(attacker) || HeldItemSelection.HasSelection(attacker)) return false;
             if(attacker?.weaponInventoryVersion==1) Weapon=WeaponInventory.Selected(attacker)?.definition;
             if(WeaponCatalog.IsGrenade(Weapon)) return false; // Throws use their own inventory transaction and flight.
+            if(attacker!=null && preparingItem==attacker.equippedWeaponItem && !shotCooldown.Ready && lastPreparationFrame==Time.frameCount-1) lastPreparationFrame=Time.frameCount;
             if (string.IsNullOrEmpty(Weapon) || attacker == null || attacker.down || session.Pause.IsPaused(attacker.level) || Reload.Active || !shotCooldown.Ready || Strikes.Busy(attacker)) return false;
             var definition=WeaponCatalog.Get(Weapon);
             session.Recoil.Reconcile();
             attacker.weapon=Weapon;
-            WeaponPose.Aim(attacker,aim,geometry.Get(attacker.level));
             bool melee=WeaponCatalog.IsMelee(Weapon);
+            if(!usePreparedAim || melee) WeaponPose.Aim(attacker,aim,geometry.Get(attacker.level));
             Vector2 origin=melee?WeaponPose.Origin(attacker):WeaponPose.Muzzle(attacker);
             Vector2 direction=WeaponPose.Direction(attacker);
-            if(!melee && ShotObstacles.FirstContact(geometry.Get(attacker.level),WeaponPose.RangedAnchor(attacker),origin).HasValue)
+            if(definition.CastFromHorn && !RoomVisibility.Clear(geometry.Get(attacker.level),InventorySource.BodyBounds(attacker).center,origin))
+            {
+                if(Time.unscaledTime>=nextResourceNotice)
+                {
+                    nextResourceNotice=Time.unscaledTime+1;
+                    session.ShowNotice(GameLocalization.Text("info:noSpells[0]/n[0]","Использование заклинаний невозможно",nameof(CombatController)));
+                }
+                return false;
+            }
+            if(!melee && !definition.CastFromHorn && ShotObstacles.FirstContact(geometry.Get(attacker.level),WeaponPose.RangedAnchor(attacker),origin).HasValue)
             {
                 if(Time.unscaledTime>=nextResourceNotice)
                 {nextResourceNotice=Time.unscaledTime+1;session.ShowNotice(Remains.Content.GameLocalization.UiText("source.CombatController.3b7198e5acb0b567", "Ствол перекрыт препятствием.", "RemainsUnity/Assets/Remains/Gameplay/CombatController.cs"));}
@@ -128,24 +158,39 @@ namespace Remains.Gameplay
                 var shot=new AttackEvent {id=Guid.NewGuid().ToString("N"),attacker=attacker.id,weapon=Weapon,level=attacker.level,
                     originX=origin.x,originY=origin.y,endX=end.x,endY=end.y,rangedPose=pose.Capture(attacker,session.World.worldId)};
                 ranged=session.PrepareVolley(shot);
+                if(ranged!=null) ranged[0].sats=sats;
                 if(ranged==null) return false;
             }
-            if(!WeaponAmmunition.SpendShot(attacker,definition,out string reason))
+            if(definition.preparationSeconds>0)
+            {
+                if(lastPreparationFrame<Time.frameCount-1 || preparingItem!=attacker.equippedWeaponItem)
+                    preparation.Restart(definition.preparationSeconds);
+                lastPreparationFrame=Time.frameCount;
+                preparingItem=attacker.equippedWeaponItem;
+                if(!preparation.Ready) {Preparing=true;return false;}
+                if(!definition.continuousPreparation)lastPreparationFrame=-2;
+            }
+            bool hostSpends=session.HostSpendsShot(attacker,definition);
+            if(!hostSpends && !WeaponAmmunition.SpendShot(attacker,definition,out string reason))
             {
                 if(Time.unscaledTime>=nextResourceNotice)
                 {nextResourceNotice=Time.unscaledTime+1;session.ShowNotice(reason);}
                 return false;
             }
-            if(definition.manaCost>0 || definition.UsesMagazine)
+            if(!hostSpends && (definition.manaCost>0 || definition.UsesMagazine))
             {attacker.revision++;session.PublishActor(attacker);}
-            shotCooldown.Restart(definition.cooldown);
             if(melee)
             {
                 swingActor=attacker;swingWeapon=Weapon;swingItem=attacker.equippedWeaponItem;
                 swingLevel=attacker.level;swingGeneration=attacker.generation;swingLifecycle=attacker.lifecycleSequence;
-                swingId=Guid.NewGuid().ToString("N");swingSweep=new MeleeSweep(Weapon,WeaponPose.Origin(attacker),direction,attacker.weaponReach,geometry.Get(attacker.level));
+                float speedScale=attacker.player && attacker.progression!=null
+                    ?ProgressionCatalog.Original.MeleeWeaponSpeedScale(attacker.progression):1f;
+                swingId=Guid.NewGuid().ToString("N");swingSweep=new MeleeSweep(Weapon,WeaponPose.Origin(attacker),direction,
+                    attacker.weaponReach,geometry.Get(attacker.level),speedScale,WeaponPose.MeleeReachLimit(attacker));
+                shotCooldown.Restart(swingSweep.Duration);
                 return true;
             }
+            shotCooldown.Restart(definition.cooldown);
             session.FireVolley(ranged);
             return true;
         }
@@ -166,17 +211,18 @@ namespace Remains.Gameplay
             if(session.LocalActor!=null && session.Pause.IsPaused(session.LocalActor.level)) dt=0;
             recharge.Step(session.LocalActor,dt,shotCooldown.Remaining);
             shotCooldown.Advance(dt);
+            preparation.Advance(dt);
             Reload.Step(Weapon,dt);
             if(swingActor==null) return;
             var actor=session.World?.Find(swingActor.id);
-            if(actor==null || actor.down || actor.owner!=session.LocalOwner || actor.level!=swingLevel ||
+            if(actor==null || actor.down || Stimulants.AttackBlocked(actor) || actor.owner!=session.LocalOwner || actor.level!=swingLevel ||
                 actor.generation!=swingGeneration || actor.lifecycleSequence!=swingLifecycle ||
                 actor.weaponInventoryVersion==1 && (actor.equippedWeaponItem!=swingItem || !WeaponInventory.Available(actor,swingWeapon))) { swingActor=null;return; }
             if(session.Pause.IsPaused(actor.level)) return;
             var origin=WeaponPose.Origin(actor);
             swingSweep.Advance(origin,dt,segment=>session.Fire(new AttackEvent { id=swingId,attacker=actor.id,weapon=swingWeapon,level=swingLevel,
                 originX=segment.start.x,originY=segment.start.y,endX=segment.end.x,endY=segment.end.y,
-                speed=segment.speed,radius=MeleeSweep.ContactRadius,meleeAnchor=segment.Anchor() }),geometry.Get(actor.level));
+                speed=segment.speed,radius=MeleeSweep.ContactRadius,meleeAnchor=segment.Anchor(),weaponItem=swingItem }),geometry.Get(actor.level));
             var tip=swingSweep.Tip;
             actor.weaponTipX=tip.x;actor.weaponTipY=tip.y;
             // Around a held point the hold stays (it places the drawn weapon; the closed swing ends at rest); otherwise the pose follows the tip.
@@ -199,7 +245,8 @@ namespace Remains.Gameplay
                 {
                     if(session.Pause.IsPaused(actor.level) || actor.resolvedExplosions.Contains(explosion.attack.id) ||
                         !(actor.player?explosion.players:explosion.enemies).Contains(actor.id)) continue;
-                    var local=explosion.stationary?explosion.attack.End:LocalExplosionPosition?.Invoke(explosion.attack.id,explosion.generation);
+                    var local=explosion.stationary || explosion.hostGrenadeContact
+                        ?explosion.attack.End:LocalExplosionPosition?.Invoke(explosion.attack.id,explosion.generation);
                     if(actor.player && !local.HasValue)
                         Debug.LogWarning($"Восстановленное решение о взрыве без локального полёта: grenade={explosion.attack.id}, actor={actor.id}, generation={explosion.generation}.");
                     if(GrenadeRules.Resolve(actor,explosion,damage,local ?? explosion.attack.End)) session.PublishActor(actor);
@@ -226,7 +273,8 @@ namespace Remains.Gameplay
             if(melee && !MeleeTerrainOcclusion.Validate(attack,out string reason)) {Debug.LogWarning(reason);return;}
             var room=geometry.Get(attack.level);
             bool Reachable(float fraction)=>!melee || MeleeTerrainOcclusion.IsReachable(room,attack,fraction,definition.stopAtTerrain);
-            var terrain=ShotObstacles.FirstContact(room,attack.Origin,attack.End,out var surface,attack.radius);
+            var terrain=ShotObstacles.FirstContact(room,attack.Origin,attack.End,out var surface,
+                melee?MeleeTerrainOcclusion.SurfaceRadius(attack.radius):attack.radius);
             if(terrain.HasValue && Reachable(terrain.Value))
             {
                 var position=Vector2.Lerp(attack.Origin,attack.End,terrain.Value);
@@ -277,8 +325,10 @@ namespace Remains.Gameplay
                             session.ReportFriendlyHit(new FriendlyHitMessage {target=actor.id,generation=actor.generation,lifecycle=actor.lifecycleSequence,attackJson=JsonUtility.ToJson(attack)});
                         return;
                     }
+                    float healthBefore=actor.health;
                     if (actor.owner == session.LocalOwner && ApplyVictim(actor, attack, contact))
                     {
+                        if(actor.health<healthBefore)LocalPlayerHurt?.Invoke(attack,actor);
                         VictimDecidedHits++;
                         session.PublishActor(actor);
                         Debug.Log($"Урон принят пострадавшим: {actor.id}, событие={attack.id}, здоровье={actor.health}, нокдаун={actor.down}.");

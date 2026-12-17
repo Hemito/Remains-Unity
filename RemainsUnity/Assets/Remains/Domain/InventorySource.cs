@@ -34,6 +34,10 @@ namespace Remains.Domain
         public string level=>Body==null?container.level:Body.level;
         public string Definition=>Body==null?container.definition:null;
         public int LockLevel=>Body==null?container.lockLevel:0;
+        public bool HasSkillLock=>Body==null && LockSkillRules.IsLocked(container);
+        public bool HasTool(ActorState actor)=>!HasSkillLock || LockSkillRules.HasTool(actor,LockSkillRules.Type(container));
+        public bool LockJammed=>HasSkillLock && (container.lockHealth==0 || container.hackAttemptsRemaining==0);
+        public int LockAttempts=>Body==null?container.lockAttempts??0:0;
         public int MineLevel=>Body==null?container.mineLevel:0;
         public float? Mass=>Body==null && container.hasPhysicalBody?container.mass:null;
         public bool IsLooseItem=>Body==null && container.presentationItem!=null;
@@ -67,16 +71,14 @@ namespace Remains.Domain
         public static InventorySource Resolve(WorldState world,string id)
         {
             if(world==null || id==null) return null;
-            ContainerState container=null;
-            foreach(var candidate in world.containers) if(candidate.id==id) {container=candidate;break;}
             if(id.StartsWith(BodyPrefix,StringComparison.Ordinal))
             {
-                if(container!=null) throw new InvalidOperationException($"ID контейнера использует префикс инвентарей тел: {id}.");
+                foreach(var candidate in world.containers)if(candidate.id==id) throw new InvalidOperationException($"ID контейнера использует префикс инвентарей тел: {id}.");
                 foreach(var body in world.actors)
                     if(body.id!=null && id.Length==BodyPrefix.Length+body.id.Length && string.CompareOrdinal(id,BodyPrefix.Length,body.id,0,body.id.Length)==0) return FromBody(body);
                 return null;
             }
-            return container;
+            return WorldProps.Find(world,id) as ContainerState;
         }
         public static IEnumerable<InventorySource> All(WorldState world)
         {

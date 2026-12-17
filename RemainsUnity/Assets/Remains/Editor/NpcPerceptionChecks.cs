@@ -7,8 +7,101 @@ namespace Remains.Editor
 {
     public static class NpcPerceptionChecks
     {
+        public static void CheckSiren()
+        {
+            var policy=new NpcPerception(new NpcPerceptionSettings {sightDistance=12,closeDistance=1,
+                recognitionSeconds=.3f,memorySeconds=4,hearingDistance=8,eyeHeight=.8f,targetHeight=.8f});
+            var actor=new ActorState {id="listener",x=11,level="factory:0"};
+            HearingResult Pulse()=>SirenPulse.Listen(policy,actor,"siren:1","factory:0",Vector2.zero);
+            Require(policy.Listen(actor,actor.perception,actor.level,Vector2.zero)==HearingResult.Inaudible,"Обычный шум слишком далеко.");
+            Require(Pulse()==HearingResult.New && actor.target==null,"Первая сирена должна дать место поиска.");
+            Vector2 point=actor.perception.KnownPosition;
+            Require(Mathf.Abs(point.x)<=4 && Mathf.Abs(point.y)<=4 && Pulse()==HearingResult.Updated &&
+                actor.perception.KnownPosition==point,"Повтор сигнала должен воспроизводить точку.");
+            actor.target="busy";
+            Require(Pulse()==HearingResult.AlreadyEngaged && actor.target=="busy","Сирена сменила текущую цель.");
+            actor.x=13;
+            Require(Pulse()==HearingResult.Inaudible,"Превышен радиус сирены.");
+            actor.x=0;actor.level="hub";
+            Require(Pulse()==HearingResult.Inaudible,"Звук пересёк локацию.");
+            Debug.Log("Siren PASS");
+        }
+
+        public static void CheckStandingSneak()
+        {
+            var policy=new NpcPerception(new NpcPerceptionSettings {sightDistance=12,closeDistance=1,
+                recognitionSeconds=.3f,memorySeconds=4,hearingDistance=8,eyeHeight=.8f,targetHeight=.8f});
+            var observer=new ActorState {id="observer",actorType="raider",health=100};
+            var subject=new ActorState {id="subject",player=true,connected=true,health=100,x=4f};
+            var memory=new NpcPerceptionMemory();
+            policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f);
+            Require(observer.target==subject.id,"Без скрытности наблюдатель должен распознать цель.");
+            observer.target=null;memory=new NpcPerceptionMemory();
+            subject.progression=new CharacterProgression {skills={["sneak"]=20}};
+            policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f);
+            Require(observer.target==null && memory.exposureSeconds>0f,
+                "Навык должен замедлять распознавание стоящей цели.");
+            var catalog=Remains.Content.ProgressionCatalog.Original;
+            float reveal=catalog.ShotReveal("p10mm");
+            memory=new NpcPerceptionMemory();
+            policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f,reveal:_=>reveal);
+            Require(reveal==500f && observer.target==subject.id,
+                "Обычный выстрел должен временно снять бонус видимой цели.");
+            subject.x=15.5f;
+            Require(!policy.CanSee(observer,subject,(_,_)=>true) &&
+                policy.CanSee(observer,subject,(_,_)=>true,reveal:reveal) &&
+                !policy.CanSee(observer,subject,(_,_)=>false,reveal:reveal),
+                "Вспышка должна расширять дальность зрения, сохраняя проверку препятствий.");
+            Require(Gameplay.NpcSenses.MovementReveal(6f,6f)==0f &&
+                Gameplay.NpcSenses.MovementReveal(0f,-6.1f)==200f &&
+                Gameplay.NpcSenses.MovementReveal(6.1f,0f)==200f,
+                "Порог засветки движения должен проверяться отдельно по каждой оси.");
+            var world=new WorldState();
+            world.actors.Add(subject);
+            var body=new ActorState {id="held",level=subject.level,hold=new ActorHoldState {holder=subject.id}};
+            Require(Gameplay.NpcSenses.BodyRevealSource(world,body)==subject,
+                "Удержание должно выдавать держателя тела.");
+            body.hold.pendingAttack=true;
+            Require(Gameplay.NpcSenses.BodyRevealSource(world,body)==null,
+                "Неподтверждённое удержание не должно выдавать игрока.");
+            Remains.Content.CosmeticCatalog.Load();
+            Remains.Content.ArmorProtectionCatalog.Load();
+            subject.x=4f;subject.progression=null;subject.character="check";subject.owner="peer";
+            subject.inventory.Add(new ItemStack {id="outfit",definition="armor.intel",count=1});
+            observer.target=null;memory=new NpcPerceptionMemory();
+            policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f);
+            Require(observer.target==subject.id,"Разведывательный комплект в сумке не влияет на распознавание.");
+            Require(CosmeticEquipment.TryEquip(subject,"outfit",false,out var reason),reason);
+            observer.target=null;memory=new NpcPerceptionMemory();
+            policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f);
+            Require(observer.target==null && Mathf.Approximately(memory.exposureSeconds,.248f),
+                "Надетый разведывательный комплект должен снизить скорость распознавания на 20%.");
+            Debug.Log("Проверка скрытности стоя пройдена.");
+        }
+
+        public static void CheckFootstepNoise()
+        {
+            var catalog=Remains.Content.ProgressionCatalog.Original;
+            var observer=new ActorState {id="listener",health=100};
+            var runner=new ActorState {id="runner",player=true,connected=true,health=100,x=4f,vx=8f};
+            var memory=new NpcPerceptionMemory();
+            var perception=new NpcPerception(new NpcPerceptionSettings {sightDistance=12,closeDistance=1,
+                recognitionSeconds=.3f,memorySeconds=4,hearingDistance=8,eyeHeight=.8f,targetHeight=.8f});
+            float Radius(ActorState subject,float distance)=>catalog.FootstepNoiseRadius(subject.progression,subject.vx);
+            perception.Step(observer,memory,new[]{runner},(_,_)=>false,.1f,footstepRadius:Radius);
+            Require(memory.hasKnownPosition && observer.target==null,"Шаг должен выдать место без прямого обнаружения.");
+            runner.progression=new CharacterProgression {skills={["sneak"]=20}};
+            memory=new NpcPerceptionMemory();
+            perception.Step(observer,memory,new[]{runner},(_,_)=>false,.1f,footstepRadius:Radius);
+            Require(!memory.hasKnownPosition,"Пятый ранг скрытности должен убрать шум бега.");
+            Debug.Log("Проверка шума шагов пройдена: известная точка и бесшумный бег.");
+        }
+
         public static void Run()
         {
+            CheckSiren();
+            CheckStandingSneak();
+            CheckFootstepNoise();
             NpcDarkVisionChecks.Run();
             // Synthetic units and timings test the contract; these are not original-game measurements.
             var settings=new NpcPerceptionSettings {sightDistance=12,closeDistance=1,recognitionSeconds=.3f,

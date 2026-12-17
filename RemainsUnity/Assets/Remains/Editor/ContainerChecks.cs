@@ -14,8 +14,71 @@ namespace Remains.Editor
             public string AccessRejection(LootAccessContext context)=>context.body?"Тест: только контейнеры":context.distance<=8?null:"Тест: далеко";
             public string ClaimRejection(LootClaimContext context)=>context.definition=="heal"?"Тест: хилки запрещены":null;
         }
+        public static void CheckPerkLoot()
+        {
+            var catalog=Remains.Content.ProgressionCatalog.Original;
+            Require(catalog.FortuneCurrencyBonus("item:bit",3,1)==1 &&
+                catalog.FortuneCurrencyBonus("item:bit",3,2)==2 &&
+                catalog.FortuneCurrencyBonus("item:money",3,1)==3 &&
+                catalog.FortuneCurrencyBonus("item:money",3,2)==3,
+                "Бонусные стопки должны сохранять исходные множители и округление для обеих валют.");
+            var world=new WorldState();
+            var container=new ContainerState {x=0};
+            world.containers.Add(container);
+            var first=new ActorState {id="first",player=true,connected=true};
+            var second=new ActorState {id="second",player=true,connected=true};
+            world.actors.Add(first);world.actors.Add(second);
+            var bonus=SharedInventory.Create("caps",1);
+            bonus.requiredLootPerk="sparepart";
+            container.items.Add(bonus);
+            var inventory=new SharedInventory(world);
+            first.progression=new CharacterProgression {perks={["sparepart"]=1}};
+            Require(ContainerAccess.VisibleTo(first,bonus) && !ContainerAccess.VisibleTo(second,bonus),
+                "Бонус должен быть виден только владельцу перка.");
+            Require(!inventory.PrepareClaim("hidden",container.id,bonus.id,second),"Хост принял подбор без перка.");
+            second.progression=new CharacterProgression {perks={["sparepart"]=1}};
+            Require(ContainerAccess.VisibleTo(second,bonus) && inventory.PrepareClaim("first",container.id,bonus.id,first),
+                "Общий бонус не доступен владельцам перка.");
+            Require(!inventory.PrepareClaim("second",container.id,bonus.id,second),"Один бонус зарезервирован дважды.");
+            var grant=world.pendingGrants[0];
+            container.lootCategory="trash";
+            container.lootGenerationVersion=Remains.Content.FactoryContainerLoot.Version;
+            Require(Remains.Content.FactoryContainerLoot.InstallMissingBonus(world,container) &&
+                container.perkLootVersion!=null && container.items.Count==0 &&
+                !Remains.Content.FactoryContainerLoot.InstallMissingBonus(world,container),
+                "Ранее созданный бонус в резерве должен получить маркер без повторной генерации.");
+            inventory.CommitGrant(grant);inventory.CommitGrant(grant);
+            Require(first.inventory.Count==1 && first.inventory[0].requiredLootPerk==null && second.inventory.Count==0,
+                "Бонус должен выдаваться однократно и терять ограничение после выдачи.");
+
+            var rankOne=SharedInventory.Create("caps",4);
+            rankOne.requiredLootPerk="fortune";rankOne.requiredLootPerkRank=1;
+            var rankTwo=SharedInventory.Create("caps",4);
+            rankTwo.requiredLootPerk="fortune";rankTwo.requiredLootPerkRank=2;
+            Require(!InventoryStacks.Compatible(rankOne,rankTwo),"Стопки разных рангов не должны объединяться.");
+            container.items.Add(rankOne);container.items.Add(rankTwo);
+            first.progression.perks["fortune"]=1;second.progression.perks["fortune"]=2;
+            var saved=JsonUtility.Copy(world);
+            var savedContainer=saved.containers[0];
+            var low=saved.Find(first.id);var high=saved.Find(second.id);
+            var restoredInventory=new SharedInventory(saved);
+            Require(ContainerAccess.VisibleTo(low,savedContainer.items[0]) &&
+                !ContainerAccess.VisibleTo(low,savedContainer.items[1]) &&
+                ContainerAccess.VisibleTo(high,savedContainer.items[1]),"Ранг бонусных крышек должен сохраняться и ограничивать видимость.");
+            Require(!restoredInventory.PrepareClaim("fortune-hidden",savedContainer.id,rankTwo.id,low) &&
+                restoredInventory.PrepareClaim("fortune-rank-two",savedContainer.id,rankTwo.id,high),
+                "Хост должен проверять требуемый ранг до резервирования крышек.");
+            var fortuneGrant=saved.pendingGrants.Find(item=>item.transaction=="fortune-rank-two");
+            restoredInventory.CommitGrant(fortuneGrant);restoredInventory.CommitGrant(fortuneGrant);
+            Require(high.inventory.Count==1 && high.inventory[0].count==4 && high.inventory[0].requiredLootPerk==null &&
+                high.inventory[0].requiredLootPerkRank==0 && savedContainer.items.Count==1,
+                "Выдача крышек должна убрать ограничение один раз и сохранить оставшуюся стопку.");
+            Debug.Log("Проверка бонусной добычи пройдена: видимость, ранги, резерв и однократная выдача.");
+        }
+
         public static void Run()
         {
+            CheckPerkLoot();
             var world=new WorldState();var container=new ContainerState {x=0};world.containers.Add(container);
             var actor=new ActorState {id="player",player=true,connected=true,level="hub"};world.actors.Add(actor);
             var item=SharedInventory.Create("caps",20);container.items.Add(item);var inventory=new SharedInventory(world);

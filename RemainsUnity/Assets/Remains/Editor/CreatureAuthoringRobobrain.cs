@@ -6,6 +6,7 @@ using System.Xml.Linq;
 using Newtonsoft.Json.Linq;
 using Remains.Content;
 using Remains.Domain;
+using Remains.Presentation;
 using UnityEditor;
 using UnityEngine;
 
@@ -52,44 +53,51 @@ namespace Remains.Editor
                 if(!labels.SequenceEqual(new[]{"stay","walk","die"})) return "в листе нет рядов stay, walk, die: "+string.Join(", ",labels);
                 var dies=((JArray)row["sounds"]).OfType<JObject>().Where(s=>((string)s["role"]??"").StartsWith("die",StringComparison.Ordinal))
                     .Select(s=>"exported:"+(string)s["resource"]).Distinct().ToArray();
-                foreach(var entry in GenerateRobobrain(unitId,unit,sheet,folder,dies,owned)) {entries.Add(entry);types.Add(entry.actorType);}
+                foreach(var entry in GenerateVectorRobot(unitId,unit,sheet,folder,dies,owned,RobobrainGuns)) {entries.Add(entry);types.Add(entry.actorType);}
             }
             return null;
         }
 
-        private static List<CreatureEntry> GenerateRobobrain(string unitId,XElement unit,JObject sheet,string folder,string[] dies,HashSet<string> owned)
+        private static List<CreatureEntry> GenerateVectorRobot(string unitId,XElement unit,JObject sheet,string folder,string[] dies,HashSet<string> owned,string[] guns)
+        {
+            // Both gun variants share source-named art. The full pass owns actor IDs (robobrain-robolaser /
+            // robobrain-robospark), not the source ID; authorize only this shared art from an already owned variant.
+            var artworkOwned=new HashSet<string>(owned,StringComparer.Ordinal);
+            if(guns.Any(g=>owned.Contains(unitId+"-"+g))) artworkOwned.Add(unitId);
+            var texture=CopySheet(unitId,Path.Combine(folder,(string)sheet["sheet"]),(string)sheet["sheetSha256"],true,artworkOwned);
+            int cellX=(int)sheet["cellWidth"],cellY=(int)sheet["cellHeight"];
+            float scale=(float)sheet["pixelsPerSourcePixel"],regX=(float)sheet["registrationX"],regY=(float)sheet["registrationY"];
+            var counts=((JArray)sheet["rows"]).OfType<JObject>().Select(r=>(int)r["frames"]).ToArray();
+            bool guard=unitId=="sentinel";
+            float anchor=guard?90:40;
+            AtlasActorClip Clip(string pose,int row,bool loop)=>new() {pose=pose,row=row,column=0,count=counts[row],framesPerSecond=FramesPerSecond,
+                loop=loop && counts[row]>1,loopStartFrame=0,weaponSockets=Enumerable.Range(0,counts[row]).Select(_=>new AtlasWeaponSocketPoint {x=regX,y=regY-anchor*scale}).ToArray()};
+            int Stay=0,Walk=guard?0:1,Die=2;
+            var clips=new[]{Clip("idle",Stay,false),Clip("walk",Walk,true),Clip("run",Walk,true),Clip("jump",guard?1:Stay,false),Clip("down",Die,false)};
+            var art=new AtlasActorArtwork {resource=ArtFolder.Substring("Assets/Remains/Resources/".Length)+"/"+unitId+"/sheet",width=texture.width,height=texture.height,
+                cellWidth=cellX,cellHeight=cellY,pixelsPerUnit=PixelsPerMetre*scale,pivotX=regX/cellX,pivotY=1-regY/cellY,facesLeft=false,clips=clips};
+            var atlas=SaveAtlas(unitId,texture,art,artworkOwned);
+            var prefab=SavePrefab(unitId,texture,atlas,false,artworkOwned);
+
+            return SaveGroundRobot(unitId,unit,art,prefab,guns,dies,owned,2);
+        }
+
+        private static List<CreatureEntry> SaveGroundRobot(string unitId,XElement unit,AtlasActorArtwork art,
+            AtlasActorVisual prefab,string[] guns,string[] dies,HashSet<string> owned,float runMultiplier)
         {
             var phis=unit.Element("phis");var move=unit.Element("move");var comb=unit.Element("comb");
             float width=Num(phis,"sX")/PixelsPerMetre,height=Num(phis,"sY")/PixelsPerMetre,mass=Num(phis,"massa",1);
             float hp=Num(comb,"hp"),armor=Num(comb,"armor",0),vision=Num(comb,"vision",1);
             float walk=Num(move,"speed")*FramesPerSecond/PixelsPerMetre;
 
-            // Both gun variants share source-named art. The full pass owns actor IDs (robobrain-robolaser /
-            // robobrain-robospark), not the source ID; authorize only this shared art from an already owned variant.
-            var artworkOwned=new HashSet<string>(owned,StringComparer.Ordinal);
-            if(RobobrainGuns.Any(g=>owned.Contains(unitId+"-"+g))) artworkOwned.Add(unitId);
-            var texture=CopySheet(unitId,Path.Combine(folder,(string)sheet["sheet"]),(string)sheet["sheetSha256"],true,artworkOwned);
-            int cellX=(int)sheet["cellWidth"],cellY=(int)sheet["cellHeight"];
-            float scale=(float)sheet["pixelsPerSourcePixel"],regX=(float)sheet["registrationX"],regY=(float)sheet["registrationY"];
-            var counts=((JArray)sheet["rows"]).OfType<JObject>().Select(r=>(int)r["frames"]).ToArray();
-            // setWeaponPos: weaponX = X, weaponY = Y − 40 — the same point on every frame.
-            AtlasActorClip Clip(string pose,int row,bool loop)=>new() {pose=pose,row=row,column=0,count=counts[row],framesPerSecond=FramesPerSecond,
-                loop=loop && counts[row]>1,loopStartFrame=0,weaponSockets=Enumerable.Range(0,counts[row]).Select(_=>new AtlasWeaponSocketPoint {x=regX,y=regY-40*scale}).ToArray()};
-            const int Stay=0,Walk=1,Die=2;
-            var clips=new[]{Clip("idle",Stay,false),Clip("walk",Walk,true),Clip("run",Walk,true),Clip("jump",Stay,false),Clip("down",Die,false)};
-            var art=new AtlasActorArtwork {resource=ArtFolder.Substring("Assets/Remains/Resources/".Length)+"/"+unitId+"/sheet",width=texture.width,height=texture.height,
-                cellWidth=cellX,cellHeight=cellY,pixelsPerUnit=PixelsPerMetre*scale,pivotX=regX/cellX,pivotY=1-regY/cellY,facesLeft=false,clips=clips};
-            var atlas=SaveAtlas(unitId,texture,art,artworkOwned);
-            var prefab=SavePrefab(unitId,texture,atlas,false,artworkOwned);
-
             var raider=new RaiderSettings
             {
-                attacker=RaiderAttacker.Ranged,robot=true,walkSpeed=walk,jumpSpeed=Num(move,"jump",0)*FramesPerSecond/PixelsPerMetre,
+                attacker=RaiderAttacker.Ranged,robot=true,hoverDescent=unitId=="gutsy",robotRun=walk*runMultiplier,walkSpeed=walk,jumpSpeed=Num(move,"jump",0)*FramesPerSecond/PixelsPerMetre*(unitId=="gutsy"?.25f:1),
                 acceleration=Num(move,"accel",5)*FramesPerSecond/PixelsPerMetre,holdDistance=1000/PixelsPerMetre,burstFrames=100,
                 weaponInTeeth=Num(comb,"krep",0)==1,stroll=true,climbsLadders=false,slowness=0
             };
             var result=new List<CreatureEntry>();
-            foreach(string gun in RobobrainGuns)
+            foreach(string gun in guns)
             {
                 string id=unitId+"-"+gun,weapon=$"weapon:{gun}:grade:0";
                 var definition=new ActorTypeDefinition
@@ -98,7 +106,7 @@ namespace Remains.Editor
                     combatAi=true,hasWeapon=true,atlasWeaponSocket=true,bodyInventory=true,canUseDoors=true,bodyMassKg=mass,telekinesisMovable=true,
                     // Unit vision × 1000 px (default 1), Unit.detecting (80 px) behind, the gun's height as its eye.
                     perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=80/PixelsPerMetre,recognitionSeconds=.3f,memorySeconds=4,
-                        hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=40/PixelsPerMetre,targetHeight=.7f},
+                        hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=(unitId=="sentinel"?90:40)/PixelsPerMetre,targetHeight=.7f},
                     behavior=NpcCreatureBehaviours.Robobrain,raider=raider,hitMaterial="metal",hitProtection=armor,deathBlastScale=.5f,
                     activateTrap=(int)Num(unit.Element("param"),"acttrap",2)
                 };
@@ -110,7 +118,7 @@ namespace Remains.Editor
                 EditorUtility.SetDirty(type);
                 var entities=EntityAssetCatalog.Load();entities.AddActor(type);EditorUtility.SetDirty(entities);
 
-                // Its gun (no magazine) and its LootGen robobrain loot, searchable on the body.
+                // Its gun (no magazine) and its source loot, searchable on the body.
                 Directory.CreateDirectory(SpawnFolder);
                 string spawnPath=SpawnFolder+"/"+id+"-spawn.asset";Guard(spawnPath,id,owned);
                 var spawn=AssetDatabase.LoadAssetAtPath<NpcSpawnAsset>(spawnPath);bool newSpawn=spawn==null;
@@ -124,7 +132,7 @@ namespace Remains.Editor
                 pendingAnatomy[id]=Anatomy(id,art,width,height);
                 result.Add(new CreatureEntry {sourceId=unitId,actorType=id,family=NpcCreatureBehaviours.Robobrain,spawn=spawn,
                     notes=new[]{"ствол "+gun,"телепорт (isPort), побудка клеток роботов (robocellActivate), реплики и оглушение (shok) не перенесены",
-                        "в добыче нет случайного компонента (L_COMPM) и детали чемпиона (impgen)"}});
+                        "в добыче нет случайного компонента (L_COMPM) и детали чемпиона"}});
             }
             sounds[unitId]=dies;
             return result;

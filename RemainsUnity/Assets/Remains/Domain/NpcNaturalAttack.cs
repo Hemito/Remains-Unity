@@ -7,12 +7,13 @@ namespace Remains.Domain
     [Serializable] public sealed class NaturalAttackDefinition
     {
         [InspectorName("Тип урона (стабильный ID)")] public string damageType;
-        [Min(.01f),InspectorName("Скорость сближения, м/с")] public float approachSpeed;
+        [Min(0),InspectorName("Скорость сближения, м/с")] public float approachSpeed;
         [Min(.01f),InspectorName("Дистанция начала, м")] public float beginDistance;
         [Min(0),InspectorName("Допустимая разность высоты, м")] public float verticalDistance;
         [Min(0),InspectorName("Подготовка, с")] public float preparationSeconds;
         [Min(0),InspectorName("Восстановление, с")] public float recoverySeconds;
         [Min(0),InspectorName("Урон")] public float damage;
+        [Range(0,1),InspectorName("Снижение уклонения цели")] public float bypassDodge;
         [InspectorName("Начало контакта X от тела")] public float originX;
         [Min(0),InspectorName("Высота контакта от опоры")] public float originY;
         [Min(.01f),InspectorName("Длина контакта")] public float reach;
@@ -22,10 +23,10 @@ namespace Remains.Domain
             try {DamageTypes.Validate(damageType);}
             catch(InvalidOperationException error)
             {throw new InvalidOperationException($"Некорректный тип урона естественной атаки: actorType={type}, damageType={damageType}. "+error.Message,error);}
-            foreach(float value in new[]{approachSpeed,beginDistance,verticalDistance,preparationSeconds,recoverySeconds,damage,originX,originY,reach,radius})
+            foreach(float value in new[]{approachSpeed,beginDistance,verticalDistance,preparationSeconds,recoverySeconds,damage,originX,originY,reach,radius,bypassDodge})
                 if(!float.IsFinite(value)) throw new InvalidOperationException("Нечисловые параметры естественной атаки: type="+type);
-            if(approachSpeed<=0 || beginDistance<=0 || verticalDistance<0 || preparationSeconds<0 || recoverySeconds<0 || damage<0 ||
-                originY<0 || reach<=0 || radius<=0)
+            if(approachSpeed<0 || beginDistance<=0 || verticalDistance<0 || preparationSeconds<0 || recoverySeconds<0 || damage<0 ||
+                originY<0 || reach<=0 || radius<=0 || bypassDodge<0 || bypassDodge>1)
                 throw new InvalidOperationException("Некорректная естественная атака: type="+type);
         }
     }
@@ -110,8 +111,9 @@ namespace Remains.Domain
                 string.IsNullOrWhiteSpace(attack.naturalAttackTarget) || attack.naturalAttackTarget==attack.attacker ||
                 !string.IsNullOrEmpty(attack.weapon) || !float.IsFinite(attack.originX) || !float.IsFinite(attack.originY) ||
                 !float.IsFinite(attack.endX) || !float.IsFinite(attack.endY) || !float.IsFinite(attack.radius) ||
-                Math.Abs(attack.radius-data.radius)>.0001f || Math.Abs(attack.endY-attack.originY)>.0001f ||
-                Math.Abs(Math.Abs(attack.endX-attack.originX)-data.reach)>.0001f ||
+                (ConcealedSlime.Splash(attack)?!ConcealedSlime.ValidSplash(attack,source):
+                    Math.Abs(attack.radius-data.radius)>.0001f || Math.Abs(attack.endY-attack.originY)>.0001f ||
+                    Math.Abs(Math.Abs(attack.endX-attack.originX)-data.reach)>.0001f) ||
                 !float.IsFinite(attack.naturalAttackVariation) || attack.naturalAttackVariation<MinVariation || attack.naturalAttackVariation>MaxVariation ||
                 source!=null && (source.player || source.actorType!=attack.naturalAttackType || source.id!=attack.attacker || source.level!=attack.level))
                 throw new InvalidOperationException($"Некорректный естественный контакт: attack={attack.id}, actor={attack.attacker}, type={attack.naturalAttackType}, sourceType={source?.actorType}.");
@@ -119,8 +121,15 @@ namespace Remains.Domain
         public static System.Collections.Generic.List<AttackTargetSnapshot> Contacts(WorldState world,AttackEvent attack,RoomLayout room)
         {
             ValidateEvent(attack);
-            float limit=ShotObstacles.FirstContact(room,attack.Origin,attack.End,out _,attack.radius)??1;
             var target=world.Find(attack.naturalAttackTarget);
+            if(ConcealedSlime.Splash(attack))
+            {
+                var result=new System.Collections.Generic.List<AttackTargetSnapshot>();
+                if(target?.level==attack.level && ConcealedSlime.Reaches(room,attack.Origin,target))
+                    result.Add(new AttackTargetSnapshot(target,true));
+                return result;
+            }
+            float limit=ShotObstacles.FirstContact(room,attack.Origin,attack.End,out _,attack.radius)??1;
             if(target==null) return new System.Collections.Generic.List<AttackTargetSnapshot>();
             // A targeted bite samples its victim. Nearby creatures and their corpses are not shields.
             return AttackContacts.Capture(new[]{target},attack,world.friendlyFire,true,limit);

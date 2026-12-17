@@ -35,7 +35,7 @@ namespace Remains.Networking
         private string hostCharacterId;
         public SessionStartupMode StartupMode=>startup.Mode;
         public SessionStartupIntent Startup=>startup;
-        private RecoverySnapshot contentPending;
+        private SaveStore.Selection contentPending;
         public List<ContentDifference> ContentDifferences {get;private set;}=new();
         private byte[] outgoing;
         private string outgoingRequest;
@@ -224,28 +224,29 @@ namespace Remains.Networking
             catch(Exception exception) when(exception is InvalidDataException || exception is IOException || exception is ArgumentException)
             {Fail("Передача сохранения отменена: "+exception.Message);}
         }
-        private void Start(RecoverySnapshot snapshot,bool acceptContent=false)
+        private void Start(RecoverySnapshot snapshot,SaveStore.Selection accepted=null)
         {
             RecoverySnapshot previous=null;
             try
             {
                 bool createNew=startup.ChoosesCopies?selected=="":startup.Mode==SessionStartupMode.NewWorld;
                 startup.RequireLoad(snapshot,createNew);
-                if(snapshot!=null && !acceptContent)
+                var selection=accepted??(snapshot==null?null:new SaveStore.Selection(snapshot));
+                if(selection!=null && accepted==null)
                 {
-                    var savedContent=snapshot.CreateLiveWorld().weaponContent;
+                    var savedContent=selection.Content;
                     var current=WeaponCatalog.ManifestCopy();
                     ContentDifferences=ContentComparison.Compare(savedContent,current);
                     if(ContentDifferences.Count>0)
                     {
                         ContentDifferences=ContentComparison.Compare(savedContent,current,true);
-                        contentPending=snapshot;transfer=null;error="Хост сравнивает контент сохранения с текущим набором.";Broadcast();return;
+                        contentPending=selection;transfer=null;error="Хост сравнивает контент сохранения с текущим набором.";Broadcast();return;
                     }
                 }
                 // Direct continuation uses its frozen local bytes; choose-copy uses
                 // the same strict/content gate after a complete verified transfer.
-                previous=session.Saves.SelectedSnapshot();
-                session.StartSelectedWorld(snapshot,createNew,acceptContent);
+                previous=session.Saves.SelectedSnapshot(snapshot);
+                session.StartSelectedWorld(selection,createNew,accepted!=null);
             }
             catch(Exception exception)
             {
@@ -263,7 +264,7 @@ namespace Remains.Networking
         {
             if(!NetworkServer.active || !Waiting || contentPending==null) return;
             var snapshot=contentPending;contentPending=null;ContentDifferences.Clear();error="";
-            if(accept) Start(snapshot,true);
+            if(accept) Start(snapshot.Snapshot,snapshot);
             else if(startup.ChoosesCopies) Broadcast();
             else CancelDirectStartup("Продолжение мира отменено. Исходная копия сохранена.");
         }

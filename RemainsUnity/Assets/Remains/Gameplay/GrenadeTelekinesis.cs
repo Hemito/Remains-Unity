@@ -36,12 +36,31 @@ namespace Remains.Gameplay
         {
             body=GrenadeRules.TelekinesisBody(grenade,body);
             var rule=session.Rules.Telekinesis;
-            string rejection=rule.Rejection(actor,body,false);
-            if(rejection==null && rule is ITelekinesisSightRule sight)
-                rejection=sight.SightRejection(actor,body,geometry.Get(actor.level));
+            string rejection=TelekinesisGrab.Rejection(rule,actor,body,geometry.Get);
             if(rejection!=null) {session.ShowNotice(rejection);return;}
             selected=grenade.id;requestedGeneration=grenade.generation;waiting=0;
             adapter.RequestGrenadeHold(selected,requestedGeneration,false);
+        }
+
+        public bool TryPowerThrow()
+        {
+            var actor=session.LocalActor;
+            if(selected==null || actor==null || session.Pause.IsPaused(actor.level) ||
+                session.Rules.Telekinesis is not MassLimitedTelekinesisRule rule) return false;
+            var flight=flights.Find(selected)?.state;
+            if(flight==null || flight.holder!=actor.id || flight.owner!=actor.owner || flight.remaining<=0 ||
+                ProgressionCatalog.Original.TelekineticThrow(actor.progression).impulseSpeed<=0 ||
+                rule.Rejection(actor,GrenadeRules.TelekinesisBody(flight,body),true)!=null) return false;
+            Release(actor,flight,true);
+            return true;
+        }
+
+        private void Release(ActorState actor,GrenadeState flight,bool powerThrow)
+        {
+            flight.angularVelocity=GrenadeLaunch.AngularVelocity(flight.Velocity,actor.facing,WeaponCatalog.Get(flight.weapon));
+            adapter.SendGrenade(flight,false);
+            adapter.RequestGrenadeHold(selected,flight.generation,true,powerThrow);
+            selected=null;
         }
 
         public float Step(ActorState actor,bool key,Vector2 aim,float dt,out bool holding)
@@ -69,13 +88,11 @@ namespace Remains.Gameplay
             if(!key || rejection!=null)
             {
                 if(rejection!=null) session.ShowNotice(rejection);
-                grenade.angularVelocity=GrenadeLaunch.AngularVelocity(grenade.Velocity,actor.facing,WeaponCatalog.Get(grenade.weapon));
-                adapter.SendGrenade(grenade,false);
-                adapter.RequestGrenadeHold(selected,grenade.generation,true);
-                selected=null;
+                Release(actor,grenade,false);
                 return 0;
             }
-            GrenadeRules.MoveHeld(grenade,geometry.Get(grenade.level),rule.Target(actor,aim),dt);
+            var limits=TelekinesisFollow.Limits(rule,actor);
+            GrenadeRules.MoveHeld(grenade,geometry.Get(grenade.level),rule.Target(actor,aim),dt,limits.responseScale,limits.axisSpeed);
             holding=true;
             return rule.ManaPerSecond(actor,body)*dt;
         }

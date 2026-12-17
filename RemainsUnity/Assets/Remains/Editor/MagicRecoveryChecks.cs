@@ -11,6 +11,12 @@ namespace Remains.Editor
         public static void Run()
         {
             float acceleration=TelekinesisSettings.Load().recoveryAcceleration;
+            var apprentice=new ActorState {id="magic-apprentice",player=true,mana=0,
+                progression=new CharacterProgression {skills={["magic"]=2}}};
+            var apprenticeRecovery=new MagicRecovery();
+            apprenticeRecovery.Step(apprentice,false,acceleration,1f);
+            Require(Mathf.Abs(apprentice.mana-2.4f)<.001f,
+                "Первый ранг магии должен восстанавливать минимум 2,4 маны в секунду.");
             foreach(int fps in new[]{30,60,144})
             {
                 var actor=new ActorState {id="recovery",mana=0};var recovery=new MagicRecovery();
@@ -30,6 +36,14 @@ namespace Remains.Editor
                 Require(actor.mana==100,"Запас не ограничен максимумом");
                 actor.mana=90;recovery.Step(actor,false,acceleration,1);
                 Require(Mathf.Abs(actor.mana-91.125f)<.001f,"Полный запас сохранил накопленный разгон");
+                actor.mana-=20;
+                actor.telekineticThrowManaSpent=20;
+                before=actor.mana;
+                recovery.Step(actor,false,acceleration,1);
+                Require(Mathf.Abs(actor.mana-before-1.125f)<.001f,"Подтверждённый расход не сбросил разгон.");
+                before=actor.mana;
+                recovery.Step(actor,false,acceleration,1);
+                Require(Mathf.Abs(actor.mana-before-3.375f)<.001f,"Повтор того же подтверждения снова сбросил разгон.");
             }
             Debug.Log("Восстановление магии: PASS — нормализованные единицы, 30/60/144 Гц, удержание, границы, смена владельца.");
         }

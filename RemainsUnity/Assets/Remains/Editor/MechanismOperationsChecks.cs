@@ -144,7 +144,8 @@ namespace Remains.Editor
         private static WorldState World()
         {
             var world=new WorldState {mechanismVersion=1,extensions=Unknown()};
-            world.actors.Add(new ActorState {id="repairer",player=true,connected=true,x=4,y=2});
+            world.actors.Add(new ActorState {id="repairer",player=true,connected=true,x=4,y=2,
+                progression=new CharacterProgression {skills={["repair"]=2}}});
             world.movingPlatforms.Add(new MovingPlatformState {id="factory:0:platform",definition="base:platform2",definitionVersion=1,
                 level="factory:0",roomId="base:factory-workshop-18",groupId="d2",startX=5,startY=2,endX=8,endY=2,extensions=Unknown()});
             foreach(string id in new[]{"button1","button2"}) world.mechanismButtons.Add(new MechanismButtonState {id="factory:0:"+id,definition="base:knop3",

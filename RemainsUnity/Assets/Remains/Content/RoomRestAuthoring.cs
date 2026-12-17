@@ -21,11 +21,14 @@ namespace Remains.Content
         public string Label=>label;
         public RoomRest Read(RoomAuthoring root)
         {
-            if(string.IsNullOrWhiteSpace(stableId) || !(width>0) || !(height>0))
-                throw new InvalidOperationException($"Кровать {name}: нужны устойчивый ID, ширина и высота.");
             var matrix=root.transform.worldToLocalMatrix*transform.localToWorldMatrix;
-            Vector2 anchor=matrix.MultiplyPoint3x4(Vector3.zero);
-            if(!float.IsFinite(anchor.x) || !float.IsFinite(anchor.y)) throw new InvalidOperationException($"Кровать {name}: некорректное положение.");
+            return Create(matrix.MultiplyPoint3x4(Vector3.zero),stableId,width,height,label,headRight,name);
+        }
+        internal static RoomRest Create(Vector2 anchor,string stableId,float width,float height,string label,bool headRight,string context)
+        {
+            if(string.IsNullOrWhiteSpace(stableId) || !float.IsFinite(width) || !float.IsFinite(height) || width<=0 || height<=0 ||
+                !float.IsFinite(anchor.x) || !float.IsFinite(anchor.y))
+                throw new InvalidOperationException($"Кровать {context}, ID «{stableId}», точка {anchor}, размер {width}×{height}: нужны ID, конечные координаты и положительные размеры.");
             return new RoomRest {id=stableId,x=anchor.x-width*.5f,y=anchor.y,width=width,height=height,label=label,headRight=headRight};
         }
         private void OnValidate()
@@ -50,7 +53,7 @@ namespace Remains.Content
         {
             if(root==null || root.Prepared==null) throw new InvalidOperationException("Кровати завода: нужен подготовленный корень.");
             if(root.GetComponentInChildren<RoomRestAuthoring>(true)!=null) throw new InvalidOperationException("Кровати завода: повторная установка запрещена.");
-            var placed=new System.Collections.Generic.List<RoomRestAuthoring>();
+            var placed=new List<RoomRest>();
             foreach(var placement in root.Objects.OrderBy(value=>value.Id,StringComparer.Ordinal))
             {
                 if(!Objects.TryGetValue(placement.Source.Type,out var rest)) continue;
@@ -79,18 +82,12 @@ namespace Remains.Content
                     placed.Add(Place(root,root.Offset(room)+bottom,$"{room.Cell.X},{room.Cell.Y}:decor{picture.Index}",width,rest.height,rest.label,rest.headRight!=flipped));
                 }
             }
-            root.Authoring.ConfigurePreparedBeds(placed.Select(b=>b.Read(root.Authoring)).ToArray());
+            root.Authoring.ConfigurePreparedBeds(placed.ToArray());
             if(placed.Count>0) Debug.Log($"Завод {root.Prepared.Physics.id}: мест отдыха {placed.Count}: "+
-                string.Join(", ",placed.GroupBy(b=>b.Label).OrderBy(g=>g.Key,StringComparer.Ordinal).Select(g=>$"{g.Key} {g.Count()}"))+".");
+                string.Join(", ",placed.GroupBy(b=>b.label).OrderBy(g=>g.Key,StringComparer.Ordinal).Select(g=>$"{g.Key} {g.Count()}"))+".");
             return placed.Count;
         }
-        private static RoomRestAuthoring Place(FactoryLevelRoot root,Vector2 bottom,string id,float width,float height,string label,bool headRight)
-        {
-            var node=new GameObject("Лежанка: "+id);
-            node.transform.SetParent(root.transform,false);node.transform.localPosition=bottom;
-            var rest=node.AddComponent<RoomRestAuthoring>();
-            rest.Configure(id,width,height,label,headRight);
-            return rest;
-        }
+        private static RoomRest Place(FactoryLevelRoot root,Vector2 bottom,string id,float width,float height,string label,bool headRight)
+            =>RoomRestAuthoring.Create(bottom,id,width,height,label,headRight,root.Prepared.Physics.id);
     }
 }

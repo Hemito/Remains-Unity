@@ -12,7 +12,7 @@ namespace Remains.Domain
             door.Validate();
             if(string.IsNullOrWhiteSpace(attackId) || !float.IsFinite(amount) || amount<=0)
             {reason="Повреждение проёма требует ID атаки и конечное положительное значение.";return DoorChange.Rejected;}
-            if(door.integrity==null)
+            if(door.trialSealed || door.integrity==null)
             {reason="Этот проём явно неразрушаемый.";return DoorChange.Rejected;}
             if(door.integrity.resolvedAttacks.Contains(attackId)) {reason=null;return DoorChange.Unchanged;}
             if(door.Destroyed) {reason="Проём уже разрушен.";return DoorChange.Rejected;}

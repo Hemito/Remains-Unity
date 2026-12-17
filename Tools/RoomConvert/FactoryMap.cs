@@ -33,6 +33,29 @@ namespace Remains.RoomConvert
                 $"выходов {layout.Cells.Count(c => c.Role == FactoryCellRole.Exit)}, испытаний {layout.Cells.Count(c => c.Role == FactoryCellRole.Trial)}.");
             foreach (string issue in layout.Issues) Console.WriteLine("  " + issue);
             var grid = FactoryGridBuilder.Build(layout, rooms.ToDictionary(r => r.Template, StringComparer.Ordinal), definitions, FactoryGridBuilder.BorderSolid(lands, land, definitions), closeOuter: true);
+            if (o.ContainsKey("interiors"))
+            {
+                var saved = FactoryLayoutReader.Read(layout.Write(), "проверка сохранённой раскладки");
+                var templates = rooms.ToDictionary(r => r.Template, StringComparer.Ordinal);
+                var links = new FactoryInteriors($"factory:{saved.Index}", saved, templates);
+                int pairs = 0;
+                foreach (var interior in links.Rooms)
+                {
+                    var inner = interior.Layout(saved);
+                    var isolated = FactoryGridBuilder.Build(inner, templates, definitions, FactoryGridBuilder.BorderSolid(lands, land, definitions), true);
+                    if (isolated.Rooms.Count != 1 || isolated.Rooms[0].Cell.Mirror != interior.Entrance.Mirror)
+                        throw new InvalidOperationException($"Некорректная геометрия {interior.Level}.");
+                    foreach (var door in interior.Doors)
+                    {
+                        string id = FactoryInteriors.ObjectId(interior.ParentLevel, interior.Entrance, door.front);
+                        if (!links.TryDestination(id, out var exit) || exit != FactoryInteriors.ObjectId(interior.Level, inner.Cell(0,0), door.back) ||
+                            !links.TryDestination(exit, out var original) || original != id)
+                            throw new InvalidOperationException($"Ошибка обратного перехода {id}.");
+                        pairs++;
+                    }
+                }
+                Console.WriteLine($"Внутренних комнат: {links.Rooms.Count()}, двусторонних переходов: {pairs}.");
+            }
             var geometry = RoomGeometryBuilder.Build(grid.Level, definitions);
             int border = 0; foreach (bool b in grid.Border) if (b) border++;
             Console.WriteLine($"Сетка уровня {grid.Level.Width}×{grid.Level.Height}: граница {border} клеток, проходов {grid.Passages.Count} " +

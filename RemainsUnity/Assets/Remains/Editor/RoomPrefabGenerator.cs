@@ -45,7 +45,18 @@ namespace Remains.Editor
             EditorApplication.Exit(code);
         }
 
-        private static void Generate()
+        public static void AdditionalRoomsBatch()
+        {
+            if(!Application.isBatchMode)throw new InvalidOperationException("Нужен пакетный редактор.");
+            string[] lands={"prob","sewer","stable"};
+            Generate(lands);
+            foreach(string land in lands)
+                FactoryCatalogAuthoring.Generate(land,$"Assets/Remains/Resources/Content/Rooms-{land}.asset");
+            Debug.Log("AdditionalRoomsBatch PASS");
+        }
+
+        private static void Generate()=>Generate(LandFolders);
+        private static void Generate(string[] folders)
         {
             var definitions=RoomDefinitionCatalog.Read(Text(Definitions),Definitions);
             var lands=RoomLandCatalog.Read(Text(Lands),Lands);
@@ -80,7 +91,7 @@ namespace Remains.Editor
             var lightZonesTotal=new SortedDictionary<string,int>(StringComparer.Ordinal);
             var otherObjectsTotal=new SortedDictionary<string,int>(StringComparer.Ordinal);
             int templates=0;
-            foreach(string land in LandFolders)
+            foreach(string land in folders)
             {
             string Output=OutputRoot+land;
             Directory.CreateDirectory(Output);
@@ -157,7 +168,7 @@ namespace Remains.Editor
             }
             AssetDatabase.SaveAssets();
             Debug.Log($"Покрытие декора и объектов (обычные варианты): только свет, без картинки — {Join(lightZonesTotal)}; объекты без рисунка vis (своя отрисовка позже) — {Join(otherObjectsTotal)}.");
-            Debug.Log($"Префабы комнат: {written.Count} ({templates} шаблонов × обычный/зеркальный, земли {string.Join(", ",LandFolders)}), без изменений {unchanged}, восстановлено {repaired}, записано картинок {sprites}, точек объектов {points}, материалов {materials.Count}.");
+            Debug.Log($"Префабы комнат: {written.Count} ({templates} шаблонов × обычный/зеркальный, земли {string.Join(", ",folders)}), без изменений {unchanged}, восстановлено {repaired}, записано картинок {sprites}, точек объектов {points}, материалов {materials.Count}.");
         }
 
         // Integrity of an unchanged prefab: every picture has its sprite and material, counts match the

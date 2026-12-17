@@ -38,36 +38,46 @@ namespace Remains.Editor
         {
             var weapons=AssetDatabase.LoadAssetAtPath<WeaponAssetCatalog>(MineContentAuthoring.CatalogAsset).AllAssets()
                 .Select(a=>a.CreateDefinition()).ToDictionary(d=>d.id,StringComparer.Ordinal);
-            var parent=rows.Single(r=>(string)r["category"]=="unit" && (string)r["id"]=="raider");
+            bool slaver=template.objectId=="slaver";
+            var parent=rows.Single(r=>(string)r["category"]=="unit" && (string)r["id"]==template.objectId);
             var variants=new List<CreatureVariant>();var types=new List<string>();
-            for(int cid=1;cid<=RaiderVariantCount;cid++)
+            for(int cid=1;cid<=(slaver?6:RaiderVariantCount);cid++)
             {
-                string unitId="raider"+cid;
+                string unitId=template.objectId+cid;
                 var row=rows.SingleOrDefault(r=>(string)r["category"]=="unit" && (string)r["id"]==unitId)??throw new InvalidDataException("Нет определения "+unitId);
                 var own=XElement.Parse((string)row["rawXml"]);
                 var unit=Inherit(own,XElement.Parse((string)parent["rawXml"]));
                 // The weapon list from the unit itself: merging with the parent would fold repeated elements.
                 var list=own.Elements("w").Select(w=>(id:(string)w.Attribute("id"),chance:Num(w,"ch",0),dif:(int)Num(w,"dif",0))).ToArray();
                 var variant=new CreatureVariant {unit=unitId,cid=cid,weapons=list.Select(w=>new CreatureWeaponChoice {weapon=w.id,chance=w.chance,difficulty=w.dif}).ToArray()};
+                // UnitRaider can end its equipment roll empty. That is a valid body-only spawn.
+                if(unitId=="raider3")variant.weapons=variant.weapons.Append(new CreatureWeaponChoice {weapon="unarmed"}).ToArray();
                 variants.Add(variant);
                 variant.gap=RaiderGap(unit,list.Select(w=>w.id),weapons,rows);
                 if(variant.gap!=null) continue;
                 var look=RaiderArt(unitId,unit,row,resources,package,owned,variant.weapons.Select(c=>RaiderTypeId(unitId,c.weapon)).ToArray());
                 foreach(var choice in variant.weapons)
                 {
-                    var entry=GenerateRaider(unitId,unit,row,parent,choice.weapon,weapons,OriginalWeapon(rows,choice.weapon),look,owned);
+                    var entry=GenerateRaider(unitId,unit,row,parent,choice.weapon,weapons,choice.weapon=="unarmed"?null:OriginalWeapon(rows,choice.weapon),look,owned);
                     entries.Add(entry);types.Add(entry.actorType);choice.actorType=entry.actorType;
                 }
             }
-            return new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray(),variantRule=CreatureObjectRule.RaiderVariants,variants=variants.ToArray()};
+            return new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray(),variantRule=slaver?CreatureObjectRule.SlaverVariants:CreatureObjectRule.RaiderVariants,variants=variants.ToArray()};
         }
 
         // Why a variant is not playable yet: the weapons it may get and their attack way.
+        static string RaiderItem(string id)=>id switch
+        {
+            "unarmed"=>null,
+            "molotov" or "hgren"=>"item:"+id,
+            _=>OriginalWeaponIds.Runtime(id,0)
+        };
+
         private static string RaiderGap(XElement unit,IEnumerable<string> list,Dictionary<string,WeaponDefinition> weapons,JObject[] rows)
         {
             var ids=list.ToArray();
             if(ids.Length==0) return "без оружия в списке (getXmlWeapon ничего не даёт)";
-            var missing=ids.Where(id=>!weapons.ContainsKey(OriginalWeaponIds.Runtime(id,0))).ToArray();
+            var missing=ids.Where(id=>!weapons.ContainsKey(RaiderItem(id))).ToArray();
             if(missing.Length>0) return "нет оружия "+string.Join(", ",missing)+" (метательное или ещё не импортированное)";
             foreach(string id in ids) if(RaiderAttack(unit,OriginalWeapon(rows,id),out string reason)==null) return reason;
             return null;
@@ -75,10 +85,11 @@ namespace Remains.Editor
         // UnitRaider attackerType: tip ≤ 1 with krep 1 — 0, tip 1 with krep 0 — 1, tip 4 — 3, else 2.
         private static RaiderAttacker? RaiderAttack(XElement unit,XElement weapon,out string gap)
         {
-            bool teeth=Num(unit.Element("comb"),"krep",1)==1;string tip=(string)weapon.Attribute("tip");gap=null;
+            gap=null;
+            if(weapon==null)return RaiderAttacker.Teeth;
+            bool teeth=Num(unit.Element("comb"),"krep",1)==1;string tip=(string)weapon.Attribute("tip");
             if(tip=="1") return teeth?RaiderAttacker.Teeth:RaiderAttacker.Levitated;
-            if(tip=="4") {gap="метательное оружие — бросок рейдера ещё не реализован";return null;}
-            if(!teeth) {gap="огнестрел удерживается телекинезом (comb krep 0) — его вид у рейдера ещё не реализован";return null;}
+            if(tip=="4")return RaiderAttacker.Thrower;
             return RaiderAttacker.Ranged;
         }
         private static XElement OriginalWeapon(JObject[] rows,string id)=>XElement.Parse((string)(rows.SingleOrDefault(r=>(string)r["category"]=="weapon" && (string)r["id"]==id)??
@@ -140,7 +151,7 @@ namespace Remains.Editor
             {
                 var renderer=root.AddComponent<SpriteRenderer>();renderer.sprite=atlas.Frames("idle")[0];renderer.sortingOrder=20;renderer.sharedMaterial=material;
                 var visual=root.AddComponent<AtlasActorVisual>();visual.SetRenderer(renderer);
-                visual.ConfigureDeadPresentation(false,0,new Color(.55f,.55f,.55f,1));
+                visual.ConfigureDeadPresentation(false,0);
                 return new RaiderLook {art=art,female=female,prefab=PrefabUtility.SaveAsPrefabAsset(root,prefabPath).GetComponent<AtlasActorVisual>()};
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
@@ -153,18 +164,20 @@ namespace Remains.Editor
             float width=Num(phis,"sX")/PixelsPerMetre,height=Num(phis,"sY")/PixelsPerMetre,mass=Num(phis,"massa",1);
             float hp=Num(comb,"hp"),armor=Num(comb,"armor",0),vision=Num(comb,"vision",1);
             var art=look.art;bool female=look.female;
-            string id=RaiderTypeId(unitId,originalWeapon),weapon=OriginalWeaponIds.Runtime(originalWeapon,0);
-            var definition=weapons[weapon];
+            string id=RaiderTypeId(unitId,originalWeapon),weapon=RaiderItem(originalWeapon);
+            var definition=weapon==null?null:weapons[weapon];
             int burst=(int)Num(un,"och",0);
-            if(burst==0 && definition.magazineSize>10) burst=Mathf.RoundToInt(definition.magazineSize/2f);   // UnitRaider: holder > 10 → holder / 2
+            if(burst==0 && definition!=null && definition.magazineSize>10) burst=Mathf.RoundToInt(definition.magazineSize/2f);   // UnitRaider: holder > 10 → holder / 2
             var attacker=RaiderAttack(unit,source,out string gap)??throw new InvalidDataException($"Рейдер {id}: {gap}.");
-            var character=source.Element("char");bool melee=(string)source.Attribute("tip")=="1";
+            bool thrown=attacker==RaiderAttacker.Thrower;
+            bool equipped=weapon!=null && !thrown;
+            var character=source?.Element("char");bool melee=(string)source?.Attribute("tip")=="1";
             float walk=un?.Attribute("walker")!=null?2.5f*FramesPerSecond/PixelsPerMetre:Num(move,"speed")*FramesPerSecond/PixelsPerMetre;
             var raider=new RaiderSettings
             {
                 attacker=attacker,walkSpeed=walk,
                 jumpSpeed=Num(move,"jump",15)*FramesPerSecond/PixelsPerMetre,acceleration=Num(move,"accel",5)*FramesPerSecond/PixelsPerMetre,
-                holdDistance=Num(un,"dist",1000)/PixelsPerMetre,burstFrames=burst,weaponInTeeth=attacker!=RaiderAttacker.Levitated,stroll=un?.Attribute("stay")==null,
+                holdDistance=Num(un,"dist",1000)/PixelsPerMetre,burstFrames=burst,weaponInTeeth=equipped && Num(comb,"krep",1)==1,stroll=un?.Attribute("stay")==null,
                 climbsLadders=un?.Attribute("flyer")==null,slowness=40,
                 // attack(): a levitated weapon is swung while |celDY| < rapid × 8 px.
                 swingHeight=attacker==RaiderAttacker.Levitated?Num(character,"rapid")*8/PixelsPerMetre:0,
@@ -178,7 +191,7 @@ namespace Remains.Editor
             {
                 id=id,presentation="atlas",artwork=art.resource.Substring(0,art.resource.Length-"sheet".Length)+"artwork",
                 // A levitated weapon hangs ahead of the body (WClub), not at the sheet's attachment point.
-                combatAi=true,hasWeapon=true,atlasWeaponSocket=attacker!=RaiderAttacker.Levitated,bodyInventory=true,canUseDoors=true,bodyMassKg=mass,telekinesisMovable=true,
+                combatAi=true,hasWeapon=equipped,atlasWeaponSocket=raider.weaponInTeeth,bodyInventory=true,canUseDoors=true,bodyMassKg=mass,telekinesisMovable=true,
                 // Unit vision × 1000 px; the hand-made raider's eye and observed heights, scaled by the sheet's height.
                 perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=1.6f,recognitionSeconds=.3f,memorySeconds=4,
                     hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=height*.64f,targetHeight=.7f},
@@ -201,8 +214,10 @@ namespace Remains.Editor
             string inventoryPath=SpawnFolder+"/"+id+"-inventory.asset";Guard(inventoryPath,id,owned);
             var inventory=AssetDatabase.LoadAssetAtPath<ContainerLootAsset>(inventoryPath);bool fresh=inventory==null;
             if(fresh) inventory=ScriptableObject.CreateInstance<ContainerLootAsset>();
-            var lines=new List<ContainerLootEntry> {new() {id="weapon",definition=weapon,minimum=1,maximum=1,weaponState=new WeaponItemState {rounds=definition.magazineSize}}};
-            if(!string.IsNullOrEmpty(definition.ammo)) lines.Add(new ContainerLootEntry {id="ammo",definition=definition.ammo,minimum=definition.magazineSize,maximum=definition.magazineSize*2});
+            var lines=new List<ContainerLootEntry>();
+            if(thrown)lines.Add(new ContainerLootEntry {id="primary",definition=weapon,minimum=1,maximum=1});
+            if(equipped)lines.Add(new ContainerLootEntry {id="weapon",definition=weapon,minimum=1,maximum=1,weaponState=new WeaponItemState {rounds=definition.magazineSize}});
+            if(equipped && !string.IsNullOrEmpty(definition.ammo)) lines.Add(new ContainerLootEntry {id="ammo",definition=definition.ammo,minimum=definition.magazineSize,maximum=definition.magazineSize*2});
             // The port's rule (user 2026-10-31): sapient NPCs revive their allies with a medkit, as players do; a raider
             // carries one by this chance, and what it does not spend stays on its body for the player.
             lines.Add(new ContainerLootEntry {id="medkit",definition="heal",minimum=1,maximum=1,probability=MedkitChance});
@@ -214,7 +229,7 @@ namespace Remains.Editor
             string spawnPath=SpawnFolder+"/"+id+"-spawn.asset";Guard(spawnPath,id,owned);
             var spawn=AssetDatabase.LoadAssetAtPath<NpcSpawnAsset>(spawnPath);bool newSpawn=spawn==null;
             if(newSpawn) spawn=ScriptableObject.CreateInstance<NpcSpawnAsset>();
-            spawn.Configure(id,id,hp,weapon);spawn.SetInventory(inventory);
+            spawn.Configure(id,id,hp,equipped?weapon:null);spawn.SetInventory(inventory);
             if(newSpawn) AssetDatabase.CreateAsset(spawn,spawnPath);else EditorUtility.SetDirty(spawn);
 
             pendingAnatomy[id]=Anatomy(id,art,width,height);

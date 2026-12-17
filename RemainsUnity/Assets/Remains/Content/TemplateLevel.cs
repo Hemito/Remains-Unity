@@ -57,6 +57,14 @@ namespace Remains.Content
         public RoomLandCatalog Lands=>root.Catalog.Lands;
         public RoomTileArtAsset Art=>root.Catalog.Art;
         public TextAsset Lighting=>root.Catalog.Lighting;
+        internal string[] OriginalSolids=>root.Prepared.Terrain?.OriginalSolids;
+        internal bool TryTerrainCell(string localId,out Vector2Int cell)
+        {
+            cell=default;
+            return root.Prepared.Terrain!=null && root.Prepared.Terrain.TryCell(localId,out cell);
+        }
+        internal FactoryGrid ComposedGrid=>root.Prepared.Grid;
+        internal bool HasGenerator=>root.Prepared.Trial?.id=="generator";
         internal HashSet<(int,int)> BlockedObjectCells(int roomIndex)
             =>FactoryRandomEncounters.BlockedObjectCells(root.Prepared.Grid,root.Prepared.Grid.Rooms[roomIndex]);
     }

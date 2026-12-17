@@ -11,6 +11,10 @@ namespace Remains.Gameplay
         private readonly CoopSession session;
         private readonly SimulationGeometry geometry;
         private readonly NpcSenses senses;
+        internal void HearChime(HazardEventMessage message,IReadOnlyList<ActorState> listeners)
+            =>senses.EmitNoise(message.hazard,message.level,new Vector2(message.x,message.y),false,listeners,message.kind==SessionHazards.Laser);
+        internal void HearSiren(FactorySignal signal,int pulse,IReadOnlyList<ActorState> listeners)
+            =>senses.EmitNoise(signal.id+":"+pulse,signal.level,signal.Position,true,listeners);
         public Func<string,Vector2,float?> LevelBrightness {set=>senses.LevelBrightness=value;}
         private readonly Remains.Content.MovementSettings movementSettings;
         private readonly Dictionary<(string level,string type),MovementController> movement=new();
@@ -26,6 +30,7 @@ namespace Remains.Gameplay
         public NpcController(CoopSession session,SimulationGeometry geometry,CombatController combat=null)
         {
             this.session=session;this.geometry=geometry;this.combat=combat;
+            creatures.VortexContact+=session.ReportVortexContact;
             recharge=new WeaponRechargeController(session);
             movementSettings=Remains.Content.MovementSettings.Load();
             raiders=new NpcRaiderController(movementSettings);
@@ -47,7 +52,7 @@ namespace Remains.Gameplay
         {
             var settings=Remains.Serialization.StateJson.Copy(player);
             bool walks=!NpcCreatureBehaviours.Flies(definition.behavior);
-            if(definition.naturalAttack!=null) {settings.walkSpeed=definition.naturalAttack.approachSpeed;settings.runSpeed=Math.Max(settings.runSpeed,settings.walkSpeed);}
+            if(definition.naturalAttack!=null && !NpcCreatureBehaviours.Immobile(definition.behavior)) {settings.walkSpeed=definition.naturalAttack.approachSpeed;settings.runSpeed=Math.Max(settings.runSpeed,settings.walkSpeed);}
             else if(walks && definition.motion?.walkSpeed>0) {settings.walkSpeed=definition.motion.walkSpeed;settings.runSpeed=Math.Max(settings.runSpeed,settings.walkSpeed);}
             if(walks && definition.motion?.jumpSpeed>0) settings.jumpSpeed=definition.motion.jumpSpeed;
             return settings;
@@ -66,12 +71,16 @@ namespace Remains.Gameplay
         {
             if(session.World==null) return;
             if(framePlayers==null) {connected.Refresh(session.World);framePlayers=connected;}
+            senses.UpdatePlayerReveal(framePlayers.Players);
             var actors=index?.Frame??session.World.actors;
             // Downed sapient NPCs by level, once a frame: the raiders' allies to revive (a short list, not all against all).
             foreach(var list in downed.Values) list.Clear();
             foreach(var body in actors)
+            {
+                senses.UpdateBodyHoldReveal(body);
                 if(body.down && !body.player && framePlayers.OnLevel(body.level) && SapientPonies.Is(body))
                 {if(!downed.TryGetValue(body.level,out var list)) downed[body.level]=list=new List<ActorState>();list.Add(body);}
+            }
             foreach(var actor in actors)
             {
                 if(actor.player || actor.owner!=session.LocalOwner || actor.down) continue;
@@ -79,15 +88,34 @@ namespace Remains.Gameplay
                 if(!framePlayers.OnLevel(actor.level) || !NpcActivity.Awake(framePlayers.Players,actor)) continue;
                 var type=Remains.Content.ActorTypes.Get(actor.actorType);
                 if(ActorHoldRules.Active(actor) && !NpcCreatureBehaviours.Fixed(type.behavior)) continue;
-                if(!type.combatAi) continue;
+                if(!type.combatAi || actor.turretControl==TurretControl.Offline) continue;
                 bool natural=type.naturalAttack!=null;
                 if(session.Pause.IsPaused(actor.level)) continue;
                 var key=(actor.level,actor.actorType);
                 if(!movement.TryGetValue(key,out var controller))
                     movement[key]=controller=new MovementController(geometry.Get(actor.level),Movement(movementSettings,type));
-                senses.Step(actor,dt,framePlayers.Players);
+                if(ConcealedSlime.Stationary(actor))
+                {
+                    actor.stunRemaining=Mathf.Max(0,actor.stunRemaining-dt);
+                    if(combat==null)throw new InvalidOperationException($"Нет обработчика контакта слизи {actor.id}.");
+                    if(ConcealedSlime.TryActivate(actor,controller.Room,framePlayers.Players,dt,session.FirePrepared))
+                    {
+                        if(combat.SelfDestruct(actor,"slime-end:"+actor.id+":"+actor.lifecycleSequence))session.PublishActor(actor);
+                    }
+                    else if(ConcealedSlime.Step(actor,controller.Room,framePlayers.Players,dt))session.PublishActor(actor);
+                    continue;
+                }
+                if(ZombieBrain.ScriptedBurial(session.World,controller.Room,actor,out bool emerging))
+                {
+                    if(emerging)session.PublishActor(actor);
+                    continue;
+                }
+                if(type.behavior==NpcCreatureBehaviours.Turret)NpcTurret.Prepare(actor,type.turret,controller.Room);
+                senses.Step(actor,dt,framePlayers.Players,index);
                 string targetId=actor.attackBusy?actor.attackTarget:actor.target;
                 var target=index!=null?index.Find(targetId):session.World.Find(targetId);
+                if(actor.turretControl==TurretControl.Allied && target!=null &&
+                    (target.player || target.turretControl!=TurretControl.Normal || target.down || target.health<=0)) target=null;
                 bool visible=target!=null && target.level==actor.level && RoomVisibility.Clear(geometry.Get(actor.level),
                     natural?NpcNaturalAttack.Origin(actor):WeaponPose.RangedAnchor(actor),target.BodyPosition+Vector2.up*(natural?type.perception.targetHeight:.55f));
                 if(!natural) recharge.Step(actor,dt,actor.attackBusy?dt:actor.attackCooldown);
@@ -96,10 +124,17 @@ namespace Remains.Gameplay
                 bool raider=NpcCreatureBehaviours.UsesRaiderBrain(type.behavior);
                 // A raider moves with a controller of its own (RaiderBrain); the others share their type's.
                 if(raider) controller=raiders.Movement(actor,type,controller.Room);
+                if(actor.stunRemaining>0f)
+                {
+                    actor.stunRemaining=Mathf.Max(0f,actor.stunRemaining-dt);
+                    if(family && NpcCreatureBehaviours.Flies(type.behavior)) creatures.Coast(actor,type,controller.Room,dt);
+                    else if(!NpcCreatureBehaviours.Immobile(type.behavior)) controller.Step(actor,Vector2.zero,false,dt);
+                    continue;
+                }
                 if(actor.attackBusy)
                 {
                     if(family && NpcCreatureBehaviours.Flies(type.behavior)) creatures.Coast(actor,type,controller.Room,dt);
-                    else if(!NpcCreatureBehaviours.Fixed(type.behavior)) controller.Step(actor,Vector2.zero,false,dt,lookAtX:!natural && visible?target.x:(float?)null);
+                    else if(!NpcCreatureBehaviours.Immobile(type.behavior)) controller.Step(actor,Vector2.zero,false,dt,lookAtX:!natural && visible?target.x:(float?)null);
                     if(NpcCreatureBehaviours.Fixed(type.behavior)) NpcTurret.Follow(actor,type,target,visible,controller.Room,dt);
                     // A raider's swing is swept by its owner over the action; the weapon is not re-aimed meanwhile.
                     else if(raider && actor.npcWeaponAction?.kind==NpcWeaponActions.Swing) raiders.Swing(actor,type,controller.Room,dt,session.Fire);
@@ -128,7 +163,7 @@ namespace Remains.Gameplay
                 {
                     // A turret neither walks nor falls: it watches, notices, attacks and searches (NpcTurret).
                     bool fire=NpcTurret.Step(actor,type,target,visible,actor.perception.hasKnownPosition?actor.perception.KnownPosition:(Vector2?)null,controller.Room,dt,turretRandom);
-                    if(fire && target.connected && !target.down && NpcAttackRules.TryBegin(actor,target,session.Rules.NpcWeaponTiming))
+                    if(fire && (!target.player || target.connected) && !target.down && NpcAttackRules.TryBegin(actor,target,session.Rules.NpcWeaponTiming))
                         session.PublishActor(actor);
                     continue;
                 }
@@ -152,7 +187,19 @@ namespace Remains.Gameplay
                 }
                 if(natural)
                 {
-                    controller.Step(actor,new Vector2(NpcNaturalAttack.Approach(actor,destination,type.naturalAttack.approachSpeed),0),false,dt,
+                    if(actor.actorType==FireAnt.Type && FireAnt.Breathing(actor,target,visible,
+                        controller.Room.WaterAt(actor.Position,Anatomy.Movement(actor).height)==WaterDepth.Swimming,dt,turretRandom))
+                    {
+                        controller.Step(actor,Vector2.zero,false,dt,lookAtX:target.x);
+                        if(RoomVisibility.Clear(controller.Room,NpcNaturalAttack.Origin(actor),
+                            target.BodyPosition+Vector2.up*type.perception.targetHeight))
+                        {
+                            var shot=FireAnt.Shot(actor,target);
+                            if(shot!=null)session.Fire(shot);
+                        }
+                        continue;
+                    }
+                    if(type.behavior!=NpcCreatureBehaviours.Nest) controller.Step(actor,new Vector2(NpcNaturalAttack.Approach(actor,destination,type.naturalAttack.approachSpeed),0),false,dt,
                         lookAtX:destination.HasValue && Mathf.Abs(destination.Value.x-actor.x)>.01f?destination.Value.x:(float?)null);
                     if(visible && target.connected && !target.down && NpcAttackRules.TryBegin(actor,target,session.Rules.NpcWeaponTiming))
                         session.PublishActor(actor);

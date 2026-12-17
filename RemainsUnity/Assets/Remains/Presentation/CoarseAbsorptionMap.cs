@@ -49,6 +49,14 @@ namespace Remains.Presentation
                 absorption[y*scene.Width+x]=Mathf.HalfToFloat(baseTexels[y*scene.Width+x]);
             foreach(string id in candidates)
             {
+                var cut=scene.Doors[id];
+                if(!cut.Cut)continue;
+                var rect=scene.CutRegion(cut,region);
+                for(int y=rect.yMin;y<rect.yMax;y++)
+                for(int x=rect.xMin;x<rect.xMax;x++)absorption[y*scene.Width+x]=0;
+            }
+            foreach(string id in candidates)
+            {
                 var door=scene.Doors[id];if(!door.Blocks)continue;
                 var covered=scene.Texels(door.Bounds);
                 int left=Math.Max(region.xMin,covered.xMin),right=Math.Min(region.xMax,covered.xMax);

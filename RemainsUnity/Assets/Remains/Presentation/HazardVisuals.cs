@@ -25,28 +25,39 @@ namespace Remains.Presentation
         private CoopSession session;
         private GameplayAudio playback;
         private WorldVisualOrderTable orders;
+        private Func<string,RoomLayout> findRoom;
         private ExportedContentCatalog exported;
-        private string worldId,level;
+        private string worldId,branchId,level,viewerId;
         private float spotClock;
         public int Count=>views.Count;
         public int Animations {get;private set;}
         public SpriteRenderer Find(string id)=>views.TryGetValue(id,out var entry)?entry.renderer:null;
         public bool Shown(string id)=>views.TryGetValue(id,out var entry) && entry.renderer.enabled;
 
-        public void Initialize(CoopSession value,GameplayAudio audio,WorldVisualOrderTable orderTable)
+        public void Initialize(CoopSession value,GameplayAudio audio,WorldVisualOrderTable orderTable,Func<string,RoomLayout> roomLookup)
         {
             session=value;playback=audio;orders=orderTable??throw new ArgumentNullException(nameof(orderTable));
+            findRoom=roomLookup??throw new ArgumentNullException(nameof(roomLookup));
             exported=ExportedContentCatalog.Load();
+            laserSound=Sound(TrialSensors.LaserSound);
             session.Changed+=Refresh;session.Hazards.EventHeard+=Heard;Refresh();
         }
 
         // Views change only with hazards, the visible level or the world (CoopSession.LastChange).
         private void Refresh()
         {
-            var world=session.World;string visible=session.LocalActor?.level;
-            bool identity=worldId!=world?.worldId || level!=visible;
+            var world=session.World;
+            var viewer=session.LocalActor;
+            string visible=viewer?.level;
+            bool newViewer=worldId!=world?.worldId || branchId!=world?.branchId || viewerId!=viewer?.id;
+            bool identity=newViewer || level!=visible;
             if(!identity && !session.LastChange.Any(WorldChangeKind.Hazards)) return;
-            if(identity) {Clear();if(worldId!=world?.worldId) spotted.Clear();worldId=world?.worldId;level=visible;}
+            if(identity)
+            {
+                Clear();
+                if(newViewer) spotted.Clear();
+                worldId=world?.worldId;branchId=world?.branchId;level=visible;viewerId=viewer?.id;
+            }
             if(world==null || visible==null) return;
             current.Clear();
             foreach(var hazard in world.hazards)
@@ -79,7 +90,7 @@ namespace Remains.Presentation
             if(arts.TryGetValue(profile.id,out var frames)) return frames;
             var all=exported.Resource(profile.artwork).frames??Array.Empty<ExportedFrame>();
             frames=all.OrderBy(f=>f.frame).Select(exported.FrameSprite).ToArray();
-            if(frames.Length==0 || frames.Any(f=>f==null) || profile.kind==HazardRules.Trap && frames.Length<=RearmFirst)
+            if(frames.Length==0 || profile.kind==HazardRules.Chime && frames.Length!=3 || frames.Any(f=>f==null) || profile.kind==HazardRules.Trap && frames.Length<=RearmFirst)
                 throw new InvalidOperationException($"Ловушка {profile.id}: нет кадров изображения {profile.artwork} (капкан: 1 открыт, 2–4 захлопывается, 5+ взводится).");
             foreach(var frame in frames) SpriteArtworkMaterial.Prepare(frame);
             arts.Add(profile.id,frames);
@@ -92,9 +103,11 @@ namespace Remains.Presentation
             return clip;
         }
 
-        private int Rest(Entry entry)=>entry.profile.kind==HazardRules.Trap && entry.state.closed?ShutFrame:0;
+        private int Rest(Entry entry)=>entry.profile.kind==HazardRules.Chime?
+            (entry.state.closed?2:entry.state.occupied?1:0):entry.profile.kind==HazardRules.Trap && entry.state.closed?ShutFrame:0;
         private void Show(Entry entry)
         {
+            if(entry.profile.kind==HazardRules.Chime && (entry.state.occupied || entry.state.closed)) spotted.Add(entry.state.id);
             entry.renderer.enabled=entry.state.side==MineRules.PlayerSide || spotted.Contains(entry.state.id);
             if(entry.from<0) SpriteArtworkMaterial.Apply(entry.renderer,entry.frames[Rest(entry)]);
         }
@@ -109,8 +122,12 @@ namespace Remains.Presentation
             if(spotClock>=SpotPeriod)
             {
                 spotClock=0;var viewer=session.LocalActor;
-                foreach(var entry in views.Values)
-                    if(!entry.renderer.enabled && HazardRules.Visible(entry.state,viewer,entry.profile)) {spotted.Add(entry.state.id);Show(entry);}
+                var room=level!=null?findRoom(level):null;
+                if(room!=null && viewer!=null)
+                    foreach(var entry in views.Values)
+                        if(!entry.renderer.enabled && HazardRules.Visible(entry.state,viewer,entry.profile) &&
+                            MineRules.DisarmPathClear(room,viewer,HazardRules.Bounds(entry.state,entry.profile)))
+                        {spotted.Add(entry.state.id);Show(entry);}
             }
             if(playing.Count==0 || level!=null && session.Pause.IsPaused(level)) return;
             for(int i=playing.Count-1;i>=0;i--)
@@ -122,19 +139,24 @@ namespace Remains.Presentation
             }
         }
 
+        private AudioClip laserSound;
         private void Heard(HazardEventMessage message)
         {
             if(message.level!=level) return;
+            if(message.kind is SessionHazards.Laser or SessionHazards.LaserQuiet)
+            {
+                playback?.PlayContact(laserSound,message.level,new Vector2(message.x,message.y),1);
+                return;
+            }
             var profile=HazardCatalog.Get(message.definition);var position=new Vector2(message.x,message.y);
             switch(message.kind)
             {
+                case SessionHazards.Ring: playback?.PlayContact(Sound(profile.snapSound),message.level,position,1);break;
                 case SessionHazards.Snap: Play(message.hazard,0,SnapLast);playback?.PlayContact(Sound(profile.snapSound),message.level,position,1);break;
                 case SessionHazards.Rearm: Play(message.hazard,RearmFirst,int.MaxValue);playback?.PlayContact(Sound(profile.rearmSound),message.level,position,1);break;
                 // A bite sounds as its attack (combat-audio: the bite weapon); a disarmed charge and a broken trap are
                 // simply removed with the world state.
             }
-            spotted.Add(message.hazard);
-            if(views.TryGetValue(message.hazard,out var seen)) Show(seen);
         }
         private void Play(string id,int from,int to)
         {

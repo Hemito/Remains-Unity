@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using Remains.Content;
+
+namespace Remains.Domain
+{
+    public enum TradePage { Workshop=1, Buy, Sell, Orders }
+
+    public static class HubTrade
+    {
+        public const string Prefix="trade:";
+        private const string Money="item:money";
+        private static readonly string[] Orders={"item:fan","item:lamp","item:kofe","item:col2","item:motiv","item:col1"};
+
+        public static bool Available(CraftingStation point)=>point is {level:"hub",kind:"work"};
+        internal static bool Currency(string id)=>id is Money or "money" or "caps";
+        public static long Caps(ActorState actor)
+        {
+            long sum=0;
+            foreach(var item in actor.inventory)
+                if(Currency(item.definition))sum+=InventoryAvailability.Count(actor,item);
+            return sum;
+        }
+
+        // GameData: collectFans, collectCol2, collectMotiv, collectHS. No fictitious NPC reputation.
+        private static (int required,int rate) Order(string id)=>id switch
+        {
+            "item:fan" or "fan"=>(10,20),
+            "item:lamp" or "lamp"=>(10,30),
+            "item:kofe" or "kofe"=>(10,50),
+            "item:col2" or "col2"=>(12,200),
+            "item:motiv" or "motiv"=>(10,300),
+            "item:col1" or "col1"=>(20,0),
+            _=>(0,0)
+        };
+        internal static int Required(string id)=>Order(id).required;
+
+        public sealed class Quote
+        {
+            public string key,id,reward;
+            public int amount,caps,stock,delivered,required,rewardAmount,experience,points;
+            public long held;
+            public bool allowed;
+            internal int used;
+        }
+
+        public static List<Quote> Offers(ActorState actor,TradePage page)
+        {
+            var result=new List<Quote>();
+            if(actor?.progression is not {} p)return result;
+            var record=p.trade;
+            var catalog=HubTradeCatalog.Load();
+            var inventory=new Dictionary<string,long>(StringComparer.Ordinal);
+            foreach(var item in actor.inventory)
+            {
+                string key=Currency(item.definition)?Money:item.definition;
+                inventory[key]=inventory.GetValueOrDefault(key)+InventoryAvailability.Count(actor,item);
+            }
+            long Held(string id)=>inventory.GetValueOrDefault(id)+inventory.GetValueOrDefault(id.Substring(5));
+            void Add(Quote row)
+            {
+                row.held=Held(row.id);
+                // The client quotes what was shown. A changed price, quantity or order rejects a stale click.
+                row.key=FormattableString.Invariant($"{Prefix}{(int)page}:{row.id}:{row.amount}:{row.caps}:{record?.revision??0}");
+                result.Add(row);
+            }
+            int Delivered(string id)=>record?.delivered.GetValueOrDefault(id)??0;
+
+            if(page==TradePage.Buy)
+            {
+                CarriedItems.Bind(actor);
+                int rank=ProgressionCatalog.Original.SkillRank(p,"barter");
+                decimal stockFactor=1m+.2m*rank+(p.perks.GetValueOrDefault("econom")>0 ? .4m : 0m);
+                decimal factor=(1m-.03m*p.SkillPointsIn("barter"))*(decimal)ItemModifiers.Scale(p,"barterMult");
+                foreach(var product in catalog.products)
+                {
+                    if(product.level>p.Level || product.barter>rank)continue;
+                    bool replacement=product.id=="item:screwdriver";
+                    if(replacement && actor.inventory.Exists(i=>(i.definition is "item:screwdriver" or "screwdriver") && i.count>0))continue;
+                    int limit=product.unique || replacement?1:(int)Math.Ceiling(product.stock*stockFactor);
+                    int used=replacement?0:record?.Used(product.id,p.Level,limit,product.unique)??0;
+                    if(used>=limit)continue;
+                    decimal floor=product.sell>0?product.sell:.1m*product.price;
+                    decimal price=product.fixedPrice?product.price:Math.Max(product.price*factor,floor);
+                    int cost=Math.Max(1,(int)Math.Round(price,MidpointRounding.AwayFromZero));
+                    Add(new Quote{id=product.id,amount=1,caps=cost,used=used,stock=limit-used,
+                        allowed=inventory.GetValueOrDefault(Money)>=cost});
+                }
+            }
+            else if(page==TradePage.Sell)
+            {
+                foreach(var pair in catalog.valuables)
+                {
+                    long count=Held(pair.Key);
+                    if(count==0)continue;
+                    int amount=(int)Math.Min(count,int.MaxValue/pair.Value);
+                    Add(new Quote{id=pair.Key,amount=amount,caps=amount*pair.Value,allowed=true});
+                }
+            }
+            else if(page==TradePage.Orders)
+            {
+                foreach(var id in Orders)
+                {
+                    var (required,rate)=Order(id);
+                    int delivered=Delivered(id);
+                    if(delivered==required)continue;
+                    int amount=id=="item:col1"?required:(int)Math.Min(required-delivered,Held(id));
+                    var row=new Quote{id=id,amount=amount,required=required,delivered=delivered,
+                        allowed=amount>0 && Held(id)>=amount,caps=rate*amount};
+                    if(delivered+amount==required && row.allowed)
+                    {
+                        if(id=="item:col1"){row.experience=1000;row.points=1;}
+                        else if(id=="item:col2"){row.caps+=1000;row.reward="item:repair";row.rewardAmount=1;}
+                        else if(id=="item:motiv"){row.caps+=1000;row.reward="item:impgr";row.rewardAmount=10;}
+                        else if(Delivered("item:fan")+Delivered("item:lamp")+Delivered("item:kofe")+amount==30)
+                        {row.reward="item:strickle";row.rewardAmount=1;}
+                    }
+                    Add(row);
+                }
+            }
+            return result;
+        }
+
+        public static bool TryCommit(WorldState world,ActorState actor,CraftingStation point,RoomLayout room,string key,string operation)
+        {
+            if(world==null || actor is not {player:true,connected:true,progression:not null} ||
+                !Available(point) || !point.Accessible(actor,room) || Array.IndexOf(room.stations,point)<0 ||
+                InventoryTransactions.Contains(world,operation) || string.IsNullOrEmpty(key) || key.Length>128)return false;
+            if(!key.StartsWith(Prefix,StringComparison.Ordinal) || key.Length<=Prefix.Length+1 || key[Prefix.Length+1]!=':')return false;
+            var page=(TradePage)(key[Prefix.Length]-'0');
+            if(page is not (TradePage.Buy or TradePage.Sell or TradePage.Orders))return false;
+            var quote=Offers(actor,page).Find(o=>o.key==key);
+            if(quote==null || !quote.allowed)return false;
+            var p=actor.progression;
+            var record=p.trade??new HubTradeRecord();
+            if(record.revision==int.MaxValue)return false;
+            bool buying=page==TradePage.Buy;
+            var use=new InventoryUse{id=operation};
+            int left=buying?quote.caps:quote.amount;
+            string shortId=quote.id.Substring(5);
+            foreach(var item in actor.inventory)
+            {
+                if(buying?!Currency(item.definition):item.definition!=quote.id && item.definition!=shortId)continue;
+                int take=Math.Min(left,InventoryAvailability.Count(actor,item));
+                if(take<=0)continue;
+                use.debits.Add(new ItemDebit{item=item.id,count=take});
+                left-=take;
+                if(left==0)break;
+            }
+            if(left!=0)return false;
+
+            // Check all rewards before the journal commits, including XP rollover and bonus skill points.
+            CharacterProgression award=null;
+            if(quote.experience>0)
+            {
+                award=new CharacterProgression{experience=p.experience,skillPoints=p.skillPoints,perkPoints=p.perkPoints};
+                try
+                {
+                    award.AwardExperience(quote.experience);
+                    award.skillPoints=checked(award.skillPoints+quote.points);
+                }
+                catch(OverflowException){return false;}
+            }
+            int credit=buying?quote.amount:quote.caps;
+            var result=credit>0?SharedInventory.Create(buying?quote.id:Money,credit):null;
+            var bonus=quote.reward==null?null:SharedInventory.Create(quote.reward,quote.rewardAmount);
+            if(!InventoryJournal.Exchange(actor,use,result,bonus))return false;
+            if(award!=null)
+            {
+                p.experience=award.experience;
+                p.skillPoints=award.skillPoints;
+                p.perkPoints=award.perkPoints;
+            }
+            if(page==TradePage.Orders)record.delivered[quote.id]=quote.delivered+quote.amount;
+            if(buying && quote.id!="item:screwdriver")
+                record.bought[quote.id]=new HubTradeRecord.Purchase{level=p.Level,count=quote.used+1};
+            record.revision++;
+            p.trade=record;
+            actor.revision++;
+            world.completedTransactions.Add(operation);
+            WorldChanges.Mark(world,actor);
+            return true;
+        }
+    }
+}

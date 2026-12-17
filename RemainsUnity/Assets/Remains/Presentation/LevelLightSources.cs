@@ -14,13 +14,14 @@ namespace Remains.Presentation
         public readonly LevelLightSourceKind Kind;
         public readonly Vector4[] Samples;     // xy world point, z normalised weight
         public readonly Color Radiance;
+        public readonly Vector3 Incident;  // xy original emitter, z travelled distance. Zero for direct light.
         public readonly float Width;           // m, apparent width of the whole form
         public readonly float Reach;           // m, light ends smoothly over the last tenth
         public readonly Rect Bounds;           // world bounds of the form
         public readonly RectInt Texels;        // reach rectangle on the level grid
         public bool Enabled;                   // a dark or broken lamp emits nothing
-        public LevelLightSource(string id,LevelLightSourceKind kind,Vector4[] samples,Color radiance,float width,float reach,Rect bounds,RectInt texels,bool enabled)
-        {Id=id;Kind=kind;Samples=samples;Radiance=radiance;Width=width;Reach=reach;Bounds=bounds;Texels=texels;Enabled=enabled;}
+        public LevelLightSource(string id,LevelLightSourceKind kind,Vector4[] samples,Color radiance,float width,float reach,Rect bounds,RectInt texels,bool enabled,Vector3 incident=default)
+        {Id=id;Kind=kind;Samples=samples;Radiance=radiance;Width=width;Reach=reach;Bounds=bounds;Texels=texels;Enabled=enabled;Incident=incident;}
     }
 
     // Sources of a level in a fixed order (the summation order of direct light) with a coarse grid index of their

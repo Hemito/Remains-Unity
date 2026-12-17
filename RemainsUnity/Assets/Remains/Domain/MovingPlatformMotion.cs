@@ -41,10 +41,16 @@ namespace Remains.Domain
             Vector2 anchor=state.endpoint==0?state.Start:state.End;
             if(segment!=null)
             {
-                MechanismStateValidation.Require(segment.durationSeconds==durationSeconds,"segment duration != definition version",state.id);
+                MechanismStateValidation.Require(segment.durationSeconds==state.Duration(durationSeconds),"segment duration != definition version",state.id);
                 started=levelElapsedSeconds>=segment.startElapsedSeconds;
                 completed=levelElapsedSeconds>=segment.EndElapsedSeconds;
                 progress=!started?0:completed?1:(levelElapsedSeconds-segment.startElapsedSeconds)/segment.durationSeconds;
+                if(state.repeating)
+                {
+                    progress=RoundTrip(levelElapsedSeconds-segment.startElapsedSeconds,segment.durationSeconds,state.waitSeconds,out bool moving);
+                    started=started && moving;
+                    completed=false;
+                }
                 var from=segment.fromEndpoint==0?state.Start:state.End;
                 var to=segment.toEndpoint==0?state.Start:state.End;
                 // Double intermediate avoids overflow in (float end - float start).
@@ -56,6 +62,16 @@ namespace Remains.Domain
             var graphic=new Rect(anchor.x+graphicOffsetX,anchor.y+graphicOffsetY,graphicWidth,graphicHeight);
             MechanismStateValidation.Require(Finite(support) && Finite(graphic),"sample bounds overflow",state.id);
             return new MovingPlatformSample(anchor,support,graphic,progress,started,completed);
+        }
+        public static double RoundTrip(double elapsed,double duration,double wait,out bool moving)
+        {
+            double half=duration+wait;
+            double phase=Math.Max(0,elapsed)%(half*2);
+            bool returning=phase>=half;
+            double travel=(returning?phase-half:phase)-wait;
+            moving=travel>=0;
+            double progress=Math.Max(0,travel)/duration;
+            return returning?1-progress:progress;
         }
         private static bool Finite(Rect bounds)=>float.IsFinite(bounds.xMin) && float.IsFinite(bounds.yMin) &&
             float.IsFinite(bounds.xMax) && float.IsFinite(bounds.yMax);

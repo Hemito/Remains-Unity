@@ -26,7 +26,7 @@ namespace Remains.Editor
                 importer.textureCompression=TextureImporterCompression.Uncompressed;importer.maxTextureSize=4096;
                 importer.wrapMode=TextureWrapMode.Clamp;importer.mipmapEnabled=false;importer.alphaIsTransparency=true;importer.SaveAndReimport();
             }
-            MapWindow();MapNumber();RemoveShortcuts();
+            MapWindow();MapNumber();MapRegions();RemoveShortcuts();
             AddPoint("Assets/Remains/Resources/Levels/hub.prefab","hub",true);
             AddPoint("Assets/Remains/RoomDrafts/ConnectedTrainingHub.prefab","hub",true);
             foreach(var entry in RoomCatalogAsset.Load().Entries.Where(e=>e.id!="base:hub"))
@@ -98,12 +98,12 @@ namespace Remains.Editor
                 view.Close=ui.Button(root.transform,"Закрыть · Esc",new Vector2(566,-514),new Vector2(310,48),()=>{});
                 foreach(var button in new[]{view.Factory,view.Travel,view.Close})
                     button.GetComponent<Image>().sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Remains/Resources/Presentation/MainMenuArtwork/button-glow.asset");
-                view.Validate();PrefabUtility.SaveAsPrefabAsset(root,path);
+                PrefabUtility.SaveAsPrefabAsset(root,path);
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
         }
         // Numbered factories (world-structure): the number under the description, on the map window already saved.
-        public static void MapNumberBatch() {MapNumber();AssetDatabase.SaveAssets();Debug.Log("Карта мира: номер завода — PASS.");}
+        public static void MapNumberBatch() {MapNumber();MapRegions();AssetDatabase.SaveAssets();Debug.Log("Карта мира: номер завода — PASS.");}
         private static void MapNumber()
         {
             const string path="Assets/Remains/Resources/Presentation/WorldMap.prefab";
@@ -124,7 +124,95 @@ namespace Remains.Editor
                 view.Next=ui.Button(root.transform,"+",new Vector2(840,-386),new Vector2(36,36),()=>{});
                 foreach(var button in new[]{view.Previous,view.Next})
                     button.GetComponent<Image>().sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Remains/Resources/Presentation/MainMenuArtwork/button-glow.asset");
-                view.Validate();PrefabUtility.SaveAsPrefabAsset(root,path);
+                PrefabUtility.SaveAsPrefabAsset(root,path);
+            }
+            finally {PrefabUtility.UnloadPrefabContents(root);}
+        }
+        public static void MapRegions()
+        {
+            const string path="Assets/Remains/Resources/Presentation/WorldMap.prefab";
+            var root=PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var view=root.GetComponent<WorldMapView>();
+                if(view.Sewer!=null && view.Stable!=null && view.NumberLabel!=null && view.VisitedLabel!=null){view.Validate();return;}
+                if(view.NumberLabel==null)view.NumberLabel=root.GetComponentsInChildren<Text>(true).Single(t=>t.text=="Номер завода");
+                Button Destination(string title,float y)
+                {
+                    var button=UnityEngine.Object.Instantiate(view.Factory,root.transform,false);
+                    button.name=title;
+                    HudElements.Rect((RectTransform)button.transform,new Vector2(38,y),new Vector2(300,40));
+                    var label=button.GetComponentInChildren<Text>(true);
+                    LocalizationPrefabAuthoring.ClearCopiedBinding(label);
+                    label.text=title;
+                    HudElements.Rect(label.rectTransform,new Vector2(4,-2),new Vector2(292,36));
+                    label.resizeTextForBestFit=true;
+                    label.resizeTextMinSize=12;
+                    label.resizeTextMaxSize=20;
+                    button.gameObject.SetActive(false);
+                    return button;
+                }
+                if(view.Sewer==null)view.Sewer=Destination("Канализация",-476);
+                if(view.Stable==null)view.Stable=Destination("Заброшенное Стойло",-526);
+                if(view.VisitedLabel==null)
+                {
+                    var ui=new HudElements(view.Description.font);
+                    view.VisitedLabel=ui.Label(root.transform,"",new Vector2(566,-312),new Vector2(310,26));
+                    view.VisitedLabel.fontSize=17;
+                    view.VisitedLabel.gameObject.SetActive(false);
+                    Button Slot(string caption,float x,float width)
+                    {
+                        var button=ui.Button(root.transform,caption,new Vector2(x,-341),new Vector2(width,36),()=>{});
+                        var label=button.GetComponentInChildren<Text>(true);
+                        HudElements.Rect(label.rectTransform,new Vector2(1,-2),new Vector2(width-2,32));
+                        label.resizeTextForBestFit=true;label.resizeTextMinSize=12;label.resizeTextMaxSize=17;
+                        button.gameObject.SetActive(false);
+                        return button;
+                    }
+                    view.Earlier=Slot("←",566,33);
+                    view.Later=Slot("→",843,33);
+                    view.Visited=new Button[4];
+                    for(int i=0;i<4;i++)view.Visited[i]=Slot(i.ToString(),601+60*i,58);
+                }
+                view.Validate();
+                PrefabUtility.SaveAsPrefabAsset(root,path);
+            }
+            finally {PrefabUtility.UnloadPrefabContents(root);}
+        }
+        public static void CheckVisited()
+        {
+            MapRegions();
+            var root=PrefabUtility.LoadPrefabContents("Assets/Remains/Resources/Presentation/WorldMap.prefab");
+            try
+            {
+                var view=root.GetComponent<WorldMapView>();
+                view.Validate();
+                var menu=new VisitedFactoryButtons(view);
+                var world=new WorldState();
+                foreach(int n in new[]{9999,5,0,-9999,-1})world.factories.Add(new WorldFactory {level=WorldFactories.Level(n)});
+                world.factories.Add(new WorldFactory {level=WorldFactories.Sewer});
+                world.factories.Add(new WorldFactory {level=WorldFactories.Stable});
+                menu.Refresh(world,true,0);
+                if(view.Earlier.interactable || !view.Later.interactable ||
+                    view.Visited[0].GetComponentInChildren<Text>(true).text!="−9999" ||
+                    view.Description.rectTransform.rect.height>250)
+                    throw new InvalidOperationException("Неверная первая страница заводов");
+                view.Visited[0].onClick.Invoke();
+                if(view.Index.text!="-9999")throw new InvalidOperationException("Не выбран отрицательный индекс");
+                view.Later.onClick.Invoke();
+                menu.Refresh(world,true,0);
+                if(view.Visited[1].gameObject.activeSelf || view.Later.interactable)
+                    throw new InvalidOperationException("Лишняя кнопка или регион в списке заводов");
+                view.Visited[0].onClick.Invoke();
+                if(view.Index.text!="9999")throw new InvalidOperationException("Не выбран последний индекс");
+                menu.Refresh(world,false,null);
+                if(view.VisitedLabel.gameObject.activeSelf || view.Visited.Any(b=>b.gameObject.activeSelf) ||
+                    view.Description.rectTransform.rect.height<319)
+                    throw new InvalidOperationException("Список заводов остался на карте региона");
+                world.factories.Clear();
+                menu.Refresh(world,true,0);
+                if(view.VisitedLabel.gameObject.activeSelf)throw new InvalidOperationException("Пустой список показан");
+                Debug.Log("PASS кнопки посещённых заводов: страницы, оба знака, границы индекса и регионы.");
             }
             finally {PrefabUtility.UnloadPrefabContents(root);}
         }

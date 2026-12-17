@@ -24,10 +24,12 @@ namespace Remains.Editor
             var template=assets.FirstOrDefault(a=>a.Id=="grenade")??throw new InvalidOperationException("Нет базовой гранаты для тестовых метательных предметов.");
             var material=template.GrenadeFlight?.sharedMaterial??throw new InvalidOperationException("У базовой гранаты нет материала полёта.");
             var ball=Draw("ball",0);var stick=Draw("stick",1);var flashlight=Draw("flashlight",2);
+            var pen=Draw("penlight",3);var card=Draw("lift-pass",4);
             var shapes=AssetDatabase.LoadAssetAtPath<DroppedItemShapeCatalog>("Assets/Remains/Resources/Content/DroppedItemShapes.asset")
                 ??throw new InvalidOperationException("Нет каталога форм брошенных предметов.");
             var shapeEntries=shapes.CreateLookup();
             AddShape(LightTestItems.Ball,ball);AddShape(LightTestItems.Stick,stick);AddShape(LightTestItems.Flashlight,flashlight);
+            AddShape(LightTestItems.Penlight,pen);AddShape(LiftAccess.Card,card);
             shapes.Configure(shapeEntries.Values.ToArray());EditorUtility.SetDirty(shapes);DroppedItemShapeCatalog.Reset();
             AddThrowable(LightTestItems.Ball,"ball",ball,new Color(.3f,3,1.8f,1),3.5f,true,.85f,.95f);
             AddThrowable(LightTestItems.Stick,"stick",stick,new Color(.2f,2,.35f,1),3,false,.12f,.55f);
@@ -36,12 +38,13 @@ namespace Remains.Editor
                 ??throw new InvalidOperationException("Нет каталога иконок тестовых предметов.");
             var serialized=new SerializedObject(icons);var entries=serialized.FindProperty("entries");
             AddIcon(LightTestItems.Ball,ball);AddIcon(LightTestItems.Stick,stick);AddIcon(LightTestItems.Flashlight,flashlight);
+            AddIcon(LightTestItems.Penlight,pen);AddIcon(LiftAccess.Card,card);
             serialized.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(icons);
             string textPath="Assets/Remains/Resources/Content/item-text.json";
             var texts=JObject.Parse(File.ReadAllText(textPath));var list=(JArray)texts["items"];
             Text(LightTestItems.Ball,"Светящийся попрыгунчик","Резиновый светящийся мячик для проверки света и теней. Отскакивает от поверхностей; попадание наносит 1 единицу базового урона и убирает мячик. Светит 120 секунд активного времени локации.");
             Text(LightTestItems.Stick,"ХИС-палочка","Химический источник зелёного света для проверки освещения. Бросьте и оставьте на полу: светит 120 секунд активного времени локации.");
-            Text(LightTestItems.Flashlight,"Фонарик","Тестовый ручной фонарик. Возьмите в телекинез и направляйте курсором. Прямой свет без отражённого заполнения.");
+            Text(LightTestItems.Flashlight,"Фонарик","Направляйте фонарик курсором. ЛКМ — включить или выключить свет.");
             File.WriteAllText(textPath,texts.ToString(Newtonsoft.Json.Formatting.Indented));
             AssetDatabase.ImportAsset(textPath);AssetDatabase.SaveAssets();
             Debug.Log("Тестовые источники света подготовлены: попрыгунчик, ХИС-палочка и фонарик; выдача через Esc → DEBUG.");
@@ -49,7 +52,7 @@ namespace Remains.Editor
             void AddThrowable(string id,string file,Sprite sprite,Color radiance,float reach,bool contact,float bounce,float retention)
             {
                 var definition=template.CreateDefinition();definition.id=id;definition.explosive=false;definition.damage=contact?1:0;
-                definition.speedDamage=definition.maxSpeedDamage=0;definition.damageType=DamageTypes.Physical;definition.fire=null;
+                definition.wallBlockDamage=definition.speedDamage=definition.maxSpeedDamage=0;definition.damageType=DamageTypes.Physical;definition.fire=null;
                 definition.grenadeFuseSeconds=120;definition.grenadeRestitution=bounce;definition.grenadeGroundRetention=retention;
                 definition.grenadeAngularRetention=.92f;definition.range=1;definition.cooldown=.4f;
                 definition.stopAtFirstActor=true;definition.stopAtTerrain=true;
@@ -109,12 +112,30 @@ namespace Remains.Editor
                 if(kind==2 && x>=38&&x<=55&&y>=20&&y<=43)c=new Color(.14f,.19f,.2f);
                 if(kind==2 && x>=50&&x<=56&&y>=23&&y<=40)c=new Color(.9f,.94f,.72f);
                 if(kind==2 && x>=21&&x<=29&&y>=39&&y<=43)c=new Color(.4f,.65f,.3f);
+                if(kind==3)
+                {
+                    if(x>=5 && x<=57 && y>=28 && y<=35)c=new Color32(24,31,34,255);
+                    if(x>=8 && x<=54 && y>=29 && y<=34)c=new Color32(76,98,102,255);
+                    if(x>=8 && x<=54 && y==33)c=new Color32(164,184,179,255);
+                    if(x>=12 && x<=31 && y==37 || x==12 && y==36)c=new Color32(198,199,175,255);
+                    if(x>=5 && x<=8 && y>=29 && y<=34)c=new Color32(139,166,68,255);
+                    if(x>=48 && x<=57 && y>=27 && y<=36)c=new Color32(31,46,49,255);
+                    if(x>=55 && x<=58 && y>=28 && y<=35)c=new Color32(250,248,184,255);
+                }
+                if(kind==4 && x>=9 && x<=54 && y>=18 && y<=45)
+                {
+                    c=new Color32(181,189,173,255);
+                    if(y>=38)c=new Color32(44,95,96,255);
+                    if(x>=13 && x<=23 && y>=23 && y<=33)c=new Color32(186,134,48,255);
+                    if(x>=28 && x<=49 && y>=23 && y<=33 && y%4==0)c=new Color32(59,73,71,255);
+                    if(x>=27 && x<=36 && y>=41 && y<=42)c=new Color32(18,30,31,255);
+                }
                 pixels[y*size+x]=c;
             }
             image.SetPixels32(pixels);image.Apply();string path=Folder+"/"+name+".png";
             File.WriteAllBytes(path,image.EncodeToPNG());UnityEngine.Object.DestroyImmediate(image);AssetDatabase.ImportAsset(path);
             var importer=(TextureImporter)AssetImporter.GetAtPath(path);importer.textureType=TextureImporterType.Sprite;
-            importer.spritePixelsPerUnit=kind==0?240:120;importer.spritePivot=new Vector2(.5f,.5f);
+            importer.spritePixelsPerUnit=kind==0?240:kind>=3?180:120;importer.spritePivot=new Vector2(.5f,.5f);
             importer.alphaIsTransparency=true;importer.mipmapEnabled=false;importer.filterMode=FilterMode.Bilinear;
             importer.textureCompression=TextureImporterCompression.Uncompressed;importer.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<Sprite>(path)??throw new InvalidOperationException("Не создан рисунок тестового света: "+path);

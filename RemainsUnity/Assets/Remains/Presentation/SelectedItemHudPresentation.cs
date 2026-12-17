@@ -65,7 +65,11 @@ namespace Remains.Presentation
                 if(item==null) SetText(view.ItemName,Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.9549a63436da6057", "Предмет закончился", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"));
                 counter=item==null?"":Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.a20549b830fa25c5", $"В копытах: {available}", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");
                 action=item==null?Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.35fd5c3f31d38807", "Предмет закончился · выберите другой", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):available==0?
-                    Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.dfd48f5155be7826", "Вещь зарезервирована для передачи…", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.49ac388aa9864da0", $"ЛКМ — бросить 1 · {keys.Label(PlayerBinding.Sprint)}+ЛКМ — стопку", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");
+                    Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.dfd48f5155be7826", "Вещь зарезервирована для передачи…", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):
+                    LightTestItems.IsHandheldTool(item)?(actor.flashlightOff
+                        ?GameLocalization.UiText("hud.flashlight.on","ЛКМ — включить фонарик",nameof(SelectedItemHudPresentation))
+                        :GameLocalization.UiText("hud.flashlight.off","ЛКМ — выключить фонарик",nameof(SelectedItemHudPresentation))):
+                    Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.49ac388aa9864da0", $"ЛКМ — бросить 1 · {keys.Label(PlayerBinding.Sprint)}+ЛКМ — стопку", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");
             }
             else if(string.IsNullOrEmpty(id))
             {
@@ -79,10 +83,17 @@ namespace Remains.Presentation
             {
                 // Definition metadata is resolved only when the selected ID changes.
                 weapon??=WeaponCatalog.Get(id);
-                SetAmmo(string.IsNullOrEmpty(weapon.ammo)?null:weapon.ammo);
+                SetAmmo(string.IsNullOrEmpty(weapon.ammo)?null:WeaponAmmunition.Ammo(actor,weapon));
                 if(weapon.IsGrenade)
                 {
                     counter=Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.8628511c3fcc729c", $"В стопке: {available}", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");action=Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.f29de0f1803f07df", "ЛКМ — бросить", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");
+                }
+                else if(weapon.CastFromHorn)
+                {
+                    float mana=WeaponAmmunition.ShotManaCost(actor,weapon);
+                    float strength=WeaponAmmunition.ShotMagicCost(actor,weapon);
+                    counter=GameLocalization.Format("magic.shot.price",$"Мана {mana:0.##} · Сила {strength:0.##}",nameof(SelectedItemHudPresentation));
+                    action=GameLocalization.UiText("source.SelectedItemHudPresentation.a4b1bdcf0015b4f1","ЛКМ — атака",nameof(SelectedItemHudPresentation));
                 }
                 else if(!weapon.UsesMagazine)
                 {

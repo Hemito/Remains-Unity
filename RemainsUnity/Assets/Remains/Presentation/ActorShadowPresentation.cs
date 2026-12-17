@@ -128,8 +128,12 @@ namespace Remains.Presentation
         }
 
         private void CollectBodyCasters(InteractionVisuals visuals,RoomLightingTable settings)
-            =>visuals.CollectBodyShadowCasters(level.ViewArea,(float)settings.ActorShadowMaxOffset,
-                Mathf.Max(1+(float)settings.ActorShadowDepth,(float)settings.ActorShadowMaxScale),bodyCasters);
+        {
+            float offset=(float)settings.ActorShadowMaxOffset;
+            float scale=Mathf.Max(1+(float)settings.ActorShadowDepth,(float)settings.ActorShadowMaxScale);
+            visuals.CollectBodyShadowCasters(level.ViewArea,offset,scale,bodyCasters);
+            level.AppendFurnitureShadows(offset,scale,bodyCasters);
+        }
 
         private void Draw(Entry entry,IReadOnlyList<SpriteEmission> flashes,IReadOnlyList<string> flashIds,
             IReadOnlyList<WorldLightEmission> worldLights,RoomLightingTable settings,bool wallMounted=false)

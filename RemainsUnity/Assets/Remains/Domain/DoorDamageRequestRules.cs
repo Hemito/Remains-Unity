@@ -28,7 +28,22 @@ namespace Remains.Domain
             if(rule==null) {reason="Не настроено правило урона закреплённым объектам.";return DoorChange.Rejected;}
             try
             {
-                var change=DoorDamageOperations.Apply(door,request.attack.id,rule.Damage(door,request.attack,weapon),out reason);
+                var impact=request.attack;
+                if(weapon.id is (PonyStrikeRules.Punch or PonyStrikeRules.Kick))
+                {
+                    impact=Remains.Serialization.StateJson.Copy(impact);
+                    var source=world.Find(impact.attacker);
+                    impact.progressionDamageMultiplier=source is {player:true,progression:not null}
+                        ? ProgressionCatalog.Original.PonyStrikeDamageScale(source.progression,weapon.id):null;
+                }
+                float amount;
+                if(rule is CatalogDoorImpactDamage catalog)
+                {
+                    amount=catalog.ContactDamage(door,impact,weapon,world.Find(impact.attacker));
+                    if(amount==0)return DoorChange.Unchanged;
+                }
+                else amount=rule.Damage(door,impact,weapon);
+                var change=DoorDamageOperations.Apply(door,impact.id,amount,out reason);
                 if(change==DoorChange.Changed) WorldChanges.Mark(world,door);
                 return change;
             }
@@ -48,7 +63,7 @@ namespace Remains.Domain
                 string.IsNullOrWhiteSpace(attack.weapon) || !Finite(attack.Origin) || !Finite(attack.End) ||
                 !Finite(request.contact) || !float.IsFinite(attack.speed) || attack.speed<0 || !float.IsFinite(attack.radius) || attack.radius<0)
                 return "Некорректный сегмент контакта закреплённого объекта.";
-            door=world.doors.Find(value=>value.id==request.door);
+            door=world.FindDoor(request.door);
             if(door==null || door.integrity==null) return "Закреплённый объект не поддерживает разрушаемую целостность.";
             try {door.Validate();}
             catch(InvalidOperationException failure) {return "Некорректные данные закреплённого объекта: "+failure.Message;}
@@ -73,7 +88,8 @@ namespace Remains.Domain
                     request.projectileGeneration!=0 || ledger==null || !ledger.Contains(world.worldId,source,attack))
                     return "Контакт не принадлежит принятому сегменту текущего владельца атаки.";
             }
-            var entry=SurfaceContact.Entry(door.Bounds,attack.Origin,attack.End,weapon.projectileSpeed>0?0:attack.radius);
+            var entry=SurfaceContact.Entry(door.Bounds,attack.Origin,attack.End,weapon.projectileSpeed>0?0:
+                weapon.meleeMotion!=null?MeleeTerrainOcclusion.SurfaceRadius(attack.radius):attack.radius);
             if(!entry.HasValue) return "Сегмент не касается физической области закреплённого объекта.";
             var point=Vector2.Lerp(attack.Origin,attack.End,entry.Value);
             point=new Vector2(Mathf.Clamp(point.x,door.Bounds.xMin,door.Bounds.xMax),Mathf.Clamp(point.y,door.Bounds.yMin,door.Bounds.yMax));
@@ -90,6 +106,13 @@ namespace Remains.Domain
             if(segment.speed!=flight.flightSpeed || segment.radius!=flight.launch.radius) return false;
             var delta=flight.launch.End-flight.launch.Origin;float range=delta.magnitude;
             if(range<=0) return false;
+            if(Remains.Content.WeaponCatalog.Contains(segment.weapon) && Remains.Content.WeaponCatalog.Get(segment.weapon).flightGravity>0)
+            {
+                if(segment.curveFrom is not float a || segment.curveTo is not float b || !(a>=0 && b>=a && b<=range+Precision))return false;
+                var path=flight.Path();
+                return (path.PositionAt(a)-segment.Origin).magnitude<=Precision &&
+                    (path.PositionAt(b)-segment.End).magnitude<=Precision;
+            }
             var direction=delta/range;
             var start=segment.Origin-flight.launch.Origin;var end=segment.End-flight.launch.Origin;
             float from=Vector2.Dot(start,direction),to=Vector2.Dot(end,direction);

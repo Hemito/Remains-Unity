@@ -16,7 +16,7 @@ namespace Remains.Domain
     public static class FactoryLootRules
     {
         public static void Generate(string category,double locationDifficulty,int biome,double prize,
-            Func<double> random,Func<FactoryLootRequest,bool> emit,Action<string> unsupported)
+            Func<double> random,Func<FactoryLootRequest,bool> emit,Action<string> unsupported,Action<string> encounter=null)
         {
             if(random==null||emit==null||unsupported==null)throw new ArgumentNullException();
             double d=Math.Min(locationDifficulty,20);
@@ -30,11 +30,11 @@ namespace Remains.Domain
                 if(success)emitted++;return success;
             }
             void Gem(double chance)=>Add(chance,"item","gem"+N(3,1));
-            void Creature(string id)=>unsupported("Появление существа из контейнера пока не поддержано: category="+category+", creature="+id+".");
-            bool Infested(double chance)
+            void Creature(string id)=>encounter?.Invoke(id);
+            void Infested(double chance)
             {
-                if(U()>=chance)return false;
-                Creature(U()<.6?"tarakan":"rat");return true;
+                if(U()>=chance)return;
+                Creature(U()<.6?"tarakan":"rat");
             }
             switch(category)
             {
@@ -58,14 +58,14 @@ namespace Remains.Domain
                     if(category=="instr")Add(.1,"compe");Add(.5,"compm");Add(category=="instr"?.5:.2,"paint");break;
                 case "trash":
                     if(biome==0)Add(.25,"food","radcookie");
-                    if(!Infested(.25)){int n=N(2,1);for(int i=0;i<n;i++)Add(1,"stuff");Add(.4,"item","money",(int)(U()*10*(d*.1+1)+5));}break;
+                    {int n=N(2,1);for(int i=0;i<n;i++)Add(1,"stuff");Add(.4,"item","money",(int)(U()*10*(d*.1+1)+5));}break;
                 case "fridge":
                     Add(.5,"food","sparklecola");Add(.5,"food","sars");Add(.1,"food","radcola");
-                    if(U()<.2)Creature(U()<.4?"tarakan":U()<.5?"rat":"bloat");
-                    else {int n=N(2,1);for(int i=0;i<n;i++)Add(1,"food");Add(.3,"compp","herbs",N(6,1));}break;
+                    if(U()<.2)Creature(U()<.4?"tarakan":U()<.5?"rat":"bloat0");
+                    {int n=N(2,1);for(int i=0;i<n;i++)Add(1,"food");Add(.3,"compp","herbs",N(6,1));}break;
                 case "food":
                     if(biome==0)Add(.25,"food","radcookie");
-                    if(!Infested(.25)){Add(.8,"food");Add(.5,"stuff");Add(.2,"compp","herbs",N(6,1));Add(.05,"co");}break;
+                    Infested(.25);{Add(.8,"food");Add(.5,"stuff");Add(.2,"compp","herbs",N(6,1));Add(.05,"co");}break;
                 case "med":
                     Add(.05,"item","pin",N(2,1));{int n=N(3);for(int i=0;i<n;i++)Add(1,"med");}
                     Add(.25,"him");Add(.03,"med","firstaid");Add(.05,"pot","potHP");Add(.25,"item","gel");break;
@@ -81,7 +81,7 @@ namespace Remains.Domain
                 case "cup":
                     Add(.06,"item","pin",N(3,1));Add(.3,"item","money",(int)(U()*20));Add(.25,"compa");Add(.75,"stuff");
                     Add(.2,"compa","kombu_comp");Add(.2,"compa","antirad_comp");Add(.2,"compa","antihim_comp");break;
-                case "bloat":Creature("bloat");break;
+                case "bloat":Creature("bloat0");break;
                 case "book":
                     if(!Add(.3,"book"))Add(1,"item","lbook");Gem(.1);Add(.25,"scheme");Add(.3,"co");break;
                 case "term":case "info":
@@ -93,7 +93,6 @@ namespace Remains.Domain
                     Gem(.3);Add(.25,"compa");Add(.03,"book");Add(.5,"a");Add(.03,"scheme");break;
                 case "safe":
                     // Random-world enemy ambush depends on original room proof metadata, absent here.
-                    // Caller must reject unsupported authored ambush semantics before entering this baseline branch.
                     Add(prize/100,"uniq");Add(.1+prize/100,"item","sphera");Add(.2+prize/200,"item","stealth");
                     Gem(.25+prize/100);Add(.2,"med");Add(.25,"item","retr");Add(.1,"item","runa");Add(.1,"item","reboot");
                     Add(.2+prize/100,"book");Add(.1+prize/100,"compp");

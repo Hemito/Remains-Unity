@@ -15,6 +15,39 @@ namespace Remains.Editor
     // occurs at stage 1; no positive-weight compp entry is available until stage 3 in the exported source.
     public static class FactoryComponentLootChecks
     {
+        public static void CheckGenerated(WorldState world)
+        {
+            var catalog=GameAssets.Load<FactoryLootCatalog>("Content/FactoryLoot");
+            Require(catalog.gameStage==3,"ожидался этап 3 для завода");
+            var artwork=new Remains.Presentation.InventoryArtwork();
+            void Verify(string pool,params string[] categories)
+            {
+                var entries=catalog.source.items.Where(e=>e.category=="item")
+                    .Select(e=>(id:"item:"+e.sourceId,xml:XElement.Parse(e.rawXml)))
+                    .Where(e=>(string)e.xml.Attribute("tip")==pool)
+                    .ToDictionary(e=>e.id,e=>e.xml,StringComparer.Ordinal);
+                var eligible=entries.Where(p=>((int?)p.Value.Attribute("stage")??0)<=catalog.gameStage &&
+                    ((double?)p.Value.Attribute("chance")??1)>0).Select(p=>p.Key).ToHashSet(StringComparer.Ordinal);
+                Require(eligible.Count>0,"пустой пул "+pool);
+                var boxes=world.containers.Where(c=>categories.Contains(c.lootCategory)).ToArray();
+                var stacks=boxes.SelectMany(c=>c.items).Where(i=>entries.ContainsKey(i.definition)).ToArray();
+                var ids=stacks.Select(i=>i.definition).Distinct().ToArray();
+                Debug.Log($"Завод {world.seed}, {pool}: контейнеров {boxes.Length}, стопок {stacks.Length}, вариантов {ids.Length}/{eligible.Count}: {string.Join(", ",ids)}");
+                Require(stacks.Length>0 && stacks.All(i=>i.count>0 && eligible.Contains(i.definition)),"неверная выдача "+pool);
+                foreach(var id in ids)Require(artwork.TryGet(id,out _),"нет изображения "+id);
+                var draws=new HashSet<string>();
+                for(int i=0;i<100;i++)
+                {
+                    double roll=(i+.5)/100;
+                    Require(catalog.Select(pool,-100,-100,()=>roll,1)==null,"ранняя выдача "+pool);
+                    draws.Add("item:"+catalog.Select(pool,-100,-100,()=>roll));
+                }
+                Require(draws.SetEquals(eligible),"состав пула "+pool+" расходится с каталогом");
+            }
+            Verify("paint","instr","instr2");
+            Verify("compp","safe");
+        }
+
         public static void RunBatch()
         {
             try {Run();EditorApplication.Exit(0);}
@@ -79,6 +112,6 @@ namespace Remains.Editor
             finally {UnityEngine.Object.DestroyImmediate(catalog);}
         }
         private static void Require(bool value,string message)
-        {if(!value)throw new InvalidOperationException("compp: "+message);}
+        {if(!value)throw new InvalidOperationException("Лут завода: "+message);}
     }
 }

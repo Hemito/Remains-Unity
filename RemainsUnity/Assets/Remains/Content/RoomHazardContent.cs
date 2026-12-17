@@ -30,7 +30,7 @@ namespace Remains.Content
             return new HazardLayout {patch=level+":"+content.patch,level=level,expansion=ContentExpansionRules.InLevel(content.expansion,level),
                 hazards=room.GetComponentsInChildren<RoomHazardPlacement>(true).Where(room.Included).Select(p=>p.Read(room,level)).ToArray()};
         }
-        private void OnValidate() {if(string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия расстановки ловушек.",this);}
+        private void OnValidate() {if(!GeneratedRoomComponent.Adding(this) && string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия расстановки ловушек.",this);}
     }
 
     public sealed class RoomHazardPlacement : MonoBehaviour
@@ -77,24 +77,32 @@ namespace Remains.Content
     // v2 adds the random traps of the trap points (FactoryRandomEncounters: "trap" units).
     public static class FactoryHazardAdapter
     {
-        public const string PatchV1="base:factory-generated:hazards-v1",Patch="base:factory-generated:hazards-v2";
+        public const string PatchV1="base:factory-generated:hazards-v1",Patch="base:factory-generated:hazards-v2",PatchChimes="base:factory-generated:hazards-v3";
         public static int Install(FactoryLevelRoot root,IReadOnlyList<FactoryRandomEncounters.Encounter> plan)
         {
             if(root==null || root.Prepared==null) throw new InvalidOperationException("Ловушки завода: нужен подготовленный корень.");
             if(root.GetComponent<RoomHazardContent>()!=null) throw new InvalidOperationException("Ловушки завода: повторная установка запрещена.");
-            int count=0;
+            int count=0;var chimes=new List<string>();
             foreach(var placement in root.Objects.OrderBy(value=>value.Id,StringComparer.Ordinal))
             {
                 string type=placement.Source.Type;
                 if(!type.StartsWith(CreatureObjectPrefix,StringComparison.Ordinal)) continue;
                 var definition=HazardCatalog.ForObject(type.Substring(CreatureObjectPrefix.Length));
-                if(definition==null) continue;
+                if(definition==null)
+                {
+                    if(type=="remains:obj:trplate" && root.Prepared.Trial!=null)continue; // TrialPlateLayout validates the wiring.
+                    if(type is "remains:obj:trplate" or "remains:obj:trridge")
+                        Debug.LogWarning($"Не реализован триггер {type}, объект {placement.Id} пропущен в комнате ({placement.Room.Cell.X},{placement.Room.Cell.Y}).",root);
+                    continue;
+                }
                 // A charge linked to a trigger (allid: UnitDamager.command "dam") waits for the triggers; it is skipped.
                 if(placement.Source.Params.Count>0 || placement.Source.Items.Count>0 || placement.Source.Links.Count>0 || placement.Source.Extra!=null)
                 {Debug.LogWarning($"Ловушка завода с параметрами или связями пока не поддержана и пропущена: {placement.Id} ({type}).");continue;}
                 var node=new GameObject($"{definition.title}: {placement.Id}");
                 node.transform.SetParent(root.transform,false);node.transform.localPosition=placement.Position;
-                node.AddComponent<RoomHazardPlacement>().Configure($"{placement.Room.Cell.X},{placement.Room.Cell.Y}:{placement.Source.Id}",definition.id);
+                string localId=$"{placement.Room.Cell.X},{placement.Room.Cell.Y}:{placement.Source.Id}";
+                node.AddComponent<RoomHazardPlacement>().Configure(localId,definition.id);
+                if(definition.kind==HazardRules.Chime)chimes.Add(localId);
                 root.HideObjectArtwork(placement);
                 count++;
             }
@@ -106,11 +114,18 @@ namespace Remains.Content
                 var node=new GameObject($"Случайная ловушка: {definition.title}: {encounter.Point.Id}");
                 node.transform.SetParent(root.transform,false);node.transform.localPosition=encounter.Point.Position;
                 node.AddComponent<RoomHazardPlacement>().Configure(encounter.LocalId,definition.id);
-                random.Add(encounter.LocalId);count++;
+                if(definition.kind==HazardRules.Chime)chimes.Add(encounter.LocalId);
+                else random.Add(encounter.LocalId);
+                count++;
             }
             // A world of v1 gets only the random traps; without any, the layout is v1 as before.
-            var content=root.gameObject.AddComponent<RoomHazardContent>();content.Configure(random.Count>0?Patch:PatchV1);
-            if(random.Count>0) content.ConfigureExpansion(new ContentExpansion {previousPatch=PatchV1,additions=random.ToArray()});
+            var content=GeneratedRoomComponent.Add<RoomHazardContent>(root.gameObject);
+            content.Configure(chimes.Count>0?PatchChimes:random.Count>0?Patch:PatchV1);
+            if(chimes.Count>0) content.ConfigureExpansion(new ContentExpansion {
+                previousPatch=Patch,additions=chimes.ToArray(),
+                earlierVersions=new[]{new ContentExpansionStep {previousPatch=PatchV1,additions=chimes.Concat(random).ToArray()}}
+            });
+            else if(random.Count>0) content.ConfigureExpansion(new ContentExpansion {previousPatch=PatchV1,additions=random.ToArray()});
             Debug.Log($"Завод {root.Prepared.Physics.id}: случайных ловушек поставлено {random.Count}.");
             return count;
         }

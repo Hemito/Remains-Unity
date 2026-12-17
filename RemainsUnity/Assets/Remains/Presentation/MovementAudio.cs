@@ -28,6 +28,10 @@ namespace Remains.Presentation
             public int sample;
         }
         private CoopSession session;
+        private ActorFrameIndex frames;
+        private readonly List<ActorState> nearby=new();
+        private string world,branch,level,listenerId;
+        public int CandidateCount=>nearby.Count;
         private SimulationGeometry geometry;
         private GameplayAudio audio;
         private Settings settings;
@@ -44,8 +48,9 @@ namespace Remains.Presentation
         public int LandingVoices {get;private set;}
         public int LadderContacts {get;private set;}
 
-        public void Initialize(CoopSession session,SimulationGeometry geometry,GameplayAudio audio)
+        public void Initialize(CoopSession session,SimulationGeometry geometry,GameplayAudio audio,ActorFrameIndex actors)
         {
+            frames=actors??throw new ArgumentNullException(nameof(actors));
             this.session=session;this.geometry=geometry;this.audio=audio;
             var asset=GameAssets.Load<TextAsset>("Presentation/movement-audio");
             if(asset==null) throw new InvalidOperationException("Нет настроек Presentation/movement-audio.");
@@ -70,19 +75,29 @@ namespace Remains.Presentation
                 banks.Add(bank.id,clips);
             }
             session.Changed+=Reconcile;
+            Reconcile();
         }
         private void Reconcile()
         {
-            active.Clear();audibleActors.Clear();
             var listener=session.LocalActor;
-            if(listener!=null)
-                foreach(var actor in session.World.actors)
-                    if(actor.level==listener.level && types.Contains(actor.actorType))
-                    {
-                        active.Add(actor.id);
-                        if(!tracks.TryGetValue(actor.id,out var track)) tracks.Add(actor.id,track=new Track());
-                        track.actor=actor;audibleActors.Add(track);
-                    }
+            if(world==session.World?.worldId && branch==session.World?.branchId &&
+                level==listener?.level && listenerId==listener?.id)return;
+            world=session.World?.worldId;branch=session.World?.branchId;
+            level=listener?.level;listenerId=listener?.id;
+            tracks.Clear();nearby.Clear();audibleActors.Clear();
+        }
+        private void SelectTracks(ActorState listener)
+        {
+            active.Clear();audibleActors.Clear();
+            // Keep a full movement discontinuity margin for hoof offsets and sampling before entry.
+            frames.CollectInCells(listener.level,listener.BodyPosition,GameplayAudio.AudibleRadius+settings.teleportDistance,nearby);
+            foreach(var actor in nearby)
+            {
+                if(actor.level!=listener.level || !types.Contains(actor.actorType))continue;
+                active.Add(actor.id);
+                if(!tracks.TryGetValue(actor.id,out var track)) tracks.Add(actor.id,track=new Track());
+                track.actor=actor;audibleActors.Add(track);
+            }
             removed.Clear();
             foreach(string id in tracks.Keys) if(!active.Contains(id)) removed.Add(id);
             foreach(string id in removed) tracks.Remove(id);
@@ -91,6 +106,7 @@ namespace Remains.Presentation
         {
             using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("MovementAudio.LateUpdate");
             var listener=session.LocalActor;if(listener==null) return;
+            SelectTracks(listener);
             var room=geometry.Get(listener.level);
             bool paused=session.Pause.IsPaused(listener.level);
             foreach(var track in audibleActors)

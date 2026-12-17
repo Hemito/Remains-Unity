@@ -16,6 +16,7 @@ namespace Remains.Presentation
         [InspectorName("Запас гранат")] public Text Grenades;
         [InspectorName("Иконка гранаты")] public Image GrenadeIcon;
         [InspectorName("Шкала здоровья")] public Image Health;
+        [InspectorName("Ожидаемое восстановление здоровья")] public Image PendingHealing;
         [InspectorName("Шкала маны")] public Image Mana;
         [InspectorName("Быстрые клавиши предметов")] public Button[] Weapons;
         [InspectorName("Иконки быстрых клавиш")] public Image[] WeaponIcons;
@@ -31,6 +32,11 @@ namespace Remains.Presentation
             for(int i=0;i<Weapons.Length;i++) if(Weapons[i]==null || !ids.Add(Weapons[i].name))
                 throw new InvalidOperationException("HUD: неверная кнопка/ID оружия, позиция "+i);
             if(Array.Exists(WeaponIds,string.IsNullOrWhiteSpace)) throw new InvalidOperationException("HUD: не заполнены старые диагностические определения оружия.");
+            if(PendingHealing==null || PendingHealing.sprite!=Health.sprite || PendingHealing.raycastTarget ||
+                PendingHealing.transform.parent!=Health.transform.parent ||
+                PendingHealing.transform.GetSiblingIndex()>=Health.transform.GetSiblingIndex() ||
+                PendingHealing.color.a<=0 || PendingHealing.color.a>=1)
+                throw new InvalidOperationException("HUD: проверьте полупрозрачную шкалу лечения под текущим здоровьем.");
             if(HealthWarningFrames==null || HealthWarningFrames.Length==0 || Array.Exists(HealthWarningFrames,frame=>frame==null))
                 throw new InvalidOperationException("HUD: отсутствуют кадры предупреждения здоровья.");
             if(SelectedItem==null) throw new InvalidOperationException("HUD: отсутствует сохранённый блок выбранной вещи.");

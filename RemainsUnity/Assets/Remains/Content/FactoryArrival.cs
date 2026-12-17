@@ -21,6 +21,47 @@ namespace Remains.Content
             }
             return result??throw new InvalidOperationException($"Завод {factory.Level}: нет исходной точки игрока в стартовой комнате 0,0.");
         }
+        // Ventilation doors can sit over a gap at the edge of a one-way platform.
+        // Search within interaction reach, sweeping horizontally to avoid crossing walls.
+        public static Vector2 InteriorLanding(RoomLayout room,FactoryPlacedObject door)=>InteriorLanding(room,door,out _);
+        public static Vector2 InteriorLanding(RoomLayout room,FactoryPlacedObject door,out float dropClearance)
+        {
+            dropClearance=0;
+            var hull=Anatomy.Movement("pony");
+            var center=door.Position;
+            float cell=(float)door.Room.Template.Cell;
+            if(ActorTerrainMotion.IsClear(room,hull,center))
+            {
+                if(ActorTerrainMotion.SupportedByStaticSurface(room,hull,center))return center;
+                // Stable ventilation hatches can be mounted one tile above the floor.
+                // Sweep down so a ledge or one-way surface stops the descent.
+                var below=ActorTerrainMotion.Move(room,hull,center,Vector2.down*(cell*1.25f),false,bodyTops:false);
+                if(ActorTerrainMotion.IsClear(room,hull,below) && ActorTerrainMotion.SupportedByStaticSurface(room,hull,below))
+                    return below;
+                for(int step=1;step<=8;step++)
+                    for(int sign=-1;sign<=1;sign+=2)
+                    {
+                        var position=ActorTerrainMotion.Move(room,hull,center,Vector2.right*(sign*step*cell*.25f),false,bodyTops:false);
+                        if(ActorTerrainMotion.IsClear(room,hull,position) && ActorTerrainMotion.SupportedByStaticSurface(room,hull,position))
+                            return position;
+                    }
+            }
+            // Some vents open into a vertical shaft. Keep the player at the vent so that
+            // gravity and the actual hatch decide the descent, including a hatch closed in co-op.
+            if(door.Source.Type=="remains:obj:indoor3" && door.Room.Template.Objects.Exists(o=>
+                o.Type=="remains:obj:hatch2" && o.X==door.Source.X && o.Y==door.Source.Y-1))
+            {
+                var point=new TravelPoint {arrivalX=center.x,arrivalY=center.y,dropClearance=door.Source.Y*cell};
+                if(point.HasLanding(room,hull))
+                {
+                    dropClearance=point.dropClearance;
+                    return center;
+                }
+            }
+            Debug.LogWarning($"Не найдена опора у двери {door.Id}, центр {center}. Переход проверит хост по габаритам персонажа.");
+            return center;
+        }
+
         public static string Rejection(RoomLayout room,MovementHull hull,Vector2 position)
         {
             if(!ActorTerrainMotion.IsClear(room,hull,position))

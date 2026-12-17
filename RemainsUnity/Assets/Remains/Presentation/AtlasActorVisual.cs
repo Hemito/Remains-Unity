@@ -28,6 +28,8 @@ namespace Remains.Presentation
         [SerializeField,InspectorName("Катится (поворот по скорости)")] private bool rolls;
         public const float RollDegreesPerMetre=50f*1.5f;
         private float rollAngle=float.NaN;
+        private bool banks;
+        private float bankAngle;
         public void ConfigureRolling(bool value)=>rolls=value;
         public bool Rolls=>rolls;
         private sealed class Clip
@@ -52,6 +54,7 @@ namespace Remains.Presentation
         private HeldPropGlow heldGlow;
         private string heldRejection;
         public bool HeldGlowVisible=>heldGlow!=null && heldGlow.Visible;
+        public override void SetMemoryLayer(int layer)=>ExplorationMemory.SetDetail(view,layer);
         public override void ApplyHeldAppearance(HeldPropColorSource colors)
         {
             bool active=state!=null && ActorHoldRules.Active(state);
@@ -80,21 +83,27 @@ namespace Remains.Presentation
         [SerializeField,HideInInspector] private bool deadFlipY;
         [SerializeField,HideInInspector] private float deadLift;
         [SerializeField,HideInInspector] private bool fitDeadToFrame;
-        [SerializeField,HideInInspector] private Color deadTint=Color.white;
-        public void ConfigureDeadPresentation(bool flipY,float lift,Color tint)
+        public void ConfigureDeadPresentation(bool flipY,float lift)
         {
             if(!float.IsFinite(lift)) throw new InvalidOperationException("Некорректное смещение изображения тела: "+name);
-            customDeadPresentation=true;deadFlipY=flipY;deadLift=lift;deadTint=tint;fitDeadToFrame=true;
+            customDeadPresentation=true;deadFlipY=flipY;deadLift=lift;fitDeadToFrame=true;
         }
         private Artwork artwork;
         private string artworkKey,missingPose;
         public string Resource=>artwork?.resource;
         public override string ActorId=>state?.id;
+        public override bool TryGetDrawnBounds(out Bounds bounds)=>ActorArtworkBounds.TryVisibleSprite(view,out bounds);
         public override void AppendLightOccluders(List<LightOccluder> output)=>AppendSpriteOccluder(view,output);
 
         public override void Bind(ActorState actor)
         {
-            state=actor;string key=ActorTypes.Get(actor.actorType).artwork;
+            if(state==null || state.id!=actor.id || state.actorType!=actor.actorType)
+            {
+                if(banks)transform.rotation=Quaternion.identity;
+                bankAngle=0;
+            }
+            state=actor;var type=ActorTypes.Get(actor.actorType);string key=type.artwork;
+            banks=type.behavior==NpcCreatureBehaviours.Vortex;
             if(view==null) {view=gameObject.AddComponent<SpriteRenderer>();view.sortingOrder=WorldVisualOrderPolicy.ActorPartOrder;generatedView=true;}
             if(artworkKey!=key)
             {
@@ -155,16 +164,24 @@ namespace Remains.Presentation
             try {DrawProjected();}
             finally {state=canonical;}
         }
+        private bool flattened;
+        private Vector3 originalScale;
         private void DrawProjected()
         {
-            // A buried zombie is not drawn until it digs out (UnitZombie.animate: vis.visible = false).
+            bool flatten=!state.down && ConcealedSlime.Stationary(state);
+            if(flatten!=flattened)
+            {
+                if(flatten)originalScale=transform.localScale;
+                transform.localScale=flatten?Vector3.Scale(originalScale,new Vector3(1,.5f,1)):originalScale;
+                flattened=flatten;
+            }
             bool hidden=ActorPresence.Hidden(state);
             if(view.enabled==hidden) view.enabled=!hidden;
             if(hidden) return;
             // A creature hanging upside down (slime on a ceiling, UnitSlime.setVisPos) is drawn turned over, 0.8 m higher.
             bool inverted=state.creature?.inverted==true && !state.down;
             transform.position=state.Position+Vector2.up*(state.down?deadLift:inverted?InvertedLift:Anatomy.ProneLift(state));view.flipX=(state.facing<0)!=artwork.facesLeft;
-            if(customDeadPresentation) {view.flipY=state.down && deadFlipY;view.color=state.down?deadTint:Color.white;}
+            if(customDeadPresentation)view.flipY=state.down && deadFlipY;
             if(inverted) view.flipY=true;
             else if(wasInverted) view.flipY=customDeadPresentation && state.down && deadFlipY;
             wasInverted=inverted;
@@ -177,6 +194,15 @@ namespace Remains.Presentation
                 transform.position=state.Position+(cling==NpcCreatureState.Ceiling?Vector2.up*hull.height:
                     new Vector2(cling==NpcCreatureState.LeftWall?-hull.width*.5f:hull.width*.5f,hull.height*.5f));
                 transform.rotation=Quaternion.Euler(0,0,cling==NpcCreatureState.Ceiling?180:cling==NpcCreatureState.LeftWall?-90:90);
+            }
+            else if(banks)
+            {
+                // Source tilt is 2.5 degrees per horizontal pixel/frame at 30 Hz, with 1/4 smoothing.
+                float desired=-state.vx*(50f/30f)*2.5f;
+                bankAngle=state.down?0:Mathf.Lerp(bankAngle,desired,1-Mathf.Pow(.75f,Time.deltaTime*30));
+                var turn=Quaternion.Euler(0,0,bankAngle);
+                var centre=Vector2.up*(Anatomy.Movement(state).height*.5f);
+                transform.rotation=turn;transform.position+= (Vector3)(centre-(Vector2)(turn*centre));
             }
             else if(rolls && !state.down)
             {
@@ -193,7 +219,9 @@ namespace Remains.Presentation
                 if(missingPose!=pose) Debug.LogWarning($"Нет позы атласа: actor={state.id}, artwork={artworkKey}, pose={pose}. Отображение пропущено.",this);
                 missingPose=pose;view.enabled=false;heldGlow?.Draw(false);return;
             }
-            missingPose=null;view.enabled=true;var sprite=clip.Sample(state,DrawnPoseTime(pose));
+            missingPose=null;view.enabled=true;if(flatten && clip.frames.Length<2)
+                throw new InvalidOperationException($"Нет второго кадра скрытой слизи: {state.id}, атлас {artworkKey}, поза {pose}.");
+            var sprite=flatten?clip.frames[1]:clip.Sample(state,DrawnPoseTime(pose));
             if(state.down && fitDeadToFrame)
             {
                 if(clip.verticalBounds==null) throw new InvalidOperationException($"Не подготовлена опора изображения тела: actor={state.id}, atlas={artworkKey}, pose={pose}.");

@@ -10,7 +10,7 @@ namespace Remains.Presentation
 {
     // The mines of the visible level (original Mine.as vis): frame 1 while a placed mine arms, frame 2 while armed, the frames from 2 on looping at 30 fps
     // once triggered, a beep every 5 frames of the countdown. A level mine stays hidden until the local player has been
-    // within its visibility radius (then it stays seen for this client); triggered and player mines are always shown.
+    // within visibility range with a clear path; triggered and player mines are always shown.
     public sealed class MineVisuals : MonoBehaviour
     {
         private const float FramesPerSecond=30,BeepPeriod=5/FramesPerSecond,SpotPeriod=.2f;
@@ -25,17 +25,19 @@ namespace Remains.Presentation
         private CoopSession session;
         private GameplayAudio playback;
         private WorldVisualOrderTable orders;
+        private Func<string,RoomLayout> findRoom;
         private ExportedContentCatalog exported;
-        private string worldId,level;
+        private string worldId,level,viewerId;
         private float spotClock;
         public int Count=>views.Count;
         public int Beeps {get;private set;}
         public SpriteRenderer Find(string id)=>views.TryGetValue(id,out var entry)?entry.renderer:null;
         public bool Shown(string id)=>views.TryGetValue(id,out var entry) && entry.renderer.enabled;
 
-        public void Initialize(CoopSession value,GameplayAudio audio,WorldVisualOrderTable orderTable)
+        public void Initialize(CoopSession value,GameplayAudio audio,WorldVisualOrderTable orderTable,Func<string,RoomLayout> roomLookup)
         {
             session=value;playback=audio;orders=orderTable??throw new ArgumentNullException(nameof(orderTable));
+            findRoom=roomLookup??throw new ArgumentNullException(nameof(roomLookup));
             exported=ExportedContentCatalog.Load();gravity=WeaponCatalog.Get("grenade").grenadeGravity;
             session.Changed+=Refresh;session.Mines.DisarmHeard+=Disarmed;session.Mines.PlaceHeard+=Placed;session.Mines.PoseHeard+=Pose;Refresh();
         }
@@ -43,10 +45,18 @@ namespace Remains.Presentation
         // Views change only with mines, the visible level or the world (CoopSession.LastChange).
         private void Refresh()
         {
-            var world=session.World;string visible=session.LocalActor?.level;
-            bool identity=worldId!=world?.worldId || level!=visible;
+            var world=session.World;
+            var viewer=session.LocalActor;
+            string visible=viewer?.level;
+            bool newViewer=worldId!=world?.worldId || viewerId!=viewer?.id;
+            bool identity=newViewer || level!=visible;
             if(!identity && !session.LastChange.Any(WorldChangeKind.Mines)) return;
-            if(identity) {Clear();if(worldId!=world?.worldId) spotted.Clear();worldId=world?.worldId;level=visible;}
+            if(identity)
+            {
+                Clear();
+                if(newViewer) spotted.Clear();
+                worldId=world?.worldId;level=visible;viewerId=viewer?.id;
+            }
             if(world==null || visible==null) return;
             current.Clear();
             foreach(var mine in world.mines)
@@ -74,6 +84,7 @@ namespace Remains.Presentation
             var body=new GameObject("Изображение");body.transform.SetParent(root.transform,false);
             // Exported frames keep the original scale and their pivot is the unit's registration point (its feet).
             var renderer=body.AddComponent<SpriteRenderer>();SpriteArtworkMaterial.Apply(renderer,art.frames[0]);
+            ExplorationMemory.SetDetail(renderer);
             root.AddComponent<WorldVisualOrderBinding>().Initialize(orders,WorldVisualKind.Mine,mine.id,null,renderer);
             return new Entry {state=mine,profile=profile,art=art,renderer=renderer};
         }
@@ -127,8 +138,12 @@ namespace Remains.Presentation
             if(spotClock>=SpotPeriod)
             {
                 spotClock=0;var viewer=session.LocalActor;
-                foreach(var entry in views.Values)
-                    if(!entry.renderer.enabled && MineRules.Visible(entry.state,viewer,entry.profile)) {spotted.Add(entry.state.id);Show(entry);}
+                var room=level!=null?findRoom(level):null;
+                if(room!=null && viewer!=null)
+                    foreach(var entry in views.Values)
+                        if(!entry.renderer.enabled && MineRules.Visible(entry.state,viewer,entry.profile) &&
+                            MineRules.DisarmPathClear(room,viewer,MineRules.Bounds(entry.state,entry.profile)))
+                        {spotted.Add(entry.state.id);Show(entry);}
             }
             if(paused) return;
             foreach(var entry in views.Values)

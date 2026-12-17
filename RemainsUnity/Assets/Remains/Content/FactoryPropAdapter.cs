@@ -52,7 +52,7 @@ namespace Remains.Content
                     node.AddComponent<RoomPropPlacement>().Configure(localId,entry.asset);
                     if(Array.IndexOf(laterDefinitions,entry.asset)>=0) laterIds.Add(localId);
                 }
-                gameObject.AddComponent<RoomPhysicalContent>().Configure(FirstPatch);
+                GeneratedRoomComponent.Add<RoomPhysicalContent>(gameObject).Configure(FirstPatch);
                 Installed=accepted.Count;LaterAdditions=laterIds.ToArray();installed=true;
             }
             catch

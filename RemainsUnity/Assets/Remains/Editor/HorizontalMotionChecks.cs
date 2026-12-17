@@ -8,8 +8,21 @@ namespace Remains.Editor
 {
     public static class HorizontalMotionChecks
     {
+        public static void CheckHeavyWeapons()
+        {
+            var catalog=ProgressionCatalog.Original;
+            var progress=new CharacterProgression {perks={["bigsize"]=1}};
+            Require(Mathf.Approximately(catalog.HeldWeaponRunScale(null,"glau1"),.8f) &&
+                catalog.HeldWeaponRunScale(progress,"glau1")==1f &&
+                catalog.HeldWeaponRunScale(null,"p10mm")==1f,"Масса оружия или бонус бега не совпали с источником.");
+            Require(catalog.WeaponAimDegreesPerSecond(null,"glau1")==240f &&
+                catalog.WeaponAimDegreesPerSecond(progress,"glau1")==480f,"Перк должен удваивать исходную скорость поворота.");
+            Debug.Log("Проверка тяжёлого оружия пройдена: масса, бег и скорость поворота.");
+        }
+
         public static void Run()
         {
+            CheckHeavyWeapons();
             var settings=MovementSettings.Load();
             CheckSprintPreparation(settings);
             foreach(int rate in new[]{30,60,144})

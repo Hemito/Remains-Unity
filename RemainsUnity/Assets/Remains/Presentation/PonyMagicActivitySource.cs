@@ -52,7 +52,7 @@ namespace Remains.Presentation
                 throw new ArgumentOutOfRangeException(nameof(fullIntensityMassKg));
             this.fullIntensityMassKg=fullIntensityMassKg;
         }
-        public void Rebuild(WorldState world,HeldPropColorSource colors)
+        public void Rebuild(WorldState world,HeldPropColorSource colors,IReadOnlyCollection<PropState> heldBodies=null)
         {
             if(WorldId!=world?.worldId) actors.Clear();WorldId=world?.worldId;
             retained.Clear();removed.Clear();
@@ -77,8 +77,7 @@ namespace Remains.Presentation
             }
             foreach(var id in actors.Keys) if(!retained.Contains(id)) removed.Add(id);
             foreach(var id in removed) actors.Remove(id);
-            foreach(var prop in world.props) PrepareProp(prop,colors);
-            foreach(var container in world.containers) PrepareProp(container,colors);
+            foreach(var prop in heldBodies??WorldProps.All(world)) PrepareProp(prop,colors);
             foreach(var mine in world.mines)
             {
                 if(string.IsNullOrEmpty(mine.holder))continue;

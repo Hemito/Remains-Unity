@@ -72,6 +72,7 @@ namespace Remains.Content
         public static bool TryGet(string id,out DroppedItemShape shape)
         {
             shape=null;if(string.IsNullOrEmpty(id)) return false;
+            id=Remains.Domain.ModelParts.Artwork(id);
             if(loaded==null)
             {
                 var catalog=GameAssets.Load<DroppedItemShapeCatalog>(Resource);
@@ -79,6 +80,12 @@ namespace Remains.Content
                 loaded=catalog.CreateLookup();
             }
             if(loaded.TryGetValue(id,out shape)) return true;
+            if(id=="item:tlevit" && loaded.TryGetValue("tlevit",out shape))return true;
+            if(id=="item:detoxin" && loaded.TryGetValue("item:medx",out shape))
+            {
+                Debug.LogWarning($"Нет собственной формы {id}, используется форма item:medx.");
+                return true;
+            }
             if(ExportedContentCatalog.Load().TryItem(id,out var source))
             {
                 int grade=id.IndexOf(":grade:",StringComparison.Ordinal);

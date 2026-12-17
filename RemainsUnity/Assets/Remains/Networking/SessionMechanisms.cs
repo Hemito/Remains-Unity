@@ -9,11 +9,11 @@ namespace Remains.Networking
 {
     public struct MechanismRequest : NetworkMessage
     {
-        public string operation,world,actor,button,definition,level,room,group,platform,repairState;
-        public int generation,lifecycle,damageSequence;
+        public string operation,button,definition,room,group,platform,repairState;
+        public InteractionAttempt interaction;
+        public int damageSequence;
         public long revision,platformRevision;
         public float x,y;
-        public double heldSeconds;
         public bool repair,pressed;
     }
     public struct MechanismReply : NetworkMessage
@@ -26,34 +26,78 @@ namespace Remains.Networking
         private readonly CoopSession session;
         private readonly Dictionary<string,MovingPlatformDefinition> types=new(StringComparer.Ordinal);
         private MechanismOperations serverOperations;
-        private string pending;
+        TrialNestPlan nests;
+        internal TrialControls Trials {get;private set;}
+        private string pending,pendingButton;
+        private InteractionAttempt pendingContext;
+        public bool PendingFor(string id)=>Pending && pendingButton==id && pendingContext.Current(session.World,session.LocalActor);
+        private const string Done="pip:done[0]/n[0]",Fixed="info:unFixLock[0]/n[0]";
+        public static string ReplyText(MechanismReply reply)
+        {
+            if(!reply.accepted)return reply.reason;
+            return reply.reason switch
+            {
+                Done=>GameLocalization.Text(Done,"выполнено",nameof(SessionMechanisms)),
+                Fixed=>GameLocalization.Text(Fixed,"Снова работает",nameof(SessionMechanisms)),
+                _=>reply.reason
+            };
+        }
         private double deadline;
         public bool Pending=>pending!=null;
         public event Action<MechanismReply> Finished;
-        public SessionMechanisms(CoopSession session)=>this.session=session;
+        private readonly Action<string,int,string> award;
+        public SessionMechanisms(CoopSession session)
+        {
+            this.session=session;
+            award=session.AwardSharedExperience;
+        }
         public void RegisterServer()=>session.RegisterServerHandler<MechanismRequest>(Remains.Networking.MessageTiming.Server<MechanismRequest>(Receive));
         public void RegisterClient()
         {
             ResetClient();
             NetworkClient.RegisterHandler<MechanismReply>(Remains.Networking.MessageTiming.Client<MechanismReply>(reply=>
             {
-                if(reply.operation!=pending) return;
-                pending=null;session.ShowNotice(reply.reason);Finished?.Invoke(reply);
+                if(!Pending || reply.operation!=pending) return;
+                if(!pendingContext.Current(session.World,session.LocalActor)){ResetClient();return;}
+                pending=null;
+                reply.reason=ReplyText(reply);
+                session.ShowNotice(reply.reason);Finished?.Invoke(reply);
             }));
         }
         public void ResetClient()=>pending=null;
-        public void ResetServer() {types.Clear();serverOperations=null;}
+        public void ResetServer() {types.Clear();serverOperations=null;Trials=null;nests=null;}
         public void ReconcileServer()
         {
-            if(session.ServerWorld==null) {types.Clear();return;}
+            if(session.ServerWorld==null) {ResetServer();return;}
             var catalog=MechanismCatalogAsset.Load();
             foreach(var platform in session.ServerWorld.movingPlatforms)
                 if(!types.ContainsKey(platform.definition)) types.Add(platform.definition,catalog.Platform(platform.definition).CreateDefinition());
             MechanismPersistence.ValidateWorld(session.ServerWorld,id=>types[id]);
+            nests=new TrialNestPlan(session.ServerWorld);
+            Trials=FactoryContentSources.CreateTrialControls(session.ServerWorld);
+            Trials.LaserTriggered+=SessionHazards.EmitLaser;
+            Trials.Shot+=shot=>session.Projectiles.Launch(shot);
             serverOperations=new MechanismOperations(session.ServerWorld,session.Rules.ButtonRepair);
+        }
+        private bool AdvanceNests(string level,TrialProgress state,double now)=>nests.Advance(level,state,now,Visible);
+        private bool Visible(ActorState nest)
+        {
+            if(string.IsNullOrEmpty(nest.target))return false;
+            foreach(var player in session.ServerPlayers)
+                if(player.id==nest.target && player.level==nest.level && player.connected && !player.down)
+                    return RoomVisibility.Clear(session.CurrentServerInteractionRoom(nest.level),NpcNaturalAttack.Origin(nest),
+                        player.BodyPosition+Vector2.up*ActorTypes.Get(nest.actorType).perception.targetHeight);
+            return false;
+        }
+        private bool AdvanceWave(string level,TrialProgress state,double now)
+        {
+            var plan=FactoryContentSources.Waves(session.ServerWorld,level)??
+                throw new InvalidOperationException("Не подготовлены волны уровня "+level);
+            return plan.Advance(session.ServerWorld,state,now);
         }
         public void Step()
         {
+            if(Pending && !pendingContext.Current(session.World,session.LocalActor))ResetClient();
             if(Pending && Time.unscaledTimeAsDouble>=deadline)
             {
                 string operation=pending;pending=null;
@@ -62,10 +106,12 @@ namespace Remains.Networking
                 Finished?.Invoke(new MechanismReply {operation=operation,reason="Время ожидания подтверждения истекло."});
             }
             if(!NetworkServer.active || session.ServerWorld==null) return;
-            bool changed=false;
+            bool changed=Trials!=null && Trials.Step(session.ServerPlayers,session.LevelTime.ReadServer,AdvanceWave,AdvanceNests);
+            if(nests!=null && session.ServerWorld.factoryNests!=null)
+                changed|=nests.StepFactories(session.ServerPlayers,session.LevelTime.ReadServer,Visible);
             foreach(var platform in session.ServerWorld.movingPlatforms)
             {
-                if(platform.removed || platform.segment==null) continue;
+                if(platform.removed || platform.repeating || platform.segment==null) continue;
                 double now=session.LevelTime.ReadServer(platform.level);
                 if(now<platform.segment.EndElapsedSeconds) continue;
                 var result=(serverOperations??throw new InvalidOperationException("Не загружен координатор механизмов.")).Complete(platform,types[platform.definition],now,platform.segment.sequence);
@@ -73,22 +119,14 @@ namespace Remains.Networking
                     throw new InvalidOperationException($"Завершение платформы {platform.id} отклонено: {result.Reason}");
                 changed|=result.Outcome==MechanismOperationOutcome.Changed;
             }
-            // Doors are few and only areas of a level with a player inside cost anything.
-            foreach(var area in session.ServerWorld.mechanismButtons)
-            {
-                if(!area.IsArea || area.pressed || area.removed) continue;
-                var bounds=new Rect(area.x-area.areaWidth*.5f,area.y,area.areaWidth,area.areaHeight);
-                foreach(var actor in session.ServerWorld.actors)
-                    if(actor.player && actor.connected && actor.level==area.level && bounds.Contains(actor.Position))
-                    {changed|=(serverOperations??throw new InvalidOperationException("Не загружен координатор механизмов.")).OpenArea(area);break;}
-            }
+            if(serverOperations!=null) changed|=serverOperations.StepAreas(session.ServerPlayers,award);
             if(changed) session.CommitWorld();
         }
         public bool RequestActivation(string buttonId)
         {
             var actor=session.LocalActor;var button=session.World?.mechanismButtons.Find(b=>b.id==buttonId);
             if(actor==null || button==null || !NetworkClient.isConnected || Pending) return false;
-            if(button.DrivesDoors) return Send(actor,button,new MechanismRequest {operation="mechanism:"+Guid.NewGuid().ToString("N")});
+            if(button.DirectControl) return Send(actor,button,new MechanismRequest {operation="mechanism:"+Guid.NewGuid().ToString("N")});
             var platform=session.World.movingPlatforms.Find(p=>p.id==button.platformId);
             if(platform==null) throw new InvalidOperationException("Нет платформы кнопки "+button.id);
             return Send(actor,button,new MechanismRequest {operation="mechanism:"+Guid.NewGuid().ToString("N"),platformRevision=platform.revision});
@@ -99,16 +137,18 @@ namespace Remains.Networking
             if(actor==null || button==null || !NetworkClient.isConnected || Pending) return false;
             if(!candidate.MatchesActor(actor) || !candidate.MatchesTarget(button))
             {session.ShowNotice("Ремонт отменён: состояние персонажа или кнопки изменилось.");return false;}
-            return Send(actor,button,new MechanismRequest {operation=candidate.AttemptId,repair=true,heldSeconds=heldSeconds});
+            return Send(actor,button,new MechanismRequest {operation=candidate.AttemptId,repair=true},heldSeconds);
         }
-        private bool Send(ActorState actor,MechanismButtonState button,MechanismRequest request)
+        private bool Send(ActorState actor,MechanismButtonState button,MechanismRequest request,double heldSeconds=0)
         {
             if(session.Pause.IsPaused(actor.level)) {session.ShowNotice("Локация на паузе: кнопка недоступна.");return false;}
-            request.world=session.World.worldId;request.actor=actor.id;request.generation=actor.generation;
-            request.lifecycle=actor.lifecycleSequence;request.damageSequence=actor.damageSequence;request.button=button.id;
-            request.definition=button.definition;request.level=button.level;request.room=button.roomId;request.group=button.groupId;
+            request.interaction=new InteractionAttempt(session.World,actor,0,heldSeconds);
+            if(!request.interaction.Current(session.World,actor) || actor.level!=button.level)return false;
+            request.damageSequence=actor.damageSequence;request.button=button.id;
+            request.definition=button.definition;request.room=button.roomId;request.group=button.groupId;
             request.platform=button.platformId;request.revision=button.revision;request.repairState=button.repairState;
             request.pressed=button.pressed;request.x=button.x;request.y=button.y;
+            pendingContext=request.interaction;pendingButton=request.button;
             pending=request.operation;deadline=Time.unscaledTimeAsDouble+10;
             session.PublishActor(actor);session.SendToServer(request);return true;
         }
@@ -116,32 +156,31 @@ namespace Remains.Networking
         {
             var world=session.ServerWorld;var actor=session.ConnectedActor(connection);
             string reason=null;
-            if(world==null || request.world!=world.worldId || actor==null || request.actor!=actor.id ||
-                actor.generation!=request.generation || actor.lifecycleSequence!=request.lifecycle)
+            if(!request.interaction.Current(world,actor))
                 reason="Взаимодействие отменено: мир или персонаж изменился.";
             if(reason==null && request.operation!=null && request.operation.StartsWith("mechanism:",StringComparison.Ordinal) &&
                 world.completedTransactions.Contains(request.operation))
             {connection.Send(new MechanismReply {operation=request.operation,accepted=true,reason="Взаимодействие уже подтверждено."});return;}
             var button=world?.mechanismButtons.Find(b=>b.id==request.button);
-            if(reason==null && (button==null || button.removed)) reason="Кнопка больше недоступна.";
+            if(reason==null && (button==null || button.removed || button.level!=request.interaction.level)) reason="Кнопка больше недоступна.";
             if(reason==null && session.Pause.IsServerPaused(actor.level)) reason="Локация на паузе: кнопка недоступна.";
             var result=default(MechanismOperationResult);
             if(reason==null)
             {
                 var type=MechanismCatalogAsset.Load().Button(button.definition).CreateDefinition();
-                var operations=new MechanismOperations(world,session.Rules.ButtonRepair);
+                var operations=serverOperations??throw new InvalidOperationException("Не загружен координатор механизмов.");
                 if(request.repair)
                 {
                     if(request.damageSequence!=actor.damageSequence || request.definition!=button.definition ||
-                        request.level!=button.level || request.room!=button.roomId || request.group!=button.groupId ||
+                        request.room!=button.roomId || request.group!=button.groupId ||
                         request.platform!=button.platformId || request.revision!=button.revision || request.repairState!=button.repairState ||
                         request.pressed!=button.pressed || request.x!=button.x || request.y!=button.y ||
-                        !double.IsFinite(request.heldSeconds) || request.heldSeconds<type.repairDurationSeconds)
+                        request.interaction.heldSeconds<button.RepairDuration(type.repairDurationSeconds))
                         reason="Ремонт отменён: захваченное состояние или время удержания изменилось.";
                     else result=operations.ApplyRepair(actor,button,new ButtonRepairCandidate(request.operation,actor,button),type.interactionRadius,request.operation);
                 }
-                else if(button.DrivesDoors)
-                    result=operations.TryToggleDoors(actor,button,type.interactionRadius,request.revision,request.operation);
+                else if(button.DirectControl)
+                    result=operations.TryToggleDoors(actor,button,type.interactionRadius,request.revision,request.operation,session.LevelTime.ReadServer(button.level));
                 else
                 {
                     var platform=world.movingPlatforms.Find(p=>p.id==button.platformId);
@@ -151,9 +190,15 @@ namespace Remains.Networking
                 }
             }
             bool accepted=reason==null && result.Outcome!=MechanismOperationOutcome.Rejected;
-            if(accepted && result.Outcome==MechanismOperationOutcome.Changed) session.CommitWorld();
+            if(accepted && result.Outcome==MechanismOperationOutcome.Changed)
+            {
+                if(request.repair) session.AwardSkillPractice(actor,"repair");
+                else if(button.trial?.emitter is { } emitter)
+                    session.Projectiles.Launch(emitter.Create(button,actor.owner));
+                session.CommitWorld();
+            }
             connection.Send(new MechanismReply {operation=request.operation,accepted=accepted,
-                reason=reason??result.Reason??(request.repair?"Кнопка отремонтирована. Теперь можно запустить платформу.":"Платформа запущена.")});
+                reason=reason??result.Reason??(request.repair?Fixed:Done)});
         }
     }
 }

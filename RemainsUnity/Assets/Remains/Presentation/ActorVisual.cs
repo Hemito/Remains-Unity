@@ -10,6 +10,7 @@ namespace Remains.Presentation
         protected ActorState ProjectState(ActorState actor)=>projection?.Invoke(actor)??actor;
         public abstract string ActorId {get;}
         public abstract void Bind(ActorState actor);
+        public virtual void SetMemoryLayer(int layer) { }
         public abstract void ApplyHeldAppearance(HeldPropColorSource colors);
         public abstract void AppendLightOccluders(List<LightOccluder> output);
         protected static void AppendSpriteOccluder(SpriteRenderer renderer,List<LightOccluder> output)

@@ -44,7 +44,9 @@ namespace Remains.Content
                 {
                     if(generated.id!=state.id||generated.level!=state.level)throw new InvalidOperationException("Не совпадает идентичность исходного контейнера: "+state.id);
                     state.items=generated.items;state.extensions=generated.extensions;state.lockLevel=generated.lockLevel;state.mineLevel=generated.mineLevel;
-                    state.lootCategory=generated.lootCategory;state.lootGenerationVersion=generated.lootGenerationVersion;return state;
+                    state.signalTrap=generated.signalTrap;
+                    state.lootCategory=generated.lootCategory;state.lootGenerationVersion=generated.lootGenerationVersion;
+                    state.perkLootVersion=generated.perkLootVersion;return state;
                 }
                 var items=p.ReadInitialItems();
                 if(items==null) throw new InvalidOperationException("Не задан список содержимого: "+state.id);
@@ -73,6 +75,7 @@ namespace Remains.Content
         }
         private void OnValidate()
         {
+            if(GeneratedRoomComponent.Adding(this))return;
             if(string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия физических объектов.",this);
             if(expansion!=null && string.IsNullOrWhiteSpace(expansion.previousPatch) && (expansion.additions?.Length>0 || expansion.earlierVersions?.Length>0))
                 Debug.LogWarning($"Комната {name}: ID дополнения не действуют без предыдущей версии расстановки.",this);

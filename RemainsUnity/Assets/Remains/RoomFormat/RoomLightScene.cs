@@ -72,19 +72,22 @@ namespace Remains.RoomFormat
             {
                 if (s.Slope != 0) continue;
                 float alpha = 1;
-                double bottom = s.Y;
+                int top = Math.Min(height, (int)Math.Round((s.Y + s.Height) / texel));
+                int bottom = Math.Max(0, (int)Math.Round(s.Y / texel));
                 if (s.OneWay)
                 {
                     // Only the drawn part of the beam (the top of its cell): the rest of the cell is open air in the
                     // picture, and lighting it as the beam's body showed a bright band under every beam.
                     double extent = Math.Min(s.Height, beamHeight * room.Cell);
-                    bottom = s.Y + s.Height - extent;
-                    double thickness = Math.Max(1, extent / texel);
+                    bottom = Math.Max(0, (int)Math.Round((s.Y + s.Height - extent) / texel));
+                    // Use the number of rows actually written. At 10 texels/m the 0.48 m band occupies five rows.
+                    double thickness = Math.Max(1, top - bottom);
                     alpha = (float)Math.Min(maxPerTexel, 1 - Math.Pow(Math.Max(beamTransmittance, 1e-4), 1 / thickness));
                 }
                 for (int x = (int)Math.Round(s.X / texel); x < (int)Math.Round((s.X + s.Width) / texel); x++)
-                    for (int y = (int)Math.Round(bottom / texel); y < (int)Math.Round((s.Y + s.Height) / texel); y++)
-                        if (x >= 0 && y >= 0 && x < width && y < height && alpha > result[x, y]) result[x, y] = alpha;
+                    for (int y = bottom; y < top; y++)
+                        if (x >= 0 && x < width && alpha > result[x, y])
+                            result[x, y] = alpha;
             }
             return result;
         }

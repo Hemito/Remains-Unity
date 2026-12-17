@@ -286,6 +286,32 @@ namespace Remains.Editor
             UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
 
+        public static void CheckPlatformOrder()
+        {
+            const string file="Assets/Remains/Rooms/Original/plant/biblioteka.room.json";
+            var room=RoomSerializer.Read(File.ReadAllText(file,Encoding.UTF8),file);
+            var view=Build(room,Vector2.zero);
+            try
+            {
+                int layers=0,columns=0;
+                foreach(var sprite in view.GetComponentsInChildren<SpriteRenderer>())
+                {
+                    if(!sprite.name.Contains("konstr")) continue;
+                    columns++;
+                    foreach(var beam in view.GetComponentsInChildren<UnityEngine.Tilemaps.TilemapRenderer>())
+                    {
+                        if(!beam.name.Contains("remains:beam:rusty")) continue;
+                        if(beam.sortingOrder<=sprite.sortingOrder || beam.sortingOrder>=RoomTerrainView.RearSpriteOrder)
+                            throw new InvalidOperationException($"{beam.name} ({beam.sortingOrder}) перекрыта {sprite.name} ({sprite.sortingOrder}) или закрывает лестницу");
+                        layers++;
+                    }
+                }
+                if(layers==0) throw new InvalidOperationException($"Библиотека: нет пар колонна/балка, колонн {columns}");
+                Debug.Log($"PASS biblioteka: колонн {columns}, проверок слоёв {layers}");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(view); }
+        }
+
         private static Vector2 Size(RoomFile room)=>new Vector2((float)(room.Width*room.Cell),(float)(room.Height*room.Cell));
 
         private static GameObject Build(RoomFile room,Vector2 origin)

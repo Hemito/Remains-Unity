@@ -32,8 +32,8 @@ namespace Remains.Editor
                 source.Published+=cue=>{published++;captured=cue;};
                 var earlyWorld=StateJson.Copy(world);
                 Reject(()=>SessionHealingAudio.Capture(world,healer,"uncompleted","heal"),"Capture без completed transaction");
-                Require(HealingRules.ApplyOnce(world,healer,healer,true,kit.id,"heal:once",null) && healer.health==95 && kit.count==1 &&
-                    healer.lifecycleSequence==8 && world.completedTransactions.Contains("heal:once"),"Фактическое лечение не дало HP60→95/kit2→1");
+                Require(HealingRules.ApplyOnce(world,healer,healer,true,kit.id,"heal:once",null) && healer.health==74 && kit.count==1 &&
+                    healer.lifecycleSequence==8 && world.completedTransactions.Contains("heal:once"),"Фактическое лечение не дало HP60→74/kit2→1");
                 string after=StateJson.ToJson(world);
                 captured=SessionHealingAudio.Capture(world,healer,"heal:once","heal");
                 Require(StateJson.ToJson(world)==after && captured.actor==healer.id && captured.definition=="heal" && captured.Position==healer.BodyPosition &&
@@ -55,7 +55,7 @@ namespace Remains.Editor
                 CheckRevival();CheckConsumer(session,source,captured);
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
-            Debug.Log($"Лечебный звук: PASS — {conditions} условий, ApplyOnce→pure Capture HP60→95/kit2→1; отказ/fullHP/duplicate без новой Published, early wrong context не потребляет receipt, identity/gen/life/level/finite guards, actual revival и AudioSource, native PCM/catalog. Detached delivery не является native сетью или слышимым mix.");
+            Debug.Log($"Лечебный звук: PASS — {conditions} условий, ApplyOnce→pure Capture HP60→74/kit2→1; отказ/fullHP/duplicate без новой Published, early wrong context не потребляет receipt, identity/gen/life/level/finite guards, actual revival и AudioSource, native PCM/catalog. Detached delivery не является native сетью или слышимым mix.");
         }
         private static void CheckReceipts(WorldState world,WorldState early,HealingSoundCue cue)
         {

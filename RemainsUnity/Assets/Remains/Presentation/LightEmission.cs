@@ -46,13 +46,15 @@ namespace Remains.Presentation
         public readonly Color Radiance;
         public readonly float Width,Reach,Gain;
         public readonly LightEmissionCone Cone;
-        public WorldLightEmission(string id,Vector4[] samples,Rect bounds,Color radiance,float width,float reach,float gain=1,LightEmissionCone cone=default)
-        {Id=id;Samples=samples;Bounds=bounds;Radiance=radiance;Width=width;Reach=reach;Gain=gain;Cone=cone;}
+        // For diffuse light from a surface, xy is the original emitter and z the distance to the reflector.
+        public readonly Vector3 Incident;
+        public WorldLightEmission(string id,Vector4[] samples,Rect bounds,Color radiance,float width,float reach,float gain=1,LightEmissionCone cone=default,Vector3 incident=default)
+        {Id=id;Samples=samples;Bounds=bounds;Radiance=radiance;Width=width;Reach=reach;Gain=gain;Cone=cone;Incident=incident;}
         public Vector2 Position=>Bounds.center;
         public int CompositionSignature()=>System.HashCode.Combine(GeometrySignature(),Cone.Direction,Cone.InnerCos,Cone.OuterCos,Gain);
         public int GeometrySignature()
         {
-            var hash=new System.HashCode();hash.Add(Id);hash.Add(Bounds);hash.Add(Radiance);hash.Add(Width);hash.Add(Reach);
+            var hash=new System.HashCode();hash.Add(Id);hash.Add(Bounds);hash.Add(Radiance);hash.Add(Width);hash.Add(Reach);hash.Add(Incident);
             if(Samples!=null)foreach(var p in Samples)hash.Add(p);
             return hash.ToHashCode();
         }

@@ -25,6 +25,23 @@ namespace Remains.Editor
                 Require(contacts==shots,$"сторона {side}: в тело попало {contacts} из {shots}");
                 Require(lost>0,$"сторона {side}: попадание не отнимает здоровье");
             }
+            var wall=Create("turret2-1");
+            var wallType=ActorTypes.Get(wall.actorType);
+            Require(wallType.DamageMultiplier(DamageTypes.Fire)==.75f && wallType.DamageMultiplier(DamageTypes.Electric)==1.25f &&
+                wallType.DamageMultiplier(DamageTypes.Poison)==0 && ProgressionCatalog.Original.DefeatExperience("turret2")==240,
+                "Защита или опыт настенной турели");
+            var cone=new NpcPerception(wallType.perception);
+            wall.weaponAngle=-45f;
+            Require(cone.CanSee(wall,Player(4),(a,b)=>true) && !cone.CanSee(wall,Player(-4),(a,b)=>true),
+                "Обзор настенной турели должен следовать за стволом");
+            foreach(int side in new[]{-1,1})
+            {
+                room.wallPatrol=new Dictionary<string,TurretTrack> {
+                    [wall.id]=new TurretTrack(wall.Position,Vector2.zero,0,0,TurretSettings.WallPatrol("down",false))};
+                var result=Fight("turret2-1",room,side);
+                Require(result.contacts>0 && result.lost>0,"Нет урона от настенной турели со стороны "+side);
+            }
+            room.wallPatrol=null;
             var type=ActorTypes.Get("turret0-1");
             // Looking right, a noise on the left: it searches there and faces it.
             var turret=Create("turret0-1");

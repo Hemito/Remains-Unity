@@ -15,12 +15,16 @@ namespace Remains.RoomFormat
         public int X, Y;                       // grid column, row (row 0 at the top)
         public string Template;                // room template ID
         public bool Mirror;
+        // Derived single-room grids keep the depth of the source cell without moving their local origin.
+        public FactoryCell Entrance { get; internal set; }
+        public int Floor => Entrance?.Y ?? Y;
         public string Back;                    // template of the back layer room, null = none
         public int Level;                      // the room's own level (options.level)
         public int MaxLevel;                   // highest room level allowed at this depth
         public int Band;                       // original stage the row corresponds to
         public bool Start, Repeat;             // fixed start room; chosen after the band's room budget ran out
         public FactoryCellRole Role;
+        public string TrialId;
         public string RolePoint;               // saved local ID of the selected source spawnpoint
         public bool RoleRequired;              // trial at the bottom of a band (original "important" trial)
     }
@@ -39,6 +43,7 @@ namespace Remains.RoomFormat
     {
         public const string FormatName = "remains-factory-layout";
         public const int CurrentVersion = 1;
+        public int TrialVersion;
         public int GeneratorVersion;
         public string Land;
         public ulong Seed;                     // the world seed the layout was derived from
@@ -56,6 +61,7 @@ namespace Remains.RoomFormat
                 .Set("generator", JsonValue.Of(GeneratorVersion)).Set("land", JsonValue.Of(Land))
                 .Set("seed", JsonValue.Of(Seed.ToString(CultureInfo.InvariantCulture))).Set("index", JsonValue.Of(Index))
                 .Set("width", JsonValue.Of(Width)).Set("depth", JsonValue.Of(Depth));
+            if (TrialVersion != 0) root.Set("trialVersion", JsonValue.Of(TrialVersion));
             var cells = JsonValue.NewArray();
             foreach (var c in Cells)
             {
@@ -66,6 +72,7 @@ namespace Remains.RoomFormat
                 if (c.Start) v.Set("start", JsonValue.Of(true));
                 if (c.Repeat) v.Set("repeat", JsonValue.Of(true));
                 if (c.Role != FactoryCellRole.None) v.Set("role", JsonValue.Of(c.Role.ToString().ToLowerInvariant()));
+                if (c.TrialId != null) v.Set("trialId", JsonValue.Of(c.TrialId));
                 if (c.RolePoint != null) v.Set("rolePoint", JsonValue.Of(c.RolePoint));
                 if (c.RoleRequired) v.Set("required", JsonValue.Of(true));
                 cells.Add(v);

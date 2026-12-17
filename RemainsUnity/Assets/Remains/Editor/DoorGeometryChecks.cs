@@ -1,4 +1,5 @@
 using System;
+using Remains.Content;
 using Remains.Domain;
 using Remains.Gameplay;
 using UnityEngine;
@@ -7,6 +8,13 @@ namespace Remains.Editor
 {
     public static class DoorGeometryChecks
     {
+        public static void CheckLocalChanges()
+        {
+            Anatomy.Load();ActorTypes.Load();WeaponCatalog.Load();PonyAnimationData.Load();
+            Run();
+            BodySupportDoorChecks.Run();
+        }
+
         public static void Run()
         {
             int loads=0;
@@ -21,6 +29,19 @@ namespace Remains.Editor
             world.actors.Add(actor);world.actors.Add(new ActorState {id="hub-player",player=true,connected=true,level="hub"});
             world.doors.Add(new DoorState {id="door",definition="test",level="factory:0",surfaceTexture="floor",x=2,y=0,width=.4f,height=3});
             geometry.Reconcile(world);var room=geometry.Get("factory:0");var surfaces=room.platforms;
+            var original=surfaces[1];
+            world.doors.Add(new DoorState {id="other",definition="test",level="factory:0",surfaceTexture="floor",x=7,y=0,width=.4f,height=3});
+            geometry.Reconcile(world);
+            Require(ReferenceEquals(original,room.platforms[1]),"Соседняя дверь заменила прежнюю поверхность.");
+            var other=room.platforms[2];
+            world.doors[0].definition="grate";
+            geometry.Reconcile(world);
+            Require(room.platforms[1].shotsPassThrough && !original.shotsPassThrough && ReferenceEquals(other,room.platforms[2]),
+                "Смена типа двери потеряла свойства решётки или изменила опубликованную поверхность.");
+            world.doors[0].definition="test";
+            world.doors.RemoveAt(1);
+            geometry.Reconcile(world);
+            surfaces=room.platforms;
             var controller=new MovementController(room);
             for(int i=0;i<90;i++) controller.Step(actor,Vector2.right,false,1f/60);
             Require(actor.x<2,"Игрок прошёл через закрытую дверь.");

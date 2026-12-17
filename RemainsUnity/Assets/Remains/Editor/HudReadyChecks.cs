@@ -13,6 +13,68 @@ namespace Remains.Editor
     // No sockets, saved profiles, HUD Update/Refresh invocation or renderer fixture.
     public static class HudReadyChecks
     {
+        public static void CheckLocations()
+        {
+            GameLocalization.Initialize();
+            string original=GameLocalization.CurrentLanguage;
+            bool saved=PlayerPrefs.HasKey(GameLocalization.Preference);
+            var view=SessionHudView.Create(null);
+            var generator=new TextGenerator();
+            try
+            {
+                var world=new WorldState();
+                for(int i=0;i<2000;i++)world.actors.Add(new ActorState {id="npc-"+i,level="hub"});
+                for(int i=0;i<4;i++)world.actors.Add(new ActorState {id="player-"+i,level=i==0?"hub":"factory:0",
+                    connected=true,player=true,down=i==2});
+                var frames=new ActorFrameIndex();frames.Reconcile(world);
+                var remote=world.actors[2003].Copy();remote.connected=false;
+                world.actors[2003]=remote;frames.Reconcile(world,new[]{"actors:player-3"});
+                Require(frames.Players.Count==4 && SessionHudView.CountPlayers(frames.Players)==3,
+                    "HUD потерял участника в нокдауне или учёл отключившегося игрока.");
+                remote.connected=true;frames.Reconcile(world,new[]{"actors:player-3"});
+                Require(SessionHudView.CountPlayers(frames.Players)==SessionHudView.CountPlayers(world.actors),
+                    "После подключения список игроков расходится с миром.");
+                LocalizedUiText.BindTree(view.transform);
+                foreach(var language in GameLocalization.Languages)
+                {
+                    GameLocalization.Select(language.code);
+                    LocalizationFonts.ApplyTree(view.transform);
+                    void Check(string level,string expected)
+                    {
+                        view.ShowLocation(level,SessionHudView.CountPlayers(frames.Players),null,null);
+                        var label=view.Status;
+                        label.SetVerticesDirty();
+                        generator.Populate(label.text,label.GetGenerationSettings(label.rectTransform.rect.size));
+                        Require(label.text.StartsWith(expected,StringComparison.Ordinal) && label.text.EndsWith("4",StringComparison.Ordinal) &&
+                            generator.characterCountVisible>=label.text.Length && generator.lineCount==1,
+                            $"Локация HUD {language.code}, {level}: {label.text}, видно {generator.characterCountVisible}/{label.text.Length}.");
+                    }
+                    Check("hub",GameLocalization.UiText("source.PrototypeHud.70b8b44383ce58d2","Хаб",nameof(HudReadyChecks)));
+                    Check("factory:0",GameLocalization.UiText("source.PrototypeHud.370a5e5ed684c358","Завод 0",nameof(HudReadyChecks)));
+                    foreach(int index in new[]{-9999,-12,7,9999})
+                    {
+                        var level=WorldFactories.Level(index);
+                        Check(level,"");
+                        string caption=view.Status.text;
+                        Require(caption.Contains(index<0?"−"+(-index):index.ToString()),"HUD потерял номер "+level);
+                        Check(level+":back:0,1","");
+                        Require(view.Status.text==caption,"Подлокация потеряла номер "+level);
+                    }
+                    foreach(string region in new[]{WorldFactories.Sewer,WorldFactories.Stable})
+                        Check(region+":exit:0,0",WorldMapPanel.RegionName(region));
+                    view.ShowLocation("factory:0:trial:1,2",4,"ABC","1/2");
+                    Require(view.Status.text=="ABC · 1/2","Название испытания скрыто номером завода.");
+                }
+                Debug.Log($"Session HUD PASS: {GameLocalization.Languages.Count} языков, хаб, заводы, подлокации, выходы, испытание.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(view.gameObject);
+                GameLocalization.Select(original);
+                if(!saved){PlayerPrefs.DeleteKey(GameLocalization.Preference);PlayerPrefs.Save();}
+            }
+        }
+
         public static void Run()
         {
             var owner=new GameObject("Неактивная сессия проверки готовности HUD");owner.SetActive(false);

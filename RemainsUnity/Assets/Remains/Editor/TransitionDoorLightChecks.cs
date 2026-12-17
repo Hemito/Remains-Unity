@@ -41,6 +41,12 @@ namespace Remains.Editor
                     Require(pixels[0].r==1,$"Переходная дверь {id} стёрла каноническую стену.");
                 }
             }
+            CheckCabinet(definitions,table,art,"wallcab",2);
+            CheckCabinet(definitions,table,art,"locker",1);
+            CheckCabinet(definitions,table,art,"weapbox",0);
+            var couch=definitions.Require("remains:obj:couch","проверка проекции дивана");
+            Require(table.ProjectedObjects.Contains(couch.Id) && table.ObjectTransmittance(couch,3)==1,
+                "Диван должен отбрасывать тень по силуэту без поглощения прямого света.");
             foreach(string id in new[]{"door1","door2","door3","door4"})
             {
                 var definition=definitions.Require("remains:obj:"+id,"проверка обычных дверей");
@@ -54,6 +60,27 @@ namespace Remains.Editor
             Require(maximum>.1f,$"Настоящий рисунок обычной закрытой двери не поглощает свет: максимум={maximum}.");
             Debug.Log("PT-20261103-17: PASS — indoor1..4 прозрачны для света на GPU, включая зеркало; исходный wall=2 сохранён, обычные двери и стены блокируют свет.");
         }
+        private static void CheckCabinet(RoomDefinitionCatalog definitions,RoomLightingTable table,RoomTileArtAsset art,string id,int wall)
+        {
+            var definition=definitions.Require("remains:obj:"+id,"проверка света шкафчика");
+            Require(definition.Wall==wall && definition.ObjectType=="box","Изменены исходные данные шкафа "+id);
+            var profile=AssetDatabase.LoadAssetAtPath<ContainerArtworkProfileAsset>(ContainerArtworkAuthoring.ProfilePath(id));
+            Require(profile && profile.WallMounted==(wall>0) && profile.Mode==ContainerArtworkMode.ClosedOpened,
+                "Неверный профиль проекции по текущему кадру шкафа "+id);
+            profile.Validate(id);
+            double absorption=1-table.ObjectTransmittance(definition,3);
+            Require(absorption==0,"Шкаф попал в слой непрозрачных стен "+id);
+            foreach(int frame in new[]{1,2})
+            foreach(bool mirror in new[]{false,true})
+            {
+                var sprite=art.Tile(TileManifest.ObjectFrameId(definition.Art,frame)).sprite;
+                var pixels=Raster(sprite,absorption,mirror);
+                for(int p=1;p<pixels.Length;p++)Require(pixels[p].r==0,"Шкафчик перекрыл свет на GPU.");
+                Require(pixels[0].r==1,"Шкафчик изменил поглощение стены.");
+            }
+            Debug.Log(id+" PASS: оба кадра и отражения прозрачны для прямого света, профиль контактной тени сохранён.");
+        }
+
         private static Color[] Raster(Sprite sprite,double absorption,bool mirror)
         {
             var walls=new float[64,64];walls[0,0]=1;

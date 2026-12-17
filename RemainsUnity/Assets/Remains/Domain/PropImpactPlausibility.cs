@@ -29,14 +29,19 @@ namespace Remains.Domain
         private readonly Dictionary<string,PoseHistory> histories=new(StringComparer.Ordinal);
         private readonly LinkedList<(string id,PoseHistory history)> historyOrder=new();
         private string historyWorld;
-        private readonly float followSpeed;
+        private readonly float followSpeed,maximumThrowImpulse;
         private readonly Func<string,RoomLayout> readRoom;
         private readonly Dictionary<string,(Rect bounds,float speed)> levels=new(StringComparer.Ordinal);
-        public PropImpactPlausibility(float range,float releaseRange,Func<string,RoomLayout> readRoom)
+        public PropImpactPlausibility(float range,float releaseRange,Func<string,RoomLayout> readRoom,
+            float maximumResponseScale=1f,float maximumThrowImpulse=0f)
         {
-            if(!float.IsFinite(range) || range<=0 || !float.IsFinite(releaseRange) || releaseRange<range)
+            if(!float.IsFinite(range) || range<=0 || !float.IsFinite(releaseRange) || releaseRange<range ||
+                !float.IsFinite(maximumResponseScale) || maximumResponseScale<1f ||
+                !float.IsFinite(maximumThrowImpulse) || maximumThrowImpulse<0f)
                 throw new ArgumentException("Некорректные пределы телекинеза для проверки Box.");
-            followSpeed=TelekinesisFollow.ResponseRate*(range+releaseRange);this.readRoom=readRoom??throw new ArgumentNullException(nameof(readRoom));
+            followSpeed=TelekinesisFollow.ResponseRate*maximumResponseScale*(range+releaseRange);
+            this.maximumThrowImpulse=maximumThrowImpulse;
+            this.readRoom=readRoom??throw new ArgumentNullException(nameof(readRoom));
         }
         public void Prepare(string level,RoomLayout room)
         {
@@ -44,7 +49,7 @@ namespace Remains.Domain
                 !float.IsFinite(room.top) || room.right<=room.left || room.top<=room.bottom)
                 throw new InvalidOperationException("Нет корректных границ уровня для проверки Box: "+level);
             levels[level]=(Rect.MinMaxRect(room.left,room.bottom,room.right,room.top),
-                followSpeed+Mathf.Sqrt(2*WorldPhysics.Gravity*(room.top-room.bottom)));
+                followSpeed+maximumThrowImpulse+Mathf.Sqrt(2*WorldPhysics.Gravity*(room.top-room.bottom)));
         }
         private (Rect bounds,float speed) Level(string level)
         {if(!levels.TryGetValue(level,out var limits)){Prepare(level,readRoom(level));limits=levels[level];}return limits;}
@@ -131,7 +136,7 @@ namespace Remains.Domain
         public bool Target(ActorState actor,Vector2 reported,float knocked,out Vector2 canonical,out string reason)
         {
             canonical=actor?.Velocity??Vector2.zero;reason="Нет жертвы Box.";if(actor==null)return false;
-            float limit=Level(actor.level).speed*2*(1+knocked);
+            float limit=(Level(actor.level).speed-maximumThrowImpulse)*2*(1+knocked);
             if(!float.IsFinite(reported.sqrMagnitude) || !float.IsFinite(canonical.sqrMagnitude) ||
                 reported.magnitude>limit || canonical.magnitude>limit)
             {reason="Нечисловая или неправдоподобная скорость жертвы Box.";return false;}

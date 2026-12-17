@@ -11,6 +11,8 @@ namespace Remains.Content
         public static AudioClip Load(string key)
         {
             if(string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Пустой ключ звука.");
+            if(key.StartsWith(ExportedPrefix,StringComparison.Ordinal) && string.IsNullOrWhiteSpace(key.Substring(ExportedPrefix.Length)))
+                throw new InvalidOperationException($"Не указан ID исходного звука в ключе «{key}».");
             var clip=key.StartsWith(ExportedPrefix,StringComparison.Ordinal)
                 ?ExportedContentCatalog.Load().Resource(key.Substring(ExportedPrefix.Length)).sounds is {Length:>0} sounds?sounds[0]:null
                 :GameAssets.Load<AudioClip>(key);

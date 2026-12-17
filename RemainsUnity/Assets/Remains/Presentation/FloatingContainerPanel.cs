@@ -25,7 +25,8 @@ namespace Remains.Presentation
         public bool IsOpen=>sourceId!=null;
         public InventorySource Source {get;private set;}
         public int FirstItem=>row*3;
-        public int RowCount=>Math.Max(3,((Source?.items.Count??0)+2)/3);
+        private readonly System.Collections.Generic.List<ItemStack> visibleItems=new();
+        public int RowCount=>Math.Max(3,(visibleItems.Count+2)/3);
         public RectTransform SlotRect(int index)=>view.Slots[index].GetComponent<RectTransform>();
         public RectTransform WindowRect=>view.Rect;
         public bool PointerBlocked(Vector2 position)=>view.ContainsPointer(position);
@@ -57,7 +58,7 @@ namespace Remains.Presentation
         public void Close()
         {
             if(!IsOpen) return;
-            sourceId=null;Source=null;view.EndSource();view.gameObject.SetActive(false);changed?.Invoke();
+            sourceId=null;Source=null;visibleItems.Clear();view.EndSource();view.gameObject.SetActive(false);changed?.Invoke();
         }
         public void Refresh()
         {
@@ -66,13 +67,15 @@ namespace Remains.Presentation
             Source=InventorySource.Resolve(session.World,sourceId);
             if(session.Travel.Pending || Source?.IsLooseItem==true || !ContainerAccess.Accessible(actor,Source,session.Rules.Loot,session.Rules.Deposit))
             {Close();return;}
+            visibleItems.Clear();
+            foreach(var stack in Source.items) if(ContainerAccess.VisibleTo(actor,stack)) visibleItems.Add(stack);
             int rows=RowCount;row=Mathf.Clamp(row,0,rows-3);
             if(view.Scrollbar.gameObject.activeSelf!=(rows>3)) view.Scrollbar.gameObject.SetActive(rows>3);
             float size=3f/rows;if(view.Scrollbar.size!=size) view.Scrollbar.size=size;
             view.Scrollbar.SetValueWithoutNotify(rows>3?row/(float)(rows-3):0);
             for(int i=0;i<9;i++)
             {
-                int index=FirstItem+i;var item=index<Source.items.Count?Source.items[index]:null;
+                int index=FirstItem+i;var item=index<visibleItems.Count?visibleItems[index]:null;
                 if(!cellInitialized[i] || cellDefinitions[i]!=item?.definition)
                 {artwork.Set(view.Icons[i],item?.definition);cellDefinitions[i]=item?.definition;CellBindingCount++;}
                 if(!cellInitialized[i] || cellItems[i]!=item?.id)

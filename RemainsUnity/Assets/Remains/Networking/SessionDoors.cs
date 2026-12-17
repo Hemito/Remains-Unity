@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Mirror;
+using Remains.Content;
 using Remains.Domain;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ namespace Remains.Networking
     public struct DoorRequest : NetworkMessage
     {public string request,world,door,actor;public int generation,lifecycle;public long revision;public bool open;}
     public struct DoorReply : NetworkMessage
-    {public string request,reason;public bool accepted;}
+    {public string request,reason;public bool accepted,lockAttempt,jammed;public int? hackAttemptsRemaining;}
 
     public sealed class SessionDoors
     {
@@ -36,8 +37,9 @@ namespace Remains.Networking
                     NpcFinished?.Invoke(context.actor,context.door,reply);return;
                 }
                 if(reply.request!=pending) return;
-                if(!reply.accepted && pendingDoor!=null) session.RejectPrediction("doors:"+pendingDoor,reply.reason);
-                pending=null;pendingDoor=null;session.ShowNotice(reply.reason);Finished?.Invoke(reply);
+                if(!reply.accepted && !reply.lockAttempt && pendingDoor!=null) session.RejectPrediction("doors:"+pendingDoor,reply.reason);
+                pending=null;pendingDoor=null;
+                session.ShowNotice(reply.lockAttempt?CoopSession.LockAttemptNotice(reply.accepted,reply.jammed,reply.hackAttemptsRemaining):reply.reason);Finished?.Invoke(reply);
             }));
         }
         public void ResetClient() {pending=null;pendingDoor=null;npcRequests.Clear();pendingNpcs.Clear();nextNpcRequest.Clear();}
@@ -45,8 +47,8 @@ namespace Remains.Networking
         {
             if(actor==null || actor.player || actor.owner!=session.LocalOwner || !NetworkClient.isConnected || pendingNpcs.Contains(actor.id) ||
                 nextNpcRequest.TryGetValue(actor.id,out float next) && Time.unscaledTime<next) return false;
-            var door=session.World.doors.Find(d=>d.id==doorId);
-            if(door==null || door.open || session.Pause.IsPaused(actor.level) || session.Rules.DoorAccess.Rejection(actor,door)!=null) return false;
+            var door=session.World.FindDoor(doorId);
+            if(door==null || door.open || door.alarmLevel>0 || door.Locked || session.Pause.IsPaused(actor.level) || session.Rules.DoorAccess.Rejection(actor,door)!=null) return false;
             string request=Guid.NewGuid().ToString("N");npcRequests.Add(request,(actor.id,doorId));pendingNpcs.Add(actor.id);
             nextNpcRequest[actor.id]=Time.unscaledTime+.5f;
             Send(actor,door,request,true);return true;
@@ -55,7 +57,10 @@ namespace Remains.Networking
         {
             var actor=session.LocalActor;
             if(actor==null || !NetworkClient.isConnected || Pending) return false;
-            var door=session.World.doors.Find(d=>d.id==doorId);
+            var door=session.World.FindDoor(doorId);
+            if(door?.LockJammed==true) {session.ShowNotice(NearbyLootRule.LockJammedText());return false;}
+            if(door?.Locked==true && door.skillLock!=null && !LockSkillRules.HasTool(actor,door.skillLock.kind))
+            {session.ShowNotice(LockSkillRules.ToolNotice());return false;}
             string reason=door==null?"Дверь больше недоступна.":session.Rules.DoorAccess.Rejection(actor,door);
             if(session.Pause.IsPaused(actor.level)) reason="Локация на паузе: взаимодействие с дверью недоступно.";
             if(reason!=null) {session.ShowNotice(reason);return false;}
@@ -69,7 +74,7 @@ namespace Remains.Networking
             session.PublishActor(actor);
             session.SendToServer(new DoorRequest {request=request,world=session.World.worldId,door=door.id,actor=actor.id,
                 generation=actor.generation,lifecycle=actor.lifecycleSequence,revision=door.revision,open=open});
-            PredictOpen(actor.id,door.id,door.revision,open);
+            if(!door.Locked && door.alarmLevel==0) PredictOpen(actor.id,door.id,door.revision,open);
         }
         // The requesting client opens or closes the door at once (decisions.md, 2026-10-24) with the host's own rule and
         // revision step; the host's tick confirms it, a rejection or a missing confirmation restores the host's door.
@@ -78,28 +83,60 @@ namespace Remains.Networking
             session.Predict("doors:"+doorId,WorldChangeKind.Doors,
                 live=>
                 {
-                    var door=live.doors.Find(d=>d.id==doorId);var actor=live.Find(actorId);
+                    var door=live.FindDoor(doorId);var actor=live.Find(actorId);
                     bool occupied=door!=null && door.open && !open && DoorOccupancy.IsOccupied(live,door);
                     return DoorOperations.SetOpen(door,actor,revision,open,session.Rules.DoorAccess,occupied,out _)==DoorChange.Changed;
                 },
-                canonical=>{var door=canonical.doors.Find(d=>d.id==doorId);return door!=null && door.revision>revision;},
+                canonical=>{var door=canonical.FindDoor(doorId);return door!=null && door.revision>revision;},
                 (canonical,live)=>RestoreDoor(canonical,live,doorId));
         }
         internal static void RestoreDoor(WorldState canonical,WorldState live,string doorId)
         {
-            int at=live.doors.FindIndex(d=>d.id==doorId);var source=canonical.doors.Find(d=>d.id==doorId);
+            int at=live.DoorIndex(doorId);var source=canonical.FindDoor(doorId);
             if(at>=0 && source!=null) live.doors[at]=Remains.Serialization.StateJson.Copy(source);
         }
         private void Receive(NetworkConnectionToClient connection,DoorRequest request)
         {
             var actor=DoorRequestRules.ResolveActor(session.ServerWorld,session.ConnectedActor(connection),request.actor,out string rejected);
             if(actor==null) {connection.Send(new DoorReply {request=request.request,reason=rejected,accepted=false});return;}
+            var world=session.ServerWorld;
+            var slot=world.DoorIndex(request.door);
+            var door=slot<0?null:world.doors[slot];
+            if(door?.Locked==true && door.alarmLevel==0 && request.open && actor.player && world.worldId==request.world &&
+                actor.generation==request.generation && actor.lifecycleSequence==request.lifecycle &&
+                (door.LockJammed || door.revision==request.revision && door.revision<long.MaxValue) &&
+                !session.Pause.IsServerPaused(actor.level) &&
+                session.Rules.DoorAccess.Rejection(actor,door)==null)
+            {
+                var descriptor=door.skillLock;
+                double chance=door.LockJammed || !LockSkillRules.HasTool(actor,descriptor.kind)?0:LockSkillRules.SuccessChance(descriptor.kind,descriptor.difficulty,descriptor.masterRank,actor.progression);
+                bool unlocked=chance>0 && random.NextDouble()<chance;
+                if(chance>0)
+                {
+                    door.revision++;
+                    if(unlocked)
+                    {
+                        descriptor.unlocked=true;
+                        session.AwardSkillPractice(actor,LockSkillRules.SkillId(descriptor.kind));
+                    }
+                    else if(descriptor.kind==LockSkillRules.Electronic)
+                        descriptor.hackAttemptsRemaining=LockSkillRules.RemainingAfterHackFailure(actor.progression,descriptor.hackAttemptsRemaining);
+                    else descriptor.lockHealth=session.ApplyFailedLockCost(actor,descriptor.kind,descriptor.difficulty,
+                        descriptor.lockHealth,door.id,request.revision,random);
+                    WorldChanges.Mark(world,door);
+                    session.CommitWorld();
+                }
+                connection.Send(new DoorReply {request=request.request,accepted=unlocked,lockAttempt=true,jammed=door.LockJammed,
+                    hackAttemptsRemaining=descriptor.hackAttemptsRemaining});
+                return;
+            }
             var change=DoorRequestRules.Apply(session.ServerWorld,actor,request.world,request.door,request.generation,
                 request.lifecycle,request.revision,request.open,actor!=null && session.Pause.IsServerPaused(actor.level),
                 session.Rules.DoorAccess,out string reason);
-            if(change==DoorChange.Changed) session.CommitWorld();
+            if(change==DoorChange.Changed) session.CommitDoorToggle(slot);
             connection.Send(new DoorReply {request=request.request,accepted=change!=DoorChange.Rejected,
                 reason=reason??(request.open?"Дверь открыта.":"Дверь закрыта.")});
         }
+        private readonly System.Random random=new();
     }
 }

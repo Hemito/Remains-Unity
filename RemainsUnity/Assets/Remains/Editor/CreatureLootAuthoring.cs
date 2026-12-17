@@ -35,7 +35,11 @@ namespace Remains.Editor
             }
             switch(category)
             {
-                case "tarakan":case "empty":case "":break; // No lootDrop branch in the original.
+                case "ant1":Add("chitin_comp",.15f);Add("meat",.1f);break;
+                case "ant3":Add("chitin_comp",.2f);Add("firegland",1);Add("meat",.1f);break;
+                case "ant2":Add("chitin_comp",.3f);Add("meat",.1f);break;
+                case "ebloat":Add("essence",1);break;
+                case "cryoslime":case "eant":case "tarakan":case "empty":case "":break; // No lootDrop branch in the original.
                 case "scorp":Add("chitin_comp",1);Add("gland",.25f);Add("meat",.1f);break;
                 case "slime":Add("acidslime",.75f);break;
                 case "pinkslime":Add("pinkslime",.75f);break;
@@ -52,6 +56,12 @@ namespace Remains.Editor
                 // A random component (L_COMPM with no id) and the champion's impgen are not carried over.
                 case "zombie":Add("ghoulblood",.35f);Add("radslime",.15f);Add("skin_comp",.5f);break;
                 case "zombie4":Add("ghoulblood",.8f);Add("radslime",1);break;
+                case "zombie5":Add("ghoulblood",1);Add("metal_comp",.3f);break;
+                case "zombie6":Add("ghoulblood",1);Add("battle_comp",.3f);Add("acidslime",.8f);break;
+                case "protect":Add("scrap",.3f);Add("frag",.25f);Add("batt",.9f);Add("metal_comp",.4f);break;
+                case "sentinel":Add("scrap",.85f);Add("frag",.5f);Add("p5",.4f);Add("crystal",1,failure:"p5");Add("rocket",.85f);break;
+                case "gutsy":Add("scrap",.45f);Add("frag",.5f);Add("battle_comp",.85f);Add("fuel",.4f);Add("energ",.75f,failure:"fuel");break;
+                case "eqd":Add("scrap",.45f);Add("frag",.5f);Add("magus_comp",.85f);Add("energ",1);Add("data",.5f);break;
                 case "robobrain":Add("scrap",.25f);Add("frag",.15f);Add("batt",.5f);Add("metal_comp",.4f);break;
                 case "turret":Add("scrap",.5f);Add("frag",.35f);Add("batt",.2f);Add("energ",.2f,failure:"batt");break;
                 case "turret1":Add("scrap",.5f,"scrap1");Add("scrap",.5f,"scrap2");Add("frag",.85f);Add("magus_comp",.52f);

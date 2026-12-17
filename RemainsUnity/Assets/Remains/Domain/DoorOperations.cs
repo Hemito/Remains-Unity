@@ -46,6 +46,8 @@ namespace Remains.Domain
             if(expectedRevision!=door.revision)
             {reason="Состояние двери уже изменилось. Повторите взаимодействие.";return DoorChange.Rejected;}
             if(door.open==desiredOpen) return DoorChange.Unchanged;
+            if(desiredOpen && door.alarmLevel>0) {reason=FactoryPanel.SignalText();return DoorChange.Rejected;}
+            if(desiredOpen && door.Locked) {reason=NearbyLootRule.LockActionText();return DoorChange.Rejected;}
             if(!desiredOpen && closingVolumeOccupied)
             {reason="Проём занят: дверь нельзя закрыть.";return DoorChange.Rejected;}
             if(door.revision==long.MaxValue) throw new InvalidOperationException($"Исчерпан счётчик изменений двери {door.id}.");

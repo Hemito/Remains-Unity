@@ -29,9 +29,24 @@ namespace Remains.Presentation
         private readonly RemotePropMotion motion=new();
         public bool MotionPending=>motion.Pending;
         private HeldPropGlow glow;
+        private EnvironmentSprite style;
+        internal void BindEnvironment(string id)
+        {
+            if(!EnvironmentGraphics.Supports(id))return;
+            style=gameObject.AddComponent<EnvironmentSprite>();
+            style.Bind(id,artwork,glow.Renderer);
+        }
         private SortingGroup sorting;
         private WorldVisualOrderBinding depth;
         private bool? standaloneHeld;
+        private bool? brokenShell;
+        internal bool ObserveShellBreak(Remains.Domain.ContainerState container)
+        {
+            bool broken=container.shell?.Destroyed==true;
+            bool changed=broken && brokenShell==false;
+            brokenShell=broken;
+            return changed;
+        }
         private HeldPropColor heldAppearance;
         private bool hasHeldAppearance,previewWarning;
         private (string world,string id,string owner,string level,int generation)? missingColor;
@@ -81,7 +96,7 @@ namespace Remains.Presentation
             state.appearance.Validate(state.id);containerArtwork.Validate(state.definition);
             var sprite=containerArtwork.Select(state.appearance.opened);
             if(artwork.sprite==sprite) return;
-            SpriteArtworkMaterial.Apply(artwork,sprite);shadowBoundsValid=false;glow?.SetFrame(sprite);
+            SpriteArtworkMaterial.Apply(artwork,sprite);shadowBoundsValid=false;glow?.SetFrame(sprite);style?.Refresh();
             // Registration/scale is authored per frame. Never fit the alternate to the closed body.
         }
         public void PrepareHeldGlow()
@@ -112,6 +127,7 @@ namespace Remains.Presentation
         }
         private bool hasDrawn,drawnMirrored;private Vector2 drawnPosition;private float drawnAngle;
         private Remains.Content.DroppedItemShape droppedShape;
+        internal bool IsDroppedArtwork=>droppedShape!=null;
         private bool shapeReady,shapeMirrored;private float shapeAngle;private Vector2 shapeCenter;
         public void DrawMotion(Remains.Domain.PropState state,string localOwner,bool paused,float dt)
         {

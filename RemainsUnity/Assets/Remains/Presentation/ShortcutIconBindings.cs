@@ -1,11 +1,25 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine.UI;
+using Remains.Gameplay;
+using UnityEngine.InputSystem;
 
 namespace Remains.Presentation
 {
     public static class ShortcutIconBindings
     {
+        public static void SetKey(Text label,Key key)
+        {
+            string legend=KeyboardBindings.Keycap(key);
+            bool wide=legend.Length>1;
+            var rect=label.rectTransform;
+            rect.SetSizeWithCurrentAnchors(UnityEngine.RectTransform.Axis.Horizontal,wide?56:26);
+            label.resizeTextMinSize=9;
+            label.resizeTextMaxSize=12;
+            label.resizeTextForBestFit=wide;
+            label.text="["+legend+"]";
+        }
+
         public static void Validate(Button[] buttons,Image[] icons)
         {
             if(buttons==null || icons==null || buttons.Length==0 || buttons.Length!=icons.Length)

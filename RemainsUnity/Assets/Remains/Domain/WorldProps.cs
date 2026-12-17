@@ -24,6 +24,20 @@ namespace Remains.Domain
             return index.TryGet(world,id,out found)?found:null;
         }
 
+        // A negative lookup has just verified both mutable lists. Append synchronously
+        // so the following deposit lookup can use that same index.
+        internal static bool TryAppendDrop(WorldState world,ContainerState drop)
+        {
+            if(string.IsNullOrEmpty(drop.id)) throw new ArgumentException("Нет ID выброшенного предмета.");
+            if(Find(world,drop.id)!=null) return false;
+            var index=indexes.GetValue(world,_=>new Index());
+            index.Append(world,drop);
+            return true;
+        }
+
+#if UNITY_EDITOR
+        public static int IndexBuilds(WorldState world)=>indexes.TryGetValue(world,out var index)?index.Builds:0;
+#endif
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState,Index> indexes=new();
         private sealed class Index
         {
@@ -38,8 +52,20 @@ namespace Remains.Domain
                 if(candidate==null || candidate.id!=id) return false;
                 found=candidate;return true;
             }
+            public void Append(WorldState world,ContainerState drop)
+            {
+                entries.Add(drop.id,(true,world.containers.Count));
+                world.containers.Add(drop);
+                containers=world.containers.Count;
+            }
+#if UNITY_EDITOR
+            public int Builds {get;private set;}
+#endif
             public void Build(WorldState world)
             {
+#if UNITY_EDITOR
+                Builds++;
+#endif
                 entries.Clear();
                 for(int i=0;i<world.props.Count;i++) if(world.props[i]?.id!=null) entries.TryAdd(world.props[i].id,(false,i));   // first, as the scan
                 for(int i=0;i<world.containers.Count;i++)

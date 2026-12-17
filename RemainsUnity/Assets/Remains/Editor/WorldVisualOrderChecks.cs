@@ -16,7 +16,73 @@ namespace Remains.Editor
         }
         public static void RunPure()
         {
-            CheckPriorityAndStability();CheckStateTransitions();CheckTransientLifecycle();CheckSparseReconcile();
+            CheckPriorityAndStability();CheckStateTransitions();CheckTransientLifecycle();CheckSparseReconcile();CheckCrowdedRoom();
+        }
+        private static void CheckCrowdedRoom()
+        {
+            var world=new WorldState();
+            for(int i=0;i<1400;i++) world.props.Add(new PropState {id="drop:"+i,level="hub"});
+            world.containers.Add(new ContainerState {id="box",level="hub"});
+            world.movingPlatforms.Add(new MovingPlatformState {id="lift",level="hub"});
+            world.mechanismButtons.Add(new MechanismButtonState {id="button",level="hub"});
+            world.grenades.Add(new GrenadeState {id="flight",level="hub"});
+            var fast=new WorldVisualOrderTable();var full=new WorldVisualOrderTable();
+            fast.Reconcile(world,"hub");
+            string[] parts={"props:drop:1399","containers:box"};
+            for(int i=0;i<60;i++)
+            {
+                world.props[1399].x+=.1f;
+                fast.Reconcile(world,"hub",parts);
+            }
+            Require(fast.SparseReconciles==60,"Механизмы вызвали полный обход при движении предмета.");
+            void Compare()
+            {
+                fast.Reconcile(world,"hub",parts);full.Reconcile(world,"hub");
+                void Check(WorldVisualKind kind,string id)
+                {
+                    bool found=fast.TryGet(kind,id,out int order,out var category);
+                    bool expected=full.TryGet(kind,id,out int other,out var otherCategory);
+                    Require(found==expected && (!found || order==other && category==otherCategory),"Расхождение порядка: "+id);
+                }
+                foreach(var prop in world.props) Check(WorldVisualKind.Prop,prop.id);
+                Check(WorldVisualKind.Container,"box");Check(WorldVisualKind.Platform,"lift");
+                Check(WorldVisualKind.Button,"button");Check(WorldVisualKind.Grenade,"flight");
+            }
+            Compare();
+            int all=0,ordinary=0;
+            fast.Changed+=()=>all++;
+            fast.NonEffectChanged+=()=>ordinary++;
+            const WorldVisualKind effect=WorldVisualKind.Effect;
+            const WorldVisualCategory band=WorldVisualCategory.Effect;
+            int first=WorldVisualOrderPolicy.FirstOrder(band);
+            fast.RegisterTransient(effect,"outside","factory:0",band);
+            for(int i=63;i>=0;i--)
+            {
+                string key="effect:"+i.ToString("D2");
+                fast.RegisterTransient(effect,key,"hub",band);
+                Require(fast.GetOrder(effect,key)==first && fast.GetOrder(effect,"effect:63")==first+63-i,
+                    "Нарушена сортировка эффекта "+key);
+            }
+            Require(!fast.TryGet(effect,"outside",out _,out _),"Эффект другого уровня попал в кадр.");
+            for(int i=0;i<64;i++)
+            {
+                fast.ReleaseTransient(effect,"effect:"+i.ToString("D2"),world.worldId);
+                if(i<63) Require(fast.GetOrder(effect,"effect:63")==first+62-i,"Пропуск в порядке после удаления.");
+            }
+            fast.ReleaseTransient(effect,"outside",world.worldId);
+            Require(all==128 && ordinary==0,"Эффекты обновили привязки остальных объектов.");
+            string registered=fast.RegisterTransient(WorldVisualKind.Grenade,"extra","hub",WorldVisualCategory.OrdinaryObject);
+            fast.ReleaseTransient(WorldVisualKind.Grenade,"extra",registered);
+            Require(ordinary==2,"Пропущено изменение обычного слоя.");
+            world.props[1399].held=true;Compare();
+            Require(ordinary==3,"Полная перестройка не обновила привязки.");
+            Debug.Log("Слои эффектов: PASS — 128 смен, 0 уведомлений обычных объектов, обычный слой и удержание обновлены.");
+            world.containers[0].held=true;Compare();
+            world.mechanismButtons[0].removed=true;Compare();
+            world.movingPlatforms[0].level="factory:0";Compare();
+            world.grenades.Clear();Compare();
+            world.mechanismButtons[0].removed=false;Compare();
+            Debug.Log("Порядок отрисовки: PASS — 1400 предметов, 60 частичных обновлений, смена удержания и состава механизмов.");
         }
         private static void CheckSparseReconcile()
         {
@@ -71,7 +137,7 @@ namespace Remains.Editor
             var table=new WorldVisualOrderTable();table.Reconcile(world,"hub");
             string effectWorld=table.RegisterTransient(WorldVisualKind.Effect,"000-effect","hub",WorldVisualCategory.Effect);
             int[] ordered={WorldVisualOrderPolicy.SceneryRoomOrder,table.GetOrder(WorldVisualKind.Actor,"z-target"),
-                table.GetOrder(WorldVisualKind.Container,"a-container"),table.GetOrder(WorldVisualKind.Door,"b-door"),
+                table.GetOrder(WorldVisualKind.Door,"b-door"),table.GetOrder(WorldVisualKind.Container,"a-container"),
                 table.GetOrder(WorldVisualKind.Prop,"z-prop"),table.GetOrder(WorldVisualKind.Actor,"z-body"),
                 table.GetOrder(WorldVisualKind.Actor,"a-npc"),table.GetOrder(WorldVisualKind.Actor,"0-player"),
                 table.GetOrder(WorldVisualKind.Prop,"000-held"),table.GetOrder(WorldVisualKind.Effect,"000-effect")};

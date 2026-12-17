@@ -33,7 +33,7 @@ namespace Remains.Editor
         {
             Directory.CreateDirectory(Output);ActorTypes.Load();Anatomy.Load();WeaponCatalog.Load();
             var world=NewGameWorld.Create(104);FactoryContentSources.Prepare(world,"factory:0");
-            var authoring=RoomAuthoring.Load("factory:0",world);DoorContentInstaller.Apply(world,RoomDoorContent.Read(authoring,"factory:0"));var layout=authoring.CreateLayout(false);
+            var authoring=RoomAuthoring.Load("factory:0",world);Remains.Editor.RegionWallChecks.InstallObstacles(world,authoring,"factory:0");var layout=authoring.CreateLayout(false);
             GameObject visual=null,cameraObject=null;ComputeShader resample=null;
             try
             {

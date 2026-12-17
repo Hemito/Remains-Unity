@@ -159,8 +159,8 @@ namespace Remains.Presentation
                 maximumRadius=Math.Max(maximumRadius,source.Reach);maximumSamples=Math.Max(maximumSamples,source.Samples.Length);
                 offsets[i]=points.Count;points.AddRange(source.Samples);
             }
-            maximumAngles=(int)Math.Ceiling(2*Math.PI*maximumRadius/OuterPitch);
-            maximumRows=(int)Math.Ceiling(maximumRadius/marchStep)+1;
+            maximumAngles=Angles(maximumRadius);
+            maximumRows=Rows(maximumRadius);
             if(maximumAngles>SystemInfo.maxTextureSize || maximumRows>SystemInfo.maxTextureSize)
                 throw new ArgumentException($"Полярный стационарный свет: резерв {maximumAngles}×{maximumRows}×{maximumSamples} превышает maxTextureSize={SystemInfo.maxTextureSize}.");
             try
@@ -174,9 +174,10 @@ namespace Remains.Presentation
                 clearKernel=composition.FindKernel("ClearRect");addKernel=composition.FindKernel("AddField");
                 samples=new ComputeBuffer(Math.Max(1,points.Count),16);
                 if(points.Count>0)samples.SetData(points);else samples.SetData(new[]{Vector4.zero});
-                var distances=new float[maximumRows];float at=marchStep*.5f;
-                for(int row=0;row<distances.Length;row++,at+=marchStep)distances[row]=at;
-                marchDistances=new ComputeBuffer(maximumRows,4);marchDistances.SetData(distances);
+                marchDistances=Distances(maximumRows);
+                sightKernel=compute.FindKernel("Sight");
+                sightBuildKernel=compute.FindKernel("BuildSightMaps");
+                compute.SetTexture(sightBuildKernel,"_Scene",scene.Texture);
                 map=Target(maximumAngles,maximumRows,GraphicsFormat.R32_SFloat,"Стационарный свет: рабочие полярные префиксы",maximumSamples);
                 // Keep the additive sum in float32: removing a bright lamp must reveal weak neighbours that
                 // FP16 accumulation would already have rounded away. Individual cached source fields stay FP16.
@@ -442,8 +443,16 @@ namespace Remains.Presentation
             compute.SetTexture(fieldKernel,"_Field",field.Texture);compute.Dispatch(fieldKernel,(texels.width+7)/8,(texels.height+7)/8,1);
             field.Stale=false;Touch(field);Builds++;LastBuilds++;lastBuiltIds.Add(source.Id);return field;
         }
-        private static int Angles(LevelLightSource source)=>(int)Math.Ceiling(2*Math.PI*source.Reach/OuterPitch);
-        private int Rows(LevelLightSource source)=>(int)Math.Ceiling(source.Reach/marchStep)+1;
+        private ComputeBuffer Distances(int rows)
+        {
+            var distances=new float[rows];float at=marchStep*.5f;
+            for(int row=0;row<rows;row++,at+=marchStep)distances[row]=at;
+            var buffer=new ComputeBuffer(rows,4);buffer.SetData(distances);return buffer;
+        }
+        private static int Angles(float reach)=>(int)Math.Ceiling(2*Math.PI*reach/OuterPitch);
+        private int Rows(float reach)=>(int)Math.Ceiling(reach/marchStep)+1;
+        private static int Angles(LevelLightSource source)=>Angles(source.Reach);
+        private int Rows(LevelLightSource source)=>Rows(source.Reach);
         private void Configure(int index)
         {
             Configure(sources.All[index],samples,offsets[index]);
@@ -471,6 +480,7 @@ namespace Remains.Presentation
             compute.SetInt("_Angles",Angles(source));compute.SetInt("_RadialSamples",Rows(source));
             compute.SetFloat("_Radius",source.Reach);compute.SetFloat("_ProjectedWidth",source.Width);
             compute.SetVector("_Radiance",source.Radiance);
+            compute.SetVector("_Incident",source.Incident);
             compute.SetVector("_SourceBounds",new Vector4(source.Bounds.xMin,source.Bounds.yMin,source.Bounds.xMax,source.Bounds.yMax));
             compute.SetInts("_FieldOrigin",texels.x,texels.y);compute.SetInts("_FieldSize",texels.width,texels.height);
         }
@@ -595,6 +605,7 @@ namespace Remains.Presentation
             ReleaseRebuild();pendingRegions.Clear();requested.Clear();warmOrder.Clear();warmNext=0;
             foreach(var field in fields)if(field!=null)LightTextureBudget.Release(field.Texture);
             LightTextureBudget.Release(map);LightTextureBudget.Release(sum);map=sum=null;cacheBytes=0;CachedFields=0;lru.Clear();
+            LightTextureBudget.Release(sightMap);LightTextureBudget.Release(sightMask);sightDistances?.Dispose();
             samples?.Dispose();marchDistances?.Dispose();DestroyOwned(compute);DestroyOwned(composition);
         }
         private static void DestroyOwned(Object value){if(value==null)return;if(Application.isPlaying)Object.Destroy(value);else Object.DestroyImmediate(value);}

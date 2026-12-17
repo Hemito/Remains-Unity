@@ -2,7 +2,9 @@ using System;
 using System.Linq;
 using Remains.Content;
 using Remains.Domain;
+using Remains.Gameplay;
 using Remains.Persistence;
+using Remains.Networking;
 using Remains.Serialization;
 using UnityEditor;
 using UnityEngine;
@@ -15,16 +17,151 @@ namespace Remains.Editor
     //   batch -executeMethod Remains.Editor.MineChecks.RunBatch
     public static class MineChecks
     {
+        public static void CheckDamageBatch()
+        {
+            WeaponCatalog.Load();
+            var first=new MineState {id="first-mine",definition="hmine",level="factory:0",side=MineRules.LevelSide};
+            var profile=MineRules.Profile(first);
+            var nearer=new MineState {id="nearer-mine",definition="mine",level=first.level,side=MineRules.LevelSide,x=-1};
+            var shot=new AttackEvent {id="mine-shot",level=first.level,weapon="pistol",originX=-2,originY=.2f,endX=2,endY=.2f};
+            var line=new[]{first,nearer};
+            float? contact=MineRules.FirstProjectileContact(line,shot,float.PositiveInfinity,out var firstContact);
+            Require(contact.HasValue && firstContact==nearer &&
+                !MineRules.FirstProjectileContact(line,shot,contact.Value,out _).HasValue,
+                "Снаряд не выбрал ближайшую мину до других контактов или зацепил мину на плоскости преграды.");
+            nearer.damageHealth=0;
+            Require(MineRules.FirstProjectileContact(line,shot,float.PositiveInfinity,out firstContact).HasValue && firstContact==first,
+                "Уничтоженная мина остановила следующий снаряд.");
+            shot.projectileAccuracy=new ProjectileAccuracyProfile {precision=.01f,originX=shot.originX,originY=shot.originY};
+            Require(Enumerable.Range(0,32).Any(index=>
+            {
+                shot.id=$"mine-accuracy-{index}";
+                return !MineRules.FirstProjectileContact(line,shot,float.PositiveInfinity,out _).HasValue;
+            }),"Промах по мине остановил снаряд.");
+            Require(profile.health==10 && MineRules.ApplyDamage(first,profile,DamageTypes.Bullet,3) &&
+                first.damageHealth==7 && !first.triggered,"Прямое попадание не списало прочность мины.");
+            Require(MineRules.ApplyDamage(first,profile,DamageTypes.Bullet,7) && first.triggered && first.remaining==0,
+                "Смертельное попадание не поставило мину в очередь подрыва.");
+            var world=new WorldState();world.mines.Add(first);
+            var explosion=MineRules.Detonate(world,first,Array.Empty<string>());
+            Require(explosion!=null && MineRules.Detonate(world,first,Array.Empty<string>())==null,
+                "Один экземпляр мины взорвался повторно.");
+            var neighbor=new MineState {id="neighbor",definition="mine",level=first.level,side=MineRules.PlayerSide,
+                author="owner",sapperProtected=true,arming=2,x=1};
+            var weapon=WeaponCatalog.Get(explosion.attack.weapon);
+            var cover=new [] {new GrenadeCoverVolume {x=.4f,y=-1,width=.2f,height=2}};
+            Require(!MineRules.ApplyBlastDamage(neighbor,explosion.attack,null,DamageTypes.Explosion,weapon.damage,weapon.range) &&
+                !MineRules.ApplyDamage(neighbor,MineRules.Profile(neighbor),DamageTypes.Plasma,100),
+                "Защита «Сапёра» пропустила взрыв или плазму.");
+            neighbor=StateJson.Copy(neighbor);
+            Require(neighbor.sapperProtected,"Защита пропала из снимка.");
+            neighbor.sapperProtected=false;
+            Require(!MineRules.ApplyBlastDamage(neighbor,explosion.attack,cover,DamageTypes.Explosion,weapon.damage,weapon.range) &&
+                MineRules.ApplyBlastDamage(neighbor,explosion.attack,null,DamageTypes.Explosion,weapon.damage,weapon.range) &&
+                neighbor.triggered && neighbor.arming==0 && neighbor.remaining==0,
+                "Цепной взрыв прошёл сквозь укрытие или не взорвал соседнюю мину.");
+            Debug.Log("MineDamage PASS");
+        }
+
+        public static void CheckPersonalDetectionAndDoor()
+        {
+            Anatomy.Load();ActorTypes.Load();
+            const string level="detection-room";
+            var skilled=new ActorState {id="skilled",level=level,player=true,connected=true,health=100,
+                actorType="pony",anatomy="pony",progression=new CharacterProgression {skills={["explosives"]=5}}};
+            var beginner=skilled.Copy();beginner.id="beginner";beginner.progression=null;
+            var mine=new MineState {id="mine",level=level,side=MineRules.LevelSide,x=1.5f};
+            var hazard=new HazardState {id="trap",level=level,side=MineRules.LevelSide,x=1.5f};
+            var mineProfile=new MineProfile {visibility=1};
+            var hazardProfile=new HazardDefinition {visibility=1,title="Капкан"};
+            var world=new WorldState();
+            world.actors.Add(skilled);world.actors.Add(beginner);
+            var door=new DoorState {id="door",definition="check",level=level,x=.7f,y=-1,width=.1f,height=4,surfaceTexture="metal"};
+            world.doors.Add(door);
+            using var geometry=new SimulationGeometry(_=>new RoomLayout {left=-5,right=5,bottom=-2,top=5,
+                platforms=Array.Empty<RoomSurface>(),ladders=Array.Empty<RoomLadder>()});
+            geometry.Reconcile(world,WorldChangeKind.Doors);
+            var room=geometry.Get(level);
+
+            Require(MineRules.Visible(mine,skilled,mineProfile) && HazardRules.Visible(hazard,skilled,hazardProfile) &&
+                !MineRules.Visible(mine,beginner,mineProfile) && !HazardRules.Visible(hazard,beginner,hazardProfile),
+                "Одна дистанция должна по-разному проверяться для разных навыков.");
+            // Original visiTrap: 1 + .4 per rank. Five spent points give rank two.
+            Require(MineRules.WithinDetectionRange(level,new Vector2(1.799f,0f),skilled,1f) &&
+                !MineRules.WithinDetectionRange(level,new Vector2(1.801f,0f),skilled,1f) &&
+                !MineRules.WithinDetectionRange("another-room",skilled.Position,skilled,1f),
+                "Личная дальность обнаружения второго ранга должна заканчиваться на 1,8 м.");
+            Require(MineRules.DisarmRejection(mine,skilled,mineProfile,room)!=null &&
+                HazardRules.DisarmRejection(hazard,skilled,hazardProfile,room)!=null,
+                "Закрытая дверь должна перекрывать доступ к обеим ловушкам.");
+
+            door.open=true;
+            geometry.Reconcile(world,WorldChangeKind.Doors);
+            Require(MineRules.DisarmRejection(mine,skilled,mineProfile,room)==null &&
+                HazardRules.DisarmRejection(hazard,skilled,hazardProfile,room)==null &&
+                MineRules.DisarmRejection(mine,beginner,mineProfile,room)!=null,
+                "Открытие двери должно вернуть доступ только игроку в личном радиусе.");
+            Debug.Log("Проверка ловушек пройдена: личная дальность и открытие двери.");
+        }
+
+        public static void CheckDisarmProgression()
+        {
+            var catalog = ProgressionCatalog.Original;
+            var actor = new CharacterProgression { skills = { ["explosives"] = 4 } };
+            Require(catalog.MineDisarmRating(null) == 1, "Отсутствующий профиль должен использовать базовый рейтинг.");
+            int firstRank = catalog.MineDisarmRating(actor);
+            actor.skills["explosives"] = 5;
+            int secondRank = catalog.MineDisarmRating(actor);
+            Require(firstRank == 2 && secondRank == 3, "Обезвреживание должно учитывать ранги, а не пункты.");
+            Require(MineRules.ResolveDisarm(3, firstRank, .2, .5) == MineRules.DisarmOutcome.Trigger &&
+                MineRules.ResolveDisarm(3, secondRank, .2, .5) == MineRules.DisarmOutcome.Success &&
+                MineRules.ResolveDisarm(3, secondRank, .2, .3) == MineRules.DisarmOutcome.Retry,
+                "Переход ранга должен убирать риск срабатывания при равной сложности, сохраняя шанс повторной попытки.");
+            Debug.Log("Проверка прогрессии обезвреживания мин пройдена.");
+        }
+
         public static void RunBatch()
         {
             try {Run();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
+        public static void CheckSchedules()
+        {
+            HazardChecks.Run();
+            Run();
+        }
+
+        private static void CheckSchedule(WorldState factory)
+        {
+            var items=factory.mines.ToList();
+            var connected=new ConnectedPlayers();
+            var player=new ActorState {player=true,connected=true,level="factory:0"};
+            connected.RefreshActors(new[]{player});
+            var schedule=new ActiveLevelSchedule<MineState>(item=>item.level);
+            for(int batch=1;batch<=2;batch++)
+            {
+                for(int i=0;i<5000;i++)items.Add(new MineState {level="factory:1"});
+                for(int step=0;step<120;step++)
+                    Require(schedule.Select(items,connected).SequenceEqual(factory.mines),"изменился порядок активного уровня");
+                Require(schedule.IndexedEntries==items.Count && schedule.SelectionChanges==batch,"повторный обход пустых локаций");
+            }
+            var removed=items[0];
+            items.RemoveAt(0);schedule.Removed(items,removed);
+            items.Add(new MineState {level=player.level});
+            Require(schedule.Select(items,connected).SequenceEqual(items.Where(item=>item.level==player.level)),"замена при том же размере списка");
+            player.level="hub";connected.RefreshActors(new[]{player});
+            Require(schedule.Select(items,connected).Count==0,"завод остался активным");
+            schedule.Clear();
+            player.level="factory:0";connected.RefreshActors(new[]{player});
+            Require(schedule.Select(factory.mines,connected).SequenceEqual(factory.mines),"сброс сессии");
+            Debug.Log($"TD-36 PASS: seed 104, объектов {factory.mines.Count}, 240 шагов с 5000/10000 спящими, замена и сброс.");
+        }
+
         public static void Run()
         {
             Anatomy.Load();WeaponCatalog.Load();
-            CheckRules();CheckArtwork();
+            CheckRules();CheckArtwork();CheckDisarmProgression();CheckPersonalDetectionAndDoor();
             var world=new WorldState {worldId=Guid.NewGuid().ToString("N"),seed=104,mechanismVersion=1};
             FactoryPreparation.Create(world,GameAssets.Load<FactoryCatalogAsset>(FactoryCatalogAsset.ResourceKey),0);
             try
@@ -35,6 +172,7 @@ namespace Remains.Editor
                 Require(batch.mines.mines.Select(m=>m.id).Distinct().Count()==batch.mines.mines.Length,"повтор ID мин");
                 Require(RoomContentInstaller.Apply(world,batch),"первая установка содержимого");
                 int installed=world.mines.Count;
+                CheckSchedule(world);
                 // Template mines are hmine; the random ones of the trap points are mine or hmine (randomCid).
                 Require(installed==batch.mines.mines.Length && world.mines.All(m=>m.side==MineRules.LevelSide && (m.definition==FactoryMineAdapter.LevelMine || m.definition=="mine")),"установлены не все мины уровня");
                 Require(!MineContentInstaller.Apply(world,batch.mines),"повторная установка мин");

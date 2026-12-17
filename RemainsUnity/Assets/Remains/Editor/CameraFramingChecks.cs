@@ -83,6 +83,37 @@ namespace Remains.Editor
                 }
             }
         }
+        private static void CheckLook(Camera camera)
+        {
+            var actor=new Remains.Domain.ActorState {id="look",level="factory:0",x=20,y=10,pose="idle"};
+            var room=new Remains.Domain.RoomLayout {id="look",left=0,right=40,bottom=0,top=20};
+            var pixels=new Rect(75,90,1200,600);
+            if(CameraFollower.LookOffset(pixels.center,pixels,10,5)!=Vector2.zero ||
+                CameraFollower.LookOffset(pixels.max+Vector2.one*900,pixels,10,5)!=new Vector2(5,2.5f))
+                throw new InvalidOperationException("Смещение камеры выходит за границы обзора.");
+            foreach(int fps in new[]{30,60,120})
+            foreach(float aspect in new[]{4f/3,16f/9,32f/9})
+            {
+                camera.pixelRect=new Rect(0,0,1200,600);camera.aspect=aspect;camera.orthographicSize=5;
+                var follower=new CameraFollower(camera,room);
+                var center=new Vector3(actor.x,actor.y+1,-10);
+                camera.transform.position=center;
+                var cursor=camera.pixelRect.center+Vector2.right*camera.pixelRect.width*.5f;
+                float expected=center.x+camera.orthographicSize*aspect*.5f;
+                for(int i=0;i<fps*5;i++)
+                {
+                    follower.Step(actor,1f/fps,cursor);
+                    var p=camera.transform.position;
+                    if(p.x>expected+.001f || i>=fps*2 && Mathf.Abs(p.x-expected)>.001f ||
+                        Mathf.Abs(p.y-center.y)>.001f)
+                        throw new InvalidOperationException($"Осмотр камеры: {aspect}, {fps}, шаг {i}, x={p.x} вместо {expected}");
+                }
+                for(int i=0;i<fps*2;i++)follower.Step(actor,1f/fps);
+                if(Vector3.Distance(camera.transform.position,center)>.001f)
+                    throw new InvalidOperationException("После отпускания ПКМ камера не вернулась к игроку.");
+            }
+        }
+
         public static void Run()
         {
             CameraFollowMotionChecks.Run();
@@ -102,6 +133,7 @@ namespace Remains.Editor
                 if(!rejected) throw new InvalidOperationException("Отсутствующая камера скрыта runtime-подстановкой.");
                 camera.orthographic=true;camera.orthographicSize=5;camera.aspect=1280f/534;
                 PonyVisual.Prepare();
+                CheckLook(camera);
                 CheckUnboundedRoom(camera);
                 camera.orthographicSize=5;camera.aspect=1280f/534;
                 CheckEdgeTravel(camera);

@@ -13,12 +13,18 @@ namespace Remains.Content
         {
             if(doorway==null || doorway.transform.parent!=root.transform)
                 throw new InvalidOperationException("Вход завода: отсутствует сериализованная дочерняя дверь выхода.");
+            if(WorldFactories.IsExitRoom(root.Prepared.Level) || root.Prepared.Trial!=null || root.Prepared.Interiors.TryRoom(root.Prepared.Level,out _))
+            {
+                doorway.gameObject.SetActive(false);
+                return;
+            }
             var image=doorway.GetComponent<SpriteRenderer>();
             if(image==null || image.sprite==null)
                 throw new InvalidOperationException("Вход завода: отсутствует изображение двери выхода.");
             var room=root.Prepared.Physics;
             var arrival=new Vector2(room.spawnX,room.spawnY);
-            var position=arrival+Vector2.left*2;
+            // In stable:vkhod a raised ledge ends immediately left of the player marker.
+            var position=arrival+(root.Prepared.Level==WorldFactories.Stable?Vector2.right:Vector2.left)*2;
             var size=image.sprite.bounds.size;
             string rejection=FactoryArrival.Rejection(room,new MovementHull{width=size.x,height=size.y},position);
             if(rejection!=null) throw new InvalidOperationException($"Вход завода {root.Prepared.Level}: дверь у исходного маркера недоступна. {rejection}");

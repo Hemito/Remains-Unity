@@ -52,7 +52,7 @@ namespace Remains.Gameplay
             float limit=terrain??1;
             if(terrain.HasValue && !string.IsNullOrEmpty(surface.sourceDoorId))
             {
-                var door=session.World.doors.Find(d=>d.id==surface.sourceDoorId);
+                var door=session.World.FindDoor(surface.sourceDoorId);
                 if(door?.integrity!=null && door.Blocks){nearest=terrain.Value;hit=true;}
             }
             session.PropImpacts.Targets.Query(ball.level,SurfaceContact.QueryBounds(from,to,attack.radius),actors);

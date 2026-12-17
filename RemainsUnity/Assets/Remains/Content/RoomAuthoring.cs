@@ -11,29 +11,68 @@ namespace Remains.Content
     {
         [SerializeField,InspectorName("Границы, оформление и настройки комнаты")] private RoomLayout settings;
         [SerializeField,HideInInspector] private bool authoredArtwork;
+        [SerializeField,HideInInspector] private RoomWallBlock[] partitionProbeBlocks=Array.Empty<RoomWallBlock>();
         [NonSerialized] private RoomLayout preparedLayout;
+        [NonSerialized] private bool preparedBedsInstalled;
+        [NonSerialized] private TravelPoint[] travelPoints;
+        [NonSerialized] private string travelLevel;
+
+        // A newly prepared factory owns a new source, even if its level ID was used in another world.
+        public TravelPoint[] TravelPoints(string level)
+        {
+            if(travelPoints==null || travelLevel!=level)
+            {
+                travelPoints=RoomTravelPointAuthoring.ReadAll(this,level);
+                travelLevel=level;
+            }
+            return travelPoints;
+        }
+
+        // Only explicit diagnostics use the partition. Never mutate the shared prefab or its settings.
+        public static bool PartitionProbeEnabled {get;set;}
+        private RoomLayout AuthoredLayout()
+        {
+            if(settings==null)throw new InvalidOperationException($"Комната {name}: отсутствуют настройки.");
+            if(!PartitionProbeEnabled || partitionProbeBlocks.Length==0)return settings;
+            var diagnostic=StateJson.Copy(settings);
+            diagnostic.wallBlocks=diagnostic.wallBlocks.Concat(partitionProbeBlocks).ToArray();
+            return diagnostic;
+        }
         public bool HasAuthoredArtwork=>authoredArtwork;
+        public RoomWallBlock[] ReadWallBlocks(out int contentVersion)
+        {
+            var layout = preparedLayout ?? AuthoredLayout();
+            RoomWallBlock.ValidateLayout(layout);
+            contentVersion = layout.wallBlockContentVersion;
+            return layout.wallBlocks;
+        }
         public void ConfigurePrepared(RoomLayout source)
         {
             if(source?.platforms==null || source.ladders==null || source.platforms.Length==0 || source.left>=source.right)
                 throw new ArgumentException("Подготовленная геометрия уровня отсутствует или неверна.");
-            preparedLayout=source;
+            RoomWallBlock.ValidateLayout(source);
+            travelPoints=null;
+            preparedLayout=source.ForContentInstallation();
+            preparedBedsInstalled=false;
         }
         // A generated level: geometry its content adapters place after the prepared layout (FactorySpikeAdapter).
         public void ConfigurePreparedSpikes(RoomSpike[] spikes)
         {
             if(preparedLayout==null) throw new InvalidOperationException($"Комната {name}: шипы добавляются только к подготовленной геометрии.");
-            var layout=StateJson.Copy(preparedLayout);layout.spikes=spikes??throw new ArgumentNullException(nameof(spikes));preparedLayout=layout;
+            preparedLayout.spikes=spikes??throw new ArgumentNullException(nameof(spikes));
         }
         // Its beds, as the spikes (FactoryRestAdapter).
         public void ConfigurePreparedBeds(RoomRest[] beds)
         {
             if(preparedLayout==null) throw new InvalidOperationException($"Комната {name}: кровати добавляются только к подготовленной геометрии.");
-            var layout=StateJson.Copy(preparedLayout);layout.beds=beds??throw new ArgumentNullException(nameof(beds));preparedLayout=layout;
+            if(preparedBedsInstalled) throw new InvalidOperationException($"Комната {name}: повторная установка кроватей запрещена.");
+            preparedLayout.beds=beds??throw new ArgumentNullException(nameof(beds));
+            preparedBedsInstalled=true;
         }
         public void UseAuthoredArtwork() {authoredArtwork=true;settings.artwork=null;}
         public void Configure(RoomLayout source)
         {
+            travelPoints=null;
             preparedLayout=null;
             settings=StateJson.FromJson<RoomLayout>(StateJson.ToJson(source));
             settings.platforms=null;settings.ladders=null;
@@ -41,13 +80,41 @@ namespace Remains.Content
         }
         public RoomLayout CreateLayout(bool includeArtwork=true)
         {
-            if(preparedLayout!=null) return StateJson.Copy(preparedLayout);
+            if(preparedLayout!=null)
+            {
+                var layout=StateJson.Copy(preparedLayout);
+                if(TryGetComponent<FactoryMechanismAdapter>(out var mechanisms))
+                {
+                    layout.lifts=mechanisms.CreateLifts();
+                    layout.portals=mechanisms.CreatePortals();
+                }
+                if(TryGetComponent<FactoryLevelRoot>(out var factory))
+                {
+                    layout.terrain=factory.Prepared.Physics.terrain;
+                    layout.water=factory.Prepared.Physics.water;
+                    layout.wakeAfterDefeat=factory.Prepared.Physics.wakeAfterDefeat;
+                    layout.stationaryWhenCalm=factory.Prepared.Physics.stationaryWhenCalm;
+                    layout.ignoresBroadcast=factory.Prepared.Physics.ignoresBroadcast;
+                    layout.wallPatrol=factory.Prepared.Physics.wallPatrol;
+                    layout.concealedSight=factory.Prepared.Physics.concealedSight;
+                    layout.radiationAt=factory.Prepared.Physics.radiationAt;
+                    layout.templateOptionAt=factory.Prepared.Physics.templateOptionAt;
+                    layout.stations=factory.Objects.Where(o=>CraftingStation.Supports(o.Source.Type)).Select(o=>
+                    {
+                        var shape=factory.Catalog.Definitions.Require(o.Source.Type,o.Id);
+                        float cell=(float)factory.Prepared.Grid.Level.Cell;
+                        return new CraftingStation {id=o.Id,level=factory.Prepared.Level,kind=o.Source.Type.Substring(12),
+                            x=o.Position.x,y=o.Position.y,width=shape.ObjectSize*cell,height=shape.ObjectWidth*cell};
+                    }).ToArray();
+                }
+                return layout;
+            }
             string context=TransitionTiming.Enabled?name:null;
             using var timing=TransitionTiming.Measure("room.layout",context);
             if(settings==null) throw new InvalidOperationException($"Комната {name}: отсутствуют настройки.");
             RoomLayout result;
             using(TransitionTiming.Measure("room.layout-settings",context))
-                result=StateJson.FromJson<RoomLayout>(StateJson.ToJson(settings));
+                result=StateJson.Copy(AuthoredLayout());
             // Rendering properties (including GPU-dependent material values) do not define simulation compatibility.
             if(!includeArtwork) result.artwork=null;
             else if(authoredArtwork)
@@ -61,6 +128,8 @@ namespace Remains.Content
                 result.spikes=GetComponentsInChildren<RoomSpikeAuthoring>(true).Where(item=>Included(item)).Select(item=>item.Read(this)).ToArray();
             result.beds=GetComponentsInChildren<RoomRestAuthoring>(true).Where(item=>Included(item)).Select(item=>item.Read(this)).ToArray();
             if(result.platforms.Length==0 || result.left>=result.right) throw new InvalidOperationException($"Комната {name}: некорректные границы или нет поверхностей.");
+            if(TryGetComponent<HubTemplateLevel>(out var hub)) result.stations=hub.ReadStations("hub");
+            RoomWallBlock.ValidateLayout(result);
             return result;
         }
         public bool Included(Behaviour component)

@@ -6,6 +6,22 @@ namespace Remains.Domain
     // terrain motion remains unchanged for falling bodies, props and grenades.
     public static class ActorStepMotion
     {
+        // A running stride can span a short interruption of an otherwise level floor.
+        // Require both lips and bound the unsupported distance by speed, even at a dash.
+        public static bool CanSpanGap(RoomLayout room,MovementHull hull,Vector2 feet,float speed)
+        {
+            const float strideSeconds=.1f,maximumGap=1.6f,epsilon=.0001f;
+            float reach=Mathf.Min(maximumGap,hull.width+speed*strideSeconds);
+            float left=float.NegativeInfinity,right=float.PositiveInfinity;
+            foreach(var surface in RoomSurfaces.NearStatic(room,new Rect(feet.x-reach,feet.y-epsilon,2*reach,2*epsilon)))
+            {
+                if(surface.slopeDirection!=0 || Mathf.Abs(surface.y+surface.height-feet.y)>epsilon) continue;
+                if(surface.x+surface.width<=feet.x) left=Mathf.Max(left,surface.x+surface.width);
+                if(surface.x>=feet.x) right=Mathf.Min(right,surface.x);
+            }
+            return right-left<=reach+epsilon;
+        }
+
         public static bool TryMove(RoomLayout room,MovementHull hull,Vector2 start,Vector2 delta,
             Vector2 blocked,float maximumHeight,out Vector2 result)
         {

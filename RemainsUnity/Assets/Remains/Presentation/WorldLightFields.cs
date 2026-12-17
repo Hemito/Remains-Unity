@@ -32,9 +32,15 @@ namespace Remains.Presentation
             if(texels.width<=0 || texels.height<=0)return null;
             // Fixed footprint size, independent of sub-cell position and map-edge clipping. A moving horn/ball
             // must not alternate between N/N+1 texels and allocate a new RT every other frame.
-            int cellsWide=Mathf.CeilToInt((b.width+2*emission.Reach)/scene.Texel)+2,cellsHigh=Mathf.CeilToInt((b.height+2*emission.Reach)/scene.Texel)+2;
-            int originX=Mathf.FloorToInt((b.xMin-emission.Reach-scene.WorldRect.x)/scene.Texel),originY=Mathf.FloorToInt((b.yMin-emission.Reach-scene.WorldRect.y)/scene.Texel);
-            int width=cellsWide*scale,height=cellsHigh*scale;long bytes=(long)width*height*8;
+            // The bounce moves along the wall as aim changes. Reserve a stable footprint, but
+            // trace and compose only the remaining reach. Either leg may cross a changed door.
+            float allocation=emission.Reach+emission.Incident.z;
+            int cellsWide=Mathf.CeilToInt((b.width+2*allocation)/scene.Texel)+2,cellsHigh=Mathf.CeilToInt((b.height+2*allocation)/scene.Texel)+2;
+            int originX=Mathf.FloorToInt((b.xMin-allocation-scene.WorldRect.x)/scene.Texel),originY=Mathf.FloorToInt((b.yMin-allocation-scene.WorldRect.y)/scene.Texel);
+            // The softer secondary field uses the same 5 cm pitch as the polar angular filter.
+            // Keep the full resolution cone edge in the camera composite.
+            int density=emission.Incident.z>0?Mathf.Min(scale,Mathf.CeilToInt(scene.Texel/PolarDirectLight.OuterPitch)):scale;
+            int width=cellsWide*density,height=cellsHigh*density;long bytes=(long)width*height*8;
             if(bytes>Budget)throw new InvalidOperationException($"Поле динамического света {emission.Id} требует {bytes} байт, бюджет={Budget}.");
             fields.TryGetValue(emission.Id,out var field);
             if(field!=null && (field.Texture.width!=width || field.Texture.height!=height)) {Remove(emission.Id);field=null;}
@@ -49,7 +55,12 @@ namespace Remains.Presentation
             else {lru.Remove(field.Node);lru.AddLast(field.Node);}
             if(field.Dirty || field.Signature!=signature)
             {
-                var source=new LevelLightSource(emission.Id,LevelLightSourceKind.Screen,emission.Samples,emission.Radiance,emission.Width,emission.Reach,b,texels,true);
+                var source=new LevelLightSource(emission.Id,LevelLightSourceKind.Screen,emission.Samples,emission.Radiance,emission.Width,emission.Reach,b,texels,true,emission.Incident);
+                if(emission.Incident.z>0)
+                {
+                    var path=scene.Texels(Remains.Domain.SurfaceContact.QueryBounds(emission.Incident,b.center,scene.Texel));
+                    texels=new RectInt(Vector2Int.Min(path.min,texels.min),Vector2Int.Max(path.max,texels.max)-Vector2Int.Min(path.min,texels.min));
+                }
                 field.World=new Rect(scene.WorldRect.x+originX*scene.Texel,scene.WorldRect.y+originY*scene.Texel,cellsWide*scene.Texel,cellsHigh*scene.Texel);field.Texels=texels;
                 polar.BuildDetailTransient(source,field.Texture,field.World);field.Signature=signature;field.Dirty=false;Builds++;
             }
@@ -64,6 +75,7 @@ namespace Remains.Presentation
         private static void Validate(WorldLightEmission e)
         {
             if(string.IsNullOrEmpty(e.Id) || e.Samples==null || e.Samples.Length==0 || e.Samples.Length>DirectLight.MaximumSamples ||
+                !float.IsFinite(e.Incident.x) || !float.IsFinite(e.Incident.y) || !float.IsFinite(e.Incident.z) || e.Incident.z<0 ||
                 !float.IsFinite(e.Gain) || e.Gain<0 || !float.IsFinite(e.Width) || e.Width<=0 || !float.IsFinite(e.Reach) || e.Reach<PolarDirectLight.OuterPitch ||
                 !float.IsFinite(e.Bounds.x) || !float.IsFinite(e.Bounds.y) || !float.IsFinite(e.Bounds.width) || !float.IsFinite(e.Bounds.height) || e.Bounds.width<=0 || e.Bounds.height<=0 ||
                 !float.IsFinite(e.Radiance.r) || !float.IsFinite(e.Radiance.g) || !float.IsFinite(e.Radiance.b) || e.Radiance.r<0 || e.Radiance.g<0 || e.Radiance.b<0)

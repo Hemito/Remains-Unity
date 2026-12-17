@@ -134,6 +134,12 @@ namespace Remains.Editor
         private static TraceCase Trace(Fixture fixture,int rate,bool up,bool hitch)
         {
             var actor=Actor(fixture.start);if(fixture.airborneLip)actor.vx=4.2f;
+            ActorBodySupport.Bind(actor,fixture.room);
+            try {return TraceBound(fixture,rate,up,hitch,actor);}
+            finally {ActorBodySupport.Unbind(actor);}
+        }
+        private static TraceCase TraceBound(Fixture fixture,int rate,bool up,bool hitch,ActorState actor)
+        {
             var controller=new MovementController(fixture.room);int recoveries=0;
             controller.PositionRecovered+=_=>recoveries++;
             var ids=fixture.room.platforms.Select((surface,index)=>(surface,index)).ToDictionary(item=>item.surface,item=>item.index);
@@ -150,6 +156,7 @@ namespace Remains.Editor
                 var before=Snapshot(fixture.room,actor,direction,ids);
                 var input=new Vector2(direction,up?1:0);int recoveredBefore=recoveries;
                 controller.Step(actor,input,false,dt);
+                ActorPose.Advance(actor,dt);
                 if(!float.IsFinite(actor.x) || !float.IsFinite(actor.y) || !float.IsFinite(actor.vx) || !float.IsFinite(actor.vy))
                     throw new InvalidOperationException($"Неисчислимое состояние трассы: fixture={fixture.id}, rate={rate}, step={rows.Count}.");
                 var after=Snapshot(fixture.room,actor,direction,ids);

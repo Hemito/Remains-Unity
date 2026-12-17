@@ -15,16 +15,18 @@ namespace Remains.Editor
         private const string Source="Assets/Remains/Rooms/Original";
 
         [MenuItem("Remains/Комнаты/Подготовить каталог игрового завода")]
-        public static void Generate()
+        public static void Generate()=>Generate("plant",AssetPath);
+
+        internal static void Generate(string land,string assetPath)
         {
-            var entries=AssetDatabase.FindAssets("t:"+nameof(RoomTemplateAsset),new[]{Source+"/plant"})
+            var entries=AssetDatabase.FindAssets("t:"+nameof(RoomTemplateAsset),new[]{Source+"/"+land})
                 .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p=>p,StringComparer.Ordinal).Select(path=>
                 {
                     var template=AssetDatabase.LoadAssetAtPath<RoomTemplateAsset>(path);
                     string stem=Path.GetFileName(path).Replace(".room.json","");
                     RoomTemplateInstance Prefab(bool mirror)
                     {
-                        string prefabPath=$"{Source}/Prefabs/plant/{stem}{(mirror?"-m":"")}.prefab";
+                        string prefabPath=$"{Source}/Prefabs/{land}/{stem}{(mirror?"-m":"")}.prefab";
                         var root=AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
                         return root==null?throw new InvalidOperationException("Нет префаба "+prefabPath):
                             root.GetComponent<RoomTemplateInstance>()??throw new InvalidOperationException("Нет метаданных префаба "+prefabPath);
@@ -39,12 +41,12 @@ namespace Remains.Editor
             var candidate=ScriptableObject.CreateInstance<FactoryCatalogAsset>();
             try
             {
-                candidate.Configure(entries,Text("definitions"),Text("lands"),Text("room-lighting"),art);
-                var existing=AssetDatabase.LoadAssetAtPath<FactoryCatalogAsset>(AssetPath);
-                if(existing==null) {AssetDatabase.CreateAsset(candidate,AssetPath);candidate=null;}
+                candidate.Configure(entries,Text("definitions"),Text("lands"),Text("room-lighting"),art,land);
+                var existing=AssetDatabase.LoadAssetAtPath<FactoryCatalogAsset>(assetPath);
+                if(existing==null) {AssetDatabase.CreateAsset(candidate,assetPath);candidate=null;}
                 else {EditorUtility.CopySerialized(candidate,existing);EditorUtility.SetDirty(existing);}
                 AssetDatabase.SaveAssets();
-                Debug.Log($"Каталог игрового завода: {entries.Length} шаблонов, {entries.Length*2} префабов; {AssetPath}.");
+                Debug.Log($"Каталог {land}: {entries.Length} шаблонов, {entries.Length*2} префабов, {assetPath}.");
             }
             finally {if(candidate!=null) UnityEngine.Object.DestroyImmediate(candidate);}
         }

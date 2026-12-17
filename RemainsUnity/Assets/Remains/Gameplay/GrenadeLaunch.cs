@@ -15,6 +15,7 @@ namespace Remains.Gameplay
         }
         public static Vector2 Velocity(Vector2 origin,Vector2 aim,float feetY,WeaponDefinition definition)
         {
+            if(definition.dropOnly) return Vector2.zero;
             var offset=aim-origin;
             if(!float.IsFinite(offset.sqrMagnitude) || !float.IsFinite(feetY))
                 throw new ArgumentException("Бросок гранаты: неконечная позиция или точка прицеливания.");

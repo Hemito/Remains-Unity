@@ -47,7 +47,15 @@ namespace Remains.Presentation
                 throw new System.InvalidOperationException($"Камера {value.name}: требуется ортографическая проекция с положительным конечным размером.");
             return value;
         }
-        public void Step(ActorState actor,float dt)
+        // A world cursor moves when the camera moves. Use the fixed screen displacement instead.
+        public static Vector2 LookOffset(Vector2 pointer,Rect pixels,float halfWidth,float halfHeight)
+        {
+            if(pixels.width<=0 || pixels.height<=0 || !float.IsFinite(pointer.x) || !float.IsFinite(pointer.y))return Vector2.zero;
+            var delta=pointer-pixels.center;
+            return new Vector2(Mathf.Clamp(delta.x/pixels.width,-.5f,.5f)*halfWidth,
+                Mathf.Clamp(delta.y/pixels.height,-.5f,.5f)*halfHeight);
+        }
+        public void Step(ActorState actor,float dt,Vector2? lookPointer=null)
         {
             float halfWidth=camera.orthographicSize*camera.aspect;
             if(!hasContext || actorId!=actor.id || actorLevel!=actor.level || actorGeneration!=actor.generation ||
@@ -62,6 +70,8 @@ namespace Remains.Presentation
             // Room edges do not constrain the view (user decision 2026-11-04, future fog of war).
             // A room-clamped target competed with framing the foot-fitted pose at the bottom edge.
             var target=new Vector3(actor.x,actor.y+1,-10);
+            if(lookPointer.HasValue)
+                target+=(Vector3)LookOffset(lookPointer.Value,camera.pixelRect,halfWidth,camera.orthographicSize);
             var position=motion.Step(camera.transform.position,target,dt);
             var bounds=PonyVisual.CameraBounds(actor);
             bool oversized=bounds.size.x>halfWidth*2-.3f || bounds.size.y>camera.orthographicSize*2-.3f;

@@ -26,7 +26,8 @@ namespace Remains.Presentation
         private static readonly Vector2 DefaultView=new(40,24);
 
         private ITemplateLevel root;
-        private int roomsWide,roomsDeep;
+        private RoomWindowIndex roomIndex;
+        private List<int> visibleRooms=new(WindowRooms*WindowRooms),nextRooms=new(WindowRooms*WindowRooms);
         private RoomLightingTable table;
         private BrokenLampArt brokenLampArt;
         private readonly HashSet<string> warnedLampArt=new(StringComparer.Ordinal);
@@ -43,6 +44,7 @@ namespace Remains.Presentation
         private Rect viewArea;
         private readonly List<(RoomSpriteAuthoring sprite,RoomDefinition definition)> pictures=new();
         private readonly List<List<int>> picturesByRoom=new();
+        private readonly Dictionary<int,List<(string Id,SpriteRenderer Renderer)>> projectedByRoom=new();
         private readonly List<(Rect bounds,double opacity)> doors=new();   // blocking doors, level-local rectangles
         private readonly List<LevelLightScene.Door> lightDoors=new();      // every door of the level, world rectangles
         // Lamps of the level by world ID (<level>:<room x>,<room y>:<decor id>): their picture, lit frame and sprite.
@@ -112,7 +114,8 @@ namespace Remains.Presentation
         }
         public IReadOnlyList<LampState> LampPlacements=>lampPlacements;
         private readonly HashSet<string> excludedLamps=new(StringComparer.Ordinal);
-        public string LampWorldLevel=>root is HubTemplateLevel?"hub":root?.Level;
+        private string WorldLevel=>root is HubTemplateLevel?"hub":root?.Level;
+        public string LampWorldLevel=>WorldLevel;
         // Revision of the last lamp snapshot in the light (-1: none yet).
         public long AppliedLampRevision {get;private set;}=-1;
 
@@ -191,17 +194,63 @@ namespace Remains.Presentation
         public event Action<IRoomLighting> PresentationChanged;
         public event Action<IRoomLighting,Exception> PresentationFailed;
         private bool noGraphics;
+        private readonly WallBlockArtwork wallBlockArtwork=new();
+        public bool IsWallBlockVisible(string id)=>wallBlockArtwork.Visible(id);
         public bool IsReady=>root!=null && (levelLight!=null || noGraphics) && Failure==null;
+        private readonly List<(FactorySecurity.Device device,FactoryDeviceView view)> securityViews=new();
+        private int signalCount=-1,patchCount=-1,panelCount=-1;
+        private string synchronizedWorld,synchronizedBranch;
+        private void ResetSynchronization()
+        {
+            synchronizedWorld=synchronizedBranch=null;
+            signalCount=patchCount=panelCount=-1;
+            AppliedDoorRevision=PresentedDoorRevision=AppliedLampRevision=-1;
+            synchronizedBlocks=null;
+        }
+        public void InstallSecurity(FactoryLevelRoot factory,FactorySecurity layout)
+        {
+            if(noGraphics || layout==null || layout.Devices.Count==0) return;
+            var button=GameAssets.Load<FactoryDeviceView>("Presentation/FactoryAlarm");
+            var cell=GameAssets.Load<FactoryDeviceView>("Presentation/FactoryRobotCell");
+            if(!button || !cell) throw new InvalidOperationException("Не найдены префабы устройств завода "+factory.name);
+            foreach(var device in layout.Devices)
+            {
+                var parent=factory.Rooms.GetChild(device.roomIndex);
+                var view=Instantiate(device.IsCell?cell:button,parent,false);
+                view.name=device.id;
+                view.transform.localPosition=device.position-(Vector2)parent.localPosition+Vector2.up*.02f;
+                view.Prepare(factory.Catalog.Art.Tile(device.IsCell?"object:robocell:2":"object:alarm:2").sprite);
+                securityViews.Add((device,view));
+            }
+        }
+
         public void Synchronize(RoomLayout room,WorldState world,long revision)
         {
             if(!ReferenceEquals(room,Room)) throw new InvalidOperationException("Свет завода ссылается на другую игровую геометрию.");
             if(world==null) throw new ArgumentNullException(nameof(world));
+            // Equal counters from separate admissions do not imply equal obstacles or lamps.
+            if(synchronizedWorld!=world.worldId || synchronizedBranch!=world.branchId)
+            {
+                ResetSynchronization();
+                synchronizedWorld=world.worldId;synchronizedBranch=world.branchId;
+            }
+            if(panelCount!=world.disabledDeviceCount || signalCount!=world.factorySignals.Count || patchCount!=world.contentPatches.Count)
+            {
+                panelCount=world.disabledDeviceCount;signalCount=world.factorySignals.Count;patchCount=world.contentPatches.Count;
+                foreach(var (device,view) in securityViews)
+                    view.SetActiveFrame(device.IsCell?world.contentPatches.Contains(device.id):world.factorySignals.Exists(s=>s.id==device.id),
+                        FactorySecurity.Disabled(world,device.id));
+            }
             if(revision==AppliedDoorRevision && world.lampRevision==AppliedLampRevision) return;
             try
             {
-                SyncDoors(world.doors.Where(door=>door.level==Room.id).ToArray(),revision);
+                if(revision!=AppliedDoorRevision)
+                    SyncObstacles(world.doors.Where(door=>door.level==Room.id).ToArray(),revision,world.wallBlocks);
+                if(world.lampRevision==AppliedLampRevision) return;
                 var broken=world.lamps.Where(lamp=>lamp.level==LampWorldLevel && lamp.broken && !excludedLamps.Contains(lamp.id)).Select(lamp=>lamp.id).ToArray();
-                SyncLamps(broken,world.lampRevision,broken);
+                bool unpowered=root is FactoryTemplateLevel {HasGenerator:true} &&
+                    !world.mechanismButtons.Exists(b=>b.level==Room.id && b.trial?.action=="generator" && b.pressed);
+                SyncLamps(unpowered?lamps.Keys.ToArray():broken,world.lampRevision,broken);
             }
             catch(Exception error) {ReportFailure(error);throw;}
         }
@@ -225,7 +274,7 @@ namespace Remains.Presentation
                 lightView.Present(viewArea,emissions,masks,sourceIds,worldLights);
                 if(!levelLight.HasPendingPresentation)
                 {
-                    PresentedDoorRevision=AppliedDoorRevision;ApplyLampArtwork();
+                    PresentedDoorRevision=AppliedDoorRevision;ApplyLampArtwork();wallBlockArtwork.Publish();
                 }
             }
             catch(Exception error) {ReportFailure(error);throw;}
@@ -235,13 +284,17 @@ namespace Remains.Presentation
         // Applied doors change collision and start field work; this revision reached the camera.
         public long PresentedDoorRevision {get;private set;}=-1;
 
-        // Original Box.door_opac: 1 unless the object type sets opac (door1: 0.8). Definition opacity 0 = not set.
-        public const double OriginalDoorOpacity=1;
+        // Solid doors seal their opening. Windows, grates and fields retain their authored transmission.
 
         // Door states of this level (canonical DoorState: id, definition = original object id without
         // "remains:obj:", bounds in level coordinates). Closed, intact doors stop light by their type's
         // opacity; open or destroyed ones do not. A new revision changes only the doors that changed.
+        // Door-only previews retain the block states supplied by the last world synchronization.
+        private IReadOnlyList<WallBlockState> synchronizedBlocks;
         public void SyncDoors(IReadOnlyList<DoorState> states,long revision)
+            =>SyncObstacles(states,revision,synchronizedBlocks);
+
+        private void SyncObstacles(IReadOnlyList<DoorState> states,long revision,IReadOnlyList<WallBlockState> blocks)
         {
             using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("Свет: двери (SyncDoors)");
             if(root==null) throw new InvalidOperationException("Вид завода не подготовлен.");
@@ -249,6 +302,7 @@ namespace Remains.Presentation
             if(revision<0) throw new ArgumentOutOfRangeException(nameof(revision),"Ревизия дверей отрицательная.");
             if(revision==AppliedDoorRevision) return;
             var next=new List<(Rect,double)>();var nextLight=new List<LevelLightScene.Door>(states.Count);
+            bool wallBlockOpened=false;
             foreach(var door in states)
             {
                 if(door==null) throw new ArgumentException("Вид завода: пустое состояние двери.");
@@ -257,18 +311,60 @@ namespace Remains.Presentation
                 var definition=root.Definitions.Require("remains:obj:"+door.definition,$"вид завода, дверь {door.id}");
                 if(definition.Kind!=RoomDefinitionKind.Object || definition.ObjectType!="door")
                     throw new ArgumentException($"Вид завода: дверь {door.id}, определение {definition.Id} — не дверь ({definition.Kind}, {definition.ObjectType}).");
-                double opacity=definition.Opacity>0?definition.Opacity:OriginalDoorOpacity;
+                double opacity=LightRules.ClosedOpeningOpacity(door.definition,definition.Opacity);
                 if(door.Blocks) next.Add((door.Bounds,opacity));
                 nextLight.Add(new LevelLightScene.Door(door.id,new Rect((Vector2)transform.TransformPoint(door.Bounds.position),door.Bounds.size),opacity,door.Blocks));
+            }
+            wallBlockArtwork.Begin();
+            if(Room.terrain!=null && blocks!=null)
+            {
+                foreach(var b in blocks)
+                {
+                    if(b.level!=WorldLevel || !b.Destroyed || !TerrainDurability.Position(b,out var pos))continue;
+                    if(!noGraphics)wallBlockArtwork.Cell(b.id,pos,false);
+                    var rect=Room.terrain.Bounds(pos);
+                    var bounds=new Rect((Vector2)transform.TransformPoint(rect.position),rect.size);
+                    if(levelLight!=null && !levelLight.Scene.Doors.ContainsKey(b.id))wallBlockOpened=true;
+                    nextLight.Add(new LevelLightScene.Door(b.id,bounds,0,false,true));
+                }
+            }
+            if(Room.wallBlocks.Length>0)
+            {
+                if(blocks==null) throw new ArgumentNullException(nameof(blocks));
+                var byId=blocks.Where(block=>block.level==WorldLevel).ToDictionary(block=>block.id,StringComparer.Ordinal);
+                foreach(var definition in Room.wallBlocks)
+                {
+                    string id=definition.WorldId(WorldLevel);
+                    if(!byId.TryGetValue(id,out var block)) throw new InvalidOperationException($"Вид завода: отсутствует состояние блока {id}.");
+                    var bounds=new Rect(definition.x,definition.y,definition.width,definition.height);
+                    if(!block.Destroyed) next.Add((bounds,1));
+                    else if(levelLight!=null && levelLight.Scene.Doors.TryGetValue(id,out var prior) && prior.Blocks)
+                        wallBlockOpened=true;
+                    if(!noGraphics)
+                    {
+                        // Only the cells extracted from the grid own existing terrain artwork.
+                        if(root is FactoryTemplateLevel factory && factory.TryTerrainCell(definition.id,out var cell))
+                            wallBlockArtwork.Cell(id,cell,!block.Destroyed);
+                        else wallBlockArtwork.Stage(id,definition,!block.Destroyed,root.Art,transform);
+                    }
+                    var worldBounds=new Rect((Vector2)transform.TransformPoint(bounds.position),bounds.size);
+                    nextLight.Add(new LevelLightScene.Door(id,worldBounds,1,!block.Destroyed));
+                }
             }
             doors.Clear();doors.AddRange(next);lightDoors.Clear();lightDoors.AddRange(nextLight);
             if(levelLight!=null)
             {
                 bool idle=!levelLight.HasPendingPresentation;
                 levelLight.SetDoors(lightDoors);
+                shadowSources.UpdateOpenings(levelLight.Scene,lightDoors);
                 if(Application.isPlaying && IsReady && idle)levelLight.TryCompleteDoorChange(presentationOnly:true);
+                // Geometry is already live on this peer. Finish the affected presentation
+                // tiles before rendering that geometry. Coarse source work stays queued.
+                if(Application.isPlaying && wallBlockOpened && levelLight.PresentationOnly)
+                    levelLight.CompleteWallBlockPresentation();
                 StartLightWork();
             }
+            synchronizedBlocks=blocks;
             AppliedDoorRevision=revision;
             ShadowSourceRevision++;
             using(Remains.Diagnostics.FrameHitchLog.Section("Свет: событие PresentationChanged")) PresentationChanged?.Invoke(this);
@@ -335,8 +431,7 @@ namespace Remains.Presentation
                 throw new InvalidOperationException($"Вид уровня {level.Level}: установлено комнат {level.RoomInstances.childCount}, в раскладке {level.Rooms.Count} (сначала установка комнат).");
             table=RoomLightingTable.Read(level.Lighting.text,level.Lighting.name);
             var lands=level.Lands;var definitions=level.Definitions;
-            roomsWide=roomsDeep=0;
-            foreach(var room in level.Rooms) {roomsWide=Math.Max(roomsWide,room.X+1);roomsDeep=Math.Max(roomsDeep,room.Y+1);}
+            roomIndex=new RoomWindowIndex(level.Rooms,(float)level.Grid.Cell);
 
             // Walls and decor of all rooms sort together: one group on the level root, none on the terrain.
             if(!TryGetComponent(out sorting)) sorting=gameObject.AddComponent<SortingGroup>();   // not ?? : Unity null
@@ -344,7 +439,14 @@ namespace Remains.Presentation
             var backdrops=new List<(RoomFile,Vector2)>();
             foreach(var room in level.Rooms) backdrops.Add((room.Template,room.Offset));
             using(Remains.Diagnostics.FrameHitchLog.Section("Переход: тайлы уровня"))
-                terrain=RoomTerrainView.Build(level.Grid,definitions,lands,level.Art,Vector2.zero,table.ShadowEdge,transform,backdrops,ownSortingGroup:false);
+            {
+                var factoryLevel=level as FactoryTemplateLevel;
+                var grid=factoryLevel!=null?level.Grid.TerrainCopy(factoryLevel.OriginalSolids):level.Grid;
+                terrain=RoomTerrainView.Build(grid,definitions,lands,level.Art,Vector2.zero,table.ShadowEdge,transform,backdrops,
+                    ownSortingGroup:false,bindChanges:factoryLevel!=null?wallBlockArtwork.Bind:null);
+                foreach(var renderer in terrain.GetComponentsInChildren<Renderer>(true))
+                    renderer.gameObject.layer=ExplorationMemory.SceneryLayer;
+            }
 
             // Ambient: one level for the whole level (per-room darkness and tint are not applied yet).
             var scene=RoomLightScene.Build(level.Grid,definitions,lands,table,table.RadiancePower,table.RadianceLampSize);
@@ -371,19 +473,44 @@ namespace Remains.Presentation
                 {
                     excludedLamps.Add(id);renderer.enabled=false;continue;
                 }
-                lamps.Add(id,(picture,picture.Frame,renderer.sprite,definitions.Require(picture.Definition,"лампа")));
+                var lampDefinition=definitions.Require(picture.Definition,"лампа");
+                if(level is FactoryTemplateLevel {HasGenerator:true} && lampDefinition.DecorFrameOn>0)
+                {
+                    int on=lampDefinition.DecorFrameOn;
+                    lamps.Add(id,(picture,on,level.Art.Tile(TileManifest.DecorFrameId(lampDefinition.Art,on)).sprite,lampDefinition));
+                }
+                else lamps.Add(id,(picture,picture.Frame,renderer.sprite,lampDefinition));
                 lampByPicture.Add(picture,id);lampPlacements.Add(entry.Lamp);
             }
             foreach(var sprite in level.RoomInstances.GetComponentsInChildren<RoomSpriteAuthoring>(true))
-                pictures.Add((sprite,definitions.Require(sprite.Definition,"вид уровня, "+sprite.name)));
+            {
+                var definition=definitions.Require(sprite.Definition,"вид уровня, "+sprite.name);
+                sprite.gameObject.layer=definition.Kind!=RoomDefinitionKind.Object ? ExplorationMemory.SceneryLayer :
+                    definition.ObjectType switch
+                    {
+                        "door" or "lamp"=>ExplorationMemory.SceneryLayer,
+                        "unit"=>ExplorationMemory.ActorLayer,
+                        _=>ExplorationMemory.DetailLayer
+                    };
+                if(sprite.Frame==1 && EnvironmentGraphics.Supports(sprite.Definition) &&
+                    !sprite.TryGetComponent<EnvironmentSprite>(out _))
+                    sprite.gameObject.AddComponent<EnvironmentSprite>().Bind(sprite.Definition,sprite.GetComponent<SpriteRenderer>());
+                pictures.Add((sprite,definition));
+            }
             // Pictures by room: a window change looks only at its rooms' pictures (the others are inactive anyway).
+            projectedByRoom.Clear();
             picturesByRoom.Clear();for(int i=0;i<level.Rooms.Count;i++) picturesByRoom.Add(new List<int>());
             for(int p=0;p<pictures.Count;p++)
             {
                 var node=pictures[p].sprite.transform;
                 while(node!=null && node.parent!=level.RoomInstances) node=node.parent;
                 if(node==null) throw new InvalidOperationException($"Вид уровня {level.Level}: картинка {pictures[p].sprite.name} вне комнат.");
-                picturesByRoom[node.GetSiblingIndex()].Add(p);
+                int roomIndex=node.GetSiblingIndex();
+                picturesByRoom[roomIndex].Add(p);
+                if(!table.ProjectedObjects.Contains(pictures[p].definition.Id)) continue;
+                if(!projectedByRoom.TryGetValue(roomIndex,out var items))
+                    projectedByRoom.Add(roomIndex,items=new List<(string,SpriteRenderer)>());
+                items.Add(("scenery:"+p,pictures[p].sprite.GetComponent<SpriteRenderer>()));
             }
             for(int i=0;i<level.Rooms.Count;i++)
             {
@@ -443,25 +570,7 @@ namespace Remains.Presentation
         public RectInt WindowFor(Vector2 world)
         {
             if(root==null) throw new InvalidOperationException("Вид уровня не подготовлен.");
-            var grid=root.Grid;
-            float cell=(float)grid.Cell;
-            Vector2 local=transform.InverseTransformPoint(world);
-            int cx=0,cy=0;float best=float.MaxValue;
-            var rooms=root.Rooms;
-            for(int i=0;i<rooms.Count;i++)
-            {
-                var r=rooms[i];
-                float w=r.Cells.width*cell,h=r.Cells.height*cell;
-                float dx=Mathf.Max(0,Mathf.Max(r.Offset.x-local.x,local.x-(r.Offset.x+w))),dy=Mathf.Max(0,Mathf.Max(r.Offset.y-local.y,local.y-(r.Offset.y+h)));
-                float d=dx*dx+dy*dy;
-                if(d<best) {best=d;cx=r.X;cy=r.Y;if(d==0) break;}
-            }
-            return WindowAround(cx,cy);
-        }
-        private RectInt WindowAround(int cx,int cy)
-        {
-            int ww=Math.Min(WindowRooms,roomsWide),wh=Math.Min(WindowRooms,roomsDeep);
-            return new RectInt(Mathf.Clamp(cx-WindowRooms/2,0,roomsWide-ww),Mathf.Clamp(cy-WindowRooms/2,0,roomsDeep-wh),ww,wh);
+            return roomIndex.WindowFor(transform.InverseTransformPoint(world));
         }
 
         // The level light: whole level, built at once (entry; the user accepted entry freezes for now).
@@ -482,6 +591,7 @@ namespace Remains.Presentation
             catch {built.Dispose();throw;}
             shadowTerrain=walls;
             shadowSources.Configure(shadowTerrain,Vector2.zero,1f/table.RadianceResolution,transform.worldToLocalMatrix,shadows,shadowAmbient);
+            shadowSources.UpdateOpenings(levelLight.Scene,lightDoors);
             shaderContext.Publish(()=>Shader.SetGlobalVector("_RemainsAmbient",ambientRadiance));
             ShadowSourceRevision++;
             PresentationChanged?.Invoke(this);
@@ -493,13 +603,13 @@ namespace Remains.Presentation
             windowRooms=rooms;ShowWindowRooms();
             var level=root.Grid;float cell=(float)level.Cell;
             int column=int.MaxValue,row=int.MaxValue,right=0,bottom=0;
-            foreach(var r in root.Rooms) if(Inside(r,rooms))
-            {column=Math.Min(column,r.Cells.x);row=Math.Min(row,r.Cells.y);right=Math.Max(right,r.Cells.xMax);bottom=Math.Max(bottom,r.Cells.yMax);}
+            foreach(int i in visibleRooms)
+            {var r=root.Rooms[i];column=Math.Min(column,r.Cells.x);row=Math.Min(row,r.Cells.y);right=Math.Max(right,r.Cells.xMax);bottom=Math.Max(bottom,r.Cells.yMax);}
             int width=right-column,height=bottom-row;
             Vector2 origin=transform.TransformPoint(new Vector2(column*cell,(level.Height-row-height)*cell));var size=new Vector2(width*cell,height*cell);
             var bounds=new Rect(origin,size);
             var erases=new List<(Sprite,Matrix4x4)>();
-            for(int i=0;i<root.Rooms.Count;i++) if(Inside(root.Rooms[i],rooms)) foreach(int index in picturesByRoom[i])
+            foreach(int i in visibleRooms) foreach(int index in picturesByRoom[i])
             {
                 var authored=pictures[index].sprite;
                 if(authored.Erase==null || !ShownForPreparation(authored)) continue;
@@ -548,7 +658,10 @@ namespace Remains.Presentation
             if(root==null) throw new InvalidOperationException("Вид уровня не подготовлен.");
             var grid=root.Grid;var definitions=root.Definitions;int resolution=table.RadianceResolution;float texel=1f/resolution;
             using(Remains.Diagnostics.FrameHitchLog.Section("Свет уровня: стены"))
+            {
                 walls=RoomLightScene.Absorption(grid,RoomGeometryBuilder.Build(grid,definitions),resolution,table.BeamTransmittance,LightRules.MaxObjectTexelAbsorption,table.BeamHeight);
+                if(root is FactoryTemplateLevel factory) AreaLightAbsorption.Apply(factory.ComposedGrid,resolution,walls);
+            }
             bool hasWindowLight=LightRules.TryWindowEmission(table,root.Lands,grid,levelTint,out var windowEmission,out string fon);
             if(!hasWindowLight) Debug.LogWarning($"Свет уровня {root.Level}: нет света окон для дальнего фона «{fon}» в таблице света — окна не светят.",this);
             Vector2 origin=transform.TransformPoint(Vector3.zero);
@@ -663,17 +776,48 @@ namespace Remains.Presentation
         {
             var instances=root.RoomInstances;var rooms=root.Rooms;
             if(instances.childCount!=rooms.Count) throw new InvalidOperationException($"Вид уровня: комнат {instances.childCount}, в раскладке {rooms.Count}.");
-            for(int i=0;i<rooms.Count;i++)
+            roomIndex.Collect(windowRooms,nextRooms);
+            if(visibleRooms.Count==0)
             {
-                bool inside=Inside(rooms[i],windowRooms);
+                for(int i=0;i<rooms.Count;i++)SetActive(i,Inside(rooms[i],windowRooms));
+            }
+            else
+            {
+                foreach(int i in visibleRooms)if(!Inside(rooms[i],windowRooms))SetActive(i,false);
+                foreach(int i in nextRooms)SetActive(i,true);
+            }
+            (visibleRooms,nextRooms)=(nextRooms,visibleRooms);
+            void SetActive(int i,bool active)
+            {
                 var instance=instances.GetChild(i).gameObject;
-                if(instance.activeSelf!=inside) instance.SetActive(inside);
+                if(instance.activeSelf!=active)instance.SetActive(active);
             }
         }
         private static bool Inside(TemplateLevelRoom r,RectInt rooms)=>r.X>=rooms.xMin && r.X<rooms.xMax && r.Y>=rooms.yMin && r.Y<rooms.yMax;
 
+        public void RestoreWindow()
+        {
+            if(levelLight==null)return;
+            shaderContext.Activate();
+            shaderContext.Publish(()=>Shader.SetGlobalVector("_RemainsAmbient",ambientRadiance));
+            if(erase!=null)erase.PublishErase();
+            else shaderContext.Publish(()=>Shader.SetGlobalFloat("_RemainsEraseEnabled",0));
+            lightView.Present(viewArea,null,null,null);
+        }
+
+        internal void AppendFurnitureShadows(float maxOffset,float maxScale,
+            List<(WorldVisualKind Kind,string Id,Vector2 Center,LightOccluder Shape,bool WallMounted)> output)
+        {
+            foreach(int room in visibleRooms)
+                if(projectedByRoom.TryGetValue(room,out var items))
+                    foreach(var item in items)
+                        BodyShadowIndex.Append(ViewArea,maxOffset,maxScale,output,WorldVisualKind.Prop,
+                            item.Id,item.Renderer,item.Renderer.bounds,false);
+        }
+
         public void Release()
         {
+            wallBlockArtwork.Dispose();ResetSynchronization();
             warnedShadowSources.Clear();
             if(lightWork!=null) {StopCoroutine(lightWork);lightWork=null;}
             lightView?.Dispose();lightView=null;
@@ -683,7 +827,9 @@ namespace Remains.Presentation
             shaderContext.Release();
             if(terrain!=null) Destroy(terrain);
             if(ambient!=null) {ambient.SetActive(false);Destroy(ambient);}
-            terrain=ambient=null;root=null;pictures.Clear();doors.Clear();lightDoors.Clear();lamps.Clear();lampByPicture.Clear();darkLamps.Clear();brokenLamps.Clear();pendingLampArtwork.Clear();lampPlacements.Clear();AppliedDoorRevision=PresentedDoorRevision=-1;AppliedLampRevision=-1;windowRooms=new RectInt(-1,-1,0,0);
+            projectedByRoom.Clear();
+            roomIndex=null;visibleRooms.Clear();nextRooms.Clear();
+            terrain=ambient=null;root=null;pictures.Clear();doors.Clear();lightDoors.Clear();lamps.Clear();lampByPicture.Clear();darkLamps.Clear();brokenLamps.Clear();pendingLampArtwork.Clear();lampPlacements.Clear();windowRooms=new RectInt(-1,-1,0,0);
             shadowSources.Clear();windowSourceIds.Clear();shadowTerrain=null;ShadowSourceRevision++;
             Room=null;PresentationChanged?.Invoke(this);
         }

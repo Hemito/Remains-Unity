@@ -11,12 +11,13 @@ namespace Remains.Editor
 {
     // Authors the mine weapons (WeaponAsset) from the exported original data (weapon:<id>): explosion, sensing zone,
     // delay, size, artwork and sounds. Geometry uses the world scale (50 px per metre, 30 frames per second); the blast
-    // is the original's (damexpl, expl px; user 2026-11-01: explosions as the original's). Only mines with a plain explosion (tipdam 4, as the grenade) are authored; cryo/plasma/impulse kinds
-    // need their damage types first.
+    // is the original's (damexpl, expl px; user 2026-11-01: explosions as the original's). Remote activation is independent of the sensing zone.
     //   batch -executeMethod Remains.Editor.MineContentAuthoring.RunBatch
     public static class MineContentAuthoring
     {
-        public static readonly string[] Mines={"hmine","mine"};
+        internal static readonly string[] ExtraMines={"impmine","plamine","x37","zebmine"};
+        public static readonly string[] Mines=new[]{"hmine","mine","cryomine","balemine"}.Concat(ExtraMines).ToArray();
+        internal static void ImportItems()=>Import(ExtraMines);
         private const string Folder="Assets/Remains/Resources/Content/weapons";
         private const string CatalogPath="Assets/Remains/Resources/Content/WeaponCatalog.asset";
         private const float PixelsPerMetre=50,FramesPerSecond=30,OriginalVisibility=300;
@@ -27,32 +28,34 @@ namespace Remains.Editor
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
-        public static void Run()
+        public static void Run()=>Import(Mines);
+        internal static void ImportCrafted()=>Import(new[]{"cryomine","balemine"});
+        private static void Import(string[] ids)
         {
             var exported=ExportedContentCatalog.Load();
             var catalog=AssetDatabase.LoadAssetAtPath<WeaponAssetCatalog>(CatalogPath)??throw new InvalidOperationException("Нет каталога оружия "+CatalogPath);
             var (damageScale,radiusScale)=BlastScale(exported,catalog);
-            var grenadeChar=Char(exported.Require("weapon:grenade"));
             var serialized=new SerializedObject(catalog);var list=serialized.FindProperty("weapons");
-            foreach(string id in Mines)
+            foreach(string id in ids)
             {
                 var entry=exported.Require("weapon:"+id);
                 var root=XElement.Parse(entry.rawXml);var character=root.Element("char")??throw new InvalidOperationException("Нет char у "+id);
-                if(Number(character,"tipdam")!=Number(grenadeChar,"tipdam"))
-                    throw new InvalidOperationException($"Мина {id}: тип урона {Number(character,"tipdam")} не совпадает с гранатой; нужен свой тип урона.");
                 var definition=new WeaponDefinition
                 {
                     id=id,damageType=DamageTypes.FromOriginal((int)Number(character,"tipdam")),explosive=true,damage=Number(character,"damexpl")*damageScale,range=Number(character,"expl")*radiusScale,
                     cooldown=Number(character,"rapid")/FramesPerSecond,holdingArea=new HoldingArea(),
                     mine=new MineProfile
                     {
+                        remote=(int?)character.Attribute("radio")==1,
                         sensitivity=Number(character,"sens")/PixelsPerMetre,delaySeconds=Number(character,"time")/FramesPerSecond,
+                        health=(float?)character.Attribute("maxhp")??100,
                         visibility=OriginalVisibility/PixelsPerMetre,width=Number(root,"sX")/PixelsPerMetre,height=Number(root,"sY")/PixelsPerMetre,
                         mass=Number(character,"massafix")/50,
                         artwork=Binding(entry.graphics,"item-image-grade-0",id),beepSound=Binding(entry.sounds,"sens",id),
                         defuseSound=Binding(entry.sounds,"dem",id),placeSound=Binding(entry.sounds,"shoot",id)
                     }
                 };
+                if(id=="cryomine") definition.freezeSeconds=1.5f;
                 Store(definition,list);
                 Debug.Log($"Мина {id}: урон {definition.damage:F1}, радиус {definition.range:F2} м, зона ±{definition.mine.sensitivity:F2} м, задержка {definition.mine.delaySeconds:F2} с, графика {definition.mine.artwork}.");
             }

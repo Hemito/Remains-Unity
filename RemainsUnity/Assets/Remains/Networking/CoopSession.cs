@@ -113,6 +113,18 @@ namespace Remains.Networking
         // The changed part keys of the current notification ("containers:<id>", "props:<id>"...) when known exactly
         // (a delta that kept every list's composition); null means any part may have changed.
         public IReadOnlyCollection<string> LastChangedParts {get;private set;}
+        private HeldPropIndex heldBodies;
+        private bool dispatchingChanges;
+        // Created only when a consumer is installed. Outside Changed there is no delta contract.
+        public IReadOnlyCollection<PropState> HeldBodiesForRefresh()
+        {
+            if(heldBodies==null || !dispatchingChanges)
+            {
+                heldBodies??=new HeldPropIndex();
+                heldBodies.Reconcile(World,WorldChangeKind.All,null);
+            }
+            return heldBodies.Bodies;
+        }
         private void RaiseChanged(WorldChangeKind kind=WorldChangeKind.All,IReadOnlyCollection<string> parts=null)
         {
             if(SharedHostWorld && World!=null && LocalActorId!=null) {QueueSharedHostChanged(kind,parts);return;}
@@ -124,6 +136,8 @@ namespace Remains.Networking
             LastChange=kind;LastChangedParts=kind==WorldChangeKind.All?null:parts;
             try
             {
+                heldBodies?.Reconcile(World,LastChange,LastChangedParts);
+                dispatchingChanges=true;
                 ChangedDispatchStarted?.Invoke();
                 foreach(Action handler in handlers.GetInvocationList())
                 {
@@ -132,7 +146,7 @@ namespace Remains.Networking
                     using(Remains.Diagnostics.FrameHitchLog.Section("Мир изменился → "+(method.DeclaringType?.DeclaringType?.Name??owner)+"."+method.Name)) handler();
                 }
             }
-            finally {LastChange=WorldChangeKind.All;LastChangedParts=null;}
+            finally {dispatchingChanges=false;LastChange=WorldChangeKind.All;LastChangedParts=null;}
         }
         // Interacting client first (decisions.md, 2026-10-24; ClientPredictions). Undone when the canonical copy does not
         // confirm it within PredictionSeconds (a reliable request normally confirms in a round trip).
@@ -294,6 +308,7 @@ namespace Remains.Networking
         // Tick seq of the last prepared copies (a full world names the tick it includes); a few, not the copies themselves.
         private OwnershipService ownership = new();
         private SharedInventory inventory;
+        internal StartupRoomPlan StartupRooms {get;private set;}
         private readonly HashSet<string> recoveredActors=new();
 
         public override void OnStartServer()
@@ -316,11 +331,24 @@ namespace Remains.Networking
             });
             serverPoses.Clear();
             backupRevisions.Clear();recoveryReceipts.Clear();pendingRecoveryAcks.Clear();owners.Clear();playerIds.Clear();deliveredSnapshots.Clear();resyncLimit.Clear();tickReady.Clear();tickPaused.Clear();lastRecoveryAt=double.NegativeInfinity;
+            progressionRecoveryPending=false;
             lastPreparedRecoveryRevision=long.MinValue;
             Travel.RegisterServer();
             ContainerInspection.RegisterServer();
+            RegisterServerHandler<AmmoSelection>(MessageTiming.Server<AmmoSelection>(ReceiveAmmo));
+            RegisterServerHandler<CraftRequest>(MessageTiming.Server<CraftRequest>(ReceiveCraft));
+            RegisterServerHandler<PanelRequest>(MessageTiming.Server<PanelRequest>(ReceivePanel));
+            RegisterServerHandler<ContainerUnlockMessage>(MessageTiming.Server<ContainerUnlockMessage>(ReceiveContainerUnlock));
+            RegisterServerHandler<LockToolRequest>(MessageTiming.Server<LockToolRequest>(ReceiveLockTool));
+            RegisterServerHandler<PaintRequest>(MessageTiming.Server<PaintRequest>(ReceivePaint));
             Mechanisms.RegisterServer();Mines.RegisterServer();Hazards.RegisterServer();
             DoorDamage.RegisterServer();Lamps.RegisterServer();Doors.RegisterServer();ActorHolds.RegisterServer();PropImpacts.RegisterServer();Pause.RegisterServer();Deposits.RegisterServer();Projectiles.RegisterServer();ReloadAudio.RegisterServer();HealingAudio.RegisterServer();
+            RegisterServerHandler<VortexContactMessage>(MessageTiming.Server<VortexContactMessage>(ReceiveVortexContact));
+            RegisterServerHandler<WallBlockHitMessage>(MessageTiming.Server<WallBlockHitMessage>(ReceiveWallBlockHit));
+            RegisterServerHandler<SkillAllocationMessage>(MessageTiming.Server<SkillAllocationMessage>(ReceiveSkillAllocation));
+            RegisterServerHandler<ProgressionPurchaseMessage>(MessageTiming.Server<ProgressionPurchaseMessage>(ReceiveProgressionPurchase));
+            RegisterServerHandler<SkillBookRequest>(MessageTiming.Server<SkillBookRequest>(ReceiveSkillBook));
+            RegisterServerHandler<WeaponRepairRequest>(MessageTiming.Server<WeaponRepairRequest>(ReceiveWeaponRepair));
             Admission.RegisterServer();EntryPreparation.RegisterServer();
             InvokeRepeating(nameof(ExpireEntryPreparation),1,1);
             ServerWorld=null;
@@ -335,7 +363,9 @@ namespace Remains.Networking
                 else Debug.LogWarning($"Запрос полного состояния персонажа без отправленной базы: actor={request.actor}, connection={connection.connectionId}.");
             }));
             RegisterServerHandler<PoseMessage>(Remains.Networking.MessageTiming.Server<PoseMessage>(UpdatePose));
+            RegisterServerHandler<SatsReservationMessage>(Remains.Networking.MessageTiming.Server<SatsReservationMessage>(UpdateReservation));
             RegisterServerHandler<AttackMessage>(Remains.Networking.MessageTiming.Server<AttackMessage>(RelayAttack));
+            RegisterServerHandler<ClearWeaponJamMessage>(ClearWeaponJam);
             RegisterServerHandler<NpcHitMessage>(Remains.Networking.MessageTiming.Server<NpcHitMessage>(RelayNpcHit));
             RegisterServerHandler<FriendlyHitMessage>(Remains.Networking.MessageTiming.Server<FriendlyHitMessage>(RelayFriendlyHit));
             RegisterServerHandler<ClaimMessage>(Remains.Networking.MessageTiming.Server<ClaimMessage>(Claim));
@@ -371,31 +401,33 @@ namespace Remains.Networking
             ServerReady?.Invoke();
         }
 
-        internal void StartSelectedWorld(RecoverySnapshot snapshot,bool createNew,bool acceptContentMismatch=false)
+        internal void StartSelectedWorld(SaveStore.Selection selection,bool createNew,bool acceptContentMismatch=false)
         {
             using var startupTiming=Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: всего");
-            var source=createNew?null:snapshot??Saves.SelectedSnapshot();
+            var source=createNew?null:selection?.Snapshot??Saves.SelectedSnapshot();
+            bool publish=selection!=null && !createNew;
             if(source!=null)
             {
-                var content=source.CreateLiveWorld().weaponContent;
+                selection??=new SaveStore.Selection(source);
+                var content=selection.Content;
                 if(!acceptContentMismatch && ContentComparison.Compare(content,WeaponCatalog.ManifestCopy()).Count>0)
                     throw new InvalidOperationException("Состав контента сохранения отличается или неизвестен. Подтвердите сравнение перед загрузкой выбранного мира.");
                 if(content!=null && !content.IsSupported)
                     throw new InvalidOperationException($"Формат манифеста не поддерживается: schema={content.schema}, scope={content.scope}. Исходный мир сохранён.");
             }
-            if(snapshot!=null) Saves.SelectContinuation(snapshot);
+            if(publish) Saves.SelectContinuation(source);
             using(Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: загрузка сохранения"))
-                ServerWorld = createNew?CreateWorld():Saves.LoadWorld() ?? CreateWorld();
+                ServerWorld = source==null?CreateWorld():Saves.LoadSelection(selection);
             WorldChanges.Track(ServerWorld);   // shared mutations of the session world are marked (delta replication)
-            DoorDamage.ResetServer();Lamps.ResetServer();
+            ContainerStrikes.Reset();DoorDamage.ResetServer();Lamps.ResetServer();
             ContainerAppearancePersistence.Prepare(ServerWorld,source==null?()=>{}:
                 ()=>Debug.Log("Исходный мир сохранён перед миграцией вида контейнеров: "+Saves.PreserveRecoverySource()));
             ActorControlMigration.Prepare(ServerWorld,Rules.Knockdown,Saves.PreserveRecoverySource);
             MechanismPersistence.Prepare(ServerWorld,source==null?()=>{}:
                 ()=>Debug.Log("Исходный мир сохранён перед добавлением механизмов: "+Saves.PreserveRecoverySource()));
             npcHits?.Reset();
-            var contentLevels=ServerWorld.actors.Select(a=>a.level).Concat(ServerWorld.containers.Select(c=>c.level))
-                .Concat(ServerWorld.props.Select(p=>p.level)).Concat(ServerWorld.doors.Select(d=>d.level)).Append("hub").Distinct().ToArray();
+            StartupRooms=new StartupRoomPlan(ServerWorld,Rules.PartyDefeat);
+            var contentLevels=StartupRooms.InitialLevels;
             using(Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: источники заводов"))
                 FactoryContentSources.Prepare(ServerWorld,contentLevels);
             using(Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: лампы"))
@@ -412,11 +444,21 @@ namespace Remains.Networking
                 foreach(var batch in roomContent) RoomContentInstaller.Apply(ServerWorld,batch);
             }
             DoorDuplicates.Remove(ServerWorld,source==null?null:()=>Debug.Log("Исходный мир сохранён перед удалением двойных дверей: "+Saves.PreserveRecoverySource()));
+            DoorContentInstaller.RestoreUnusedSkillLocks(ServerWorld,roomContent.Select(batch=>batch.doors),source==null?null:
+                ()=>Debug.Log("Исходный мир сохранён перед восстановлением замков дверей: "+Saves.PreserveRecoverySource()));
+            FactoryContainerLoot.RestoreLegacyLockTypes(ServerWorld,source==null?null:
+                ()=>Debug.Log("Исходный мир сохранён перед восстановлением типов замков: "+Saves.PreserveRecoverySource()));
             FriendlyFireDecision.Validate(ServerWorld.friendlyFireDecision);
             NpcWeaponInventoryMigration.Apply(ServerWorld,source==null?null:()=>Debug.Log("Сохранена копия мира перед преобразованием оружия NPC: "+Saves.PreserveRecoverySource()));
             NpcWeaponActions.ValidateWorld(ServerWorld);
+            var initialRooms=new Dictionary<string,RoomLayout>(StringComparer.Ordinal);
             using(Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: геометрия контактов"))
-                foreach(string level in contentLevels) PropImpacts.PrepareLevel(level,RoomLayout.Load(level,ServerWorld));
+                foreach(string level in contentLevels)
+                {
+                    var room=RoomLayout.Load(level,ServerWorld);
+                    initialRooms.Add(level,room);
+                    PropImpacts.PrepareLevel(level,room);
+                }
             using(Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: идентичность лута"))
                 CreatureDeathLootIds.PrepareWorld(ServerWorld);
             using(Remains.Diagnostics.FrameHitchLog.Section("Запуск мира: контракты дверей"))
@@ -424,7 +466,7 @@ namespace Remains.Networking
                 contentLevels.SelectMany(level=>RoomDoorCapabilityContent.Read(RoomAuthoring.Load(level,ServerWorld),level)),
                 source!=null);
             WorldHistory.BeginContinuation(ServerWorld);
-            LevelTimeMigration.Prepare(ServerWorld,contentLevels.Concat(ServerWorld.rooms.Select(room=>room.level)),source==null?null:
+            LevelTimeMigration.Prepare(ServerWorld,StartupRooms.SavedLevels.Concat(ServerWorld.rooms.Select(room=>room.level)),source==null?null:
                 ()=>Debug.Log("Исходный мир сохранён перед установкой часов уровней: "+Saves.PreserveRecoverySource()));
             LevelTime.BeginServer();
             Mechanisms.ReconcileServer();
@@ -434,21 +476,18 @@ namespace Remains.Networking
             {
                 // One explicit geometry/support source per level for this load only. Every actor still
                 // repairs in original list order, against supports restored at that level's saved clock.
-                var placementRooms=new Dictionary<string,RoomLayout>(StringComparer.Ordinal);
+                var restoredSupports=new HashSet<string>(StringComparer.Ordinal);
                 foreach(var actor in ServerWorld.actors)
                 {
-                    if(!placementRooms.TryGetValue(actor.level,out var room))
-                    {
-                        using(Remains.Diagnostics.FrameHitchLog.Section("Позиции актёров: загрузка уровня"))
-                            room=RoomLayout.Load(actor.level,ServerWorld);
-                        using(Remains.Diagnostics.FrameHitchLog.Section("Позиции актёров: восстановление платформ"))
-                            Remains.Gameplay.PlatformSimulation.RestoreSupport(ServerWorld,room,actor.level,LevelTime.ReadServer(actor.level));
-                        placementRooms.Add(actor.level,room);
-                    }
+                    if(StartupRooms.Deferred(actor.level))continue;
+                    var room=initialRooms[actor.level];
+                    if(restoredSupports.Add(actor.level))
+                        using(Remains.Diagnostics.FrameHitchLog.Section("Позиции актёров: препятствия и платформы"))
+                            StartupRoomPlan.PreparePlacement(ServerWorld,actor.level,room,LevelTime.ReadServer(actor.level));
                     using(Remains.Diagnostics.FrameHitchLog.Section("Позиции актёров: проверка актёра"))
                         if(SavedActorPlacement.Repair(actor,room,"загрузка мира "+ServerWorld.worldId)) recoveredActors.Add(actor.id);
                 }
-                Remains.Diagnostics.FrameHitchLog.Note($"Восстановление позиций: world={ServerWorld.worldId}, actors={ServerWorld.actors.Count}, preparedLevels={placementRooms.Count}, repaired={recoveredActors.Count}.");
+                Remains.Diagnostics.FrameHitchLog.Note($"Восстановление позиций: world={ServerWorld.worldId}, actors={ServerWorld.actors.Count}, preparedLevels={restoredSupports.Count}, repaired={recoveredActors.Count}.");
             }
             if(recoveredActors.Count>0)
             {
@@ -457,6 +496,7 @@ namespace Remains.Networking
                 ServerWorld.revision++;Saves.SaveRecovery(CaptureServerSnapshot());
             }
             ownership.BeginSession(ServerWorld);
+            foreach(var level in contentLevels)ContainerStrikes.Prepare(ServerWorld,level);
             inventory = new SharedInventory(ServerWorld,Rules.Loot);
             InvokeRepeating(nameof(CheckpointWorld),3,3);
         }
@@ -468,7 +508,7 @@ namespace Remains.Networking
 
         internal void DiscardUnstartedWorld()
         {
-            DoorDamage.ResetServer();Lamps.ResetServer();Mines.ResetServer();Hazards.ResetServer();HealingAudio.ResetServer();CancelInvoke(nameof(CheckpointWorld));LevelTime.ResetServer();Mechanisms.ResetServer();ServerWorld=null;inventory=null;recoveredActors.Clear();
+            ContainerStrikes.Reset();DoorDamage.ResetServer();Lamps.ResetServer();Mines.ResetServer();Hazards.ResetServer();HealingAudio.ResetServer();CancelInvoke(nameof(CheckpointWorld));LevelTime.ResetServer();Mechanisms.ResetServer();ServerWorld=null;StartupRooms=null;inventory=null;recoveredActors.Clear();
         }
 
         internal void AdmitLobbyPlayer(NetworkConnectionToClient connection,JoinMessage message)=>Join(connection,message);
@@ -485,6 +525,12 @@ namespace Remains.Networking
             Lobby.RegisterClient();
             Travel.RegisterClient();
             ContainerInspection.RegisterClient();
+            NetworkClient.RegisterHandler<PanelReply>(MessageTiming.Client<PanelReply>(ShowPanelResult));
+            NetworkClient.RegisterHandler<ContainerUnlockReply>(MessageTiming.Client<ContainerUnlockReply>(ShowContainerUnlockResult));
+            NetworkClient.RegisterHandler<SkillSphereUsed>(MessageTiming.Client<SkillSphereUsed>(_ =>
+                ShowNotice(Remains.Content.GameLocalization.Text("info:skillPoint[0]/n[0]","Добавлено очко навыков",nameof(CoopSession)))));
+            NetworkClient.RegisterHandler<SkillBookCombatDenied>(MessageTiming.Client<SkillBookCombatDenied>(ShowSkillBookCombatDenied));
+            NetworkClient.RegisterHandler<WeaponRepairReply>(MessageTiming.Client<WeaponRepairReply>(ShowWeaponRepair));
             Mechanisms.RegisterClient();Mines.RegisterClient();Hazards.RegisterClient();
             DoorDamage.RegisterClient();Lamps.RegisterClient();Doors.RegisterClient();ActorHolds.RegisterClient();PropImpacts.RegisterClient();Pause.RegisterClient();LevelTime.RegisterClient();Deposits.RegisterClient();ReloadAudio.RegisterClient();HealingAudio.RegisterClient();
             worldReplication.Forget();tickReceiver.Forget();
@@ -537,22 +583,30 @@ namespace Remains.Networking
             }));
             Projectiles.RegisterClient();
             NetworkClient.RegisterHandler<PoseMessage>(Remains.Networking.MessageTiming.Client<PoseMessage>(ReceivePose));
+            NetworkClient.RegisterHandler<VortexContactMessage>(MessageTiming.Client<VortexContactMessage>(hit=>
+            {
+                if(World!=null && hit.world==World.worldId && hit.branch==World.branchId && hit.level==LocalActor?.level)
+                    VortexContact?.Invoke(hit);
+            }));
             NetworkClient.RegisterHandler<AttackMessage>(Remains.Networking.MessageTiming.Client<AttackMessage>(message =>
             {
                 var attack=message.Read();
+                if(pendingWeaponShots.Remove(attack.id) && World?.Find(attack.attacker) is { } shooter)
+                    Recoil.Commit(shooter,attack);
                 if(NpcNaturalAttack.IsNatural(attack) || WeaponCatalog.Get(attack.weapon).projectileSpeed<=0 || Projectiles.AcceptEcho(attack.id)) AttackReceived?.Invoke(attack);
             }));
             NetworkClient.RegisterHandler<NpcHitMessage>(Remains.Networking.MessageTiming.Client<NpcHitMessage>(message =>
             {TraceNpcHit("npc-hit-received",message);NpcHitReceived?.Invoke(message);}));
             NetworkClient.RegisterHandler<FriendlyHitMessage>(Remains.Networking.MessageTiming.Client<FriendlyHitMessage>(message=>FriendlyHitReceived?.Invoke(message)));
-            NetworkClient.RegisterHandler<NoticeMessage>(Remains.Networking.MessageTiming.Client<NoticeMessage>(message => Notice?.Invoke(message.text)));
+            NetworkClient.RegisterHandler<NoticeMessage>(Remains.Networking.MessageTiming.Client<NoticeMessage>(message =>
+                ShowNotice(ProgressionCatalog.WeaponRequirementNotice(message.weaponRequirement,nameof(CoopSession))??message.text)));
             NetworkClient.RegisterHandler<ClaimReplyMessage>(Remains.Networking.MessageTiming.Client<ClaimReplyMessage>(message=>{ClaimPrepared?.Invoke(message.transaction,message.accepted);Notice?.Invoke(message.reason);}));
             NetworkClient.RegisterHandler<ModMismatchMessage>(Remains.Networking.MessageTiming.Client<ModMismatchMessage>(message=>ModMismatch?.Invoke(JsonUtility.FromJson<ContentManifest>(System.Text.Encoding.UTF8.GetString(message.manifest)))));
             NetworkClient.RegisterHandler<HealingReplyMessage>(Remains.Networking.MessageTiming.Client<HealingReplyMessage>(message=>
             {
                 // An NPC's healing is not the player's: no notice, only its outcome in the log.
                 if(npcHealing.Remove(message.transaction)) {Debug.Log($"Лечение NPC {(message.success?"принято":"отклонено")}: transaction={message.transaction}. {message.reason}");return;}
-                if(!message.success) selfHealing.Reject(message.transaction);HealingFinished?.Invoke(message.transaction,message.success);Notice?.Invoke(message.reason);
+                if(!message.success) selfHealing.Reject(message.transaction);HealingFinished?.Invoke(message.transaction,message.success);Notice?.Invoke(message.module?Reanimation.Title:message.reason);
             }));
             ClientReady?.Invoke();
         }
@@ -645,6 +699,9 @@ namespace Remains.Networking
                 CharacterPlacement.SpawnInHub(actor,world.actors.Count(value=>value.player));
                 world.actors.Add(actor);
             }
+            actor.progression ??= new CharacterProgression();
+            CarriedItems.Bind(actor);
+            foreach(var item in actor.inventory) item.weaponState?.InitializeCondition(item);
             return actor;
         }
         internal WorldState CreateEntryView(JoinMessage message,out ActorState actor)
@@ -685,6 +742,7 @@ namespace Remains.Networking
                 RecoveryPeerLeft?.Invoke(connection.connectionId);
                 var actor = ServerWorld.Find(playerIds[owner]);
                 ActorSessionRules.Disconnect(actor);
+                Mechanisms.Trials?.Leave(actor.level,ServerPlayers);
                 if(actor.level=="hub") GrenadeRules.ForgetHubActor(ServerWorld,actor.id);
                 playerIds.Remove(owner);
                 ownership.Reassign(ServerWorld, owners.Values.ToArray());
@@ -733,6 +791,7 @@ namespace Remains.Networking
 
         // Transport v2: a world tick advances the canonical copy, then the live world through the same reconciliation
         // as a snapshot (owned poses, unacknowledged health, self-healing), for the changed parts only.
+        public int LastTickActorScanCount {get;private set;}
         private void ReceiveTick(WorldTickMessage message)
         {
             if(SharedHostWorld) throw new InvalidOperationException("Shared host must not receive its own world tick.");
@@ -759,13 +818,13 @@ namespace Remains.Networking
                 return;
             }
             if(result!=WorldTickReceiver.Result.Applied) return;
-            WorldState live;
+            WorldState live;int[] actorSlots;
             try
             {
                 using(Remains.Diagnostics.FrameHitchLog.Section("Тик мира: рабочая копия (клиент)"))
                 {
                     live=WorldTickLists.ShallowCopy(World);
-                    WorldTickApplier.Apply(live,tickReceiver.LastParsed,Remains.Serialization.ValidatedStateCopy.Copy);
+                    WorldTickApplier.Apply(live,tickReceiver.LastParsed,Remains.Serialization.ValidatedStateCopy.Copy,out actorSlots);
                 }
             }
             catch(Exception error) when(error is System.IO.InvalidDataException || error is InvalidOperationException)
@@ -776,19 +835,32 @@ namespace Remains.Networking
                 SendToServer(new WorldResyncRequest {world=World.worldId,snapshot="tick:"+message.seq,reason="копия тика "+message.seq+": "+error.Message});
                 return;
             }
-            var reused=new HashSet<string>(StringComparer.Ordinal);
-            var changedActors=new HashSet<string>(StringComparer.Ordinal);
-            foreach(var list in tick.lists) if(list.name=="actors" && list.keys!=null) foreach(string key in list.keys) changedActors.Add(key.Substring("actors:".Length));
-            var current=new HashSet<ActorState>(World.actors);   // reference identity: the shallow copy keeps unchanged objects
-            foreach(var actor in live.actors) if(!changedActors.Contains(actor.id) && current.Contains(actor)) reused.Add(actor.id);
+            var changes=WorldTickReceiver.Changes(tick);
+            // Without actor writes the shallow list contains exactly the existing live objects.
+            // A pending heal can still replace one from the canonical journal.
+            HashSet<string> reused=null;
+            if(selfHealing.HasPending || World.worldId!=live.worldId)actorSlots=null;
+            LastTickActorScanCount=actorSlots?.Length??0;
+            if(actorSlots==null)
+            {
+                reused=new HashSet<string>(StringComparer.Ordinal);
+                var changedActors=new HashSet<string>(StringComparer.Ordinal);
+                foreach(var list in tick.lists) if(list.name=="actors" && list.keys!=null)
+                    foreach(string key in list.keys) changedActors.Add(key.Substring("actors:".Length));
+                foreach(var actor in live.actors)
+                {
+                    LastTickActorScanCount++;
+                    if(!changedActors.Contains(actor.id))reused.Add(actor.id);
+                }
+            }
             if(ticksLogged<3)   // the first ticks of a session, for diagnosis
             {
                 ticksLogged++;
                 var summary=string.Join(", ",tick.lists.Select(l=>$"{l.name} {l.keys?.Length??0}/-{l.removed?.Length??0}{(l.order!=null?" порядок "+l.order.Length:"")}"));
                 Debug.Log($"Тик мира {tick.seq}: {summary}{(tick.skeleton!=null?", поля мира":"")}; актёров {World.actors.Count}→{live.actors.Count}, игроков {World.actors.Count(a=>a.player)}→{live.actors.Count(a=>a.player)}, канон {tickReceiver.Canonical.actors.Count}; игроки: {string.Join(";",live.actors.Where(a=>a.player).Select(a=>a.character+":"+a.level+":"+(a.connected?"on":"off")))}.");
             }
-            ReceiveWorld(new WorldMessage(),null,WorldTickReceiver.Changes(tick),WorldTickReceiver.ChangedParts(tick),live,reused,
-                tickReceiver.CopyCanonicalActor,WorldTickReceiver.FindBody,true);
+            ReceiveWorld(new WorldMessage(),null,changes,WorldTickReceiver.ChangedParts(tick),live,reused,
+                tickReceiver.CopyCanonicalActor,WorldTickReceiver.FindBody,true,actorSlots);
             if(predictions.Count>0) SettlePredictions(null);
             WorldTickDiagnostics.Report(tick,worldBeforeTick,(System.Diagnostics.Stopwatch.GetTimestamp()-tickStarted)*1000d/System.Diagnostics.Stopwatch.Frequency,Time.unscaledTimeAsDouble);
             if(tick.recovery!=null)
@@ -805,7 +877,7 @@ namespace Remains.Networking
         }
 
         private void ReceiveWorld(WorldMessage message,RecoverySnapshot verified=null,WorldChangeKind changes=WorldChangeKind.All,IReadOnlyCollection<string> changedParts=null,
-            WorldState live=null,HashSet<string> reusedActors=null,Func<string,ActorState> copyCanonicalActor=null,Func<WorldState,string,PropState> findBody=null,bool fromTick=false)
+            WorldState live=null,HashSet<string> reusedActors=null,Func<string,ActorState> copyCanonicalActor=null,Func<WorldState,string,PropState> findBody=null,bool fromTick=false,int[] actorSlots=null)
         {
             if(World==null || LocalActorId==null) throw new InvalidOperationException("Получен игровой снимок до фактического входа в мир.");
             using var timing=TransitionTiming.Measure("snapshot.apply",LocalActor?.level);
@@ -815,18 +887,27 @@ namespace Remains.Networking
             WorldState incoming;
             using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: копия мира (клиент)")) incoming=live??snapshot.CreateLiveWorld();
             selfHealing.MaterializeCanonical(incoming,reusedActors,copyCanonicalActor);
-            using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: контент (клиент)")) FactoryContentSources.Prepare(incoming,incoming.actors.Where(a=>a.player && a.connected).Select(a=>a.level).Distinct());
+            int actorCount=actorSlots?.Length??incoming.actors.Count;
+            int Slot(int i)=>actorSlots==null?i:actorSlots[i];
+            if(actorCount!=0 || changes.Any(WorldChangeKind.Factories))
+            {
+                IEnumerable<ActorState> occupants=actorSlots==null || changes.Any(WorldChangeKind.Factories)
+                    ?incoming.actors:actorSlots.Select(i=>incoming.actors[i]);
+                using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: контент (клиент)"))
+                    FactoryContentSources.Prepare(incoming,occupants.Where(a=>a.player && a.connected).Select(a=>a.level).Distinct());
+            }
             if(!fromTick) incoming=PersistCopy(snapshot,incoming);
             bool sameWorld=World!=null && World.worldId==incoming.worldId;
             // Validate before motion/selection helpers can replace an incoming sample.
-            foreach(var actor in incoming.actors)
-                if(!(reusedActors?.Contains(actor.id)??false))
-                {
-                    // Consumer keys describe replaced live objects, including journal-only healing and lifetime changes.
-                    if(changedParts is HashSet<string> parts) parts.Add("actors:"+actor.id);
-                    changes|=WorldChangeKind.Actors;
-                    WeaponRecoilReplication.Normalize(actor,Pause.Revision,Pause.IsPaused(actor.level),"снимок мира / входящий");
-                }
+            for(int i=0;i<actorCount;i++)
+            {
+                var actor=incoming.actors[Slot(i)];
+                if(reusedActors?.Contains(actor.id)??false)continue;
+                // Include journal-only healing and lifetime changes.
+                if(changedParts is HashSet<string> parts) parts.Add("actors:"+actor.id);
+                changes|=WorldChangeKind.Actors;
+                WeaponRecoilReplication.Normalize(actor,Pause.Revision,Pause.IsPaused(actor.level),"снимок мира / входящий");
+            }
             if(!sameWorld) WeaponRecoilReplication.NeutralizeWorld(incoming,Pause.Revision);
             bool publishHealing=false;
             if (World != null && World.worldId == incoming.worldId)
@@ -854,16 +935,19 @@ namespace Remains.Networking
                     }
                 }
                 // A full backup must not rewind locally-owned pose or an unacknowledged health change.
-                for(int actorIndex=0;actorIndex<incoming.actors.Count;actorIndex++)
+                for(int i=0;i<actorCount;i++)
                 {
+                    int actorIndex=Slot(i);
                     var actor=incoming.actors[actorIndex];
                     if(reusedActors?.Contains(actor.id)??false) continue;
-                    var local = World.Find(actor.id);
+                    var local=actorSlots==null?World.Find(actor.id):World.actors[actorIndex];
                     if(selfHealing.DiscardPreHealingState(incoming.worldId,local,actor,LocalOwner))
                     {incoming.actors[actorIndex]=local.Copy();continue;}
                     ActorHoldRules.PreserveNewerTarget(local,actor);
                     PropImpactRules.PreserveTarget(local,actor);
                     selfHealing.Observe(World.worldId,local);
+                    if(local!=null && local.owner==LocalOwner && actor.owner==LocalOwner && local.generation==actor.generation)
+                        ManaHealth.ApplyExertion(actor,local.magicExertion);
                     if(selfHealing.TryApply(incoming.worldId,incoming.completedTransactions,local,ref actor,LocalOwner))
                     {PreserveOwnerInventory(actor,local);WeaponInventory.PreserveSelection(local,actor);incoming.actors[actorIndex]=actor;publishHealing|=actor.id==LocalActorId;continue;}
                     ActorMotionReplication.PreserveNewerMotion(local,actor);
@@ -874,26 +958,29 @@ namespace Remains.Networking
                     ActorPose.CopyMotion(local,actor);
                     NpcPerception.CopyState(local,actor);
                     NpcAttackRules.CopyProgress(local,actor);
+                    SelfHealingReconciliation.PreserveOwnerHealth(local,actor,local.revision>actor.revision);
                     if (local.revision > actor.revision)
                     {
                         actor.extensions=local.extensions;
                         actor.attackId=local.attackId;actor.attackTarget=local.attackTarget;actor.attackBusy=local.attackBusy;
                         actor.attackRemaining=local.attackRemaining;actor.attackCooldown=local.attackCooldown;
                         actor.npcWeaponAction=Remains.Serialization.StateJson.Copy(local.npcWeaponAction);
-                        actor.health = local.health; actor.down = local.down; actor.revision = local.revision;
-                        actor.mana=local.mana;actor.damageSequence=local.damageSequence;actor.resolvedExplosions=local.resolvedExplosions;
-                        actor.resolvedAttacks=local.resolvedAttacks;
+                        actor.revision=local.revision;
+                        actor.mana=WeaponAmmunition.ManaAfterHostDebits(local,actor.telekineticThrowManaSpent);
                         actor.magazines=local.magazines;
                     }
                     PreserveOwnerInventory(actor,local);
                     WeaponInventory.PreserveSelection(local,actor);
                 }
             }
-            foreach(var actor in incoming.actors)
+            for(int i=0;i<actorCount;i++)
             {
+                int slot=Slot(i);
+                var actor=incoming.actors[slot];
                 if(reusedActors?.Contains(actor.id)??false) continue;
-                CosmeticEquipment.Reconcile(sameWorld?World.Find(actor.id):null,actor);
-                WeaponRecoilReplication.Reconcile(sameWorld?World.Find(actor.id):null,actor,LocalOwner,Pause.Revision,
+                var local=!sameWorld?null:actorSlots==null?World.Find(actor.id):World.actors[slot];
+                CosmeticEquipment.Reconcile(local,actor);
+                WeaponRecoilReplication.Reconcile(local,actor,LocalOwner,Pause.Revision,
                     Pause.IsPaused(actor.level),"снимок мира / публикация");
             }
             if(World?.worldId!=incoming.worldId) selfHealing.Reset();
@@ -1047,8 +1134,27 @@ namespace Remains.Networking
             WeaponRecoilReplication.Normalize(actor,Pause.Revision,Pause.IsPaused(actor.level),"состояние актёра / входящий");
             ActorHoldRules.PreserveNewerTarget(current,actor);
             PropImpactRules.PreserveTarget(current,actor);
-            if (current != null && ActorVersion.IsOlder(actor,current)) return;
+            if (current != null && ActorVersion.IsOlder(actor,current))
+            {
+                if(current.owner==LocalOwner && actor.generation==current.generation &&
+                    actor.lifecycleSequence==current.lifecycleSequence)
+                {
+                    WeaponItemReplication.AcceptHostCondition(current.inventory,actor.inventory);
+                    bool debit=ManaHealth.AcceptLateDebit(current,actor);
+                    if(actor.staminaCombatLevel==current.level &&
+                        (current.staminaCombatLevel!=current.level || actor.staminaCombatUntil>current.staminaCombatUntil))
+                    {
+                        current.staminaCombatLevel=actor.staminaCombatLevel;
+                        current.staminaCombatUntil=actor.staminaCombatUntil;
+                    }
+                    if(current.player && actor.owner==LocalOwner && (current.progression?.AcceptRankAdvance(actor.progression)==true || debit))
+                        RaiseChanged(WorldChangeKind.Actors,new[]{"actors:"+current.id});
+                }
+                return;
+            }
             selfHealing.Observe(World.worldId,current);
+            if(current!=null && current.owner==LocalOwner && actor.owner==LocalOwner && current.generation==actor.generation)
+                ManaHealth.ApplyExertion(actor,current.magicExertion);
             bool selfHealTransition=selfHealing.TryApply(World.worldId,World.completedTransactions,current,ref actor,LocalOwner);
             if(!selfHealTransition && selfHealing.AwaitingCommit(World.worldId,World.completedTransactions,current,actor,LocalOwner)) return;
             if(selfHealTransition) PreserveOwnerInventory(actor,current);
@@ -1058,7 +1164,10 @@ namespace Remains.Networking
                 ActorPose.CopyMotion(current,actor);
                 NpcPerception.CopyState(current,actor);
                 NpcAttackRules.CopyProgress(current,actor);
+                if(actor.owner==LocalOwner)SelfHealingReconciliation.PreserveOwnerHealth(current,actor,false);
                 PreserveOwnerInventory(actor,current);
+                if(actor.telekineticThrowManaSpent>current.telekineticThrowManaSpent)
+                    actor.mana=WeaponAmmunition.ManaAfterHostDebits(current,actor.telekineticThrowManaSpent);
             }
             if(!selfHealTransition) ActorMotionReplication.PreserveNewerMotion(current,actor);
             if(actor.owner!=LocalOwner) RemotePosePhase.Reconcile(current,actor);
@@ -1066,8 +1175,9 @@ namespace Remains.Networking
             CosmeticEquipment.Reconcile(current,actor);
             WeaponRecoilReplication.Reconcile(current,actor,LocalOwner,Pause.Revision,Pause.IsPaused(actor.level),"состояние актёра / публикация");
             ObservePoseCorrection("actor",current,actor.pose,actor.poseTime);
-            if (current != null) World.actors.Remove(current);
-            World.actors.Add(actor);
+            // Actor messages replace one entry. Only the world stream changes list order.
+            if(current!=null)World.actors[World.actors.IndexOf(current)]=actor;
+            else World.actors.Add(actor);
             // One host world: this is also the server graph, whose player list must follow the replacement.
             if(ReferenceEquals(World,ServerWorld)) TrackServerPlayer(actor);
             if(selfHealTransition) PublishActor(actor);else RaiseChanged(WorldChangeKind.Actors,new[]{"actors:"+actor.id});
@@ -1078,6 +1188,7 @@ namespace Remains.Networking
             if(!InventoryJournal.Merge(incoming,current,out var inventory,out var uses))
                 throw new InvalidOperationException($"Не удалось согласовать расход инвентаря: actor={incoming.id}, revision={incoming.revision}.");
             incoming.inventory=inventory;incoming.inventoryUses=uses;
+            CarriedItems.Bind(incoming);
             CosmeticEquipment.Reconcile(current,incoming);
         }
 
@@ -1091,8 +1202,11 @@ namespace Remains.Networking
             {
                 try
                 {
-                    if(CosmeticEquipment.TryApplyOwnerSelection(actor,incoming))
+                    bool changed=CosmeticEquipment.TryApplyOwnerSelection(actor,incoming);
+                    if(!Pause.IsServerPaused(actor.level) && HeldItemSelection.TryApplyOwnerSelection(actor,incoming))changed=true;
+                    if(changed)
                     {
+                        WorldChanges.Mark(ServerWorld,actor);
                         ServerWorld.revision++;
                         BroadcastState(serverActors.Next(actor));
                         if(SharedHostWorld) RaiseChanged(WorldChangeKind.Actors,new[]{"actors:"+actor.id});
@@ -1118,8 +1232,29 @@ namespace Remains.Networking
                 connection.Send(new NoticeMessage {text="Визуальное снаряжение не подтверждено. Проверьте журнал ошибок."});return;
             }
             incoming.owner = actor.owner;
+            incoming.turretControl=actor.turretControl;
+            incoming.progression = actor.progression;
+            incoming.actionPoints=actor.actionPoints;
+            double ownerExertion=incoming.magicExertion;
+            if(!double.IsFinite(ownerExertion) || ownerExertion<0) return;
+            incoming.magicExertion=actor.magicExertion;
+            if(!float.IsFinite(incoming.pendingSelfHealing) || incoming.pendingSelfHealing<0f ||
+                incoming.pendingSelfHealing>actor.pendingSelfHealing) return;
+            if(incoming.down) incoming.pendingSelfHealing=0f;
+            double acknowledgedThrowMana=incoming.telekineticThrowManaSpent;
+            if(!double.IsFinite(acknowledgedThrowMana) || acknowledgedThrowMana<0 ||
+                acknowledgedThrowMana>actor.telekineticThrowManaSpent) return;
+            incoming.mana=WeaponAmmunition.ManaAfterHostDebits(incoming,actor.telekineticThrowManaSpent);
+            incoming.telekineticThrowManaSpent=actor.telekineticThrowManaSpent;
             // Hold grants belong to the shared coordinator; pose/health still belong to this client.
+            if(incoming.throwEpoch!=actor.throwEpoch) ActorHoldRules.AdoptThrow(incoming,actor);
+            incoming.throwImpact=actor.throwImpact is { } impact && !incoming.resolvedAttacks.Contains(impact.id) &&
+                impact.level==actor.level && LevelTime.ReadServer(actor.level)<impact.until ? impact : null;
             incoming.hold=actor.hold;incoming.holdEpoch=actor.holdEpoch;
+            incoming.levitationResistanceSeconds=actor.levitationResistanceSeconds;
+            incoming.levitationRecovering=actor.levitationRecovering;
+            incoming.staminaCombatUntil=actor.staminaCombatUntil;
+            incoming.staminaCombatLevel=actor.staminaCombatLevel;
             incoming.connected = actor.connected;
             PropImpactRules.PreserveTarget(actor,incoming);
             if(incoming.level!=actor.level)
@@ -1145,8 +1280,17 @@ namespace Remains.Networking
                 Debug.LogError($"Не принят взрыв гибели NPC: world={ServerWorld.worldId}, actor={actor.id}, type={actor.actorType}. {error.Message}");
                 connection.Send(new NoticeMessage {text="Ошибка данных взрыва NPC. Гибель не сохранена; подробности в журнале."});return;
             }
+            if(!OrganHealth.AcceptOwnerDamage(actor,incoming))
+            {
+                Debug.LogWarning($"Отклонены запасы органов {actor.id}, урон {actor.damageSequence} → {incoming.damageSequence}.");
+                return;
+            }
+            CarriedItems.Bind(incoming);
+            ManaHealth.ApplyExertion(incoming,ownerExertion);
+            if(!actor.down && Reanimation.TryRecover(incoming)) QueueProgressionRecovery();
             if(deathLoot==null)ServerWorld.actors[ServerWorld.actors.IndexOf(actor)]=incoming;
             else deathLoot.ApplyAccepted(ServerWorld);
+            if (actor.health > 0 && incoming.health == 0) AwardDefeatExperience(incoming);
             TrackServerPlayer(incoming);
             // Ordinary NPC deltas need not save and transmit the whole world.
             // Reassignment still runs at the same point, and all shared changes
@@ -1188,9 +1332,11 @@ namespace Remains.Networking
             var actor = ServerWorld.Find(message.actor);
             if (actor == null || !owners.TryGetValue(connection.connectionId, out string owner) || actor.owner != owner ||
                 actor.generation != message.generation || actor.lifecycleSequence!=message.lifecycleSequence ||
+                actor.throwEpoch!=message.throwEpoch ||
                 !serverPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
             if(!ActorMotionReplication.IsNewer(message.sequence,actor.motionSequence)) return;
             ApplyPose(actor, message);
+            ObserveStaminaThreat(actor);
             // The sample reaches every client in this message; ticks refresh the actor's text spread over a second.
             WorldChanges.MarkMotion(ServerWorld,actor);
             BroadcastState(message, channel);
@@ -1201,7 +1347,7 @@ namespace Remains.Networking
             if(SharedHostWorld) return;
             var actor = World?.Find(message.actor);
             if (actor == null || actor.owner == LocalOwner || actor.generation != message.generation || actor.lifecycleSequence!=message.lifecycleSequence) return;
-            if (!clientPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
+            if (actor.throwEpoch!=message.throwEpoch || !clientPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
             if(!ActorMotionReplication.IsNewer(message.sequence,actor.motionSequence)) return;
             ObservePoseCorrection("pose",actor,message.pose,message.poseTime);
             ApplyPose(actor, message,true);
@@ -1222,6 +1368,14 @@ namespace Remains.Networking
             actor.motionSequence=message.sequence;
             actor.climbing=message.climbing;
             actor.jumpSupportRemaining=message.jumpSupportRemaining;
+            if(actor.player && float.IsFinite(message.stamina) && message.stamina is >=-1 and <=1)
+            {
+                actor.stamina=message.stamina;
+                actor.staminaExhausted=message.staminaExhausted;
+                if(float.IsFinite(message.dashCooldown) && message.dashCooldown is >=0 and <=1)
+                    actor.dashCooldown=message.dashCooldown;
+            }
+            actor.airJumpUsed=message.airJumpUsed;
             actor.crouched=message.crouched;
             // Selection travels reliably in ActorMessage. A delayed pose cannot change the active selection.
             if(message.weaponSelectionRevision==actor.weaponSelectionRevision)
@@ -1249,19 +1403,34 @@ namespace Remains.Networking
             var message=new PoseMessage
         {
             sentAt=actor.motionSentAt,
-            actor = actor.id, generation = actor.generation,lifecycleSequence=actor.lifecycleSequence, sequence = actor.motionSequence=unchecked(actor.motionSequence+1),
-            x = actor.x, y = actor.y, vx = actor.vx, vy = actor.vy, facing = actor.facing, pose = actor.pose,poseTime=actor.poseTime,poseSequence=actor.poseSequence,climbing=actor.climbing,crouched=actor.crouched,jumpSupportRemaining=actor.jumpSupportRemaining,
+            actor = actor.id, generation = actor.generation,lifecycleSequence=actor.lifecycleSequence, throwEpoch=actor.throwEpoch, sequence = actor.motionSequence=unchecked(actor.motionSequence+1),
+            x = actor.x, y = actor.y, vx = actor.vx, vy = actor.vy, facing = actor.facing, pose = actor.pose,poseTime=actor.poseTime,poseSequence=actor.poseSequence,climbing=actor.climbing,crouched=actor.crouched,jumpSupportRemaining=actor.jumpSupportRemaining,airJumpUsed=actor.airJumpUsed,
             weapon=actor.weapon,weaponAngle=actor.weaponAngle,weaponTipX=actor.weaponTipX,weaponTipY=actor.weaponTipY,weaponReach=actor.weaponReach,weaponLift=actor.weaponLift,weaponFlipY=actor.weaponFlipY,
             weaponSelectionRevision=actor.weaponSelectionRevision,weaponRecoil=actor.weaponRecoil.Copy(),heldItemPoseX=actor.heldItemPoseX,heldItemPoseY=actor.heldItemPoseY,heldItemPoseValid=actor.heldItemPoseValid,
+            stamina=actor.stamina,staminaExhausted=actor.staminaExhausted,dashCooldown=actor.dashCooldown,
             attackId=actor.attackId,attackBusy=actor.attackBusy,attackRemaining=actor.attackRemaining,attackCooldown=actor.attackCooldown,
             target=actor.player?null:actor.target,perception=actor.player?null:actor.perception.Copy()
         };
             if(SharedHostWorld)
             {
+                ObserveStaminaThreat(actor);
                 WorldChanges.MarkMotion(ServerWorld,actor);
                 BroadcastState(message,final?Channels.Reliable:Channels.Unreliable);
             }
             else SendToServer(message,final?Channels.Reliable:Channels.Unreliable);
+        }
+
+        private void ObserveStaminaThreat(ActorState source)
+        {
+            if(source.player || source.down || source.health<=0 || string.IsNullOrEmpty(source.target) ||
+                ServerWorld.Find(source.target) is not {player:true,connected:true} target ||
+                target.level!=source.level || Pause.IsServerPaused(target.level)) return;
+            double now=LevelTime.ReadServer(target.level);
+            if(target.staminaCombatLevel==target.level && target.staminaCombatUntil>now+PlayerStamina.CombatSeconds-.25) return;
+            target.staminaCombatLevel=target.level;
+            target.staminaCombatUntil=now+PlayerStamina.CombatSeconds;
+            WorldChanges.Mark(ServerWorld,target);
+            BroadcastState(serverActors.Next(target));
         }
 
         public void Fire(AttackEvent attack)
@@ -1287,6 +1456,19 @@ namespace Remains.Networking
             return volley;
         }
         public void FireVolley(System.Collections.Generic.List<AttackEvent> volley) {foreach(var shot in volley) FirePrepared(shot);}
+        private OriginalWeaponWearCatalog weaponWear;
+        private readonly Dictionary<string,string> pendingWeaponShots=new();
+        public bool HasPendingWeaponShots(string item)=>item!=null && pendingWeaponShots.ContainsValue(item);
+        internal void FinishWeaponShot(string id)=>pendingWeaponShots.Remove(id);
+        public WeaponWear? WearProfile(ActorState actor,WeaponDefinition definition)
+            => definition is {projectileSpeed:>0}?OriginalWear(actor,definition):null;
+        public bool HostSpendsShot(ActorState actor,WeaponDefinition definition)
+            => actor is {player:true,weaponInventoryVersion:1} && definition is {projectileSpeed:>0} &&
+                (definition.manaCost>0 || WearProfile(actor,definition).HasValue);
+        private WeaponWear? OriginalWear(ActorState actor,WeaponDefinition definition)
+            => actor is {player:true,weaponInventoryVersion:1} && definition!=null
+                ? (weaponWear??=new OriginalWeaponWearCatalog(ExportedContentCatalog.Load())).Find(definition.id,AmmoVariants.Selected(actor,definition.id)??definition.ammo)
+                : null;
         public bool PrepareProjectile(AttackEvent attack)=>PrepareProjectile(attack,0);
         private bool PrepareProjectile(AttackEvent attack,float fanDegrees)
         {
@@ -1294,7 +1476,7 @@ namespace Remains.Networking
             if(NpcNaturalAttack.IsNatural(attack) || WeaponCatalog.Get(attack.weapon).projectileSpeed<=0) return true;
             var actor=World?.Find(attack.attacker);
             if(actor==null || actor.owner!=LocalOwner || actor.level!=attack.level || Pause.IsPaused(attack.level)) return false;
-            attack.sourceOwner=LocalOwner;attack.sourcePlayer=actor.player;attack.friendlyFireDecision=World.friendlyFireDecision;
+            attack.sourceOwner=LocalOwner;attack.sourcePlayer=actor.player || actor.turretControl==TurretControl.Allied;attack.friendlyFireDecision=World.friendlyFireDecision;
             try
             {
                 var definition=WeaponCatalog.Get(attack.weapon);
@@ -1304,7 +1486,11 @@ namespace Remains.Networking
                     var aim=(Vector2)(Quaternion.Euler(0,0,fanDegrees)*(Vector3)(attack.End-attack.Origin));
                     attack.endX=attack.originX+aim.x;attack.endY=attack.originY+aim.y;
                 }
-                ProjectileLaunch.PrepareOwnerLaunch(attack,definition,UnityEngine.Random.value,UnityEngine.Random.value,Rules.ShotDirection);
+                float spread=actor is {player:true,progression:not null}
+                    ?ProgressionCatalog.Original.ShotSpreadMultiplier(actor.progression,definition.id):1f;
+                ProjectileLaunch.PrepareOwnerLaunch(attack,definition,UnityEngine.Random.value,UnityEngine.Random.value,Rules.ShotDirection,spread,
+                    ShotSpeedMultiplier(actor,definition.id),
+                    actor.player?ProgressionCatalog.Original.HeadTraumaAimError(actor.progression)*.5f:0f);
                 return true;
             }
             catch(Exception error)
@@ -1332,28 +1518,42 @@ namespace Remains.Networking
             if(definition.projectileSpeed<=0) {SendToServer(AttackMessage.From(attack));return;}
             var actor=World?.Find(attack.attacker);
             if(actor==null || actor.owner!=LocalOwner || actor.level!=attack.level || Pause.IsPaused(attack.level)) return;
-            attack.sourceOwner=LocalOwner;attack.sourcePlayer=actor.player;attack.friendlyFireDecision=World.friendlyFireDecision;
-            ProjectileLaunch.Create(attack,definition);
+            attack.sourceOwner=LocalOwner;attack.sourcePlayer=actor.player || actor.turretControl==TurretControl.Allied;attack.friendlyFireDecision=World.friendlyFireDecision;
+            float speedMultiplier=ShotSpeedMultiplier(actor,definition.id);
+            ProjectileLaunch.Create(attack,definition,speedMultiplier);
+            if(HostSpendsShot(actor,definition))
+            {
+                attack.weaponItem=WeaponInventory.Selected(actor)?.id;
+                if(attack.volley==null && attack.weaponItem!=null) pendingWeaponShots.Add(attack.id,attack.weaponItem);
+                SendToServer(AttackMessage.From(attack));
+                return;
+            }
             // Reliable launch precedes progress and contact messages from its local simulation.
             if(SharedHostWorld) Projectiles.SuppressLocalEcho(attack.id);
             SendToServer(AttackMessage.From(attack));
-            if(!SharedHostWorld) Projectiles.BeginLocal(attack);if(attack.volley==null) Recoil.Commit(actor,attack);
+            if(!SharedHostWorld) Projectiles.BeginLocal(attack,speedMultiplier);if(attack.volley==null) Recoil.Commit(actor,attack);
             if(!GameplayFailurePending) AttackReceived?.Invoke(attack);
         }
         private void RelayAttack(NetworkConnectionToClient connection, AttackMessage message)
         {
             var attack = message.Read();
             if(Remains.Content.WeaponCatalog.IsExplosive(attack.weapon)) {Debug.LogWarning($"Взрыв без сохраняемой сущности отклонён: {attack.id}.");return;}
-            void Reject(string reason)
+            void Reject(string reason,WeaponRequirementFailure requirement=WeaponRequirementFailure.None)
             {
                 Debug.LogWarning($"Запуск отклонён: shot={attack.id}, actor={attack.attacker}, level={attack.level}, reason={reason}");
-                connection.Send(new ProjectileRejectedMessage {id=attack.id,reason=reason});
+                connection.Send(new ProjectileRejectedMessage {id=attack.id,reason=reason,weaponRequirement=requirement});
             }
             if (!owners.TryGetValue(connection.connectionId, out string owner) || ServerWorld.Find(attack.attacker)?.owner != owner)
             {Reject("Выстрел отменён: изменился владелец персонажа.");return;}
             if(string.IsNullOrEmpty(attack.level) || (!Remains.Content.WeaponCatalog.IsExplosive(attack.weapon) && attack.level!=ServerWorld.Find(attack.attacker).level))
             {Reject("Выстрел отменён: изменилась локация персонажа.");return;}
-            attack.sourceOwner=owner;attack.sourcePlayer=ServerWorld.Find(attack.attacker).player;
+            attack.sourceOwner=owner;var sourceActor=ServerWorld.Find(attack.attacker);
+            if(sourceActor.turretControl==TurretControl.Offline) return;
+            if(attack.weapon==Remains.Gameplay.FireAnt.Weapon && (sourceActor.player || sourceActor.actorType!=Remains.Gameplay.FireAnt.Type))
+            {Reject("Некорректные параметры выстрела: "+attack.weapon);return;}
+            if(Stimulants.AttackBlocked(sourceActor))
+            {Reject(GameLocalization.Text("unity/items/shadow","В теневой форме нельзя атаковать.",nameof(CoopSession)));return;}
+            attack.sourcePlayer=sourceActor.player || sourceActor.turretControl==TurretControl.Allied;
             attack.friendlyFireDecision=ServerWorld.friendlyFireDecision;
             try {FactoryEnemyScaling.ValidateCaptured(attack,ServerWorld.Find(attack.attacker));}
             catch(InvalidOperationException error) {Reject(error.Message);return;}
@@ -1363,14 +1563,69 @@ namespace Remains.Networking
                 catch(InvalidOperationException error) {Reject(error.Message);return;}
             }
             var definition=NpcNaturalAttack.IsNatural(attack)?null:WeaponCatalog.Get(attack.weapon);
-            if(definition?.meleeMotion!=null && !MeleeTerrainOcclusion.Validate(attack,out string meleeReason))
+            if(definition!=null && ServerWorld.Find(attack.attacker) is {player:true} player)
+            {
+                var requirement=ProgressionCatalog.Original.WeaponRequirement(player.progression,definition.id);
+                if(requirement!=WeaponRequirementFailure.None)
+                {Reject("Не выполнены требования оружия: "+requirement,requirement);return;}
+            }
+            attack.ammoVariant=AmmoVariants.Selected(ServerWorld.Find(attack.attacker),attack.weapon);
+            attack.progressionDamageMultiplier=ProgressionAttackMultiplier(ServerWorld.Find(attack.attacker),attack.weapon);
+            attack.progressionFlatDamage=definition is {projectileSpeed:>0} && ServerWorld.Find(attack.attacker) is {player:true} shooter
+                ?ProgressionCatalog.Original.WeaponFlatDamageBonus(shooter.progression,attack.weapon):null;
+            attack.progressionArmorPiercing=ProgressionArmorPiercing(ServerWorld.Find(attack.attacker),attack);
+            attack.weaponImpact=ProgressionImpact(ServerWorld.Find(attack.attacker),attack);
+            attack.projectileAccuracy=null;
+            if(definition is {projectileSpeed:>0} && ProgressionCatalog.Original.HasShotPrecision(attack.weapon) &&
+                ServerWorld.Find(attack.attacker) is { } accuracyShooter)
+            {
+                bool grounded=accuracyShooter.player && ActorTerrainMotion.Supported(CurrentServerInteractionRoom(attack.level),
+                    Anatomy.Movement(accuracyShooter),accuracyShooter.Position);
+                bool facingBack=(attack.endX-attack.originX)*accuracyShooter.facing<0f;
+                var (precision,nearRange)=ProgressionCatalog.Original.ShotPrecision(accuracyShooter,attack.weapon,grounded,facingBack);
+                if(precision>0f) attack.projectileAccuracy=new ProjectileAccuracyProfile {precision=precision,nearRange=nearRange,
+                    originX=attack.originX,originY=attack.originY};
+            }
+            attack.disintegrationChance=definition is {projectileSpeed:>0} &&
+                DamageTypes.Of(attack) is (DamageTypes.Laser or DamageTypes.Plasma) &&
+                ServerWorld.Find(attack.attacker) is {player:true} energyShooter
+                ? ProgressionCatalog.Original.DisintegrationChance(energyShooter.progression):null;
+            attack.criticalHit=ProgressionCriticalHit(ServerWorld.Find(attack.attacker),attack);
+            attack.sneakCriticalHit=false;
+            if(definition?.meleeMotion!=null &&
+                !MeleeTerrainOcclusion.ValidatePlayerReach(ServerWorld.Find(attack.attacker),definition,attack,out string meleeReason))
             {Reject(meleeReason);return;}
+            if(definition?.meleeMotion!=null && !ApplyMeleeWear(ServerWorld.Find(attack.attacker),definition,attack,out string wearReason))
+            {if(wearReason!=null) Reject(wearReason);return;}
             float projectileSpeed=definition?.projectileSpeed??0;
             if(projectileSpeed>0)
             {
                 // An already-fired packet can arrive after pause. Retain its frozen flight;
                 // new local input is blocked by the firing client, not discarded in transit.
-                try {Remains.Gameplay.RangedShotPreparation.ValidateReceived(attack,ServerWorld.worldId);if(!Projectiles.Launch(attack)) return;}
+                try
+                {
+                    Remains.Gameplay.RangedShotPreparation.ValidateReceived(attack,ServerWorld.worldId);
+                    var source=ServerWorld.Find(attack.attacker);
+                    var wear=WearProfile(source,definition);
+                    if(HostSpendsShot(source,definition))
+                    {
+                        if(attack.volley!=null)
+                        {
+                            if(!SessionProjectiles.CanJoinVolley(ServerWorld,attack,definition.Pellets)) return;
+                            attack.ammoVariant=ServerWorld.projectiles.Find(p=>p.launch.id==attack.volley).launch.ammoVariant;
+                        }
+                        else
+                        {
+                            if(SessionProjectiles.HasLaunch(ServerWorld,attack.id)) return;
+                            ProjectileLaunch.Create(attack,definition,ShotSpeedMultiplier(source,attack.weapon));
+                            string receipt="weapon-shot:"+attack.id;
+                            if(ServerWorld.completedTransactions.Contains(receipt)) return;
+                            if(!AcceptWeaponShot(source,definition,wear,attack,out string reason))
+                            {ServerWorld.completedTransactions.Add(receipt);ServerWorld.revision++;Reject(reason);return;}
+                        }
+                    }
+                    if(!Projectiles.Launch(attack,ShotSpeedMultiplier(ServerWorld.Find(attack.attacker),attack.weapon))) return;
+                }
                 catch(Exception error) when(error is ArgumentException || error is InvalidOperationException)
                 {Reject("Некорректные параметры выстрела: "+error.Message);return;}
             }
@@ -1380,8 +1635,72 @@ namespace Remains.Networking
             if(contactReason!=null) {Reject(contactReason);return;}
             contactReason=Hazards.RecordAccepted(attack,ServerWorld.Find(attack.attacker));
             if(contactReason!=null) {Reject(contactReason);return;}
+            ApplyMeleeToWallBlocks(attack,ServerWorld.Find(attack.attacker),definition);
             NetworkServer.SendToAll(AttackMessage.From(attack));
         }
+
+        private bool AcceptWeaponShot(ActorState actor,WeaponDefinition definition,WeaponWear? wear,AttackEvent attack,out string reason)
+        {
+            reason=null;
+            if(WeaponInventory.Selected(actor) is not {weaponState:not null} item || item.id!=attack.weaponItem ||
+                !WeaponAmmunition.CanSpendShot(actor,definition,out reason))
+            {
+                reason??="Выбранное оружие отсутствует или ожидает передачи.";
+                return false;
+            }
+            if(!TrySatsCharge(actor,definition,attack,out float charge)) {reason="sats-skip";return false;}
+            var state=item.weaponState;
+            var result=WeaponFireCondition.Ready;
+            if(wear is { } profile)
+            {
+                state.InitializeCondition(item);
+                result=profile.Check(state.conditionFraction.Value,state.jammed,definition.magazineSize,
+                    ProgressionCatalog.Original.WeaponJamMultiplier(actor.progression),UnityEngine.Random.value*(1d-1e-9));
+            }
+            if(result==WeaponFireCondition.Ready)
+            {
+                bool training=HubTrainingContent.IsAtRange(actor,ServerWorld);
+                if(!WeaponAmmunition.SpendHostShot(actor,definition,out reason,training)) return false;
+                if(charge>0) actor.actionPoints=Math.Max(0,SatsPoints.Available(actor)-charge);
+                if(wear is { } shotWear && !training)
+                    state.conditionFraction=shotWear.AfterShot(state.conditionFraction.Value);
+            }
+            else
+            {
+                if(result==WeaponFireCondition.Jammed) state.jammed=true;
+                reason="weapon-condition:"+result+":"+definition.id;
+            }
+            if(result is WeaponFireCondition.Ready or WeaponFireCondition.Jammed)
+                PublishHostWeaponState(actor);
+            return result==WeaponFireCondition.Ready;
+        }
+
+        private void PublishHostWeaponState(ActorState actor)
+        {
+            ServerWorld.revision++;
+            WorldChanges.Mark(ServerWorld,actor);
+            BroadcastState(serverActors.Next(actor));
+            if(SharedHostWorld) RaiseChanged(WorldChangeKind.Actors,new[]{"actors:"+actor.id});
+        }
+
+        public void RequestClearWeaponJam(ActorState actor,string item)
+            => SendToServer(new ClearWeaponJamMessage {item=item,generation=actor.generation,lifecycle=actor.lifecycleSequence});
+
+        private void ClearWeaponJam(NetworkConnectionToClient connection,ClearWeaponJamMessage message)
+        {
+            if(!owners.TryGetValue(connection.connectionId,out string owner) ||
+                !playerIds.TryGetValue(owner,out string actorId) ||
+                ServerWorld.Find(actorId) is not {player:true,down:false} actor ||
+                actor.owner!=owner || actor.generation!=message.generation || actor.lifecycleSequence!=message.lifecycle ||
+                Pause.IsServerPaused(actor.level) || WeaponInventory.Selected(actor) is not {weaponState:{jammed:true}} item ||
+                item.id!=message.item) return;
+            item.weaponState.jammed=false;
+            PublishHostWeaponState(actor);
+        }
+
+        private static float ShotSpeedMultiplier(ActorState actor,string weaponId)
+            => actor is {player:true,progression:not null}
+                ?ProgressionCatalog.Original.ProjectileSpeedMultiplier(actor.progression,weaponId):1f;
 
         public void ReportNpcHit(NpcHitMessage message)
         {
@@ -1389,13 +1708,28 @@ namespace Remains.Networking
             // Keep the routed contact even for a locally owned target: the host may
             // already have handed it off. Send before publishing the local result.
             SendToServer(message);
+            var attack=JsonUtility.FromJson<AttackEvent>(message.attackJson);
             var target=World?.Find(message.target);
-            if(target!=null && !target.player && target.owner==LocalOwner && target.generation==message.generation)
+            // A player's progression and target-specific perks are confirmed by the host.
+            // Applying first would record the receipt and discard the corrected hit.
+            if(target!=null && !target.player && target.owner==LocalOwner && target.generation==message.generation &&
+                attack!=null && World.Find(attack.attacker) is {player:false})
                 NpcHitReceived?.Invoke(message);
             // The normal receiver checks scope/pause and uses the same durable
             // attack receipt. Its later network echo cannot apply damage twice.
         }
         public void ReportFriendlyHit(FriendlyHitMessage message)=>SendToServer(message);
+        private bool ValidateRelayedMelee(ActorState attacker,AttackEvent attack)
+        {
+            if(NpcNaturalAttack.IsNatural(attack)) return true;
+            var weapon=WeaponCatalog.Get(attack.weapon);
+            if(weapon.meleeMotion!=null && OriginalWear(attacker,weapon).HasValue &&
+                !TryMeleeWearScale(attacker,attack,out _)) return false;
+            if(weapon.meleeMotion==null || MeleeTerrainOcclusion.ValidatePlayerReach(attacker,weapon,attack,out string reason))
+                return true;
+            Debug.LogWarning(reason);
+            return false;
+        }
         private void RelayFriendlyHit(NetworkConnectionToClient connection,FriendlyHitMessage message)
         {
             var attack=JsonUtility.FromJson<AttackEvent>(message.attackJson);
@@ -1410,6 +1744,9 @@ namespace Remains.Networking
                 try {FactoryEnemyScaling.ValidateCaptured(attack,source);}
                 catch(InvalidOperationException error) {Debug.LogWarning(error.Message);return;}
             }
+            if(!ValidateRelayedMelee(source,attack)) return;
+            ApplyAcceptedHitProgression(attack);
+            message.attackJson=JsonUtility.ToJson(attack);
             foreach(var pair in owners)
                 if(pair.Value==target.owner && NetworkServer.connections.TryGetValue(pair.Key,out var destination))
                 {destination.Send(message);return;}
@@ -1431,6 +1768,21 @@ namespace Remains.Networking
                 try {FactoryEnemyScaling.ValidateCaptured(attack,ServerWorld.Find(attack.attacker));}
                 catch(InvalidOperationException error) {Debug.LogWarning(error.Message);return;}
             }
+            if(!ValidateRelayedMelee(ServerWorld.Find(attack.attacker),attack)) return;
+            ApplyAcceptedHitProgression(attack);
+            if(ServerWorld.Find(attack.attacker) is {player:true,progression:not null} attacker)
+            {
+                var catalog=ProgressionCatalog.Original;
+                if(target.target!=attacker.id && !NpcNaturalAttack.IsNatural(attack) && !WeaponCatalog.IsExplosive(attack.weapon))
+                {
+                    float chance=catalog.SneakCriticalChance(attacker.progression);
+                    attack.sneakCriticalHit=chance>0f &&
+                        EquippedArmorProtection.Roll("sneak-critical-v1",attack.id,target.id)<chance;
+                }
+                attack.progressionDamageMultiplier=(attack.progressionDamageMultiplier??1f)*
+                    catalog.NpcDamageMultiplier(attacker.progression,target.actorType);
+            }
+            message.attackJson=JsonUtility.ToJson(attack);
             npcHits.Accept(message,attack);
         }
 
@@ -1486,7 +1838,7 @@ namespace Remains.Networking
                 if(reason!=null) {Notice?.Invoke(reason);return null;}
                 if(!SharedHostWorld) selfHealing.Capture(World.worldId,transaction,healer);SelfHealingRequested?.Invoke(transaction);
             }
-            SendToServer(new ReviveMessage {target=targetId,transaction=transaction,selfHeal=selfHeal,
+            SendToServer(new ReviveMessage {target=targetId,transaction=transaction,selfHeal=selfHeal,module=!selfHeal && Reanimation.Ready(healer),
                 healerGeneration=healer.generation,healerLifecycle=healer.lifecycleSequence,damageSequence=healer.damageSequence,
                 targetGeneration=target.generation,targetLifecycle=target.lifecycleSequence,item=itemId});
             return transaction;
@@ -1515,11 +1867,12 @@ namespace Remains.Networking
                 // ServerWorld, never to the receiving client's potentially older world graph.
                 revivalRoom=CurrentServerInteractionRoom(healer.level);
             }
-            if(!current || !HealingRules.ApplyOnce(ServerWorld,healer,target,message.selfHeal,message.item,message.transaction,revivalRoom))
+            // Reject stale input rather than charging a different resource.
+            if(!current || message.module!=(!message.selfHeal && Reanimation.Ready(healer)) || !HealingRules.ApplyOnce(ServerWorld,healer,target,message.selfHeal,message.item,message.transaction,revivalRoom))
             {connection.Send(new HealingReplyMessage {transaction=message.transaction,success=false,reason="Лечение отменено: изменилось состояние, расстояние или нет лечебного предмета."});return;}
             BroadcastWorld();
             connection.Send(new HealingReplyMessage {transaction=message.transaction,success=true,
-                reason=message.selfHeal?"Лечебный предмет использован.":"Союзник поднят. Лечебный предмет использован."});
+                module=message.module,reason=message.module?null:message.selfHeal?"Лечебный предмет использован.":"Союзник поднят. Лечебный предмет использован."});
             HealingAudio.Publish(healer,message.transaction,"heal");
         }
 
@@ -1565,17 +1918,34 @@ namespace Remains.Networking
             }
         }
 
-        private void BroadcastWorld()
+        // An ordinary toggle only changes the door. Locks and other interactions
+        // still commit inventory, ownership and actor changes via CommitWorld.
+        internal void CommitDoorToggle(int slot)
+        {
+            ServerWorld.revision++;
+            BroadcastWorld(doorSlot:slot);
+        }
+
+        private void BroadcastWorld(int doorSlot=-1)
         {
             // The shared change reaches clients as a tick now (before the messages that follow it on this channel).
-            FlushTick(true);
-            if(!RecoveryDue()) {Pause.Publish();npcHits?.Flush();return;}
+            bool recoveryDue=RecoveryDue();
+            bool slow=doorSlot<0 || recoveryDue || commitAtFrameEnd ||
+                Time.unscaledTimeAsDouble-lastSlowTickAt>=SlowTickIntervalSeconds;
+            bool isolatedDoor=FlushTick(slow,doorSlot:doorSlot);
+            if(!recoveryDue)
+            {
+                // An isolated door toggle changes neither occupancy of levels nor pause votes.
+                if(!isolatedDoor)Pause.Publish();
+                npcHits?.Flush();return;
+            }
             using var timing=TransitionTiming.Measure("snapshot.broadcast",ServerWorld?.worldId);
             using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("Снимок мира");
             Pause.Publish();
             lastRecoveryAt=Time.unscaledTimeAsDouble;
             (RecoverySnapshot Snapshot,long TickSeq) prepared;
             using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: подготовка")) prepared=PrepareRecovery();
+            progressionRecoveryPending=false;
             Remains.Diagnostics.FrameHitchLog.Note(SnapshotPartCache.LastReport);
             // Clients compose this copy from the recovery-point tick; only a connection without any full world gets one.
             foreach(int id in owners.Keys)
@@ -1586,7 +1956,7 @@ namespace Remains.Networking
         }
 
         // A reserved deposit needs an exact recovery point before waiting for the participating peers.
-        private bool RecoveryDue()=>ServerWorld.pendingGrants.Count>0 ||
+        private bool RecoveryDue()=>progressionRecoveryPending || ServerWorld.pendingGrants.Count>0 ||
             ServerWorld.pendingDeposits.Exists(deposit=>deposit.preparedRevision>lastPreparedRecoveryRevision) ||
             Time.unscaledTimeAsDouble-lastRecoveryAt>=RecoveryIntervalSeconds ||
             owners.Keys.Any(id=>!deliveredSnapshots.Contains(id));
@@ -1604,14 +1974,23 @@ namespace Remains.Networking
             using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: тик")) FlushTick(true,recoveryPoint?template:null);
             using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: из тиков")) return tickComposer.Composition(template);
         }
-        private void FlushTick(bool slow,string recovery=null)
+        // Returns true only for an out-of-band, isolated door update.
+        private bool FlushTick(bool slow,string recovery=null,int doorSlot=-1)
         {
-            if(ServerWorld==null) return;
+            if(ServerWorld==null) return false;
+            bool isolatedDoor=false;
             double now=Time.unscaledTimeAsDouble;
-            lastTickAt=now;if(slow) lastSlowTickAt=now;
             WorldTick tick;
-            using(Remains.Diagnostics.FrameHitchLog.Section("Тик мира: сборка")) tick=tickComposer.Next(ServerWorld,part=>WorldChanges.IsMarked(ServerWorld,part),slow,recovery!=null,
-                part=>WorldChanges.IsMotionMarked(ServerWorld,part));
+            using(Remains.Diagnostics.FrameHitchLog.Section("Тик мира: сборка"))
+            {
+                if(slow || recovery!=null || doorSlot<0 || !tickComposer.TryDoor(ServerWorld,doorSlot,out tick))
+                {
+                    lastTickAt=now;if(slow)lastSlowTickAt=now;
+                    tick=tickComposer.Next(ServerWorld,part=>WorldChanges.IsMarked(ServerWorld,part),slow,recovery!=null,
+                        part=>WorldChanges.IsMotionMarked(ServerWorld,part));
+                }
+                else isolatedDoor=true;
+            }
             if(tick!=null) tick.recovery=recovery;
             PropImpacts.ObserveCanonicalParts(tickComposer.Consumed);
             // The composer is the only consumer of marks (every server-world snapshot is composed from its texts).
@@ -1619,9 +1998,9 @@ namespace Remains.Networking
             else foreach(var part in tickComposer.Consumed) WorldChanges.Unmark(ServerWorld,part);
             foreach(var part in tickComposer.MotionConsumed) WorldChanges.UnmarkMotion(ServerWorld,part);
             if(slow) WorldChanges.RetainMotion(ServerWorld,ServerWorld.actors);
-            if(tick==null) return;
+            if(tick==null) return false;
             if(SharedHostWorld && LocalActorId!=null) PublishSharedHostTick(tick);
-            if(tickReady.Count==0) return;
+            if(tickReady.Count==0) return isolatedDoor;
             using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("Тик мира: отправка");
             byte[] payload=WorldTickSender.Encode(tick);
             int budget=NetworkMessages.MaxContentSize(Channels.Reliable);
@@ -1639,12 +2018,14 @@ namespace Remains.Networking
                 Debug.LogWarning($"Тики мира к клиенту {id} приостановлены: в очереди отправки {Backlog.ServerBacklog(id)} пакетов, канал не успевает. "+
                     $"После разгрузки (меньше {ResumeBacklog}) клиент получит полный мир.",this);
             }
+            return isolatedDoor;
         }
         public ActorState ConnectedActor(NetworkConnectionToClient connection) =>
             owners.TryGetValue(connection.connectionId,out var owner) && playerIds.TryGetValue(owner,out var id)?ServerWorld.Find(id):null;
         // A commit whose follow-up messages do not depend on the snapshot preceding them (lamp break effects):
         // several in one frame (an explosion breaking many lamps) become one snapshot at the end of the frame.
         private bool commitAtFrameEnd;
+        private bool progressionRecoveryPending;
         public void CommitWorldAtFrameEnd()=>commitAtFrameEnd=true;
         public override void LateUpdate()
         {
@@ -1699,13 +2080,13 @@ namespace Remains.Networking
         internal RoomLayout CurrentServerInteractionRoom(string level)
         {
             serverInteractionGeometry??=new Remains.Gameplay.SimulationGeometry(id=>RoomLayout.Load(id,ServerWorld));
-            serverInteractionGeometry.Reconcile(ServerWorld,WorldChangeKind.Doors);
-            var room=serverInteractionGeometry.Get(level);
+            var room=serverInteractionGeometry.InteractionRoom(ServerWorld,ServerPlayers,level);
             Remains.Gameplay.PlatformSimulation.RestoreSupport(ServerWorld,room,level,LevelTime.ReadServer(level));
             return room;
         }
         public override void OnStopServer()
         {
+            reservations.Clear();
             serverInteractionGeometry?.Dispose();serverInteractionGeometry=null;
             FlushSaveWrites();
             if(npcHits!=null) {Destroy(npcHits);npcHits=null;}
@@ -1713,11 +2094,12 @@ namespace Remains.Networking
             CancelInvoke(nameof(CheckpointWorld));CancelInvoke(nameof(ExpireEntryPreparation));EntryPreparation.ResetServer();
             if (ServerWorld != null) Saves.SaveRecovery(CaptureServerSnapshot());
             LevelTime.ResetServer();
-            Mechanisms.ResetServer();DoorDamage.ResetServer();Lamps.ResetServer();
+            Mechanisms.ResetServer();ContainerStrikes.Reset();DoorDamage.ResetServer();Lamps.ResetServer();
             QueueStopNotification();
         }
         public override void OnStopClient()
         {
+            Sats.Reset();
             ResetHostWorldBuffers();
             recoil?.Clear();
             selfHealing.Reset();
@@ -1725,6 +2107,7 @@ namespace Remains.Networking
             Admission.EndClient();
             EntryPreparation.ResetClient();Travel.ResetClient();Lobby.ResetClient();worldReplication.Forget();tickReceiver.Forget();predictions.Clear();
             Projectiles.ResetClient();
+            pendingWeaponShots.Clear();
             SaveLocalCharacter();
             FlushSaveWrites();joinSelection=null;
             World=null;LocalActorId=null;LocalOwner=null;

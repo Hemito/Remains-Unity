@@ -54,15 +54,31 @@ namespace Remains.Domain
         // UnitPlayer.drad2: a radioactive touch's dose fades by 0.1 a frame — 3 a second.
         public const float LingeringFadePerSecond=.1f*30;
         public const float MaximumHealth=100;
+        // Original default difficulty (2): begHP=100 and lvlHP=20.
+        private const float HealthPerLevel=20;
         // UnitPlayer.resurect: rad is cut to maxhp − 40, so a revived player has at least 40 health of room.
         public const float RevivedLimit=MaximumHealth-40;
+        public static float FullHealth(ActorState actor)
+        {
+            if(actor is not {player:true,progression:not null}) return MaximumHealth;
+            var catalog=Remains.Content.ProgressionCatalog.Original;
+            float fullHealth=MaximumHealth+HealthPerLevel*(actor.progression.Level-1)+
+                catalog.MedicineHealthBonus(actor.progression)+catalog.LifeHealthBonus(actor.progression)+CarriedItems.Bonus(actor.progression,"maxhp");
+            return fullHealth*catalog.TorsoTraumaHealthScale(actor.progression)*Stimulants.Scale(actor.progression,"maxhp");
+        }
+        private static float RevivalRadiationLimit(ActorState actor)=>FullHealth(actor)-40;
         // Obj.radrad default: 250 px.
         public const float SourceRadius=250/50f;
 
         // Health a player may have: maxhp − rad (no lower than 0).
-        public static float HealthLimit(ActorState actor)=>actor.player?Mathf.Max(0,MaximumHealth-actor.radiation):MaximumHealth;
+        public static float HealthLimit(ActorState actor)=>HealthLimit(actor,out _);
+        public static float HealthLimit(ActorState actor,out float fullHealth)
+        {
+            fullHealth=FullHealth(actor);
+            return actor is {player:true}?Mathf.Max(0,fullHealth-actor.radiation):fullHealth;
+        }
         // Health a revived player may have: its radiation is cut to RevivedLimit first.
-        public static float RevivedHealthLimit(ActorState actor)=>MaximumHealth-Mathf.Min(actor.radiation,RevivedLimit);
+        public static float RevivedHealthLimit(ActorState actor)=>FullHealth(actor)-Mathf.Min(actor.radiation,RevivalRadiationLimit(actor));
 
         // Obj.ggModum: the dose per frame of a source of `strength` (Obj.radioactiv) at `distance` metres.
         public static float Dose(float strength,float distance,float radius=SourceRadius)
@@ -80,7 +96,17 @@ namespace Remains.Domain
                 throw new ArgumentOutOfRangeException(nameof(dosePerFrame),$"Некорректная доза радиации: actor={actor?.id}, доза {dosePerFrame}, время {seconds}.");
             if(actor==null || !actor.player || actor.down || dosePerFrame==0 || seconds==0) return false;
             float before=actor.radiation;
-            actor.radiation=Mathf.Min(MaximumHealth,actor.radiation+dosePerFrame*seconds);
+            float limit=FullHealth(actor);
+            float dose=dosePerFrame*seconds;
+            if(EquippedArmorProtection.Profile(actor) is { } armor)
+                dose*=1f-armor.RadiationResistance;
+            if(actor.progression!=null)
+            {
+                var catalog=Remains.Content.ProgressionCatalog.Original;
+                limit*=catalog.RadiationDoseLimitFraction(actor.progression);
+                dose*=catalog.RadiationDoseMultiplier(actor.progression);
+            }
+            actor.radiation=Mathf.Min(limit,before+dose);
             return actor.radiation!=before;
         }
 
@@ -88,14 +114,16 @@ namespace Remains.Domain
         public static void Cure(ActorState actor,float amount)
         {
             if(!float.IsFinite(amount)) throw new ArgumentOutOfRangeException(nameof(amount),$"Некорректное лечение радиации: actor={actor?.id}, {amount}.");
-            actor.radiation=Mathf.Clamp(actor.radiation-amount,0,MaximumHealth);
+            actor.radiation=Mathf.Clamp(actor.radiation-amount,0,FullHealth(actor));
         }
 
         // After a revival (down → up): rad is cut to RevivedLimit. Returns whether it changed.
         public static bool LimitAfterRevival(ActorState actor)
         {
-            if(actor==null || !actor.player || actor.down || actor.radiation<=RevivedLimit) return false;
-            actor.radiation=RevivedLimit;return true;
+            if(actor==null || !actor.player || actor.down) return false;
+            float limit=RevivalRadiationLimit(actor);
+            if(actor.radiation<=limit) return false;
+            actor.radiation=limit;return true;
         }
     }
 }

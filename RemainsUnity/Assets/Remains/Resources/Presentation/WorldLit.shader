@@ -3,6 +3,8 @@ Shader "Remains/WorldLit"
     Properties
     {
         [PerRendererData] _MainTex ("Texture", 2D) = "white" {}
+        [HideInInspector] _UpdatedTex ("Обновлённое оформление", 2D) = "white" {}
+        [HideInInspector] _UpdatedUV ("Область оформления", Vector) = (1,1,0,0)
         _Color ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _RendererColor ("Renderer", Color) = (1,1,1,1)
         [HideInInspector] _Flip ("Flip", Vector) = (1,1,1,1)
@@ -21,6 +23,16 @@ Shader "Remains/WorldLit"
             CGPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_local _ REMAINS_UPDATED
+            #ifdef REMAINS_UPDATED
+            sampler2D _UpdatedTex;
+            float4 _UpdatedUV;
+            #endif
+            #pragma multi_compile_local _ REMAINS_PUPIL
+            #ifdef REMAINS_PUPIL
+            sampler2D _EyeMask;
+            float4 _EyeU, _EyeV;
+            #endif
             #pragma multi_compile_instancing
             #include "UnitySprites.cginc"
             #include "WorldLighting.cginc"
@@ -63,7 +75,18 @@ Shader "Remains/WorldLit"
             }
             fixed4 Frag(lit_v2f input) : SV_Target
             {
+                #ifdef REMAINS_PUPIL
+                float3 localUV=float3(input.uv,1);
+                float2 pupilUV=float2(dot(_EyeU.xyz,localUV),dot(_EyeV.xyz,localUV));
+                fixed4 color=SampleSpriteTexture(saturate(pupilUV))*input.color;
+                color.a*=tex2D(_EyeMask,input.uv).a*all(abs(pupilUV-.5)<=.5);
+                #else
+                #ifdef REMAINS_UPDATED
+                fixed4 color=tex2D(_UpdatedTex,input.uv*_UpdatedUV.xy+_UpdatedUV.zw)*input.color;
+                #else
                 fixed4 color=SampleSpriteTexture(input.uv)*input.color;
+                #endif
+                #endif
                 color.a*=lerp(1,tex2D(_ArtworkVisibility,input.maskUV).r,_ArtworkVisibilityEnabled);
                 color.rgb*=RemainsWorldLight(input.lightUV,input.radianceUV,_BackgroundLighting,_Emission)*color.a;
                 return color;

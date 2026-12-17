@@ -15,18 +15,31 @@ namespace Remains.Content
     {
         public float sensitivity;    // half-width of the sensing zone; it reaches sensitivity above and 0.4 × below the mine
         public float delaySeconds;   // trigger → explosion
+        [Min(0.01f)] public float health=100;
         public float visibility;     // a player notices an unnoticed mine within this distance (interim, no perception skill)
         public float width,height;   // drawn and interaction size
         public float mass;           // lying, for telekinesis (original massafix/50; preliminary kilograms)
         public string artwork;       // exported vector resource: frame 1 disarmed, 2 armed, 3+ triggered
         public string beepSound,defuseSound,placeSound;   // exported sound resources
-        public bool Configured=>sensitivity>0;
+        public bool remote;
+        public bool Configured=>sensitivity>0 || remote;
     }
     [Serializable] public sealed class WeaponDefinition
     {
         public string id;
         [InspectorName("Тип урона (стабильный ID)")] public string damageType;
+        public bool dropOnly;
+        public float preparationSeconds,igniteChance,freezeSeconds,flightGravity,flightAcceleration;
+        public bool continuousPreparation;
+        public int acidPulses;
+        public string impactBlast;
         public float damage,speedDamage,maxSpeedDamage,range,cooldown,manaCost;
+        [Min(0),InspectorName("Расход магической силы за применение с рога")] public float manaHealthCost;
+        [Newtonsoft.Json.JsonIgnore] public bool CastFromHorn=>manaHealthCost>0;
+        // Legacy weapon definitions with no separate structural value use their base damage.
+        [Newtonsoft.Json.JsonIgnore]
+        public float MeleeStructureDamage=>wallBlockDamage>0?wallBlockDamage:damage;
+        [Min(0),InspectorName("Урон по разрушаемым блокам")] public float wallBlockDamage;
         public string ammo;
         public int magazineSize,ammoPerShot;
         public float reloadSeconds,projectileSpeed,projectileSpeedVariation,projectileLifetime;
@@ -109,6 +122,8 @@ namespace Remains.Content
     public static class WeaponCatalog
     {
         private static Dictionary<string,WeaponDefinition> definitions=new();
+        private static HashSet<string> ammunition=new(StringComparer.Ordinal);
+        public static bool UsesAmmo(string id)=>ammunition.Contains(id);
         private static ContentManifest manifest;
         public static Remains.Domain.GameplayRuleSet Rules {get;private set;}
         public static ContentManifest ManifestCopy()=>manifest?.Copy() ?? throw new InvalidOperationException("Каталог контента ещё не загружен.");
@@ -130,6 +145,7 @@ namespace Remains.Content
         public static void Load()
         {
             WeaponRigs.Load();
+            _=CarriedItemCatalog.Original;
             ActorTypes.Load();PropCatalog.Load();HazardCatalog.Load();SpikeCatalog.Load();
             var asset=GameAssets.Load<WeaponAssetCatalog>("Content/WeaponCatalog");
             if(asset==null) throw new InvalidOperationException("Не найден каталог оружия Content/WeaponCatalog.");
@@ -164,7 +180,7 @@ namespace Remains.Content
             inputs.Add("Rules/prop-impacts","multi-victim-v3|level-clock|live-impulse-epoch|canonical-admission-v2|axis-swept-step-path|transient-source-history");
             inputs.Add("Rules/player-edge-assist","v1|descending|0.2m|max-step-height|jump-gesture-until-support");
             inputs.Add("Rules/factory-enemy-scaling","floor-v3|unit:hp=.11,damage=.07,protection=.05|turret:hp=.20,damage=.12,protection=.10|mine:after10=.10|saved-baseline-v1");
-            foreach(string path in new[]{"Content/anatomy","Content/movement","Content/telekinesis","Content/active-reload","Content/standing-edge-poses",SlopePoseCatalog.Resource,"Original/Training/artwork","Original/Pony/pony","Original/Pony/motion-frames"})
+            foreach(string path in new[]{"Content/anatomy","Content/movement","Content/telekinesis","Content/active-reload",ProgressionCatalog.Resource,"Content/standing-edge-poses",SlopePoseCatalog.Resource,"Original/Training/artwork","Original/Pony/pony","Original/Pony/motion-frames"})
             {
                 var data=GameAssets.Load<TextAsset>(path);
                 if(data==null) throw new InvalidOperationException($"Нет данных игрового манифеста: {path}.");
@@ -194,6 +210,7 @@ namespace Remains.Content
                 inputs.Add(key,JsonUtility.ToJson(AtlasAnimationData.Get(key)));
             var complete=GameplayContentManifest.Compose(loaded.manifest,inputs);
             definitions=loaded.definitions;
+            ammunition=Remains.Domain.WeaponAmmunition.CatalogIds(definitions.Values);
             HazardCatalog.ValidateWeapons();
             manifest=complete;Rules=rules;
             ModFingerprint=complete.fingerprint;ModDescription=loaded.description+"\nГеометрия, анатомия и позы: "+inputs.Count+" набора данных";

@@ -135,6 +135,13 @@ namespace Remains.Editor
                     Require(Remains.Serialization.StateJson.ToJson(prop)==before,"Звук изменил заводской объект: "+definition);
                     world.props.Clear();
                 }
+                int beforeHurt=audio.ActorPlayed;
+                var hurt=typeof(MeleeImpactAudio).GetMethod("PlayerHurt",Private);
+                foreach(var strike in new[]{new AttackEvent {weapon="punch"},new AttackEvent {naturalAttackType="rat"},
+                    new AttackEvent {weapon="crowbar"},new AttackEvent {weapon="pistol"}})
+                    hurt.Invoke(audio,new object[]{strike,observer});
+                Require(audio.ActorPlayed==beforeHurt+2 && root.GetComponentsInChildren<AudioSource>().Last().clip==
+                    GameAssets.Load<AudioClip>("Original/Audio/hit-flesh"),"Звук удара по игроку пропущен или дублирует озвученное попадание.");
                 Debug.Log("Контакты ближнего оружия: PASS — актёры, стены, край оружия, дерево/металл объектов и контейнеров, уровни, дедупликация и сохранность мира.");
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
@@ -156,7 +163,9 @@ namespace Remains.Editor
                 var audio=root.AddComponent<MeleeImpactAudio>();audio.Initialize(combat,playback);
                 var receive=typeof(CombatController).GetMethod("ReceiveAttack",Private);int expected=0;
                 foreach(string weapon in new[]{"crowbar","spear"})
-                foreach(var assignment in ImpactAudioCoverageChecks.AddedSurfaces)
+                foreach(var assignment in ImpactAudioCoverageChecks.AddedSurfaces.Concat(new (string key,string clip,float gain,int count)[]{
+                    ("remains:solid:C","hit-concrete",.5f,1),("remains:solid:A","hit-metal",.4f,1),
+                    ("remains:solid:F","hit-wood",.5f,1),("texture:tWood","hit-wood",.5f,1)}))
                 {
                     geometry.Get("hub").platforms=new[]{new RoomSurface {x=1,y=0,width=.2f,height=2,texture=assignment.key}};
                     var attack=new AttackEvent {id="assignment-"+weapon+assignment.key,attacker=observer.id,sourceOwner="remote",

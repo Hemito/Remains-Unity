@@ -49,7 +49,7 @@ namespace Remains.Content
             var source=new ItemTextCatalog(json,warning);
             foreach(var entry in source.entries.Values)if(!Contains(entry.id))Register(entry);
         }
-        public bool Contains(string id)=>id!=null && entries.ContainsKey(id);
+        public bool Contains(string id)=>id!=null && entries.ContainsKey(Remains.Domain.ModelParts.IsPart(id)?Remains.Domain.ModelParts.Model(id):id);
         // Code mods register after Load; replacement is explicit and validated before mutation.
         public void Register(ItemTextDefinition entry,bool replace=false)
         {
@@ -60,15 +60,36 @@ namespace Remains.Content
             entries[entry.id]=new ItemTextDefinition {id=entry.id,name=entry.name,description=entry.description};
             if(localized)explicitOverrides.Add(entry.id);
         }
+        private string TextId(string id)
+        {
+            if(!localized || Contains(id))return id;
+            if(Remains.Domain.AmmoVariants.Find(id) is {} variant)return variant.id;
+            if(PaintPalette.Find(id) is {} paint)return paint.Id;
+            if(Remains.Domain.ReturnRune.IsRune(id))return "item:retr";
+            if(id is "rep" or "pin" || Remains.Domain.CraftingStation.PortableKind(id)!=null)return "item:"+id;
+            if(CraftingCatalog.ModuleKey(id) is {} module)return module;
+            if(Remains.Domain.LockTools.Kind(id)!=0 && !id.StartsWith("item:",StringComparison.Ordinal))return "item:"+id;
+            return InventoryNotes.Key(id)??Restorative.Find(id)?.key??CarriedItemCatalog.Original.Find(id)?.id??StimulantCatalog.Canonical(id);
+        }
         public string Name(string id,string context)
         {
+            id=TextId(id);
+            if(Remains.Domain.ModelParts.IsPart(id))
+                return (localized?GameLocalization.UiText("workbench.parts","Детали",context):"Детали")+" · "+Name(Remains.Domain.ModelParts.Model(id),context);
             if(id!=null && entries.TryGetValue(id,out var entry)) return !localized?entry.name:explicitOverrides.Contains(id)?GameLocalization.TranslateRussian(entry.name,context):GameLocalization.ItemName(id,entry.name,context);
             if(ExportedContentCatalog.Load().TryItem(id,out var source)&&!string.IsNullOrWhiteSpace(source.displayName))return source.displayName;
             Warn(id,context,"название");return "["+(id??"<null>")+"]";
         }
-        public string Description(string id,string context)
+        public string Description(string id,string context,Remains.Domain.CharacterProgression progress=null)
         {
-            if(id!=null && entries.TryGetValue(id,out var entry)) return localized?GameLocalization.ItemDescription(id,entry.description,context):entry.description;
+            id=TextId(id);
+            if(Remains.Domain.ModelParts.IsPart(id)) return Name(id,context)+" · × "+Remains.Domain.ModelParts.Price;
+            if(id!=null && entries.TryGetValue(id,out var entry))
+            {
+                if(!localized)return entry.description;
+                if(explicitOverrides.Contains(id))return GameLocalization.TranslateRussian(entry.description,context);
+                return ItemUseDetails.Describe(this,id,entry.description,context,progress);
+            }
             if(ExportedContentCatalog.Load().TryItem(id,out var source))
                 return (string.IsNullOrWhiteSpace(source.description)?"":source.description+"\n")+
                     "Подключено как обычный предмет. Специальное действие пока не реализовано.";

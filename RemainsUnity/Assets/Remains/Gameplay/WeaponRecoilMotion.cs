@@ -15,6 +15,7 @@ namespace Remains.Gameplay
             public string id,context;
             public double age;
             public int side;
+            public float recoilMultiplier,displacementMultiplier;
         }
         private sealed class Binding
         {
@@ -101,7 +102,9 @@ namespace Remains.Gameplay
             foreach(var impulse in binding.impulses) impulse.age+=dt;
             Compose(binding,actor,pauseRevision);
             for(int i=binding.impulses.Count-1;i>=0;i--)
-                if(binding.impulses[i].age>=binding.profile.DurationSeconds) binding.impulses.RemoveAt(i);
+                if(binding.impulses[i].age>=binding.profile.DurationSeconds*
+                    Math.Max(binding.impulses[i].recoilMultiplier,binding.impulses[i].displacementMultiplier))
+                    binding.impulses.RemoveAt(i);
         }
         public bool CommitShot(WorldState world,string localOwner,ActorState actor,AttackEvent shot,long pauseRevision)
         {
@@ -138,7 +141,12 @@ namespace Remains.Gameplay
                 bindings[current.id]=binding;
             }
             acceptedIds.Add(shot.id);binding.actor=current;
-            binding.impulses.Add(new Impulse {id=shot.id,context=context,side=pose.mirrored?-1:1});
+            float recoilMultiplier=current is {player:true,progression:not null}
+                ?ProgressionCatalog.Original.RecoilMultiplier(current.progression):1f;
+            float displacementMultiplier=recoilMultiplier==1f?1f:
+                ProgressionCatalog.Original.RecoilDisplacementMultiplier(definition.id,recoilMultiplier);
+            binding.impulses.Add(new Impulse {id=shot.id,context=context,side=pose.mirrored?-1:1,
+                recoilMultiplier=recoilMultiplier,displacementMultiplier=displacementMultiplier});
             Compose(binding,current,pauseRevision);return true;
         }
         public bool Reject(string shotId,WorldState world,string localOwner,long pauseRevision)
@@ -183,8 +191,12 @@ namespace Remains.Gameplay
             double horizontal=0,angle=0;
             foreach(var impulse in binding.impulses)
             {
-                var sample=WeaponRecoilSampling.ValidateSample(rule,binding.profile,impulse.age,impulse.context);
-                horizontal-=impulse.side*(double)sample.horizontal;angle+=impulse.side*(double)sample.angle;
+                var sample=WeaponRecoilSampling.ValidateSample(rule,binding.profile,impulse.age/impulse.recoilMultiplier,impulse.context);
+                angle+=impulse.side*(double)impulse.recoilMultiplier*sample.angle;
+                if(impulse.displacementMultiplier<=0f) continue;
+                var displacement=impulse.displacementMultiplier==impulse.recoilMultiplier?sample:
+                    WeaponRecoilSampling.ValidateSample(rule,binding.profile,impulse.age/impulse.displacementMultiplier,impulse.context);
+                horizontal-=impulse.side*(double)impulse.displacementMultiplier*displacement.horizontal;
             }
             var pose=actor.weaponRecoil??=WeaponRecoilPose.Neutral(pauseRevision);
             pose.offsetX=(float)Math.Clamp(horizontal,-binding.profile.maxHorizontal,binding.profile.maxHorizontal);

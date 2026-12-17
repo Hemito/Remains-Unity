@@ -31,23 +31,65 @@ namespace Remains.Domain
             return Math.Abs((long)index) <= MaxIndex && Level(index) == level;
         }
         public static bool IsFactoryLevel(string level) => TryIndex(level, out _);
+        public const string Sewer="sewer",Stable="stable";
+        public static (int width,int depth) Dimensions(string land)=>land switch
+        {
+            "plant"=>(4,21),Sewer=>(8,3),Stable=>(4,12),
+            _=>throw new InvalidDataException("Нет размеров для земли "+land)
+        };
+        public static bool IsRegion(string level)=>level is Sewer or Stable;
+        public static bool IsMainLevel(string level)=>IsRegion(level) || IsFactoryLevel(level);
+        public static string Land(string level)
+        {
+            string parent=ParentLevel(level);
+            if(IsRegion(parent))return parent;
+            if(IsFactoryLevel(parent))return "plant";
+            throw new InvalidDataException("Нет каталога для уровня "+level);
+        }
+        private static string SavedLevel(FactoryLayout selection)
+        {
+            if(selection.Land=="plant")return Level(selection.Index);
+            if(IsRegion(selection.Land) && selection.Index==0)return selection.Land;
+            throw new InvalidDataException($"Неизвестная земля или индекс: {selection.Land}/{selection.Index}.");
+        }
+        // Interiors derive from the saved parent. They are never selectable factory numbers.
+        public static string ParentLevel(string level)
+        {
+            int split=level?.IndexOf(":back:",StringComparison.Ordinal)??-1;
+            if(split<0)split=level?.IndexOf(":trial:",StringComparison.Ordinal)??-1;
+            if(split<0)split=level?.IndexOf(":exit:",StringComparison.Ordinal)??-1;
+            if(split<0)return level;
+            string parent=level.Substring(0,split);
+            return IsMainLevel(parent)?parent:level;
+        }
+        public static string NextRegion(string parent)=>parent switch
+        {
+            "factory:0"=>Sewer,Sewer=>Stable,Stable=>"hub",_=>null
+        };
+        public static string ExitRoom(string parent,FactoryLayout layout,FactoryCell cell)
+        {
+            if(NextRegion(parent)==null || cell.Role!=FactoryCellRole.Exit ||
+                (parent==Sewer?cell.X!=layout.Width-1:cell.Y!=layout.Depth-1))return null;
+            return FormattableString.Invariant($"{parent}:exit:{cell.X},{cell.Y}");
+        }
+        public static bool IsExitRoom(string level)=>level!=null && level.StartsWith(ParentLevel(level)+":exit:",StringComparison.Ordinal);
         public static ulong Seed(WorldState world) => unchecked((ulong)(long)world.seed);
 
         public static bool RequiresCreation(WorldState world,string level)
         {
-            if(!TryIndex(level,out int index) || Find(world,level)!=null) return false;
+            if(!IsMainLevel(level) || Find(world,level)!=null) return false;
             WorldRooms.Definition(world,"hub"); // validate saved room bindings before deciding
             // Schema-1 factory:0 implicitly names the prototype. An explicit authored
             // binding also names an existing location, even without a generated layout.
             // NewGameWorld creates its generated factory:0 explicitly, before travel.
-            return index!=0 && !world.rooms.Exists(room=>room.level==level);
+            return level!=Level(0) && !world.rooms.Exists(room=>room.level==level);
         }
 
         // Explicit creation only. Loading an old world must never call this as a missing-data fallback.
         public static WorldFactory Add(WorldState world, FactoryLayout selection, string definition, string contentFingerprint, string profile = null)
         {
             if (world == null || selection == null) throw new ArgumentNullException(world == null ? nameof(world) : nameof(selection));
-            string level = Level(selection.Index);
+            string level = SavedLevel(selection);
             if (Find(world, level) != null) throw new InvalidOperationException($"Мир {world.worldId}: завод {level} уже имеет сохранённую раскладку.");
             // The room binding and its stored factory must describe the same level. Never replace
             // a legacy authored factory as an implicit migration.
@@ -97,7 +139,7 @@ namespace Remains.Domain
                 record.contentFingerprint = contentFingerprint;
             }
             var selection = FactoryLayoutReader.Read(record.layout, $"Мир {world.worldId}, завод {record.level}");
-            if (record.level != Level(selection.Index) || selection.Seed != Seed(world) ||
+            if (record.level != SavedLevel(selection) || selection.Seed != Seed(world) ||
                 selection.GeneratorVersion < FactoryLayoutGenerator.OldestStoredVersion || selection.GeneratorVersion > FactoryLayoutGenerator.GeneratorVersion)
                 throw new InvalidDataException($"Мир {world.worldId}, завод {record.level}: номер, seed или версия генератора раскладки не совпадает (index={selection.Index}, seed={selection.Seed}, generator={selection.GeneratorVersion}).");
             return selection;

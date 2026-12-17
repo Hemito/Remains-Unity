@@ -6,8 +6,7 @@ using System.Xml.Linq;
 namespace Remains.Content
 {
     // The radiation an item takes away when taken: AllData item hrad (Invent: heal(hrad × healMult, 2)); 0 — none.
-    // Only cures are offered (antiradin 200, milk 50): an item whose hrad adds radiation (Rad-Cola −33) has other effects
-    // (hmana) not carried over yet, so it is not offered for its radiation alone.
+    // Rad-Cola has a negative cure. Its radiation is applied with the mana dose by ProgressionItemUse.
     public static class ItemRadiationCures
     {
         private static readonly Dictionary<string,float> cache=new(StringComparer.Ordinal);

@@ -11,6 +11,14 @@ namespace Remains.Domain
         public static void Prepare(RoomLayout room)=>room.surfaceIndex=new RoomSurfaceIndex(room.platforms);
         internal static void PrepareAppended(RoomLayout room,RoomSurfaceIndex immutablePrefix)
             =>room.surfaceIndex=new RoomSurfaceIndex(room.platforms,immutablePrefix);
+        public static void CollectStatic(RoomLayout room,Rect bounds,List<int> indices)
+        {
+            indices.Clear();
+            if(room.surfaceIndex==null || !ReferenceEquals(room.surfaceIndex.Source,room.platforms))
+                throw new System.InvalidOperationException("Обзор до публикации геометрии уровня "+room.id);
+            room.surfaceIndex.Collect(bounds,indices);
+            indices.Sort();
+        }
         public static SurfaceSet All(RoomLayout room,RoomSurface excluded=null)=>new(room,excluded,default,false);
         public static SurfaceSet Near(RoomLayout room,Rect bounds,RoomSurface excluded=null)=>Near(room,bounds,excluded,true);
         public static SurfaceSet NearStatic(RoomLayout room,Rect bounds)=>Near(room,bounds,null,false);
@@ -63,6 +71,7 @@ namespace Remains.Domain
             private readonly Rect bounds;
             private readonly bool near;
             private readonly RoomSurfaceIndex spatial;
+            private readonly BodyTopIndex tops;
             private readonly int left,right,bottom,top;
             private readonly bool bodies,includeDynamic;
             private int index,dynamicIndex,bodyIndex;
@@ -81,6 +90,8 @@ namespace Remains.Domain
                 // geometry is never rebuilt by a simulation query.
                 spatial=this.near &&
                     (long)(right-left+1)*(top-bottom+1)<=64 ? room.surfaceIndex:null;
+                tops=bodies && spatial!=null && room.bodySurfaces?.Count>16 &&
+                    ReferenceEquals(room.bodyTopIndex?.Surfaces,room.bodySurfaces)?room.bodyTopIndex:null;
                 index=-1;dynamicIndex=-1;authoredDone=false;Current=null;
             }
             public bool MoveNext()
@@ -97,7 +108,7 @@ namespace Remains.Domain
                     Current=room.dynamicSurfaces.Pose(dynamicIndex).Current;
                     if(Accept()) return true;
                 }
-                if(bodies) while(++bodyIndex<(room.bodySurfaces?.Count??0))
+                if(bodies) while((bodyIndex=tops==null?bodyIndex+1:tops.Next(bodyIndex,left,right,bottom,top))<(room.bodySurfaces?.Count??0))
                 {
                     Current=room.bodySurfaces[bodyIndex];
                     if(Accept()) return true;

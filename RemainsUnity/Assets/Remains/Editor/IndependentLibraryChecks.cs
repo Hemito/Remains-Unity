@@ -2,8 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using Remains.Content;
 using Remains.Domain;
 using Remains.Persistence;
+using Remains.Networking;
 using Remains.Serialization;
 using UnityEngine;
 
@@ -11,6 +13,13 @@ namespace Remains.Editor
 {
     public static class IndependentLibraryChecks
     {
+        public static void RunStandalone()
+        {
+            Anatomy.Load();
+            WeaponCatalog.Load();
+            ActorTypes.Load();
+            Run();
+        }
         public static void Run()=>RunAt(Path.GetFullPath(Path.Combine(Application.dataPath,"../../.reference/tests/independent-libraries",Guid.NewGuid().ToString("N"))));
         public static void RunAt(string root)
         {
@@ -66,11 +75,99 @@ namespace Remains.Editor
             var checkpoint=libraries.ForCharacter("Альфа");new WorldLibrary(checkpoint).PrepareNewGame();
             Require(checkpoint.ReadCharacterSource()==alphaSource,"Новый мир сбросил личный профиль");
             CheckEntry();
+            CheckLongJournal();
+            CheckDroppedLight(Path.Combine(root,"drops"));
+            CheckPortableProgression();
             Debug.Log("Независимые библиотеки: PASS — общий выбор/загрузка/список после смены профиля и перезапуска, отдельные вещи/время, точный перенос всех профилей с данными модов и подписями, резервирование ошибок, удаление без повторного импорта, вход из хаба и сохранённое тело.");
         }
         private static ActorState Profile(string name,float health,string item,int count)=>new()
         {id="player:"+name,character=name,player=true,level="hub",health=health,loadoutVersion=1,weaponInventoryVersion=1,
             inventory={new ItemStack {id=item,definition="heal",count=count}}};
+        private static void CheckDroppedLight(string root)
+        {
+            var entry=typeof(CoopSession).GetMethod("PrepareEntryActor",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)
+                ??throw new MissingMethodException(nameof(CoopSession),"PrepareEntryActor");
+            ActorState Enter(WorldState world,string name,ActorState profile)
+            {
+                var message=new JoinMessage {character=name,characterUtf8=JoinCharacter.Encode(profile==null?null:StateJson.ToJson(profile))};
+                return (ActorState)entry.Invoke(null,new object[]{world,message,null});
+            }
+            bool Lamp(ItemStack item)=>item.definition==LightTestItems.Flashlight;
+            var library=new SaveLibraries(root,"Альфа");
+            var first=library.ForCharacter("Альфа");
+            var world=new WorldState();
+            var actor=Enter(world,"Альфа",null);
+            actor.connected=true;
+            var lamp=actor.inventory.Single(Lamp);
+            Require(DroppedItemTransfer.Prepare(world,actor,"lost",lamp.id,1,actor.Position+new Vector2(.3f,.7f),
+                Vector2.zero,new NearbyDepositRule(),out var reason) && new SharedDeposits(world).Commit("lost"),
+                "Не удалось оставить фонарик в хабе. "+reason);
+            actor.connected=false;
+            first.SaveCharacter(actor);
+            var original=first.SaveWorld(world);
+            var dropId=world.containers.Single(c=>c.id=="drop:lost").items.Single(Lamp).id;
+            new WorldLibrary(first).PrepareNewGame();
+            var next=new WorldState();
+            var returned=Enter(next,"Альфа",first.LoadCharacter());
+            Require(!returned.inventory.Any(Lamp) && ItemShortcuts.Get(returned,"5")==null && InventoryStacks.Find(returned,lamp.id)==null &&
+                !next.containers.Any(c=>c.items.Any(Lamp)),"В новом мире восстановился потерянный фонарик в вещах или в быстрой ячейке.");
+            var other=library.ForCharacter("Бета");
+            var fresh=Enter(next,"Бета",null);
+            var starter=fresh.inventory.Single(Lamp);
+            Require(starter.id!=lamp.id && starter.id!=dropId && fresh.weaponShortcuts.Single(s=>s.slot=="5").item==starter.id,
+                "Новый персонаж получил чужой фонарик.");
+            other.SaveCharacter(fresh);
+            other.SaveWorld(next);
+            var restarted=new SaveLibraries(root,"Бета");
+            var second=restarted.ForCharacter("Бета");
+            var loaded=second.LoadWorld(false);
+            Require(loaded.worldId==next.worldId && !loaded.containers.Any(c=>c.items.Any(Lamp)) &&
+                Enter(loaded,"Бета",second.LoadCharacter()).inventory.Single(Lamp).id==starter.id,
+                "Изменился фонарик второго персонажа при загрузке.");
+            var back=restarted.ForCharacter("Альфа");
+            back.SelectContinuation(original);
+            var restored=back.LoadWorld(false);
+            Require(restored.worldId==world.worldId && restored.containers.Single(c=>c.id=="drop:lost").items.Single(Lamp).id==dropId &&
+                !Enter(restored,"Альфа",back.LoadCharacter()).inventory.Any(Lamp) && ItemShortcuts.Get(restored.Find(actor.id),"5")==null,"При возврате пропал или продублировался фонарик.");
+            Debug.Log("Фонарик PASS: два мира, два профиля, повторный вход, отдельный стартовый предмет и сохранённый бросок.");
+        }
+
+        public static void CheckLongJournal()
+        {
+            const int count=4096;
+            var world=new WorldState {worldId="journal"};
+            var saved=Profile("Альфа",40,"stack",9);
+            var profile=Profile("Альфа",80,"stack",12);
+            InventoryUse Use(string id)=>new() {id=id,debits={new ItemDebit {item="stack",count=1}}};
+            for(int i=0;i<count;i++)
+            {
+                saved.inventoryUses.Add(Use("done:"+i));
+                profile.inventoryUses.Add(Use("done:"+(count-i-1)));
+                world.completedTransactions.Add("other:"+i);
+                world.completedTransactions.Add("done:"+i);
+            }
+            saved.inventoryUses.Add(Use("personal"));
+            saved.inventoryUses.Add(Use("pending"));
+            saved.inventoryUses.Add(Use("late"));
+            world.completedTransactions.Add("late");
+            world.pendingDeposits.Add(new PendingDeposit {source=saved.id,transaction="pending"});
+            world.pendingDeposits.Add(new PendingDeposit {source="another",transaction="personal"});
+            var entered=PlayerWorldEntry.Reconcile(world,saved,profile,out _);
+            Require(entered.inventory.Single().count==10 && entered.inventoryUses.Count==count+2 &&
+                entered.inventoryUses[count].id=="pending" && entered.inventoryUses[count+1].id=="late" &&
+                profile.inventory.Single().count==12 && saved.inventory.Single().count==9,"Повтор или пропуск расхода при входе.");
+            void Reject(string id)
+            {
+                try { PlayerWorldEntry.Reconcile(world,saved,profile,out _); }
+                catch(InvalidOperationException e) when(e.Message.Contains("transaction="+id+".")) { return; }
+                throw new InvalidOperationException("Вход не отклонён для операции "+id);
+            }
+            profile.inventoryUses[0].debits[0].extensions=new System.Collections.Generic.Dictionary<string,JToken> {["mod"]=1};
+            Reject("done:"+(count-1));
+            world.pendingDeposits.Add(new PendingDeposit {source=saved.id,transaction="missing"});
+            Reject("missing");
+            Debug.Log("Журнал входа PASS: 4096 совпадений, 2 новых списания, конфликт мода и пропущенный резерв.");
+        }
         private static void CheckEntry()
         {
             var world=new WorldState();var old=Profile("Альфа",40,"same-item",2);old.x=7;old.y=3;old.generation=9;old.lifecycleSequence=11;
@@ -87,8 +184,34 @@ namespace Remains.Editor
             var again=PlayerWorldEntry.Reconcile(world,old,entered,out _);
             Require(again.inventory.Single().count==6,"Повторный вход повторил расход");
             old.level="factory:0";old.health=12;old.inventory.Single().count=1;
+            old.progression=new CharacterProgression {experience=1000};
+            current.progression=new CharacterProgression {experience=6000,perks={["sparepart"]=1}};
             Require(ReferenceEquals(PlayerWorldEntry.Reconcile(world,old,current,out string notice),old) && notice!=null && old.health==12 && old.inventory.Single().count==1,"Вход переписал последствия оставленного тела");
+            Require(old.progression.experience==6000 && old.progression.perks["sparepart"]==1 &&
+                !ReferenceEquals(old.progression,current.progression),"Прогрессия профиля не перешла в оставленное тело независимой копией.");
         }
         private static void Require(bool condition,string message) {if(!condition) throw new InvalidOperationException(message);}
+
+        public static void CheckPortableProgression()
+        {
+            var profile=Profile("Альфа",90,"profile-item",1);
+            profile.progression=new CharacterProgression {experience=6000,skills={["repair"]=4},perks={["sparepart"]=1}};
+            var firstWorld=new WorldState {worldId="first"};
+            var secondWorld=new WorldState {worldId="second"};
+            var outside=Profile(profile.character,12,"world-item",1);outside.level="factory:0";
+            var hub=Profile(profile.character,30,"old-item",1);
+            var first=PlayerWorldEntry.Reconcile(firstWorld,outside,StateJson.Copy(profile),out _);
+            var second=PlayerWorldEntry.Reconcile(secondWorld,hub,StateJson.Copy(profile),out _);
+            first.progression.skills["repair"]++;
+            Require(second.progression.experience==6000 && second.progression.perks["sparepart"]==1 &&
+                second.progression.skills["repair"]==4 && profile.progression.skills["repair"]==4 &&
+                first.health==12 && first.inventory.Single().id=="world-item",
+                "Вход в другой мир должен переносить независимую прогрессию и сохранять последствия оставленного тела.");
+            var legacy=StateJson.Copy(profile);legacy.progression=null;
+            var resumed=PlayerWorldEntry.Reconcile(secondWorld,second,legacy,out _);
+            Require(resumed.progression?.experience==6000 && resumed.progression.perks["sparepart"]==1,
+                "Старый профиль без прогрессии не должен обнулять сохранённые перки.");
+            Debug.Log("Проверка переносимости прогрессии пройдена: два мира, оставленное тело и старый профиль.");
+        }
     }
 }

@@ -11,14 +11,16 @@ namespace Remains.Editor
             var asset=GameAssets.Load<AtlasSpriteAsset>("Original/Raider/artwork");
             if(asset==null) throw new InvalidOperationException("Нет сохранённого атласа рейдера.");
             var data=asset.CreateDefinition();int count=0;
+            var packed=EmpaluAtlas.Find(data);
+            packed?.Verify(asset);
             foreach(var clip in data.clips)
             {
                 var frames=asset.Frames(clip.pose);count+=frames.Length;
                 for(int i=0;i<frames.Length;i++)
                 {
                     var frame=frames[i];
-                    if(!AssetDatabase.Contains(frame) || frame.rect!=new Rect(i*data.cellWidth,data.height-(clip.row+1)*data.cellHeight,data.cellWidth,data.cellHeight) ||
-                        frame.pixelsPerUnit!=data.pixelsPerUnit)
+                    if(!AssetDatabase.Contains(frame) || packed==null && (frame.rect!=new Rect(i*data.cellWidth,data.height-(clip.row+1)*data.cellHeight,data.cellWidth,data.cellHeight) ||
+                        frame.pixelsPerUnit!=data.pixelsPerUnit))
                         throw new InvalidOperationException("Кадр атласа не сохранён или не соответствует описанию: "+clip.pose+":"+i);
                 }
             }

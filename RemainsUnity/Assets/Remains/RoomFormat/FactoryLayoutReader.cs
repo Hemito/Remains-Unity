@@ -27,6 +27,7 @@ namespace Remains.RoomFormat
                 throw new FormatException($"{source}: неверный seed завода.");
             var result = new FactoryLayout
             {
+                TrialVersion = root.Get("trialVersion") == null ? 0 : Number(root,"trialVersion"),
                 GeneratorVersion = Number(root, "generator"), Land = String(root, "land"), Seed = seed,
                 Index = Number(root, "index"), Width = Number(root, "width"), Depth = Number(root, "depth")
             };
@@ -48,6 +49,7 @@ namespace Remains.RoomFormat
                 cell.Role = role == null ? FactoryCellRole.None : role == "checkpoint" ? FactoryCellRole.Checkpoint :
                     role == "exit" ? FactoryCellRole.Exit : role == "trial" ? FactoryCellRole.Trial :
                     throw new FormatException($"{source}: неизвестная роль клетки {cell.X},{cell.Y}: {role}.");
+                cell.TrialId=value.Get("trialId")?.AsString(source+".trialId");
                 cell.RolePoint=value.Get("rolePoint")?.AsString(source+".rolePoint");
                 if(cell.Role==FactoryCellRole.None && cell.RolePoint!=null || result.GeneratorVersion>=2 &&
                     cell.Role!=FactoryCellRole.None && string.IsNullOrWhiteSpace(cell.RolePoint))

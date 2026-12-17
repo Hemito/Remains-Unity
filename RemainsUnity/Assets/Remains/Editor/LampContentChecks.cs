@@ -28,7 +28,9 @@ namespace Remains.Editor
                 var source=LampContent.Read(world,"factory:0");
                 LampOperations.Install(world,"factory:0",source);
                 CheckPassages(world,catalog,source);
-                var room=RoomAuthoring.Load("factory:0",world).CreateLayout(false);
+                var authoring=RoomAuthoring.Load("factory:0",world);
+                RegionWallChecks.InstallObstacles(world,authoring,"factory:0");
+                var room=authoring.CreateLayout(false);
                 visual=AuthoredRoomVisual.Create("factory:0",room,world);
                 var view=visual.GetComponent<FactoryLevelView>();
                 var pictures=view.LampPlacements;

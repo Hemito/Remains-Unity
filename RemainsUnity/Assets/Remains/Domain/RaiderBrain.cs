@@ -43,7 +43,9 @@ namespace Remains.Domain
         // A sapient raider's character for PonyBrain (not used by the robobrain or a zombie).
         [InspectorName("Характер разумного пони (PonyBrain)")] public PonyProfile pony=new();
         public bool Touches=>!robot;
-        public float RunSpeed=>zombie?zombieRun:walkSpeed*2;
+        [Min(0),InspectorName("Скорость бега робота, м/с")] public float robotRun;
+        [InspectorName("Парение при снижении")] public bool hoverDescent;
+        public float RunSpeed=>zombie?zombieRun:robot && robotRun>0?robotRun:walkSpeed*2;
         public void Validate(string type)
         {
             // A jump of 0 never jumps (robobrain: move jump 0).
@@ -127,6 +129,8 @@ namespace Remains.Domain
     public static class RaiderBrain
     {
         public const float FrameSeconds=1f/30;
+        internal static bool CanStroll(RaiderSettings settings,RoomLayout room,ActorState actor)=>
+            settings.stroll && room.stationaryWhenCalm?.Contains(actor.id)!=true;
         internal const int MaxAlert=30;                       // Unit.maxSpok
         internal const float Px=RaiderLegs.Px;
 
@@ -151,7 +155,7 @@ namespace Remains.Domain
             }
             else
             {
-                if(m.alert==0) m.state=s.stroll?(RaiderState)Range(2):RaiderState.Idle;
+                if(m.alert==0) m.state=CanStroll(s,room,actor)?(RaiderState)Range(2):RaiderState.Idle;
                 if(m.alert>0) m.state=RaiderState.Search;
                 if(m.alert>=MaxAlert)
                 {
@@ -191,7 +195,7 @@ namespace Remains.Domain
 
             // Where the point is (celDX; celDY from the head while standing, y up here).
             float dx=m.point.x-actor.x;
-            RaiderLegs.Locate(m,actor,hull,stay);
+            RaiderLegs.Locate(m,actor,hull,stay || s.hoverDescent);
             intent.dropThrough=m.alert>0 && actor.y+hull.height-m.point.y>80*Px;
             if(!climbing) m.wantedFacing=m.direction;
             if(m.alert==0) m.point=new Vector2(actor.x+hull.width*m.facing*2,actor.y+hull.height);

@@ -17,25 +17,45 @@ namespace Remains.Editor
             try {Run();EditorApplication.Exit(0);}
             catch(Exception error){Debug.LogError("Проверка импортированного контента: "+error);EditorApplication.Exit(1);}
         }
-        public static void Run()
+        public static void CheckDefinitions()
         {
-            var catalog=ExportedContentCatalog.Load();catalog.Validate();
-            var source=JObject.Parse(File.ReadAllText(ContentPackage.Catalog));
+            CheckDefinitions(ExportedContentCatalog.Load(),JObject.Parse(File.ReadAllText(ContentPackage.Catalog)));
+        }
+        private static void CheckDefinitions(ExportedContentCatalog catalog,JObject source)
+        {
+            catalog.Validate();
+            var units=CreatureSources.FactoryUnitIds(source);
             var expected=((JArray)source["definitions"]).OfType<JObject>()
-                .Where(row=>new[]{"item","weapon","weapon1"}.Contains((string)row["category"])).ToArray();
+                .Where(row=>new[]{"item","weapon","weapon1"}.Contains((string)row["category"]) ||
+                    (string)row["category"]=="unit" && units.Contains((string)row["id"])).ToArray();
             Require(catalog.items.Length==expected.Length,"число определений");
             foreach(var row in expected)
             {
                 string key=(string)row["category"]+":"+(string)row["id"];
                 var item=catalog.Require(key);
                 Require(item.rawXml==(string)row["rawXml"],"исходные параметры "+key);
-                Require(item.graphics.Length==((JArray)row["graphics"]).Count,"привязки графики "+key);
+                var graphics=(JArray)row["graphics"];
+                if(item.category=="unit")
+                    graphics=new JArray(graphics.OfType<JObject>().Where(binding=>CreatureSources.Imported(binding,row)));
+                Require(item.graphics.Length==graphics.Count,"привязки графики "+key);
                 Require(item.sounds.Length==((JArray)row["sounds"]).Count,"привязки звуков "+key);
-                CheckBindings(item.graphics,(JArray)row["graphics"],key);
+                CheckBindings(item.graphics,graphics,key);
                 CheckBindings(item.sounds,(JArray)row["sounds"],key);
             }
             Require(JToken.DeepEquals(JArray.Parse(catalog.weaponBundlesJson),source["weapons"]),"грейды, эффекты и параметры оружия");
             Require(JToken.DeepEquals(JArray.Parse(catalog.attachmentsJson),source["weaponAttachments"]),"крепления владельцев");
+            var cans=catalog.Require("unit:trigcans");
+            var frames=catalog.Resource(cans.graphics.Single(g=>g.role=="appearance").resourceId).frames.OrderBy(f=>f.frame).ToArray();
+            Require(frames.Select(f=>f.frame).SequenceEqual(new[]{1,2,3}) &&
+                frames.All(f=>catalog.FrameSprite(f)!=null),"Банки: три состояния");
+            var clip=catalog.Resource(cans.sounds.Single(s=>s.role=="act").resourceId).sounds.Single();
+            Require(clip!=null && clip.samples>0,"Банки: пустой звук");
+            Debug.Log($"Определения PASS: {expected.Length}, банки: {frames.Length} кадра, звук {clip.samples} отсчётов.");
+        }
+        public static void Run()
+        {
+            var catalog=ExportedContentCatalog.Load();
+            CheckDefinitions(catalog,JObject.Parse(File.ReadAllText(ContentPackage.Catalog)));
             // Player consumers share the same imported icon for inventory and world items.
             WeaponCatalog.Load();var artwork=new InventoryArtwork();var texts=ItemTextCatalog.Load();
             File.WriteAllText("../.reference/content-existing-weapons.json",ExportedWeaponAdapter.ExistingAliasReport(catalog,GameAssets.Load<WeaponAssetCatalog>("Content/WeaponCatalog")).ToString());

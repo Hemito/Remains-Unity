@@ -11,8 +11,17 @@ namespace Remains.Content
     {
         private static bool Npcs(NpcLayout layout)=>FactoryCreatureAdapter.Generated(layout);
         // A factory without random traps or mines keeps their v1 layout (FactoryHazardAdapter, FactoryMineAdapter).
-        private static bool Hazards(HazardLayout layout)=>layout?.patch==layout?.level+":"+FactoryHazardAdapter.Patch || layout?.patch==layout?.level+":"+FactoryHazardAdapter.PatchV1;
+        private static bool Hazards(HazardLayout layout)=>layout?.patch==layout?.level+":"+FactoryHazardAdapter.PatchChimes || layout?.patch==layout?.level+":"+FactoryHazardAdapter.Patch || layout?.patch==layout?.level+":"+FactoryHazardAdapter.PatchV1;
         private static bool Mines(MineLayout layout)=>layout?.patch==layout?.level+":"+FactoryMineAdapter.Patch || layout?.patch==layout?.level+":"+FactoryMineAdapter.PatchV1;
+        // Difficulty rules changed after the first placements. Never reroll an admitted variant.
+        private static bool SamePlacementVariant(string saved,string generated)
+        {
+            var catalog=CreatureCatalog.Load();
+            foreach(var key in new[]{"bloat","ant","scorp"})
+                if(catalog.TryObject(key,out var rule) && rule.actorTypes.Contains(saved) && rule.actorTypes.Contains(generated))
+                    return true;
+            return false;
+        }
         public static bool NeedsApply(WorldState world,RoomContentBatch batch)
         {
             if(world==null || batch==null) return false;
@@ -36,23 +45,26 @@ namespace Remains.Content
                 var actorIndex=world.actors.ToDictionary(a=>a.id,StringComparer.Ordinal);
                 var hazardIndex=world.hazards.ToDictionary(a=>a.id,StringComparer.Ordinal);
                 var mineIndex=world.mines.ToDictionary(a=>a.id,StringComparer.Ordinal);
+                var heroes=batch.trialHeroes;
                 if(Npcs(batch.npcs)) foreach(var source in batch.npcs.actors)
                 {
                     if(!actorIndex.TryGetValue(source.id,out var actor)) continue; // Removed NPCs stay removed.
-                    if(actor.player || actor.actorType!=source.actorType || actor.level!=source.level)
-                        throw new InvalidOperationException("Масштабирование: конфликт сохранённого NPC "+source.id);
-                    bool turret=NpcCreatureBehaviours.Fixed(ActorTypes.Get(source.actorType).behavior);
+                    if(actor.player || actor.level!=source.level || actor.actorType!=source.actorType && !SamePlacementVariant(actor.actorType,source.actorType))
+                        throw new InvalidOperationException($"Масштабирование: конфликт сохранённого NPC {source.id}, сохранён {actor.actorType}/{actor.level}, ожидается {source.actorType}/{source.level}");
+                    float baseHealth=actor.actorType==source.actorType?source.health:CreatureCatalog.Load().Require(actor.actorType).spawn.InitialHealth;
+                    bool turret=NpcCreatureBehaviours.Fixed(ActorTypes.Get(actor.actorType).behavior);
                     int floor=FactoryEnemyScaling.PlacementFloor(source.id,source.level);
-                    bool repair=!turret && FactoryEnemyScaling.MisclassifiedUnit(actor.factoryEnemy,seed,source.id,floor,source.health);
+                    bool repair=!turret && FactoryEnemyScaling.MisclassifiedUnit(actor.factoryEnemy,seed,source.id,floor,baseHealth);
                     if(actor.factoryEnemy!=null)
                     {
-                        if(!repair) FactoryEnemyScaling.ValidatePlacement(actor.factoryEnemy,seed,source.id,floor,turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,source.health);
+                        if(!repair) FactoryEnemyScaling.ValidatePlacement(actor.factoryEnemy,seed,source.id,floor,turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,baseHealth);
                         if(!repair && (!turret || actor.factoryEnemy.version!=1)) continue;
                     }
                     var scale=repair?FactoryEnemyScaling.RepairMisclassifiedUnit(actor.factoryEnemy):actor.factoryEnemy!=null?FactoryEnemyScaling.UpgradeTurret(actor.factoryEnemy):
-                        FactoryEnemyScaling.Roll(seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,source.health);
-                    actors.Add(new ActorChange {id=source.id,type=source.actorType,level=source.level,before=actor.health,
-                        after=FactoryEnemyScaling.PreserveHealth(actor.health,actor.factoryEnemy?.maxHealth??source.health,scale.maxHealth),scale=scale,
+                        FactoryEnemyScaling.Roll(seed,source.id,floor,turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,baseHealth,
+                            heroes==null?(int?)null:heroes.Contains(source.id)?1:0);
+                    actors.Add(new ActorChange {id=source.id,type=actor.actorType,level=source.level,before=actor.health,
+                        after=FactoryEnemyScaling.PreserveHealth(actor.health,actor.factoryEnemy?.maxHealth??baseHealth,scale.maxHealth),scale=scale,
                         previousScale=FactoryEnemyScaling.Capture(actor.factoryEnemy)});
                 }
                 if(Hazards(batch.hazards)) foreach(var source in batch.hazards.hazards)
@@ -61,7 +73,7 @@ namespace Remains.Content
                     if(hazard.definition!=source.definition || hazard.level!=source.level)
                         throw new InvalidOperationException("Масштабирование: конфликт сохранённой ловушки "+source.id);
                     var definition=HazardRules.Profile(source);
-                    var kind=definition.kind==HazardRules.Trap?FactoryEnemyScaling.Trap:FactoryEnemyScaling.Charge;
+                    var kind=definition.kind==HazardRules.Charge?FactoryEnemyScaling.Charge:FactoryEnemyScaling.Trap;
                     if(hazard.factoryEnemy!=null)
                     {FactoryEnemyScaling.ValidatePlacement(hazard.factoryEnemy,seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),kind,definition.health);continue;}
                     var scale=FactoryEnemyScaling.Roll(seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),kind,definition.health);

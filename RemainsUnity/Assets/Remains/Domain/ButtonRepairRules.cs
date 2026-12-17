@@ -19,6 +19,9 @@ namespace Remains.Domain
             if(button.repairState==MechanismRepairStates.Broken) return "Для сломанной кнопки правило ремонта пока не задано.";
             if(button.repairState!=MechanismRepairStates.NeedsRepair)
                 return $"Состояние ремонта '{button.repairState}' не поддерживается правилом удержания E: button={button.id}.";
+            int rank=button.trial?.action=="generator"?4:1;
+            if(Remains.Content.ProgressionCatalog.Original.SkillRank(actor.progression,"repair")<rank)
+                return Remains.Content.GameLocalization.SkillRequirement("repair","Ремонт",rank,nameof(HoldButtonRepairRule));
             return null;
         }
     }

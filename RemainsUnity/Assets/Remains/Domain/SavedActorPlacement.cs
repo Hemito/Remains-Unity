@@ -22,16 +22,31 @@ namespace Remains.Domain
                 xs.Add(surface.x+surface.width-half);xs.Add(surface.x+surface.width+half);
             }
             Vector2 best=default;double distance=double.PositiveInfinity;
-            foreach(float x in xs)
+            // Try nearby columns first. Preserve the old leftmost tie break and
+            // original surface order at equal x, without testing the entire factory at every x.
+            var columns=new List<float>(xs);
+            columns.Sort((a,b)=>
+            {
+                int order=Math.Abs((double)a-origin.x).CompareTo(Math.Abs((double)b-origin.x));
+                return order!=0?order:a.CompareTo(b);
+            });
+            var heights=new HashSet<float>();
+            foreach(float x in columns)
+            {
+                double dx=(double)x-origin.x;
+                if(dx*dx>distance)break;
+                heights.Clear();
                 foreach(var surface in RoomSurfaces.All(room))
                 {
                     float y=RoomSupport.Top(surface,x,hull.width);
-                    var candidate=new Vector2(x,y);
-                    if(!ActorTerrainMotion.IsClear(room,hull,candidate) || !ActorTerrainMotion.Supported(room,hull,candidate)) continue;
-                    double dx=(double)x-origin.x,dy=(double)y-origin.y;
+                    double dy=(double)y-origin.y;
                     double next=dx*dx+dy*dy;
-                    if(next<distance) {distance=next;best=candidate;}
+                    if(next>distance || next==distance && x>=best.x || !heights.Add(y))continue;
+                    var candidate=new Vector2(x,y);
+                    if(!ActorTerrainMotion.IsClear(room,hull,candidate) || !ActorTerrainMotion.Supported(room,hull,candidate))continue;
+                    distance=next;best=candidate;
                 }
+            }
             if(double.IsPositiveInfinity(distance))
                 throw new InvalidOperationException($"Нет свободной опоры для восстановления: actor={actor.id}, anatomy={actor.anatomy}, room={room.id}, position={origin}, hull={hull.width}x{hull.height}, context={context}. Загрузка остановлена без записи исправленного сейва.");
             actor.Position=best;actor.vx=actor.vy=0;actor.revision++;

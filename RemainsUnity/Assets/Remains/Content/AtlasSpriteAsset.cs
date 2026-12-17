@@ -6,6 +6,8 @@ namespace Remains.Content
     public sealed class AtlasSpriteAsset : ScriptableObject
     {
         [SerializeField,InspectorName("Текстура атласа")] private Texture2D texture;
+        [SerializeField,HideInInspector] private Texture2D packedTexture;
+        public Texture2D PackedTexture=>packedTexture;
         [SerializeField,InspectorName("Описание кадров")] private AtlasActorArtwork definition;
         [SerializeField,HideInInspector] private Sprite[] frames;
         [SerializeField,HideInInspector] private string bakedDefinition;
@@ -20,7 +22,8 @@ namespace Remains.Content
         }
         public AtlasActorArtwork CreateDefinition()=>JsonUtility.FromJson<AtlasActorArtwork>(JsonUtility.ToJson(definition));
         public void Configure(Texture2D source,AtlasActorArtwork data) {texture=source;definition=data;}
-        public void SetFrames(Sprite[] value) {frames=(Sprite[])value.Clone();bakedDefinition=JsonUtility.ToJson(definition);}
+        public void SetFrames(Sprite[] value,Texture2D packed=null)
+        {frames=(Sprite[])value.Clone();packedTexture=packed;bakedDefinition=JsonUtility.ToJson(definition);}
         public void SetOpaqueVerticalBounds(Vector2[] value)
         {
             if(value==null || frames==null || value.Length!=frames.Length) throw new InvalidOperationException("Границы графики не совпадают с кадрами: "+name);
@@ -51,8 +54,9 @@ namespace Remains.Content
                 {
                     if(offset+clip.count>frames.Length) throw new InvalidOperationException($"Атлас {name}: не хватает кадров {pose}.");
                     var result=new Sprite[clip.count];Array.Copy(frames,offset,result,0,clip.count);
+                    var expected=packedTexture!=null?packedTexture:texture;
                     foreach(var sprite in result)
-                        if(sprite==null || sprite.texture!=texture) throw new InvalidOperationException($"Атлас {name}: повреждён кадр {pose}.");
+                        if(sprite==null || sprite.texture!=expected) throw new InvalidOperationException($"Атлас {name}: повреждён кадр {pose}.");
                     return result;
                 }
                 offset+=clip.count;

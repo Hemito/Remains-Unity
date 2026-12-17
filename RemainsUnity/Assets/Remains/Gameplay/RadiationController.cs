@@ -12,13 +12,13 @@ namespace Remains.Gameplay
     // the radiation after a revival. The player is published when its whole radiation or its health changed.
     // Radioactive creatures (ActorTypeDefinition.radiationAura: the glowing ghoul) are sources as objects are; a touch of
     // a creature with radiationHit leaves the player its fading dose (UnitPlayer.drad2: −0.1 a frame).
-    // Not modelled yet: the location's background (loc.rad: 0 on the factory) and water (loc.wrad: the port has none),
-    // resistance (radX: armour, perks, Rad-X).
+    // The local room provides its background and water dose. Breathing uses the same active-time clock.
     public sealed class RadiationController
     {
         private const float Period=.1f,ListPeriod=.5f;
         private readonly CoopSession session;
         private readonly CombatController combat;
+        private readonly SimulationGeometry geometry;
         private readonly List<PropState> sources=new();
         private readonly List<ActorState> creatures=new();
         private readonly RadioactiveTouches touches=new();
@@ -28,9 +28,9 @@ namespace Remains.Gameplay
         private bool wasDown;
         // The local player's dose per frame (drad) — the Geiger counter's input.
         public float LocalDose {get;private set;}
-        public RadiationController(CoopSession session,CombatController combat)
+        public RadiationController(CoopSession session,CombatController combat,SimulationGeometry geometry)
         {
-            this.session=session;this.combat=combat;
+            this.session=session;this.combat=combat;this.geometry=geometry;
             // A radioactive touch at the local player counts once its damage is applied here. The combat controller
             // applies it from the same AttackReceived, before or after this one hears it (subscription order).
             session.AttackReceived+=attack=>
@@ -49,17 +49,29 @@ namespace Remains.Gameplay
 
         public void Step(float dt)
         {
+            var world=session.World;var actor=session.LocalActor;
+            if(world==null || actor==null || !actor.player || !actor.connected || session.Pause.IsPaused(actor.level)) {LocalDose=0;return;}
             clock+=dt;listAge+=dt;
             if(clock<Period) return;
             float elapsed=clock;clock=0;
-            var world=session.World;var actor=session.LocalActor;
-            if(world==null || actor==null || !actor.player || !actor.connected || session.Pause.IsPaused(actor.level)) {LocalDose=0;return;}
             bool changed=false;
             if(wasDown && !actor.down) changed|=PlayerRadiation.LimitAfterRevival(actor);
             wasDown=actor.down;
             if(listAge>=ListPeriod || sourcesWorld!=world.worldId || sourcesLevel!=actor.level) Collect(world,actor.level);
             var centre=actor.Position+Vector2.up*(Anatomy.Movement(actor).height*.5f);
-            float dose=0;
+            var room=geometry.Get(actor.level);
+            var depth=room.WaterAt(actor.Position,Anatomy.Movement(actor).height);
+            int oxygen=PlayerBreathing.Remaining(actor);
+            float spent=actor.oxygenSpent;
+            float seconds=PlayerBreathing.Step(actor,depth,elapsed);
+            if(oxygen!=PlayerBreathing.Remaining(actor) || spent>0 && actor.oxygenSpent==0)
+            {
+                actor.revision++;
+                changed=true;
+            }
+            if(seconds>0)changed|=combat.Suffocate(actor,seconds);
+            if(actor.poison>0 || actor.poisonElapsed>0 || PlayerPoison.Intoxicated(actor))changed|=combat.AdvancePoison(actor,elapsed);
+            float dose=room.radiationAt?.Invoke(centre,depth!=WaterDepth.Dry)??0;
             foreach(var prop in sources)
                 dose+=PlayerRadiation.Dose(PropCatalog.Get(prop.definition).radioactivity,Vector2.Distance(centre,prop.Center));
             foreach(var creature in creatures)
@@ -77,8 +89,18 @@ namespace Remains.Gameplay
             }
             LocalDose=actor.down?0:dose;
             int whole=Mathf.FloorToInt(actor.radiation);
-            if(PlayerRadiation.Accumulate(actor,LocalDose,elapsed)) changed|=Mathf.FloorToInt(actor.radiation)!=whole;
+            if(PlayerRadiation.Accumulate(actor,LocalDose,elapsed) && Mathf.FloorToInt(actor.radiation)!=whole)
+            {
+                actor.revision++;
+                changed=true;
+            }
             changed|=combat.LimitHealth(actor);
+            bool regenerated=CarriedItems.Regenerate(actor,elapsed,session.LevelTime.ReadLocal(actor.level));
+            if(HealingRules.AdvanceSelfHealing(actor,elapsed) || regenerated)
+            {
+                actor.revision++;
+                changed=true;
+            }
             if(changed) session.PublishActor(actor);
         }
 

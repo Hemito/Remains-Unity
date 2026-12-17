@@ -17,11 +17,12 @@ namespace Remains.Gameplay
             var previous=actor.Position;
             bool grounded=ActorTerrainMotion.Supported(room,hull,previous);
             actor.vx=HorizontalMotion.Step(actor.vx,0,grounded,false,dt,settings);
-            float vertical=VerticalMotion.Step(actor,false,false,dt,settings);
+            float vertical=room.WaterAt(previous,hull.height)==WaterDepth.Swimming?
+                SwimmingMotion.Vertical(actor,0,false,dt,settings,1):VerticalMotion.Step(actor,false,false,dt,settings,room.GravityAt(previous+Vector2.up*(hull.height*.25f)));
             var delta=new Vector2(actor.vx*dt,vertical);
-            actor.Position=ActorTerrainMotion.Move(room,hull,previous,delta,false);
-            if(Mathf.Abs(actor.x-previous.x-delta.x)>.0001f) actor.vx=0;
-            if(Mathf.Abs(actor.y-previous.y-delta.y)>.0001f) actor.vy=0;
+            var sweep=BodyMotion.Sweep(room,hull,previous,delta,false,true);
+            actor.Position=sweep.Feet;
+            BodyMotion.ResolveActor(actor,sweep,previous,delta);
         }
     }
 }

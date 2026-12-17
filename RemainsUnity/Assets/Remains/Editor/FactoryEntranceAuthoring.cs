@@ -17,6 +17,33 @@ namespace Remains.Editor
             catch(Exception error) {Debug.LogError("Подготовка входа завода прервана: "+error);code=1;}
             EditorApplication.Exit(code);
         }
+        public static void InstallTrialDoors()
+        {
+            var material=AssetDatabase.LoadAssetAtPath<Material>("Assets/Remains/Resources/Presentation/Travel/exit.mat")
+                ??throw new InvalidOperationException("Нет материала двери испытания.");
+            foreach(bool back in new[]{false,true})
+            {
+                string key=back?TrialDoors.Return:TrialDoors.Entrance;
+                string imageId=back?"doorout":"doorprob";
+                var sprite=AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Remains/Rooms/Original/Tiles/objects/{imageId}-f1.png")
+                    ??throw new InvalidOperationException("Нет рисунка двери "+imageId);
+                var node=new GameObject(back?"Выход из испытания":"Вход в испытание");
+                try
+                {
+                    var renderer=node.AddComponent<SpriteRenderer>();
+                    renderer.sprite=sprite;
+                    renderer.sharedMaterial=material;
+                    renderer.sortingOrder=ActorVisualLayers.WallFixtureOrder;
+                    node.AddComponent<RoomTravelPointAuthoring>().Configure(key,TravelPointKind.Interior,
+                        back?"На выход":"Открыть дверь","factory:0",key,sprite.bounds.size,Vector2.zero);
+                    if(!PrefabUtility.SaveAsPrefabAsset(node,"Assets/Remains/Resources/"+key+".prefab"))
+                        throw new InvalidOperationException("Не удалось сохранить "+key);
+                }
+                finally {UnityEngine.Object.DestroyImmediate(node);}
+            }
+            InteriorTravelChecks.Run();
+        }
+
         public static void Install()
         {
             const string path="Assets/Remains/Resources/Content/FactoryLevelRoot.prefab";
@@ -51,7 +78,7 @@ namespace Remains.Editor
             try
             {
                 var source=FactoryContentSources.Require(world,"factory:0");
-                var points=RoomTravelPointAuthoring.ReadAll(source,"factory:0");
+                var points=Array.FindAll(RoomTravelPointAuthoring.ReadAll(source,"factory:0"),p=>p.kind==TravelPointKind.Exit);
                 if(points.Length!=1) throw new InvalidOperationException("У входа завода должна быть одна выходная дверь.");
                 var point=points[0];
                 var room=source.CreateLayout();
@@ -66,7 +93,7 @@ namespace Remains.Editor
                 if(target==null || FactoryArrival.Rejection(hub.CreateLayout(),Anatomy.Movement(actor),target.Arrival)!=null)
                     throw new InvalidOperationException("Выход завода не имеет безопасного прибытия в хаб.");
                 FactoryContentSources.Prepare(world,"factory:0");
-                if(StateJson.ToJson(world)!=before || RoomTravelPointAuthoring.ReadAll(source,"factory:0").Length!=1)
+                if(StateJson.ToJson(world)!=before || Array.FindAll(RoomTravelPointAuthoring.ReadAll(source,"factory:0"),p=>p.kind==TravelPointKind.Exit).Length!=1)
                     throw new InvalidOperationException("Установка выхода меняет мир или дублирует дверь.");
                 Debug.Log("Вход завода: PASS; одна видимая дверь, доступна у входа, запрещена издалека, прибытие в хаб свободно, повтор без дублирования/изменения мира.");
             }

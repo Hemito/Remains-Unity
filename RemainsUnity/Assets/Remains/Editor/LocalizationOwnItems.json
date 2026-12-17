@@ -1,6 +1,10 @@
 {
   "schema": 1,
   "entries": [
+    {"table": "Remains.Items", "key": "item:penlight/name", "russian": "Фонарик-ручка", "translations": {"en": "Penlight", "uk": "Ліхтарик-ручка", "zh-Hans": "笔形手电筒", "zh-Hant": "筆型手電筒", "pl": "Latarka długopisowa", "de": "Stiftlampe", "es": "Linterna de bolsillo", "ja": "ペンライト"}},
+    {"table": "Remains.Items", "key": "item:penlight/description", "russian": "Узкий луч для работы вблизи. ЛКМ — включить или выключить свет.", "translations": {"en": "A narrow beam for close work. Left-click to switch it on or off.", "uk": "Вузький промінь для роботи зблизька. ЛКМ — увімкнути або вимкнути світло.", "zh-Hans": "适合近距离作业的窄光束。点击鼠标左键开关。", "zh-Hant": "適合近距離作業的窄光束。按滑鼠左鍵開關。", "pl": "Wąski snop światła do pracy z bliska. LPM włącza lub wyłącza światło.", "de": "Schmaler Lichtstrahl für den Nahbereich. Mit der linken Maustaste ein- und ausschalten.", "es": "Haz estrecho para trabajar de cerca. Clic izquierdo para encender o apagar.", "ja": "手元を照らす細い光。左クリックで点灯・消灯。"}},
+    {"table": "Remains.Items", "key": "item:lift-pass/name", "russian": "Карта лифта", "translations": {"en": "Lift keycard", "uk": "Картка ліфта", "zh-Hans": "电梯门卡", "zh-Hant": "電梯門卡", "pl": "Karta windy", "de": "Aufzugskarte", "es": "Tarjeta de ascensor", "ja": "エレベーターカード"}},
+    {"table": "Remains.Items", "key": "item:lift-pass/description", "russian": "Подходит к лифту с тем же номером в этом мире. Держите карту в инвентаре.", "translations": {"en": "Works with the matching lift in this world. Keep it in your inventory.", "uk": "Підходить до ліфта з таким самим номером у цьому світі. Тримайте картку в інвентарі.", "zh-Hans": "适用于本世界中编号相同的电梯。请将卡留在物品栏中。", "zh-Hant": "適用於此世界中編號相同的電梯。請將卡留在物品欄中。", "pl": "Pasuje do windy o tym samym numerze w tym świecie. Trzymaj kartę w ekwipunku.", "de": "Gilt für den Aufzug mit derselben Nummer in dieser Welt. Im Inventar aufbewahren.", "es": "Sirve para el ascensor con el mismo número en este mundo. Guárdala en el inventario.", "ja": "この世界で番号が一致するエレベーターに使える。持ち物に入れておこう。"}},
     {
       "table": "Remains.Items",
       "key": "a_energ/description",
@@ -514,16 +518,16 @@
     {
       "table": "Remains.Items",
       "key": "armor.antirad/description",
-      "russian": "Защитный костюм. Защита от радиации пока не подключена.",
+      "russian": "Костюм для работы в местах с повышенным радиационным фоном. Имеет встроенные фильтры воздуха. Также помогает дышать под водой.",
       "translations": {
-        "en": "Protective suit. Radiation protection is not enabled yet.",
-        "uk": "Захисний костюм. Захист від радіації поки не підключено.",
-        "zh-Hans": "防护服。辐射防护尚未启用。",
-        "zh-Hant": "防護服。輻射防護尚未啟用。",
-        "pl": "Kombinezon ochronny. Ochrona przed promieniowaniem nie jest jeszcze włączona.",
-        "de": "Schutzanzug. Der Strahlenschutz ist noch nicht aktiviert.",
-        "es": "Traje protector. La protección contra la radiación aún no está habilitada.",
-        "ja": "防護服。放射線防護はまだ有効になっていません。"
+        "en": "Suit for use in areas with high background radiation. It has built-in air filters. It also allows breathing underwater",
+        "uk": "Костюм для роботи в місцях із підвищеним радіаційним фоном. Має вбудовані фільтри повітря. Також допомагає дихати під водою.",
+        "zh-Hans": "适用于高辐射的地方。内置空气过滤器。穿上它可以在水下呼吸。",
+        "zh-Hant": "用於高輻射的地方.裡面內置空氣過濾器.並且可以水下呼吸.",
+        "pl": "Strój do pracy w miejscach ze zwiększonym poziomem promieniowania. Ma wbudowane filtry powietrza. Pomaga również oddychać pod wodą.",
+        "de": "Ein Anzug für den Einsatz in Bereichen mit hoher Hintergrundstrahlung. Er hat eingebaute Luftfilter. Zudem erlaubt er es auch, unter Wasser zu atmen",
+        "es": "Traje para usar en áreas con alta radiación de fondo. Tiene filtros de aire incorporados. También permite respirar bajo el agua.",
+        "ja": "放射能で汚染されたエリアで活動する際に装備する防護スーツ。空気フィルターが内蔵されている他、水中でもある程度呼吸ができる。"
       }
     },
     {
@@ -10263,21 +10267,6 @@
     },
     {
       "table": "Remains.Items",
-      "key": "item:sphera/description",
-      "russian": "Подключено как обычный предмет. Специальное действие пока не реализовано.",
-      "translations": {
-        "en": "Included as an ordinary item. Its special action is not implemented yet.",
-        "uk": "Додано як звичайний предмет. Спеціальну дію поки не реалізовано.",
-        "zh-Hans": "已作为普通物品接入。特殊功能尚未实现。",
-        "zh-Hant": "已作為普通物品加入。特殊功能尚未實作。",
-        "pl": "Dodano jako zwykły przedmiot. Działanie specjalne nie jest jeszcze zaimplementowane.",
-        "de": "Als gewöhnlicher Gegenstand eingebunden. Die Spezialaktion ist noch nicht implementiert.",
-        "es": "Disponible como objeto normal. La acción especial aún no está implementada.",
-        "ja": "通常のアイテムとして実装されています。特殊アクションは未実装です。"
-      }
-    },
-    {
-      "table": "Remains.Items",
       "key": "item:spie/description",
       "russian": "Подключено как обычный предмет. Специальное действие пока не реализовано.",
       "translations": {
@@ -10849,16 +10838,16 @@
     {
       "table": "Remains.Items",
       "key": "item:test-flashlight/description",
-      "russian": "Тестовый ручной фонарик. Возьмите в телекинез и направляйте курсором. Прямой свет без отражённого заполнения.",
+      "russian": "Направляйте фонарик курсором. ЛКМ — включить или выключить свет.",
       "translations": {
-        "en": "Test handheld flashlight. Hold it with telekinesis and aim with the cursor. Direct light without reflected fill.",
-        "uk": "Тестовий ручний ліхтарик. Візьміть телекінезом і спрямовуйте курсором. Пряме світло без відбитого заповнення.",
-        "zh-Hans": "测试用手电筒。用念力拿起，并用光标瞄准。仅提供直射光，不产生反射补光。",
-        "zh-Hant": "測試用手電筒。用念力拿起，並用游標瞄準。僅提供直射光，不產生反射補光。",
-        "pl": "Testowa latarka ręczna. Chwyć telekinezą i kieruj kursorem. Światło bezpośrednie bez odbitego doświetlenia.",
-        "de": "Test-Taschenlampe. Mit Telekinese halten und mit dem Mauszeiger ausrichten. Direktes Licht ohne reflektiertes Fülllicht.",
-        "es": "Linterna de mano de prueba. Sujétala con telequinesis y apunta con el cursor. Luz directa sin iluminación de relleno reflejada.",
-        "ja": "テスト用の懐中電灯。念動力で持ち、カーソルで照らす方向を指定します。反射による補助光のない直接光です。"
+        "en": "Aim with the cursor. Left-click to turn the flashlight on or off.",
+        "uk": "Спрямовуйте ліхтарик курсором. ЛКМ — увімкнути або вимкнути світло.",
+        "zh-Hans": "用光标控制手电筒方向。点击鼠标左键开关手电筒。",
+        "zh-Hant": "用游標控制手電筒方向。按滑鼠左鍵開關手電筒。",
+        "pl": "Celuj kursorem. Kliknij LPM, aby włączyć lub wyłączyć latarkę.",
+        "de": "Richte die Taschenlampe mit dem Mauszeiger aus. Linksklick schaltet sie ein oder aus.",
+        "es": "Apunta con el cursor. Haz clic izquierdo para encender o apagar la linterna.",
+        "ja": "カーソルで懐中電灯の向きを変え、左クリックで点灯・消灯します。"
       }
     },
     {
@@ -16669,21 +16658,6 @@
     {
       "table": "Remains.Items",
       "key": "spgren/description",
-      "russian": "Подключено как обычный предмет. Специальное действие пока не реализовано.",
-      "translations": {
-        "en": "Included as an ordinary item. Its special action is not implemented yet.",
-        "uk": "Додано як звичайний предмет. Спеціальну дію поки не реалізовано.",
-        "zh-Hans": "已作为普通物品接入。特殊功能尚未实现。",
-        "zh-Hant": "已作為普通物品加入。特殊功能尚未實作。",
-        "pl": "Dodano jako zwykły przedmiot. Działanie specjalne nie jest jeszcze zaimplementowane.",
-        "de": "Als gewöhnlicher Gegenstand eingebunden. Die Spezialaktion ist noch nicht implementiert.",
-        "es": "Disponible como objeto normal. La acción especial aún no está implementada.",
-        "ja": "通常のアイテムとして実装されています。特殊アクションは未実装です。"
-      }
-    },
-    {
-      "table": "Remains.Items",
-      "key": "sphera/description",
       "russian": "Подключено как обычный предмет. Специальное действие пока не реализовано.",
       "translations": {
         "en": "Included as an ordinary item. Its special action is not implemented yet.",

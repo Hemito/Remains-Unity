@@ -7,6 +7,7 @@ namespace Remains.Domain
     [Serializable]
     public sealed class NpcPerceptionSettings
     {
+        [Range(0,360),InspectorName("Обзор по стволу, ° (0 — по корпусу)")] public float weaponConeDegrees;
         [Min(.01f),InspectorName("Дальность зрения")] public float sightDistance;
         [Min(0),InspectorName("Близкое обнаружение позади")] public float closeDistance;
         [Min(.01f),InspectorName("Время распознавания, с")] public float recognitionSeconds;
@@ -17,7 +18,8 @@ namespace Remains.Domain
 
         public void Validate()
         {
-            if(!float.IsFinite(sightDistance) || sightDistance<=0 || !float.IsFinite(closeDistance) || closeDistance<0 || closeDistance>sightDistance ||
+            if(!float.IsFinite(weaponConeDegrees) || weaponConeDegrees<0 || weaponConeDegrees>360 ||
+                !float.IsFinite(sightDistance) || sightDistance<=0 || !float.IsFinite(closeDistance) || closeDistance<0 || closeDistance>sightDistance ||
                 !float.IsFinite(recognitionSeconds) || recognitionSeconds<=0 || !float.IsFinite(memorySeconds) || memorySeconds<=0 ||
                 !float.IsFinite(hearingDistance) || hearingDistance<0 || !float.IsFinite(eyeHeight) || eyeHeight<0 ||
                 !float.IsFinite(targetHeight) || targetHeight<0)
@@ -32,6 +34,7 @@ namespace Remains.Domain
         public string candidate;
         public float exposureSeconds;
         public bool hasKnownPosition;
+        public bool securityAlert;
         public float knownX,knownY,remainingSeconds;
         public Vector2 KnownPosition=>new(knownX,knownY);
         public NpcPerceptionMemory Copy()=>(NpcPerceptionMemory)MemberwiseClone();
@@ -39,6 +42,8 @@ namespace Remains.Domain
 
     // Independent perception policy. ActorState.target remains the sole confirmed target ID.
     // Sampling cadence and authoritative ownership belong to the caller, not this module.
+    public enum HearingResult { Inaudible, AlreadyEngaged, Updated, New }
+
     public sealed class NpcPerception
     {
         public static void CopyState(ActorState source,ActorState destination)
@@ -47,64 +52,117 @@ namespace Remains.Domain
             if(source.perception==null) throw new InvalidOperationException($"Отсутствует память восприятия: actor={source.id}, type={source.actorType}.");
             destination.target=source.target;destination.perception=source.perception.Copy();
         }
-        private readonly float sightSquared,closeSquared,hearingSquared,recognitionSeconds,memorySeconds,eyeHeight,targetHeight;
+        private readonly float weaponHalfAngle;
+        private readonly float sightDistance,sightSquared,closeSquared,hearingSquared,recognitionSeconds,memorySeconds,eyeHeight,targetHeight;
         public NpcPerception(NpcPerceptionSettings settings)
         {
             if(settings==null) throw new ArgumentNullException(nameof(settings));
             settings.Validate();
-            sightSquared=settings.sightDistance*settings.sightDistance;closeSquared=settings.closeDistance*settings.closeDistance;
+            weaponHalfAngle=settings.weaponConeDegrees*.5f;
+            sightDistance=settings.sightDistance;sightSquared=sightDistance*sightDistance;
+            closeSquared=settings.closeDistance*settings.closeDistance;
             hearingSquared=settings.hearingDistance*settings.hearingDistance;recognitionSeconds=settings.recognitionSeconds;
             memorySeconds=settings.memorySeconds;eyeHeight=settings.eyeHeight;targetHeight=settings.targetHeight;
         }
         // brightness: how lit a subject stands, 0–1 (NpcDarkVision); null: full sight.
-        public bool CanSee(ActorState observer,ActorState subject,Func<Vector2,Vector2,bool> clearSight,Func<ActorState,float> brightness=null)
+        public bool CanSee(ActorState observer,ActorState subject,Func<Vector2,Vector2,bool> clearSight,
+            Func<ActorState,float> brightness=null,float reveal=0f,float sightScale=1f)
         {
-            if(!Eligible(observer,subject)) return false;
+            if(sightScale<=0 || !Eligible(observer,subject)) return false;
             var start=observer.BodyPosition+Vector2.up*eyeHeight;
             var end=subject.BodyPosition+Vector2.up*targetHeight;
             var delta=end-start;float distance=delta.sqrMagnitude;
-            if(distance>sightSquared || delta.x*observer.facing<0 && distance>closeSquared) return false;
+            // Original Unit.checkVis adds demask after applying the location's visibility multiplier.
+            const float movingThreshold=2f*30f/50f;
+            float sourceVisibility=Mathf.Abs(subject.vx)<movingThreshold &&
+                Mathf.Abs(subject.vy)<movingThreshold?1500f:2000f;
+            float bonus=sightDistance*reveal/sourceVisibility;
+            float range=sightDistance*sightScale+bonus;
+            if(distance>range*range) return false;
+            if(weaponHalfAngle>0)
+            {
+                float angle=Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg;
+                if(Mathf.Abs(Mathf.DeltaAngle(observer.weaponAngle,angle))>weaponHalfAngle)return false;
+            }
+            else if(delta.x*observer.facing<0 && distance>closeSquared) return false;
             if(brightness!=null && distance>closeSquared)
             {
                 float share=NpcDarkVision.Share(brightness(subject),NpcDarkVision.Carries(subject));
-                if(distance>sightSquared*share*share) return false;
+                range=sightDistance*sightScale*share+bonus;
+                if(distance>range*range) return false;
             }
             return clearSight(start,end);
         }
         public void Step(ActorState observer,NpcPerceptionMemory memory,IReadOnlyList<ActorState> subjects,
-            Func<Vector2,Vector2,bool> clearSight,float seconds,Func<ActorState,float> brightness=null)
+            Func<Vector2,Vector2,bool> clearSight,float seconds,Func<ActorState,float> brightness=null,
+            Func<ActorState,float,float> footstepRadius=null,Func<ActorState,float> reveal=null,float sightScale=1f)
         {
             if(!float.IsFinite(seconds) || seconds<0) throw new ArgumentOutOfRangeException(nameof(seconds));
             if(seconds==0) return;
             memory.remainingSeconds=Math.Max(0,memory.remainingSeconds-seconds);
             if(memory.remainingSeconds==0) memory.hasKnownPosition=false;
             ActorState nearest=null,confirmed=null;float nearestDistance=float.PositiveInfinity;
+            ActorState heard=null;float heardDistance=hearingSquared,nearestReveal=0f;
             foreach(var subject in subjects)
             {
-                if(!CanSee(observer,subject,clearSight,brightness)) continue;
+                if(footstepRadius!=null && Eligible(observer,subject))
+                {
+                    float soundDistance=(subject.Position-observer.Position).sqrMagnitude;
+                    if(soundDistance<heardDistance)
+                    {
+                        float radius=footstepRadius(subject,soundDistance);
+                        if(radius>0f && soundDistance<=radius*radius) {heard=subject;heardDistance=soundDistance;}
+                    }
+                }
+                float subjectReveal=Eligible(observer,subject)?reveal?.Invoke(subject)??0f:0f;
+                if(!CanSee(observer,subject,clearSight,brightness,subjectReveal,sightScale)) continue;
                 if(subject.id==observer.target) confirmed=subject;
                 float distance=(subject.Position-observer.Position).sqrMagnitude;
                 if(distance<nearestDistance || distance==nearestDistance && string.CompareOrdinal(subject.id,nearest?.id)<0)
-                {nearest=subject;nearestDistance=distance;}
+                {nearest=subject;nearestDistance=distance;nearestReveal=subjectReveal;}
             }
             if(memory.candidate!=nearest?.id) {memory.candidate=nearest?.id;memory.exposureSeconds=0;}
             if(nearest!=null)
             {
-                memory.exposureSeconds=Math.Min(recognitionSeconds,memory.exposureSeconds+seconds);
+                float exposure=seconds;
+                if(nearest.player && EquippedArmorProtection.Profile(nearest) is { } armor)
+                    exposure*=1f-armor.Sneak;
+                if(nearest.progression!=null)
+                {
+                    var catalog=Remains.Content.ProgressionCatalog.Original;
+                    exposure*=catalog.SneakObservationScale(nearest.progression,observer.actorType,nearestReveal);
+                    if(nearest.crouched) exposure*=catalog.CrouchedRecognitionMultiplier(nearest.progression);
+                }
+                memory.exposureSeconds=Math.Min(recognitionSeconds,memory.exposureSeconds+exposure);
                 if(memory.exposureSeconds>=recognitionSeconds) confirmed=nearest;
             }
             observer.target=confirmed?.id;
             if(confirmed!=null) Remember(memory,confirmed.Position);
+            else if(heard!=null) Remember(memory,heard.Position);
         }
         public bool Hear(ActorState observer,NpcPerceptionMemory memory,string level,Vector2 perceivedPosition)
+            =>Listen(observer,memory,level,perceivedPosition)==HearingResult.New;
+
+        // Loud events (budilo) are separate from direct perception and damage.
+        public HearingResult ListenToBroadcast(RoomLayout room,ActorState listener,string eventId,string level,Vector2 origin,bool siren,bool laser=false)
+        {
+            if(room.ignoresBroadcast?.Contains(listener.id)==true) return HearingResult.Inaudible;
+            return siren || laser?SirenPulse.Listen(this,listener,eventId,level,origin,laser?1.2f:1.5f):
+                Listen(listener,listener.perception,level,origin);
+        }
+
+        public HearingResult Listen(ActorState observer,NpcPerceptionMemory memory,string level,Vector2 perceivedPosition,
+            float volume=1f,Vector2 uncertainty=default)
         {
             if(observer.down || observer.health<=0 || observer.level!=level || hearingSquared<=0 ||
-                !float.IsFinite(perceivedPosition.x) || !float.IsFinite(perceivedPosition.y) ||
-                (perceivedPosition-observer.Position).sqrMagnitude>hearingSquared || !string.IsNullOrEmpty(observer.target)) return false;
+                !float.IsFinite(volume) || volume<=0 || !float.IsFinite(perceivedPosition.x) || !float.IsFinite(perceivedPosition.y) ||
+                (perceivedPosition-observer.Position).sqrMagnitude>hearingSquared*volume*volume)
+                return HearingResult.Inaudible;
+            if(!string.IsNullOrEmpty(observer.target)) return HearingResult.AlreadyEngaged;
             // Sound supplies a place to investigate, never an identity or current hidden-player coordinates.
             // True only for news: a louder fight just moves the point, as the countdown changes without a publication.
             bool news=!memory.hasKnownPosition;
-            Remember(memory,perceivedPosition);return news;
+            Remember(memory,perceivedPosition+uncertainty);return news?HearingResult.New:HearingResult.Updated;
         }
         // UnitTurret.alarma: for this one look the side it faces does not matter; unseen, it still knows where to turn.
         public bool Alarm(ActorState observer,NpcPerceptionMemory memory,ActorState subject,Func<Vector2,Vector2,bool> clearSight)
@@ -122,6 +180,9 @@ namespace Remains.Domain
         }
         private static bool Eligible(ActorState observer,ActorState subject)=>
             observer!=null && !observer.down && observer.health>0 && subject!=null && subject.id!=observer.id &&
-            subject.player && subject.connected && !subject.down && subject.health>0 && subject.level==observer.level;
+            (observer.turretControl==TurretControl.Allied
+                ? !subject.player && subject.id!=observer.id && subject.turretControl==TurretControl.Normal && !ActorPresence.Hidden(subject)
+                : observer.turretControl==TurretControl.Normal && subject.player && subject.connected)
+            && !subject.down && subject.health>0 && subject.level==observer.level;
     }
 }

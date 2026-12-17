@@ -20,6 +20,7 @@ namespace Remains.Presentation
         private InputPreferences inputPreferences;
         private Text inventoryButtonLabel,menuButtonLabel;
         private bool disposed;
+        private SessionHudView sessionHud;
         private Text status;
         private Text message;
         private GameObject lobby;
@@ -74,8 +75,8 @@ namespace Remains.Presentation
         private InteractionHint containerHint;
         public Func<InteractionTarget> SelectedInteraction {get;set;}
         public Func<bool> PickupPending {get;set;}
-        public Func<double> MechanismProgress {get;set;}
-        public Func<bool> MechanismPending {get;set;}
+        public Func<InteractionTarget,double> MechanismProgress {get;set;}
+        public Func<string,bool> MechanismPending {get;set;}
         public InteractionTarget CurrentInteraction=>SelectedInteraction?.Invoke()??default;
         public WorldInteractionOutline InteractionOutline=>containerHint?.WorldOutline;
         public void ConfigureWorldOutline(Camera camera,Func<InteractionTarget,WorldOutlineSource> resolve)=>
@@ -91,6 +92,8 @@ namespace Remains.Presentation
         // The name of a place to lie on: its room is the host runtime's, not the HUD's.
         public System.Func<ActorState,string,string> BedLabel=(actor,id)=>Remains.Content.GameLocalization.UiText("ui.bed.default", "кровать", "PrototypeHud");
         private DebugItemsPanel debugItems;
+        public bool FogEnabled=>debugItems?.FogEnabled!=false;
+        public bool SketchMemory=>debugItems?.SketchMemory==true;
         private RoomLoadingView roomLoading;
         private Transform pauseMenuLayer;
         private bool roomPresentationPending;
@@ -100,17 +103,21 @@ namespace Remains.Presentation
         public AudioSettingsPanel AudioSettings {get;private set;}
         public ControlSettingsPanel ControlSettings {get;private set;}
         public LanguageSettingsPanel LanguageSettings {get;private set;}
+        public GraphicsSettingsPanel GraphicsSettings {get;private set;}
+        private bool SettingsOpen=>AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || GraphicsSettings.IsOpen;
         public RectTransform MainMenuSoundRect=>mainMenu.SoundRect;
         public bool BlocksGameplayInput=>RoomPresentationPending || inventory.activeSelf || PauseMenu.IsOpen ||
-            AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || WorldMap.IsOpen || debugItems?.IsOpen==true;
+            SettingsOpen || WorldMap.IsOpen || debugItems?.IsOpen==true;
         public bool InventoryOpen=>inventory.activeSelf;
         public bool BlocksPointerGameplay(Vector2 screenPosition)=>BlocksGameplayInput || containerPanel.PointerBlocked(screenPosition);
         public void CloseContainerForSprint(bool sprint,Vector2 movement)
         {if(sprint && movement.sqrMagnitude>0 && !BlocksGameplayInput) CloseContainer();}
         private string inventoryActorId;
         private int inventoryActorGeneration,inventoryActorLifecycle;
+        private readonly TrialHud trialHud=new();
         private string statusLevel;
         private int statusPlayers=-1;
+        private ActorFrameIndex actorIndex;
         private Text friendlyFireText,friendlyDecisionText;
         private bool? displayedFriendlyFire;
         private string displayedFriendlyDecision;
@@ -118,13 +125,20 @@ namespace Remains.Presentation
         private CombatHud combatHud;
         private HudFeedbackView feedback;
         private GameObject quickActions;
-        private float noticeUntil;
+        private readonly HudNotices notices=new();
         private PersonalInventoryPanel personalItems;
+        internal void SetPipMap(Texture texture)=>personalItems?.Information.SetMap(texture);
         private ItemShortcutActions itemActions;
         public string PersonalSelectedItemId=>personalItems.SelectedItemId;
         public void ConfigureItemActions(ItemShortcutActions actions)
         {
             itemActions=actions??throw new ArgumentNullException(nameof(actions));
+            itemActions.OpenKit=OpenCrafting;
+            itemActions.OpenNote=id=>
+            {
+                if(!InventoryOpen)ToggleInventory();
+                if(InventoryOpen)personalItems.OpenNote(id);
+            };
             if(personalItems!=null) RefreshPersonalInventory();
         }
         public InventoryCategory PersonalCategory=>personalItems.Category;
@@ -156,8 +170,9 @@ namespace Remains.Presentation
         public event Action<InventorySource> ContainerOpened;
         public event Action<string> JoinRequested;
 
-        public void Initialize(CoopSession value,AudioPreferences audioPreferences=null,Camera worldCamera=null,InputPreferences input=null)
+        public void Initialize(CoopSession value,AudioPreferences audioPreferences=null,Camera worldCamera=null,InputPreferences input=null,CameraZoom zoom=null,ActorFrameIndex actors=null)
         {
+            actorIndex=actors;
             if(disposed) throw new ObjectDisposedException(nameof(PrototypeHud),"Завершённый HUD нельзя инициализировать повторно.");
             session = value;
             GameLocalization.Initialize();
@@ -176,10 +191,12 @@ namespace Remains.Presentation
             audioPreferences??=new AudioPreferences(null);
             inventoryAudio=gameObject.AddComponent<InventoryAudio>();inventoryAudio.Initialize(audioPreferences);
             AudioSettings=new AudioSettingsPanel(transform,audioPreferences);
-            ControlSettings=new ControlSettingsPanel(transform,elements,inputPreferences);
+            ControlSettings=new ControlSettingsPanel(transform,elements,inputPreferences,zoom);
+            if(Application.isPlaying)EnvironmentGraphics.Initialize();
+            GraphicsSettings=new GraphicsSettingsPanel(transform,elements,inputPreferences,()=>PauseMenu?.PublishIntent());
             LanguageSettings=new LanguageSettingsPanel(transform,elements,()=>PauseMenu?.PublishIntent());
             var events = new GameObject("События интерфейса"); events.AddComponent<EventSystem>(); events.AddComponent<InputSystemUIInputModule>();
-            var sessionHud=SessionHudView.Create(transform);status=sessionHud.Status;
+            sessionHud=SessionHudView.Create(transform);status=sessionHud.Status;
             inventoryButtonLabel=sessionHud.Inventory.GetComponentInChildren<Text>();
             menuButtonLabel=sessionHud.Menu.GetComponentInChildren<Text>();
             combatHud=new CombatHud(transform,weapon=>EquipWeapon?.Invoke(weapon),item=>EquipWeaponItem?.Invoke(item),slot=>
@@ -207,7 +224,7 @@ namespace Remains.Presentation
                 {
                     if(SelectCharacter?.Invoke(character.text)!=true) return;
                     PrepareConnection(_=>{session.ConfigureHostStartup(SessionStartupIntent.ChooseCopies());HostRequested?.Invoke();});
-                },controls:ControlSettings.Open,language:LanguageSettings.Open);
+                },controls:ControlSettings.Open,language:LanguageSettings.Open,graphics:GraphicsSettings.Open);
             lobby=mainMenu.Controls;selectedWorld=mainMenu.World;worldPickerButton=mainMenu.Worlds;hostButton=mainMenu.Host;
             selectedWorldPanel=mainMenu.Root.AddComponent<SelectedWorldPanel>();selectedWorldPanel.Initialize(selectedWorld,hostButton,()=>!newGameOperation.Busy && !session.CharacterSelectionLocked);
             newGameOperation=mainMenu.Root.AddComponent<BackgroundSaveOperation>();
@@ -224,6 +241,7 @@ namespace Remains.Presentation
                 ()=>$"actor={session.LocalActor?.id??"не назначен"}, type={session.LocalActor?.actorType??"не назначен"}");
             inventory.SetActive(false);
             personalItems=new PersonalInventoryPanel(inventoryView.PersonalContents,session,ItemName,()=>0,weapon=>EquipWeapon?.Invoke(weapon),inventoryArtwork,item=>EquipWeaponItem?.Invoke(item),inventoryAudio.Page,itemText,()=>itemActions);
+            combatHud.Observed+=personalItems.Information.Observe;
             var pauseView=PauseMenuView.Create(transform);
             pauseMenuLayer=pauseView.transform;
             friendlyFire=pauseView.FriendlyFire;friendlyFire.onClick.AddListener(()=>session.SetFriendlyFire(!session.World.friendlyFire));
@@ -242,7 +260,7 @@ namespace Remains.Presentation
             NetworkLobby=new WorldLobbyPanel(transform,session,Refresh);
             CharacterContent=new CharacterContentPanel(transform,elements,session);
             PauseMenu=new PauseMenu(pauseView,session,()=>inventory.activeSelf || ContainerOpen,()=>AudioSettings.Open(),
-                ()=>WorldMap.IsOpen || debugItems?.IsOpen==true || LanguageSettings.IsOpen,ControlSettings.Open,LanguageSettings.Open);
+                ()=>WorldMap.IsOpen || debugItems?.IsOpen==true || LanguageSettings.IsOpen || GraphicsSettings.IsOpen,ControlSettings.Open,LanguageSettings.Open,GraphicsSettings.Open);
             GameLocalization.Changed+=RefreshLanguage;
             debugItems=new DebugItemsPanel(DebugItemsView.Create(transform),session,inventoryArtwork,ItemName,()=>PauseMenu.PublishIntent());
             WorldMap.StateChanged+=PauseMenu.PublishIntent;
@@ -277,7 +295,7 @@ namespace Remains.Presentation
             if(roomLoading==null) return;
             bool next=pending && (session.LocalActor!=null || session.EntryPreparation.ClientPending);
             if(roomPresentationPending==next) return;
-            roomPresentationPending=next;
+            roomPresentationPending=next;statusLevel=null;
             if(next)
             {
                 inventory.SetActive(false);CloseContainer();WorldMap.Close();
@@ -326,6 +344,7 @@ namespace Remains.Presentation
 
         public void ToggleMenu()
         {
+            if(GraphicsSettings.IsOpen) {GraphicsSettings.Close();return;}
             if(LanguageSettings.IsOpen) {LanguageSettings.Close();return;}
             if(ControlSettings.IsOpen) {ControlSettings.Cancel();return;}
             if(Characters!=null) {Characters.Close();return;}
@@ -336,20 +355,27 @@ namespace Remains.Presentation
             if(ContainerOpen) {CloseContainer();return;}
             PauseMenu.Toggle();
         }
-        public void ToggleInventory() {if(RoomPresentationPending || AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || PauseMenu.IsOpen || debugItems?.IsOpen==true) return;if(WorldMap.IsOpen) WorldMap.Close();inventoryAudio.Toggle();inventory.SetActive(!inventory.activeSelf);if(inventory.activeSelf) inventory.transform.SetAsLastSibling();Refresh();PauseMenu.PublishIntent();}
+        public void OpenCrafting(CraftingStation point)
+        {
+            if(InventoryOpen && !point.Portable) return;
+            if(!InventoryOpen) ToggleInventory();
+            if(InventoryOpen) personalItems.OpenCrafting(point);
+        }
+        public void ToggleInventory() {if(RoomPresentationPending || SettingsOpen || PauseMenu.IsOpen || debugItems?.IsOpen==true) return;if(WorldMap.IsOpen) WorldMap.Close();personalItems.EndCrafting();personalItems.CloseStatus();inventoryAudio.Toggle();inventory.SetActive(!inventory.activeSelf);if(inventory.activeSelf) inventory.transform.SetAsLastSibling();Refresh();PauseMenu.PublishIntent();}
         public void OpenContainer() {if(!ContainerOpen) ToggleContainer();}
         public void ToggleContainer()
         {
             if(ContainerOpen) {CloseContainer();return;}
-            if(RoomPresentationPending || AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || PauseMenu.IsOpen || session.Travel.Pending || session.LocalActor is not {down:false}) return;
+            if(RoomPresentationPending || SettingsOpen || PauseMenu.IsOpen || session.Travel.Pending || session.LocalActor is not {down:false}) return;
             var target=CurrentInteraction;
             if(target.kind!=InteractionKind.Container) {ShowMessage(Remains.Content.GameLocalization.UiText("source.PrototypeHud.f1e34fb3c0a5a28c", "Курсор не выбрал доступный контейнер.", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));return;}
             OpenContainer(target.id);
         }
         public void OpenContainer(string id)
         {
-            if(RoomPresentationPending || AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || PauseMenu.IsOpen || session.Travel.Pending || session.LocalActor is not {down:false}) return;
+            if(RoomPresentationPending || SettingsOpen || PauseMenu.IsOpen || session.Travel.Pending || session.LocalActor is not {down:false}) return;
             var source=InventorySource.Resolve(session.World,id);
+            if(source?.HasSkillLock==true) {session.RequestContainerUnlock(source);return;}
                 if(source?.IsLooseItem==true) {ShowMessage(Remains.Content.GameLocalization.Format("source.PrototypeHud.fcc4e69f0e39d36e", $"Свободная вещь подбирается по {inputPreferences.Current.Label(PlayerBinding.Interact)} целиком.", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));return;}
             if(!ContainerAccess.Accessible(session.LocalActor,source,session.Rules.Loot,session.Rules.Deposit))
             {ShowMessage(Remains.Content.GameLocalization.UiText("source.PrototypeHud.5ed361a0a987f983", "Контейнер больше недоступен.", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));return;}
@@ -366,11 +392,12 @@ namespace Remains.Presentation
         public RectTransform ContainerSlotRect(int index)=>containerPanel.SlotRect(index);
         public void ShowMessage(string text)
         {
-            noticeUntil=Time.unscaledTime+8;message.text=text;LayoutNotice();
+            notices.Show(text,Time.unscaledTime);LayoutNotice();
             if(mainMenu!=null) mainMenu.Notice.text=text;
         }
         private void LayoutNotice()
         {
+            message.text=notices.Text;
             feedback.LayoutNotice(inventory.activeSelf);
         }
         private void Refresh()
@@ -386,6 +413,11 @@ namespace Remains.Presentation
                 inventoryActorId=actor?.id;inventoryActorGeneration=actor?.generation??0;inventoryActorLifecycle=actor?.lifecycleSequence??0;inventory.SetActive(false);containerPanel.Close();
             }
             bool gameplayVisible=RefreshGameplayHud(actor);
+            if(!RoomPresentationPending && trialHud.Refresh(session.World,actor?.level,out var trialNotice))
+            {
+                statusLevel=null;
+                if(trialNotice!=null || trialHud.Title==null)notices.ShowTrial(trialNotice,Time.unscaledTime);
+            }
             LayoutNotice();
             friendlyDecision.gameObject.SetActive(gameplayVisible && Mirror.NetworkServer.active);
             if (actor == null)
@@ -398,10 +430,12 @@ namespace Remains.Presentation
             friendlyDecision.interactable=session.World.friendlyFire;
             if(displayedFriendlyDecision!=session.World.friendlyFireDecision)
             {displayedFriendlyDecision=session.World.friendlyFireDecision;friendlyDecisionText.text=Remains.Content.GameLocalization.UiText("source.PrototypeHud.fbc726de644a4fa6", "Прямое попадание:\nрешает ", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs")+(session.World.friendlyFireDecision==FriendlyFireDecision.Attacker?Remains.Content.GameLocalization.UiText("source.PrototypeHud.513af71abdd5e829", "атакующий", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"):Remains.Content.GameLocalization.UiText("source.PrototypeHud.bbd47bafb78f37e6", "пострадавший", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));}
-            int players=0;foreach(var member in session.World.actors) if(member.player && member.connected) players++;
+            // Standalone HUD previews have no runtime simulation index.
+            int players=SessionHudView.CountPlayers(actorIndex?.Players??session.World.actors);
             if(statusLevel!=actor.level || statusPlayers!=players)
-            {statusLevel=actor.level;statusPlayers=players;status.text=Remains.Content.GameLocalization.Format("source.PrototypeHud.f2c1783cc15c49a3", $"{(actor.level=="hub"?Remains.Content.GameLocalization.UiText("source.PrototypeHud.70b8b44383ce58d2", "Хаб", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"):Remains.Content.GameLocalization.UiText("source.PrototypeHud.370a5e5ed684c358", "Завод 0", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"))} · игроков: {players}", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs");}
-
+            {statusLevel=actor.level;statusPlayers=players;
+                sessionHud.ShowLocation(actor.level,players,RoomPresentationPending?null:trialHud.Title,trialHud.Counter);
+            }
             containerPanel.Refresh();
             RefreshPersonalInventory();
         }
@@ -442,27 +476,39 @@ namespace Remains.Presentation
             bool show=actor!=null && !ContainerOpen && !BlocksGameplayInput;
             var interaction=actor==null?default:CurrentInteraction;
             if(interaction.kind is InteractionKind.Map or InteractionKind.Exit)
-                containerHint.Refresh(session.Travel.Find(interaction.id,actor.level),show,actor);
+                containerHint.Refresh(session.Travel.Find(interaction.id,actor.level),show,actor,session.World);
             else if(interaction.kind==InteractionKind.Door)
             {
-                DoorState selected=null;foreach(var door in session.World.doors) if(door.id==interaction.id) {selected=door;break;}
+                var selected=session.World.FindDoor(interaction.id);
                 containerHint.Refresh(selected,show,actor);
             }
             else if(interaction.kind==InteractionKind.Revival)
                 containerHint.RefreshRevival(session.World.Find(interaction.id),show,actor);
+            else if(interaction.kind==InteractionKind.Panel)
+                containerHint.RefreshPanel(interaction.panel,show,actor,MechanismProgress?.Invoke(interaction)??0);
             else if(interaction.kind==InteractionKind.Mechanism)
             {
                 MechanismButtonState selected=null;foreach(var button in session.World.mechanismButtons) if(button.id==interaction.id) {selected=button;break;}
-                containerHint.RefreshMechanism(selected,interaction.bounds,show,actor,MechanismProgress?.Invoke()??0,MechanismPending?.Invoke()==true);
+                containerHint.RefreshMechanism(selected,interaction.bounds,show,actor,MechanismProgress?.Invoke(interaction)??0,MechanismPending?.Invoke(interaction.id)==true);
             }
             else if(interaction.kind==InteractionKind.Mine)
                 containerHint.RefreshMine(session.World.mines.Exists(mine=>mine.id==interaction.id),interaction.bounds,show,actor,session.Mines.Pending);
             else if(interaction.kind==InteractionKind.Hazard)
             {
                 var hazard=session.World.hazards.Find(h=>h.id==interaction.id);
-                containerHint.RefreshHazard(hazard==null?null:HazardRules.Action(hazard,HazardRules.Profile(hazard))+" "+HazardRules.Profile(hazard).title.ToLowerInvariant(),
-                    interaction.bounds,show,actor,session.Hazards.Pending);
+                string action=null;
+                if(hazard!=null)
+                {
+                    var profile=HazardRules.Profile(hazard);
+                    action=profile.kind==HazardRules.Chime?
+                        Remains.Content.GameLocalization.Text("gui:disarm[0]/n[0]","обезвредить",nameof(PrototypeHud))+" · "+
+                        Remains.Content.GameLocalization.Text("unit:trigcans[0]/n[0]","Сигнализация из консервных банок",nameof(PrototypeHud)):
+                        HazardRules.Action(hazard,profile)+" "+profile.title.ToLowerInvariant();
+                }
+                containerHint.RefreshHazard(action,interaction.bounds,show,actor,session.Hazards.Pending);
             }
+            else if(interaction.kind==InteractionKind.Craft)
+                containerHint.RefreshAction(interaction.station.Title,interaction.bounds,show,actor,false);
             else if(interaction.kind==InteractionKind.Bed)
                 containerHint.RefreshAction(Remains.Content.GameLocalization.UiText("source.PrototypeHud.6b25c9eb2bd785b0", "лечь на ", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs")+BedLabel(actor,interaction.id),interaction.bounds,show,actor,false);
             else containerHint.RefreshSource(interaction.kind is InteractionKind.Container or InteractionKind.Pickup?
@@ -474,7 +520,7 @@ namespace Remains.Presentation
         private bool RefreshGameplayHud(ActorState actor)
         {
             bool show=actor!=null && !RoomPresentationPending && !inventory.activeSelf && !PauseMenu.IsOpen && !WorldMap.IsOpen;
-            combatHud.Refresh(actor,show,ReloadRemaining?.Invoke());
+            combatHud.Refresh(actor,show,ReloadRemaining?.Invoke(),session.Sats);
             reloadBar.Refresh(ReloadClock?.Invoke(),show?LocalActorArtworkBounds:null,show && !actor.down);
             quickActions.SetActive(show);
             status.transform.parent.gameObject.SetActive(show);
@@ -489,15 +535,19 @@ namespace Remains.Presentation
             {if(focused) ControlSettings.ReadKeyboard(keyboard);}
             else if(session.LocalActor==null && focused && inputPreferences.Current.Pressed(keyboard,PlayerBinding.Menu))
             {
-                if(Characters!=null) ToggleMenu();
+                if(Characters!=null || GraphicsSettings.IsOpen) ToggleMenu();
                 else if(LanguageSettings.IsOpen) LanguageSettings.Close();
                 else if(AudioSettings.IsOpen) AudioSettings.Cancel();
             }
-            if(debugItems!=null && debugItems.WatchWord(keyboard,PauseMenu.IsOpen && focused && !ControlSettings.ConsumesKeyboard && !LanguageSettings.IsOpen)) {PauseMenu.Toggle();debugItems.Open();}
-            WorldMap.Refresh();
+            if(focused && EnvironmentGraphics.Quick && session.LocalActor!=null && !BlocksGameplayInput && !ContainerOpen &&
+                inputPreferences.Current.Pressed(keyboard,PlayerBinding.Graphics)) EnvironmentGraphics.Toggle();
+            if(debugItems!=null && debugItems.WatchWord(keyboard,PauseMenu.IsOpen && focused && !ControlSettings.ConsumesKeyboard && !LanguageSettings.IsOpen && !GraphicsSettings.IsOpen)) {PauseMenu.Toggle();debugItems.Open();}
+            WorldMap.Tick();
+            if(InventoryOpen)personalItems?.RefreshEffects();
             RefreshInteractionHint();
             RefreshGameplayHud(session.LocalActor);
-            message.transform.parent.gameObject.SetActive(session.LocalActor!=null && !RoomPresentationPending && Time.unscaledTime<noticeUntil && !string.IsNullOrEmpty(message.text));
+            if(notices.Expire(Time.unscaledTime))LayoutNotice();
+            message.transform.parent.gameObject.SetActive(session.LocalActor!=null && !RoomPresentationPending && !string.IsNullOrEmpty(notices.Text));
             if(revival==null) return;
             float progress=RevivalProgress?.Invoke() ?? 0;
             revival.text=RevivalPending?.Invoke()==true?Remains.Content.GameLocalization.UiText("source.PrototypeHud.f72bd7697d967d86", "Ожидаем подтверждения поднятия…", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"):
@@ -520,7 +570,7 @@ namespace Remains.Presentation
             if(WorldMap!=null && PauseMenu!=null) WorldMap.StateChanged-=PauseMenu.PublishIntent;
         }
         private void OnDestroy()=>Dispose();
-        private void LateUpdate() {using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("PrototypeHud.LateUpdate");containerPanel?.Step(RoomPresentationPending || InventoryOpen || PauseMenu.IsOpen || AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || WorldMap.IsOpen);}
+        private void LateUpdate() {using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("PrototypeHud.LateUpdate");containerPanel?.Step(RoomPresentationPending || InventoryOpen || PauseMenu.IsOpen || SettingsOpen || WorldMap.IsOpen);}
         private void RefreshLanguage()
         {
             if(disposed)return;

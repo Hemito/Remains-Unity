@@ -11,11 +11,12 @@ namespace Remains.Presentation
     public sealed class InteractionVisuals : MonoBehaviour
     {
         private CoopSession session;
+        internal event Action<ContainerState> Shattered;
         public Func<ActorState,ActorState> PresentationActor {get;set;}
         private InteractionAdapter interactions;
         private GrenadeController grenades;
         private SimulationGeometry geometry;
-        private IReadOnlyList<ActorState> frameActors;
+        private ActorFrameIndex frameActors;
         // Flight prefabs per grenade, loaded when a flight of that grenade first appears.
         private readonly System.Collections.Generic.Dictionary<string,SpriteRenderer> grenadePrefabs=new(StringComparer.Ordinal);
         private ActorVisualLayers layers;
@@ -33,7 +34,7 @@ namespace Remains.Presentation
         private CasingEffects casingEffects;
         public CasingEffects Casing=>casingEffects;
         private HeldPropColorSource heldColors;
-        private string refreshedLevel;private long refreshedHolders=-1;
+        private string refreshedWorld,refreshedBranch,refreshedLevel;private long refreshedHolders=-1;
         private PonyMagicActivitySource ponyMagic;
         public WeaponReloadAnimation ReloadAnimation=>reloadAnimation;
         private readonly Dictionary<string,Sprite> sprites=new();
@@ -47,7 +48,7 @@ namespace Remains.Presentation
         private readonly HashSet<string> movingBodies=new(StringComparer.Ordinal);
         private readonly List<string> settledBodies=new();
         public WeaponView FindWeapon(string actorId)=>weapons.TryGetValue(actorId,out var view)?view:null;
-        public void ConfigureActorFrame(IReadOnlyList<ActorState> actors)=>frameActors=actors;
+        public void ConfigureActorFrame(ActorFrameIndex actors)=>frameActors=actors;
         public void HideActorWeapon(string actorId)=>FindWeapon(actorId)?.SetVisible(false);
         public void AppendWeaponLightOccluders(List<LightOccluder> output)
             =>AppendWeaponLightOccluders(null,output);
@@ -71,32 +72,10 @@ namespace Remains.Presentation
         }
         public PropView FindProp(string id)=>props.TryGetValue(id,out var view)?view:null;
         public PropView FindContainer(string id)=>containers.TryGetValue(id,out var view)?view:null;
+        private readonly BodyShadowIndex bodyShadows=new();
         internal void CollectBodyShadowCasters(Rect area,float maxOffset,float maxScale,
             List<(WorldVisualKind Kind,string Id,Vector2 Center,LightOccluder Shape,bool WallMounted)> output)
-        {
-            output.Clear();
-            Collect(props,WorldVisualKind.Prop);Collect(containers,WorldVisualKind.Container);
-            void Collect(Dictionary<string,PropView> views,WorldVisualKind kind)
-            {
-                foreach(var pair in views)
-                {
-                    var view=pair.Value;var bounds=view.ShadowBounds;
-                    bool wallMounted=view.ContainerArtwork?.WallMounted==true;
-                    float extent=Mathf.Max(bounds.extents.x,bounds.extents.y);
-                    float margin=wallMounted?ActorCastShadowView.WallContactOffset+extent*ActorCastShadowView.WallContactDepth:
-                        maxOffset+extent*(maxScale-1);
-                    if(!area.Overlaps(Rect.MinMaxRect(bounds.min.x-margin,bounds.min.y-margin,bounds.max.x+margin,bounds.max.y+margin)))continue;
-                    var renderer=view.Artwork;
-                    if(!renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy)continue;
-                    var sprite=renderer.sprite;float opacity=renderer.color.a;
-                    if(sprite==null || opacity<=0)continue;
-                    var matrix=renderer.localToWorldMatrix;
-                    if(renderer.flipX || renderer.flipY)
-                        matrix*=Matrix4x4.Scale(new Vector3(renderer.flipX?-1:1,renderer.flipY?-1:1,1));
-                    output.Add((kind,pair.Key,bounds.center,new LightOccluder(sprite,matrix,opacity),wallMounted));
-                }
-            }
-        }
+            =>bodyShadows.Collect(area,maxOffset,maxScale,output);
         // Install once before a world is presented. This source is rebuilt in
         // the same event as view binding, before any first draw of a new epoch.
         public void ConfigureHeldAppearance(HeldPropColorSource source)
@@ -126,7 +105,7 @@ namespace Remains.Presentation
             grenades.Created+=OnGrenadeCreated;
             session.AttackReceived+=OnAttackReceived;
         }
-        private void OnGrenadeCreated(GrenadeFlight flight)=>Refresh();
+        private void OnGrenadeCreated(GrenadeFlight flight)=>RefreshFlights(session.LocalActor?.level);
         private void OnAttackReceived(AttackEvent attack)
         {
                 if(prepareMuzzleShadow!=null && shotAnimation.TryAttackEmission(attack,out var emission))
@@ -157,28 +136,48 @@ namespace Remains.Presentation
         {
             if(!grenadePrefabs.TryGetValue(weapon,out var prefab)) grenadePrefabs[weapon]=prefab=GrenadeArtwork.LoadPrefab(weapon);
             var renderer=Instantiate(prefab,transform);renderer.name=name;
+            ExplorationMemory.SetDetail(renderer);
             return renderer;
         }
+        public int AppearanceRefreshes {get;private set;}
         private void Refresh()
         {
             string level=session.LocalActor?.level;
+            // Flight removal is independent of actor and held-item appearance.
+            if(level!=null && session.World!=null && level==refreshedLevel &&
+                session.World.worldId==refreshedWorld && session.World.branchId==refreshedBranch &&
+                !session.LastChange.Any(WorldChangeKind.Actors|WorldChangeKind.Containers|WorldChangeKind.Props|WorldChangeKind.Mines))
+            {
+                RefreshFlights(level);
+                return;
+            }
+            AppearanceRefreshes++;
             if(session.World!=null && level!=null && heldColors==null)
                 throw new InvalidOperationException("Не подключён источник цвета удержания: world="+session.World.worldId+", level="+level+".");
             heldColors?.Rebuild(session.World);
-            ponyMagic?.Rebuild(session.World,heldColors);
+            var held=session.HeldBodiesForRefresh();
+            ponyMagic?.Rebuild(session.World,heldColors,held);
             retainedProps.Clear();retainedContainers.Clear();retainedWeapons.Clear();retainedFlights.Clear();
-            if(session.World==null || level==null)
+            // The same body ID can resolve to a different sprite and motion history in another branch.
+            // A new snapshot of the same branch must still reuse the current views.
+            if(session.World==null || level==null || refreshedWorld!=session.World.worldId || refreshedBranch!=session.World.branchId)
             {
-                Prune(props,retainedProps);Prune(containers,retainedContainers);Prune(weapons,retainedWeapons);Prune(flights,retainedFlights);
+                Prune(props,retainedProps);Prune(containers,retainedContainers);
+                movingBodies.Clear();settledBodies.Clear();
+                refreshedWorld=session.World?.worldId;refreshedBranch=session.World?.branchId;
                 refreshedLevel=null;
-                return;
+                if(session.World==null || level==null)
+                {
+                    Prune(weapons,retainedWeapons);Prune(flights,retainedFlights);
+                    return;
+                }
             }
-            // Body and container views (~1400 on the factory) only when they, the level or the holders changed.
-            bool sameContext=level==refreshedLevel && heldColors!=null && heldColors.Revision==refreshedHolders;
+            bool sameContext=level==refreshedLevel && !session.LastChange.Any(WorldChangeKind.Identity);
+            bool holdersChanged=heldColors.Revision!=refreshedHolders;
             bool bodies=session.LastChange.Any(WorldChangeKind.Containers|WorldChangeKind.Props) || !sameContext;
             refreshedLevel=level;refreshedHolders=heldColors?.Revision??-1;
             // Only some bodies changed (physics moves a few every snapshot): update those views, not all ~1400.
-            if(bodies && sameContext && !session.LastChange.Any(WorldChangeKind.Identity) && session.LastChangedParts!=null)
+            if(bodies && sameContext && session.LastChangedParts!=null)
             {
                 bodies=false;
                 foreach(string key in session.LastChangedParts)
@@ -192,6 +191,14 @@ namespace Remains.Presentation
                     if(part is ContainerState state) UpdateContainer(state,level);else UpdateProp(part,level);
                 }
             }
+            // A holder can move to another level before the release arrives. Only held views depend on holder metadata.
+            if(!bodies && holdersChanged)
+                foreach(var body in held)
+                {
+                    if(body.level!=level) continue;
+                    var views=body is ContainerState?(Dictionary<string,PropView>)containers:props;
+                    if(views.TryGetValue(body.id,out var view)) view.ApplyHeldAppearance(body,heldColors);
+                }
             if(bodies)
             {
             foreach(var prop in session.World.props) if(prop.level==level) retainedProps.Add(prop.id);
@@ -200,8 +207,7 @@ namespace Remains.Presentation
             }
             foreach(var actor in session.World.actors)
                 if(ActorPresence.IsPresent(actor) && !string.IsNullOrEmpty(actor.weapon) && Remains.Content.ActorTypes.Get(actor.actorType).hasWeapon && actor.level==level) retainedWeapons.Add(actor.id);
-            foreach(var flight in grenades.Flights) if(flight.state.level==level) retainedFlights.Add(flight.state.id);
-            Prune(weapons,retainedWeapons);Prune(flights,retainedFlights);
+            Prune(weapons,retainedWeapons);
             if(bodies)
             {
             foreach(var container in session.World.containers) if(container.level==level) UpdateContainer(container,level);
@@ -220,6 +226,16 @@ namespace Remains.Presentation
                     weapons[actor.id]=created;
                     PrepareGrip(created,actor);
                 }
+            RefreshFlights(level);
+        }
+        private void RefreshFlights(string level)
+        {
+            retainedFlights.Clear();
+            if(level!=null)
+                foreach(var flight in grenades.Flights)
+                    if(flight.state.level==level)retainedFlights.Add(flight.state.id);
+            Prune(flights,retainedFlights);
+            if(level==null)return;
             foreach(var flight in grenades.Flights)
                 if(flight.state.level==level && !flights.ContainsKey(flight.state.id))
                 {
@@ -232,6 +248,7 @@ namespace Remains.Presentation
         {
             if(!containers.TryGetValue(container.id,out var view))
             {view=propArtwork.CreateContainerView(container);if(view==null)return;view.transform.SetParent(transform,true);view.BindOrder(layers.Orders,WorldVisualKind.Container,container.id);containers.Add(container.id,view);}
+            if(view.ObserveShellBreak(container)) Shattered?.Invoke(container);
             view.ApplyContainerAppearance(container);
             view.ApplyHeldAppearance(container,heldColors);
             BindBodyMotion(container,view,level);
@@ -245,21 +262,28 @@ namespace Remains.Presentation
         }
         private void BindBodyMotion(PropState body,PropView view,string level)
         {
+            ExplorationMemory.SetDetail(view.Artwork);
             view.DrawMotion(body,session.LocalOwner,session.Pause.IsPaused(body.level),0);
             view.SetVisible(body.level==level);
+            bodyShadows.Track(view,body is ContainerState?WorldVisualKind.Container:WorldVisualKind.Prop,body.id);
             if(view.MotionPending) movingBodies.Add(body.id);
         }
         private void Remove<T>(Dictionary<string,T> views,string id) where T:Component
         {
             if(!views.TryGetValue(id,out var view)) return;
-            view.gameObject.SetActive(false);Destroy(view.gameObject);views.Remove(id);
+            if(view is PropView body)bodyShadows.Forget(body);
+            // Retire the order subscription before delayed destruction (or an EditMode removal without OnDestroy).
+            if(view.TryGetComponent<WorldVisualOrderBinding>(out var binding))binding.Unbind();
+            view.gameObject.SetActive(false);
+            if(Application.isPlaying) Destroy(view.gameObject);else DestroyImmediate(view.gameObject);
+            views.Remove(id);
         }
         private void Prune<T>(Dictionary<string,T> views,HashSet<string> retained) where T:Component
         {
             removed.Clear();
             foreach(var id in views.Keys) if(!retained.Contains(id)) removed.Add(id);
             foreach(var id in removed)
-            {views[id].gameObject.SetActive(false);Destroy(views[id].gameObject);views.Remove(id);}
+                Remove(views,id);
         }
         private WeaponView CreateWeapon(ActorState actor)
         {
@@ -269,9 +293,10 @@ namespace Remains.Presentation
             layers.Attach(actor.id,view.transform);return view;
         }
         private static bool LevitatedWeapon(ActorState actor)=>WeaponGripGlow.UsesLevitatedWeapon(actor);
-        private static void PrepareGrip(WeaponView view,ActorState actor)
+        private void PrepareGrip(WeaponView view,ActorState actor)
         {
-            if(LevitatedWeapon(actor)) view.PrepareGrip(Remains.Content.PonyAppearance.FromRgb(Remains.Content.PonyAppearance.Snapshot(actor).Magic));
+            ExplorationMemory.SetDetail(view.Artwork,ExplorationMemory.LayerForActor(actor,session.LocalActorId));
+            if(!WeaponPose.FromHorn(actor) && LevitatedWeapon(actor)) view.PrepareGrip(Remains.Content.PonyAppearance.FromRgb(Remains.Content.PonyAppearance.Snapshot(actor).Magic));
         }
         private void DrawMovingBodies(string shownLevel,string localOwner)
         {
@@ -284,6 +309,7 @@ namespace Remains.Presentation
                 {
                     view.DrawMotion(body,localOwner,session.Pause.IsPaused(body.level),Time.deltaTime);
                     view.SetVisible(body.level==shownLevel);
+                    bodyShadows.Track(view,body is ContainerState?WorldVisualKind.Container:WorldVisualKind.Prop,id);
                     if(view.MotionPending) continue;
                 }
                 settledBodies.Add(id);
@@ -299,11 +325,11 @@ namespace Remains.Presentation
             string shownLevel=session.LocalActor?.level,localOwner=session.LocalOwner;
             using(Remains.Diagnostics.FrameHitchLog.Section("Тела: представления"))
                 DrawMovingBodies(shownLevel,localOwner);
-            var actors=frameActors??session.World.actors;
-            for(int i=0;i<actors.Count;i++)
+            int count=frameActors?.Frame.Count??session.World.actors.Count;
+            for(int i=0;i<count;i++)
             {
-                var canonicalActor=actors[i];
-                if(!weapons.TryGetValue(canonicalActor.id,out var view)) continue;
+                var canonicalActor=frameActors==null?session.World.actors[i]:frameActors.CurrentAt(i);
+                if(canonicalActor==null || !weapons.TryGetValue(canonicalActor.id,out var view)) continue;
                 var actor=PresentationActor?.Invoke(canonicalActor)??canonicalActor;
                 if(!ActorPresence.IsPresent(actor) || ActorSessionRules.IsPassive(actor) || actor.level!=shownLevel)
                 {view.SetVisible(false);continue;}
@@ -338,7 +364,7 @@ namespace Remains.Presentation
                     view.transform.rotation=Quaternion.Euler(0,0,pose.Angle);
                 }
                 view.SetMirrored(WeaponPose.Flip(actor));
-                view.DrawGrip(LevitatedWeapon(actor) && view.gameObject.activeInHierarchy);
+                view.DrawGrip(!WeaponPose.FromHorn(actor) && LevitatedWeapon(actor) && view.gameObject.activeInHierarchy);
                 if(view.gameObject.activeInHierarchy && shotAnimation.TryEmission(actor,sprite,view.transform.localToWorldMatrix,out var emission))
                 {muzzleEmissions.Add(emission);muzzleSourceIds.Add("flash:"+shotAnimation.EmissionId(actor));}
             }

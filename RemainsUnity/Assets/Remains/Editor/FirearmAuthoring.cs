@@ -22,7 +22,7 @@ namespace Remains.Editor
     //             frames, speed ×0.8–1.2 (Weapon.shoot), recoil scaled from the pistol's calibration by recoil/5;
     //   artwork   the appearance symbol: frame 1 at rest, the "shoot" label's frames as the shot, the "reload" label's
     //             frames as the reload, the "emit" socket as the muzzle; the projectile symbol as the trace (stretched
-    //             as Bullet: native length × speed / 100) and its later frames as the impact, or a beam (vis spring 2+);
+    //             as Bullet: native length × speed / 100) with impact frames, a beam (spring 2+) or a native flight loop (spring 0 + bulanim);
     //             the casing symbol when vis shell is set;
     //   sounds    snd shoot and reload through the combat sound table.
     // Kinds the generic projectile does not cover yet are listed as gaps: explosive shells (damexpl), several pellets
@@ -62,9 +62,40 @@ namespace Remains.Editor
             Debug.Log($"Материалы оружия: восстановлено {count}; _MainTex задаёт SpriteRenderer, ссылки на PNG убраны.");
         }
 
-        private sealed class Shot {public string resource;public bool beam;public float speed,length;public readonly List<string> weapons=new();}
+        private sealed class Shot {public string resource;public bool beam,animatedFlight;public float speed,length;public readonly List<string> weapons=new();}
 
-        public static void Run()
+        public static void Run()=>GenerateCatalog(false);
+
+        public static void ImportCrafted()
+        {
+            MineContentAuthoring.ImportCrafted();
+            GenerateCatalog(true);
+        }
+
+        public static void ImportAntFire()=>GenerateCatalog(true,antOnly:true);
+        public static void ImportRegionalRobots()=>GenerateCatalog(true,true);
+
+        public static void ImportTrialEquipment()=>GenerateCatalog(true,trialOnly:true);
+
+        private static readonly HashSet<string> ItemRanged=new(StringComparer.Ordinal) {"a_expl","aglau","bel","cflamer","glau","glau1","incin","mlau","gatl","gatp","minigun"};
+        private static readonly HashSet<string> ItemMelee=new(StringComparer.Ordinal) {"autoaxe","bsaw","ripper","elsword","kosa","lsword","mspear","a_melee"};
+        private static readonly string[] ExtraGrenades={"gasgr","impgr","exc4"};
+
+        private static readonly HashSet<string> HornProjectiles=new(StringComparer.Ordinal) {"mbul","lightning","skybolt","mray","eclipse"};
+
+        public static void ImportMagicBatch()
+        {
+            try {GenerateCatalog(true,magicOnly:true);EditorApplication.Exit(0);}
+            catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
+        }
+
+        public static void ImportItemsBatch()
+        {
+            try {MineContentAuthoring.ImportItems();GenerateCatalog(true,itemSprint:true);EditorApplication.Exit(0);}
+            catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
+        }
+
+        private static void GenerateCatalog(bool craftedOnly,bool regionalRobots=false,bool trialOnly=false,bool itemSprint=false,bool magicOnly=false,bool antOnly=false)
         {
             var catalog=JObject.Parse(File.ReadAllText(ContentPackage.Catalog));
             var resources=((JArray)catalog["resources"]).OfType<JObject>().ToDictionary(r=>(string)r["id"],StringComparer.Ordinal);
@@ -79,7 +110,10 @@ namespace Remains.Editor
             foreach(var row in ((JArray)catalog["definitions"]).OfType<JObject>().Where(r=>(string)r["category"]=="weapon").OrderBy(r=>(string)r["id"],StringComparer.Ordinal))
             {
                 string wid=(string)row["id"];var root=XElement.Parse((string)row["rawXml"]);
-                if((string)root.Attribute("tip") is not ("2" or "3") || excluded.Contains(wid)) continue;
+                if(antOnly)break;
+                if(magicOnly?!HornProjectiles.Contains(wid):itemSprint?!ItemRanged.Contains(wid):trialOnly?wid!="flamer":regionalRobots || craftedOnly && wid is not ("arson" or "bfg")) continue;
+                if(excluded.Contains(wid) || ((string)root.Attribute("tip") is not ("2" or "3") &&
+                    !(HornProjectiles.Contains(wid) && (string)root.Attribute("tip")=="5"))) continue;
                 var graphics=((JArray)row["graphics"]).OfType<JObject>().ToArray();var sounds=((JArray)row["sounds"]).OfType<JObject>().ToArray();
                 int grades=Math.Max(1,root.Elements("char").Count());
                 for(int grade=0;grade<grades;grade++)
@@ -95,7 +129,7 @@ namespace Remains.Editor
             foreach(var row in ((JArray)catalog["definitions"]).OfType<JObject>().Where(r=>(string)r["category"]=="weapon").OrderBy(r=>(string)r["id"],StringComparer.Ordinal))
             {
                 string wid=(string)row["id"];var root=XElement.Parse((string)row["rawXml"]);
-                if((string)root.Attribute("tip")!="1" || excluded.Contains(wid)) continue;
+                if((itemSprint?!ItemMelee.Contains(wid):craftedOnly) || (string)root.Attribute("tip")!="1" || excluded.Contains(wid)) continue;
                 var graphics=((JArray)row["graphics"]).OfType<JObject>().ToArray();var sounds=((JArray)row["sounds"]).OfType<JObject>().ToArray();
                 int grades=Math.Max(1,root.Elements("char").Count());
                 for(int grade=0;grade<grades;grade++)
@@ -109,7 +143,7 @@ namespace Remains.Editor
 
             // Hand grenades with a plain blast (tip 4, FirearmAuthoringGrenades).
             var baseGrenade=weapons.AllAssets().Single(a=>a.Id=="grenade").CreateDefinition();int grenades=0;
-            foreach(string wid in PlainGrenades.Concat(FireGrenades))
+            foreach(string wid in itemSprint?ExtraGrenades:antOnly || regionalRobots || trialOnly || magicOnly?Array.Empty<string>():craftedOnly?CraftedGrenades:PlainGrenades.Concat(FireGrenades).Concat(CraftedGrenades).Concat(ExtraGrenades))
             {
                 var row=((JArray)catalog["definitions"]).OfType<JObject>().Single(r=>(string)r["category"]=="weapon" && (string)r["id"]==wid);
                 string reason=Grenade(wid,XElement.Parse((string)row["rawXml"]),((JArray)row["graphics"]).OfType<JObject>().ToArray(),exported,baseGrenade,list,audio,assets);
@@ -122,14 +156,14 @@ namespace Remains.Editor
             foreach(var row in ((JArray)catalog["definitions"]).OfType<JObject>().Where(r=>(string)r["category"]=="weapon").OrderBy(r=>(string)r["id"],StringComparer.Ordinal))
             {
                 string wid=(string)row["id"];var root=XElement.Parse((string)row["rawXml"]);
-                if((string)root.Attribute("tip")!="0" || !wid.StartsWith("turret",StringComparison.Ordinal) || (string)root.Element("vis")?.Attribute("vweap")!="viswturret") continue;
+                if(craftedOnly || (string)root.Attribute("tip")!="0" || !wid.StartsWith("turret",StringComparison.Ordinal) || (string)root.Element("vis")?.Attribute("vweap")!="viswturret") continue;
                 string id=$"weapon:{wid}:grade:0";
                 string reason=puha==null?"нет части puha у турелей в выгрузке":TurretGun(wid,root,((JArray)row["graphics"]).OfType<JObject>().ToArray(),
                     ((JArray)row["sounds"]).OfType<JObject>().ToArray(),puha,resources,exported,list,shots,audio,assets);
                 if(reason==null) generated.Add(id);else gaps.Add($"{id}: {reason}");
             }
             // Guns of creatures with a picture of their own (tip 0, CreatureGuns).
-            foreach(string wid in CreatureGuns)
+            if(!craftedOnly || regionalRobots || antOnly) foreach(string wid in antOnly?new[]{"antfire"}:regionalRobots?RegionalGuns:CreatureGuns)
             {
                 var row=((JArray)catalog["definitions"]).OfType<JObject>().Single(r=>(string)r["category"]=="weapon" && (string)r["id"]==wid);
                 string id=$"weapon:{wid}:grade:0";
@@ -144,13 +178,17 @@ namespace Remains.Editor
                 string name=Safe(shot.resource)+(shot.beam?"-beam":"-"+Mathf.RoundToInt(shot.speed));
                 string path=ShotFolder+"/"+name+".asset";assets.Add(path);
                 var frames=Frames(exported,shot.resource);
-                var trace=Sprite.Create(frames[0].texture,frames[0].rect,new Vector2(.5f,.5f),frames[0].pixelsPerUnit,0,SpriteMeshType.FullRect);
                 CatalogSpriteReference traceReference;
-                try {traceReference=CatalogSpriteAuthoring.Reference(trace);}
-                finally {UnityEngine.Object.DestroyImmediate(trace);}
+                if(shot.animatedFlight) traceReference=CatalogSpriteAuthoring.Reference(frames[0]);
+                else
+                {
+                    var trace=Sprite.Create(frames[0].texture,frames[0].rect,new Vector2(.5f,.5f),frames[0].pixelsPerUnit,0,SpriteMeshType.FullRect);
+                    try {traceReference=CatalogSpriteAuthoring.Reference(trace);}
+                    finally {UnityEngine.Object.DestroyImmediate(trace);}
+                }
                 var artwork=AssetDatabase.LoadAssetAtPath<ShotArtwork>(path);bool created=artwork==null;
                 if(created) artwork=ScriptableObject.CreateInstance<ShotArtwork>();
-                artwork.weapons=shot.weapons.ToArray();artwork.beam=shot.beam;
+                artwork.weapons=craftedOnly && !created?artwork.weapons.Union(shot.weapons).ToArray():shot.weapons.ToArray();artwork.beam=shot.beam;artwork.animatedFlight=shot.animatedFlight;
                 artwork.speed=shot.speed;artwork.length=shot.length;artwork.lifetime=4f/FramesPerSecond;artwork.impactFramesPerSecond=FramesPerSecond;
                 artwork.ConfigureReferences(traceReference,
                     (shot.beam?Array.Empty<Sprite>():frames.Skip(1).ToArray()).Select(CatalogSpriteAuthoring.Reference).ToArray());
@@ -158,7 +196,7 @@ namespace Remains.Editor
                 if(created) AssetDatabase.CreateAsset(artwork,path);else EditorUtility.SetDirty(artwork);
             }
             // Generated assets of weapons that are no longer generated are removed (the folders belong to this tool).
-            foreach(string folder in new[]{WeaponFolder,PrefabFolder,ShotFolder,CasingFolder})
+            if(!craftedOnly) foreach(string folder in new[]{WeaponFolder,PrefabFolder,ShotFolder,CasingFolder})
                 foreach(string guid in AssetDatabase.FindAssets("",new[]{folder}))
                 {
                     string path=AssetDatabase.GUIDToAssetPath(guid);
@@ -167,7 +205,21 @@ namespace Remains.Editor
             for(int i=list.arraySize-1;i>=0;i--) if(list.GetArrayElementAtIndex(i).objectReferenceValue==null) list.DeleteArrayElementAtIndex(i);
             serialized.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(weapons);
             AssetDatabase.SaveAssets();
-            WriteAudio(audio);
+            var effects=new List<string>();
+            if(!antOnly && !regionalRobots && !trialOnly && !itemSprint && !magicOnly)effects.AddRange(new[]{"cryomine","balemine","bfg-blast"});
+            if(magicOnly)
+                effects.AddRange(weapons.AllAssets().Where(a=>generated.Contains(a.Id))
+                    .Select(a=>a.CreateDefinition().impactBlast).Where(id=>!string.IsNullOrEmpty(id)).Distinct());
+            if(itemSprint || !craftedOnly)
+            {
+                effects.AddRange(MineContentAuthoring.ExtraMines);
+                effects.AddRange(weapons.AllAssets().Select(a=>a.CreateDefinition().impactBlast)
+                    .Where(id=>id!=null && id.StartsWith("impact-",StringComparison.Ordinal)).Distinct());
+            }
+            foreach(string effect in effects)
+                audio.Add(new JObject {["weapon"]=effect,["clip"]="grenade-explosion",["kind"]="explosion",["minGain"]=1,["maxGain"]=1});
+            WriteAudio(audio,craftedOnly);
+            if(craftedOnly && gaps.Count>0) throw new InvalidDataException(string.Join(", ",gaps));
             foreach(string gap in gaps) Debug.Log("Оружие не подключено: "+gap);
             Debug.Log($"Оружие оригинала: подключено {generated.Count} определений ({generated.Select(g=>g.Split(':')[1]).Distinct().Count()} моделей, ближнего боя {melee}, гранат {grenades}), "+
                 $"не подключено {gaps.Count}; графика выстрелов {shots.Count}, гильз {casings.Count}.");
@@ -178,13 +230,14 @@ namespace Remains.Editor
         {
             XElement Merged(string name)=>FirearmAuthoring.Merged(root,name,grade);
             var character=Merged("char");var phis=Merged("phis");var vis=Merged("vis");var ammoNode=Merged("ammo");var snd=Merged("snd");
-            if(Num(character,"damexpl",0)>0) return "взрывающийся снаряд (damexpl)";
-            if(phis.Attribute("grav")!=null) return "навесной снаряд (grav)";
-            if(phis.Attribute("flame")!=null) return "огнемёт (flame)";
-            if(character.Attribute("prep")!=null) return "раскрутка перед стрельбой (prep)";
+            if(!ItemRanged.Contains(wid) && wid is not ("bfg" or "eclipse") && Num(character,"damexpl",0)>0) return "взрывающийся снаряд (damexpl)";
+            if(!ItemRanged.Contains(wid) && phis.Attribute("grav")!=null) return "навесной снаряд (grav)";
+            if(!ItemRanged.Contains(wid) && wid is not ("arson" or "flamer") && phis.Attribute("flame")!=null) return "огнемёт (flame)";
+            if(!ItemRanged.Contains(wid) && wid is not ("bfg" or "mray") && character.Attribute("prep")!=null) return "раскрутка перед стрельбой (prep)";
+            bool magic=(string)root.Attribute("tip")=="5";
             string ammo=((string)root.Element("a"))?.Trim();
-            if(string.IsNullOrEmpty(ammo) || ammoNode.Attribute("holder")==null || ammoNode.Attribute("reload")==null) return "нет патронов или магазина (a, ammo holder/reload)";
-            if(!exported.TryItem("item:"+ammo,out _)) return "патрон "+ammo+" не импортирован";
+            if(!magic && (string.IsNullOrEmpty(ammo) || ammoNode.Attribute("holder")==null || ammoNode.Attribute("reload")==null)) return "нет патронов или магазина (a, ammo holder/reload)";
+            if(!magic && !exported.TryItem("item:"+ammo,out _)) return "патрон "+ammo+" не импортирован";
             string Binding(JObject[] bindings,string role)=>bindings.FirstOrDefault(b=>(string)b["role"]==role)?["resource"]?.ToString();
             string appearance=Binding(graphics,"appearance-grade-"+grade),projectile=Binding(graphics,"projectile-grade-"+grade)??Binding(graphics,"projectile-grade-0");
             if(appearance==null || Binding(graphics,"item-image-grade-"+grade)==null) return "нет вида или изображения предмета этого грейда";
@@ -196,29 +249,43 @@ namespace Remains.Editor
             catch(InvalidDataException error) {return error.Message;}
             var source=resources[appearance];
             var emit=((JArray)source["weaponSockets"]??new JArray()).OfType<JObject>().FirstOrDefault(s=>(int)s["frame"]==1 && (string)s["name"]=="emit");
-            if(emit==null) return "нет точки вылета (emit) у вида "+appearance;
-            string shootSound=Binding(sounds,"shoot"),reloadSound=Binding(sounds,"reload");
+            if(!magic && emit==null) return "нет точки вылета (emit) у вида "+appearance;
+            string shootSound=Binding(sounds,wid is "arson" or "flamer" or "cflamer" or "gatl" or "gatp" or "minigun" or "mray"?"prep":"shoot"),reloadSound=Binding(sounds,"reload");
             if(shootSound==null) return "нет звука выстрела";
 
             float speed=Num(phis,"speed")*FramesPerSecond/PixelsPerMetre,lifetime=BulletLifeFrames/FramesPerSecond;
             float recoil=Num(phis,"recoil",0)/PistolRecoil;
             var definition=new WeaponDefinition
             {
-                id=id,damageType=DamageTypes.FromOriginal((int)Num(character,"tipdam",0)),damage=Num(character,"damage"),cooldown=Num(character,"rapid")/FramesPerSecond,ammo=Num(ammoNode,"recharg",0)>0?null:"item:"+ammo,
+                id=id,damageType=DamageTypes.FromOriginal((int)Num(character,"tipdam",0)),damage=Num(character,"damage",0),cooldown=Num(character,"rapid")/FramesPerSecond,ammo=magic || Num(ammoNode,"recharg",0)>0?null:"item:"+ammo,
+                manaCost=magic?Num(ammoNode,"magic")/10f:0,manaHealthCost=magic?Num(ammoNode,"mana"):0,
                 rechargeSeconds=Num(ammoNode,"recharg",0)/FramesPerSecond,
-                magazineSize=(int)Num(ammoNode,"holder"),ammoPerShot=(int)Num(ammoNode,"rashod",1),reloadSeconds=Mathf.Max(1,Num(ammoNode,"reload"))/FramesPerSecond,   // reload 0 (buckshot): one frame, the shortest the rules allow
+                magazineSize=magic?0:(int)Num(ammoNode,"holder"),ammoPerShot=magic?0:(int)Num(ammoNode,"rashod",1),reloadSeconds=magic?0:Mathf.Max(1,Num(ammoNode,"reload"))/FramesPerSecond,   // reload 0 (buckshot): one frame, the shortest the rules allow
                 projectileSpeed=speed,projectileSpeedVariation=SpeedVariation,projectileLifetime=lifetime,range=speed*lifetime,
                 shotSpreadHalfAngleDegrees=Mathf.Min(90,Num(phis,"deviation",0)*.5f),
                 recoil=recoil>0?Scaled(WeaponRecoilProfile.PistolCalibration(),recoil):WeaponRecoilProfile.Disabled(),
                 holdingArea=new HoldingArea(),stopAtFirstActor=true,stopAtTerrain=true,pellets=(int)Num(character,"kol",1)
             };
-            if(definition.damage<=0 || definition.cooldown<=0 || definition.magazineSize<=0 || speed<=0) return "нет урона, темпа, магазина или скорости снаряда";
+            if(wid is "arson" or "flamer" or "cflamer" or "incin") definition.igniteChance=Num(Merged("dop"),"ch");
+            definition.preparationSeconds=Num(character,"prep",0)/FramesPerSecond;
+            definition.continuousPreparation=wid is "minigun" or "mray";
+            if(wid=="mlau") definition.flightAcceleration=Num(phis,"accel")*FramesPerSecond*FramesPerSecond/PixelsPerMetre;
+            definition.flightGravity=Num(phis,"grav",0)*FramesPerSecond*FramesPerSecond/PixelsPerMetre;
+            if(Num(character,"damexpl",0)>0)
+            {
+                definition.impactBlast=wid=="bfg"?"bfg-blast":"impact-"+Safe(wid)+"-"+grade;
+                MineContentAuthoring.Store(new WeaponDefinition {id=definition.impactBlast,explosive=true,
+                    damageType=definition.damageType,damage=Num(character,"damexpl"),range=Num(character,"expl")/PixelsPerMetre,
+                    wallBlockDamage=Num(character,"destroy"),
+                    cooldown=1,holdingArea=new HoldingArea()},list);
+            }
+            if((definition.damage<=0 && string.IsNullOrEmpty(definition.impactBlast)) || definition.cooldown<=0 || (magic?!definition.CastFromHorn:definition.magazineSize<=0) || speed<=0) return "нет урона, темпа, магазина или скорости снаряда";
 
             // Presentation: prefab with the rest frame and the muzzle at the emit socket (source px, y down).
             string file=Safe(wid)+"-"+grade;
             var rest=frames[0];
-            var view=Prefab(id,file,rest,(float)emit["x"],(float)emit["y"],assets);
-            if(view.ReadRig().muzzleX<=0) return "точка вылета позади рукояти";
+            var view=magic?Prefab(id,file,rest,null,0,assets,true):Prefab(id,file,rest,(float)emit["x"],(float)emit["y"],assets);
+            if(!view.ReadRig().HasMuzzle) return "точка вылета позади рукояти";
 
             // The appearance's labels: a clip runs from its label to the next one (or the last frame).
             var labels=((JObject)source["labels"]??new JObject()).Properties().ToDictionary(p=>p.Name,p=>(int)p.Value,StringComparer.Ordinal);
@@ -238,7 +305,7 @@ namespace Remains.Editor
                 shotClip.ConfigureDeferred(FramesPerSecond,FramePaths(exported,appearance,shotFrames,frames),rest.pixelsPerUnit);
                 if(created) AssetDatabase.CreateAsset(shotClip,path);else EditorUtility.SetDirty(shotClip);
             }
-            if(definition.rechargeSeconds<=0 && Range("reload") is {Length:>0} reloadFrames)
+            if(!magic && definition.rechargeSeconds<=0 && Range("reload") is {Length:>0} reloadFrames)
             {
                 string path=PrefabFolder+"/"+file+"-reload.asset";assets.Add(path);
                 reloadClip=AssetDatabase.LoadAssetAtPath<WeaponReloadClip>(path);bool created=reloadClip==null;
@@ -262,13 +329,7 @@ namespace Remains.Editor
                 assets.Add(AssetDatabase.GetAssetPath(casing));
             }
 
-            // The trace: Bullet stretches the symbol to speed/100 of its length (spring 1); a beam (spring 2+) spans the hit.
-            bool beam=Num(vis,"spring",1)>=2;
-            float native=projectileFrames[0].rect.width/(projectileFrames[0].pixelsPerUnit/PixelsPerMetre);
-            string shotKey=projectile+"|"+beam+"|"+(beam?0:Mathf.RoundToInt(speed));
-            if(!shots.TryGetValue(shotKey,out var shot))
-                shots.Add(shotKey,shot=new Shot {resource=projectile,beam=beam,speed=speed,length=native*Num(phis,"speed")/100/PixelsPerMetre});
-            shot.weapons.Add(id);
+            RegisterShot(shots,id,projectile,projectileFrames[0],vis,phis,speed);
 
             string assetPath=WeaponFolder+"/"+file+".asset";assets.Add(assetPath);
             var asset=AssetDatabase.LoadAssetAtPath<WeaponAsset>(assetPath);bool fresh=asset==null;
@@ -295,7 +356,7 @@ namespace Remains.Editor
         }
         // A weapon prefab: the rest frame and the muzzle at the emit socket (source px from the registration, y down);
         // a melee weapon has no muzzle.
-        private static WeaponView Prefab(string id,string file,Sprite rest,float? emitX,float emitY,HashSet<string> assets)
+        private static WeaponView Prefab(string id,string file,Sprite rest,float? emitX,float emitY,HashSet<string> assets,bool rootEmitter=false)
         {
             string materialPath=PrefabFolder+"/"+file+".mat",prefabPath=PrefabFolder+"/"+file+".prefab";assets.Add(materialPath);assets.Add(prefabPath);
             var material=AssetDatabase.LoadAssetAtPath<Material>(materialPath);
@@ -305,7 +366,7 @@ namespace Remains.Editor
             try
             {
                 var renderer=node.AddComponent<SpriteRenderer>();renderer.sprite=rest;renderer.sharedMaterial=material;renderer.sortingOrder=100;
-                Transform muzzle=null;
+                Transform muzzle=rootEmitter?node.transform:null;
                 if(emitX.HasValue)
                 {
                     muzzle=new GameObject("Дуло").transform;muzzle.SetParent(node.transform,false);
@@ -321,6 +382,19 @@ namespace Remains.Editor
         // Turret guns (UnitTurret: new Weapon(this, "turret" + tr), tip 0, vweap viswturret — an invisible clip that
         // marks only the emit point): no ammunition; the gun drawn is frame tr of the turrets' part "puha", turned by the
         // turret to its aim. Numbers as the firearms'.
+        private static void RegisterShot(Dictionary<string,Shot> shots,string id,string projectile,Sprite first,XElement vis,XElement phis,float speed)
+        {
+            float spring=Num(vis,"spring",1);
+            bool beam=spring>=2,animatedFlight=spring==0 && Num(vis,"bulanim",0)>0;
+            float length=first.rect.width/first.pixelsPerUnit*(animatedFlight?1:Num(phis,"speed")/100);
+            string key=projectile+"|"+beam+"|"+(beam?0:Mathf.RoundToInt(speed));
+            if(!shots.TryGetValue(key,out var shot))
+                shots.Add(key,shot=new Shot {resource=projectile,beam=beam,animatedFlight=animatedFlight,speed=speed,length=length});
+            else if(shot.animatedFlight!=animatedFlight)
+                throw new InvalidDataException($"Разные режимы анимации для одного ресурса {key}, оружие {id}.");
+            shot.weapons.Add(id);
+        }
+
         private static string TurretGun(string wid,XElement root,JObject[] graphics,JObject[] sounds,string puha,Dictionary<string,JObject> resources,
             ExportedContentCatalog exported,SerializedProperty list,Dictionary<string,Shot> shots,List<JObject> audio,HashSet<string> assets)
         {
@@ -336,11 +410,13 @@ namespace Remains.Editor
 
         // Guns that creatures hold with a picture of their own (vweap: the drawn gun with its emit point): UnitSpriteBot's
         // new Weapon(this, "robolaser"), the robobrain's robolaser or robospark (getXmlWeapon). Tip 0, no ammunition: it fires at its rapid for as long as its holder lives.
-        internal static readonly string[] CreatureGuns={"robolaser","robospark"};
+        private static readonly string[] RegionalGuns={"robogatl","robominigun","roboplasma","roboplasma2","robolaser2","robospark2","robonova","robosparkl","roboplam"};
+        internal static readonly string[] CreatureGuns=new[]{"robolaser","robospark","antfire"}.Concat(RegionalGuns).ToArray();
         private static string CreatureGun(string wid,XElement root,JObject[] graphics,JObject[] sounds,Dictionary<string,JObject> resources,
             ExportedContentCatalog exported,SerializedProperty list,Dictionary<string,Shot> shots,List<JObject> audio,HashSet<string> assets)
         {
             if((string)root.Attribute("tip")!="0" || root.Element("ammo")!=null) return "ожидалось оружие существа без патронов (tip 0, нет ammo)";
+            if(wid=="antfire")return Gun(wid,root,graphics,sounds,null,resources,exported,list,shots,audio,assets);
             string picture=Binding(graphics,"appearance-grade-0");
             if(picture==null) return "нет вида оружия (vweap)";
             Sprite[] frames;
@@ -358,10 +434,11 @@ namespace Remains.Editor
             var character=root.Element("char");var phis=root.Element("phis");var vis=root.Element("vis");
             if(character==null || phis==null || vis==null) return "нет char, phis или vis";
             if(Num(character,"damexpl",0)>0 || Num(character,"kol",1)>1 || phis.Attribute("grav")!=null) return "взрыв, дробь или навесной снаряд";
-            string marker=Binding(graphics,"appearance-grade-0"),projectile=Binding(graphics,"projectile-grade-0"),shoot=Binding(sounds,"shoot");
-            if(marker==null || projectile==null || shoot==null) return "нет маркера дула (vweap), снаряда или звука";
-            var emit=((JArray)resources[marker]["weaponSockets"]??new JArray()).OfType<JObject>().FirstOrDefault(s=>(int)s["frame"]==1 && (string)s["name"]=="emit");
-            if(emit==null) return "нет точки вылета у "+marker;
+            bool breath=wid=="antfire";
+            string marker=Binding(graphics,"appearance-grade-0"),projectile=Binding(graphics,"projectile-grade-0"),shoot=Binding(sounds,breath || wid=="robominigun"?"prep":"shoot");
+            if(!breath && marker==null || projectile==null || shoot==null) return "нет маркера дула (vweap), снаряда или звука";
+            var emit=breath?null:((JArray)resources[marker]["weaponSockets"]??new JArray()).OfType<JObject>().FirstOrDefault(s=>(int)s["frame"]==1 && (string)s["name"]=="emit");
+            if(!breath && emit==null) return "нет точки вылета у "+marker;
             Sprite[] projectileFrames;
             try {projectileFrames=Frames(exported,projectile);}
             catch(InvalidDataException error) {return error.Message;}
@@ -378,13 +455,13 @@ namespace Remains.Editor
             // UnitTurret: currentWeapon.hold = holder; it reloads (ammo reload) from an endless supply.
             if(ammoNode!=null)
             {definition.magazineSize=(int)Num(ammoNode,"holder");definition.ammoPerShot=1;definition.reloadSeconds=Mathf.Max(1,Num(ammoNode,"reload"))/FramesPerSecond;definition.unlimitedReserve=true;}
-            var view=Prefab(id,Safe(wid),picture,(float)emit["x"],(float)emit["y"],assets);
-            bool beam=Num(vis,"spring",1)>=2;
-            float native=projectileFrames[0].rect.width/(projectileFrames[0].pixelsPerUnit/PixelsPerMetre);
-            string shotKey=projectile+"|"+beam+"|"+(beam?0:Mathf.RoundToInt(speed));
-            if(!shots.TryGetValue(shotKey,out var shot))
-                shots.Add(shotKey,shot=new Shot {resource=projectile,beam=beam,speed=speed,length=native*Num(phis,"speed")/100/PixelsPerMetre});
-            shot.weapons.Add(id);
+            if(breath)
+            {
+                definition.igniteChance=Num(root.Element("dop"),"ch");
+                definition.wallBlockDamage=Num(character,"destroy");
+            }
+            var view=breath?Prefab(id,Safe(wid),projectileFrames[0],null,0,assets,true):Prefab(id,Safe(wid),picture,(float)emit["x"],(float)emit["y"],assets);
+            RegisterShot(shots,id,projectile,projectileFrames[0],vis,phis,speed);
             string assetPath=WeaponFolder+"/"+Safe(wid)+".asset";assets.Add(assetPath);
             var asset=AssetDatabase.LoadAssetAtPath<WeaponAsset>(assetPath);bool fresh=asset==null;
             if(fresh) asset=ScriptableObject.CreateInstance<WeaponAsset>();
@@ -417,14 +494,16 @@ namespace Remains.Editor
             var frames=exported.Resource(resource).frames.OrderBy(f=>f.frame).ToArray();
             return wanted.Select(sprite=>frames[Array.IndexOf(all,sprite)].spriteResource).ToArray();
         }
-        private static void WriteAudio(List<JObject> generated)
+        private static void WriteAudio(List<JObject> generated,bool partialUpdate)
         {
             var json=JObject.Parse(File.ReadAllText(CombatAudioPath));var entries=(JArray)json["entries"];
             // Earlier generated entries are replaced as a whole (weapon IDs of the export, and the grenades' item IDs).
             var ids=generated.Select(e=>(string)e["weapon"]).ToHashSet(StringComparer.Ordinal);
-            var kept=entries.OfType<JObject>().Where(e=>!((string)e["weapon"]).StartsWith("weapon:",StringComparison.Ordinal) && !ids.Contains((string)e["weapon"])).ToList();
+            var kept=entries.OfType<JObject>().Where(e=>(partialUpdate || !((string)e["weapon"]).StartsWith("weapon:",StringComparison.Ordinal)) && !ids.Contains((string)e["weapon"])).ToList();
             var lines=kept.Concat(generated).Select(e=>"    "+e.ToString(Newtonsoft.Json.Formatting.None));
-            File.WriteAllText(CombatAudioPath,"{\n  \"entries\": [\n"+string.Join(",\n",lines)+"\n  ]\n}\n");
+            string output="{\n  \"entries\": [\n"+string.Join(",\n",lines)+"\n  ]\n}\n";
+            GameplayAudio.ValidateCatalog(output);
+            File.WriteAllText(CombatAudioPath,output);
             AssetDatabase.ImportAsset(CombatAudioPath,ImportAssetOptions.ForceUpdate);
         }
         private static string Safe(string value)=>new string(value.Select(c=>char.IsLetterOrDigit(c) || c=='-' || c=='_'?c:'-').ToArray());

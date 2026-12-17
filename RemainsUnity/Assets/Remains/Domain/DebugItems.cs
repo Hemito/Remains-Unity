@@ -19,31 +19,50 @@ namespace Remains.Domain
         public const string Weapons="Оружие",Grenades="Гранаты",Ammo="Патроны",Wear="Снаряжение",Other="Прочее",Formal="Не подключено";
         public static readonly string[] Categories={Weapons,Grenades,Ammo,Wear,Other,Formal};
         public const int MaxCount=99;
+        public const string PerkPoints="debug:perk-points",SkillPoints="debug:skill-points";
+        public const int ShiftCount=10;
+
+        public static bool TryGrantPoints(ActorState actor,string id,int count)
+        {
+            if(actor is not {player:true,connected:true} || id is not (PerkPoints or SkillPoints) ||
+               count is not (1 or ShiftCount)) return false;
+            var progress=actor.progression??new CharacterProgression();
+            ref int points=ref (id==PerkPoints?ref progress.perkPoints:ref progress.skillPoints);
+            if(points<0 || points>int.MaxValue-count) return false;
+            points+=count;
+            actor.progression=progress;
+            CarriedItems.Bind(actor);
+            return true;
+        }
+
         private const string GradeRole="item-image-grade-";
-        private static readonly string[] HandMade={"heal","grenade","spear","crowbar","pistol","energy",LightTestItems.Ball,LightTestItems.Stick,LightTestItems.Flashlight};
+        private static readonly string[] HandMade={"heal","grenade","spear","crowbar","pistol","energy",LightTestItems.Ball,LightTestItems.Stick,LightTestItems.Flashlight,LightTestItems.Penlight};
 
         public static List<DebugItem> Build()
         {
             var result=new List<DebugItem>();var seen=new HashSet<string>(StringComparer.Ordinal);
             var ammunition=new HashSet<string>(WeaponCatalog.All.Where(w=>!string.IsNullOrEmpty(w.ammo)).Select(w=>w.ammo),StringComparer.Ordinal);
+            AmmoVariants.Include(ammunition,false);
             var cosmetics=new HashSet<string>(CosmeticCatalog.Current.Definitions.Select(d=>d.Id),StringComparer.Ordinal);
+            var recipes=CraftingCatalog.Load();
+            var exported=ExportedContentCatalog.Load();
             void Add(string id)
             {
                 if(!seen.Add(id)) return;
-                string category=id==LightTestItems.Flashlight?Weapons:WeaponCatalog.IsGrenade(id)?Grenades:WeaponCatalog.Contains(id)?Weapons:ammunition.Contains(id)?Ammo:
-                    cosmetics.Contains(id)?Wear:id.StartsWith(ExportedWeaponItems.Prefix,StringComparison.Ordinal)?Formal:Other;
+                string category=id is LightTestItems.Flashlight or LightTestItems.Penlight?Weapons:WeaponCatalog.IsGrenade(id)?Grenades:WeaponCatalog.Contains(id)?Weapons:ammunition.Contains(id)?Ammo:
+                    cosmetics.Contains(id)?Wear:HasUse(id,recipes)?Other:Formal;
                 result.Add(new DebugItem(id,category));
             }
             foreach(string id in HandMade) Add(id);
-            var exported=ExportedContentCatalog.Load();
             foreach(var entry in exported.items.OrderBy(e=>e.key,StringComparer.Ordinal))
             {
                 if(entry.category=="weapon")
                 {
                     // Thrown weapons live in the inventory as items (item:<id>); creature weapons have no item image.
-                    if(entry.sourceId=="grenade" || WeaponCatalog.IsGrenade("item:"+entry.sourceId)) continue;
+                    bool itemForm=exported.TryItem("item:"+entry.sourceId,out var paired) && paired.ItemType=="e";
                     foreach(var binding in entry.graphics??Array.Empty<ExportedBinding>())
-                        if(binding.role!=null && binding.role.StartsWith(GradeRole,StringComparison.Ordinal) && int.TryParse(binding.role.Substring(GradeRole.Length),out int grade))
+                        if(binding.role!=null && binding.role.StartsWith(GradeRole,StringComparison.Ordinal) && int.TryParse(binding.role.Substring(GradeRole.Length),out int grade)
+                            && !(grade==0 && itemForm))
                             Add(OriginalWeaponIds.Runtime(entry.sourceId,grade));
                 }
                 else if(entry.category=="item")
@@ -55,6 +74,16 @@ namespace Remains.Domain
             }
             foreach(var definition in CosmeticCatalog.Current.Definitions) Add(definition.Id);
             return result;
+        }
+
+        private static bool HasUse(string id,CraftingCatalog recipes)
+        {
+            if(HubTradeCatalog.HasUse(id) || id is "item:screwdriver" or "item:gel" || MineRules.PlacedWeapon(id)!=null || id is "item:pin" or "pin" || ItemUseDetails.IsCarried(id) ||
+               recipes.Find(id)!=null || recipes.IsIngredient(id) || ArmorProtectionCatalog.Current.IsRepairPart(id))
+                return true;
+            // A generic telekinetic grip is available even for unfinished items.
+            var action=WeaponCatalog.Rules.ItemActions.Action(new ItemStack{definition=id,count=1});
+            return !string.IsNullOrEmpty(action) && action!=StandardItemActions.Hold;
         }
 
         // A stack of a listed item; a weapon is always one, with a full magazine.

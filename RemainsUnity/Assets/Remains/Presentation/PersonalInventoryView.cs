@@ -6,7 +6,11 @@ namespace Remains.Presentation
 {
     public sealed class PersonalInventoryView : MonoBehaviour, IScrollHandler
     {
-        [InspectorName("Вкладки: все / оружие / боеприпасы / предметы / броня")] public Button[] Categories;
+        [InspectorName("Вкладки: все / оружие / боеприпасы / снаряжение / броня / прочее")] public Button[] Categories;
+        [InspectorName("Страница предметов")] public GameObject Items;
+        public PipDeviceView Device;
+        [InspectorName("Открыть статус")] public Button OpenStatus;
+        [InspectorName("Страница персонажа")] public CharacterStatusView Status;
         [InspectorName("Строки предметов")] public Button[] Rows;
         [InspectorName("Иконки строк")] public Image[] Icons;
         [InspectorName("Назначения клавиш")] public Button[] Weapons;
@@ -34,6 +38,11 @@ namespace Remains.Presentation
         }
         public void Validate()
         {
+            if(!Status || !Items || !OpenStatus || !Device || OpenStatus.transform.IsChildOf(Items.transform) || Status.Inventory.transform.IsChildOf(Status.transform) ||
+                Status.transform.IsChildOf(Items.transform) || Portrait==null || Portrait.transform.IsChildOf(Items.transform))
+                throw new InvalidOperationException("Не разделены страницы статуса и предметов.");
+            Status.Validate();
+            Device.Validate(Rows.Length);
             ShortcutIconBindings.Validate(Weapons,WeaponIcons);
             if(Description==null || Description.Content!=Detail || !Description.transform.IsChildOf(transform))
                 throw new InvalidOperationException("Личный инвентарь: не назначена сохранённая прокручиваемая область полного описания.");

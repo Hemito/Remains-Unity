@@ -26,6 +26,6 @@ namespace Remains.Content
             }).ToArray()};
         }
         private void OnValidate()
-        {if(string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия расстановки дверей.",this);}
+        {if(!GeneratedRoomComponent.Adding(this) && string.IsNullOrWhiteSpace(patch)) Debug.LogWarning($"Комната {name}: не задана версия расстановки дверей.",this);}
     }
 }

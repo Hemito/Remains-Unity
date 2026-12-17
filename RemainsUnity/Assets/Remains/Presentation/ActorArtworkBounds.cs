@@ -6,10 +6,12 @@ namespace Remains.Presentation
     // Real attached sprite only; no reach, attack sweep, glow or projectile envelope.
     public static class ActorArtworkBounds
     {
-        public static Rect? VisibleSprite(SpriteRenderer artwork)
+        public static Rect? VisibleSprite(SpriteRenderer artwork)=>TryVisibleSprite(artwork,out var bounds)?WorldRect(bounds):null;
+        public static bool TryVisibleSprite(SpriteRenderer artwork,out Bounds bounds)
         {
-            if(artwork==null || !artwork.enabled || artwork.forceRenderingOff || !artwork.gameObject.activeInHierarchy || artwork.sprite==null || artwork.color.a<=0) return null;
-            return WorldRect(artwork.bounds);
+            bounds=default;
+            if(artwork==null || !artwork.enabled || artwork.forceRenderingOff || !artwork.gameObject.activeInHierarchy || artwork.sprite==null || artwork.color.a<=0) return false;
+            bounds=artwork.bounds;return true;
         }
         public static Rect WorldRect(Bounds bounds)
         {

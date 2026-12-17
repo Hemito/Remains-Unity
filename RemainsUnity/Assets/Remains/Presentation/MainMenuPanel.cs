@@ -28,12 +28,12 @@ namespace Remains.Presentation
             WorldCopyLabels.SelectedText(name,branch,revision,snapshot);
         public RectTransform SoundRect=>view.Settings.GetComponent<RectTransform>();
         public MainMenuPanel(Transform parent,Action host,Action join,Action worlds,Action settings,Action newGame,Action characters=null,
-            Action compareCopies=null,Action controls=null,Action language=null)
+            Action compareCopies=null,Action controls=null,Action language=null,Action graphics=null)
         {
             var prefab=GameAssets.Load<MainMenuView>("Presentation/MainMenu");
             if(prefab==null) throw new InvalidOperationException("Нет префаба главного меню Presentation/MainMenu.");
             prefab.Validate();view=UnityEngine.Object.Instantiate(prefab,parent,false);
-            if(controls!=null) ControlSettingsPanel.AddEntry(view.Settings,controls,language);
+            if(controls!=null) ControlSettingsPanel.AddEntry(view.Settings,controls,language,graphics);
             foreach(var button in new[]{view.Host,view.CompareCopies,view.Worlds,view.Join,view.NewGame,view.Exit,view.Characters})
                 LocalizedUiText.BindTree(button.transform);
             view.Host.onClick.AddListener(()=>host());view.Join.onClick.AddListener(()=>join());

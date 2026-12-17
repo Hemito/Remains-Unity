@@ -26,6 +26,86 @@ namespace Remains.Editor
             CheckFireSources();CheckAffine();report.success=true;File.WriteAllText(Path.Combine(Output,"checks.json"),JsonUtility.ToJson(report,true));
             Debug.Log("WorldLightChecks PASS: затухание по дальности, цвет, маски, fade без transport, движение своего источника, дверь, expiry, пустой кадр, Dispose.");
         }
+        private static void CheckBeamRows()
+        {
+            const string path="Assets/Remains/Rooms/Original/room-lighting.json";
+            var table=Remains.RoomFormat.RoomLightingTable.Read(File.ReadAllText(path),path);
+            var grid=new Remains.RoomFormat.RoomFile {Width=2,Height=4};
+            var geometry=new Remains.RoomFormat.RoomGeometry();
+            for(int i=0;i<4;i++)
+                geometry.Surfaces.Add(new Remains.RoomFormat.GeometrySurface {OneWay=true,Width=grid.Cell,
+                    Y=(i+i*.25)*grid.Cell,Height=(1-i*.25)*grid.Cell});
+            geometry.Surfaces.Add(new Remains.RoomFormat.GeometrySurface {X=grid.Cell,Width=grid.Cell,Height=grid.Cell});
+            foreach(int resolution in new[]{table.RadianceResolution,5,20})
+            {
+                var walls=Remains.RoomFormat.RoomLightScene.Absorption(grid,geometry,resolution,
+                    table.BeamTransmittance,LightRules.MaxObjectTexelAbsorption,table.BeamHeight);
+                int rows=(int)Math.Round(grid.Cell*resolution);
+                Require(walls[rows,0]==1 && walls[rows,rows]==0,"Изменилось поглощение сплошной стены");
+                for(int i=0;i<4;i++)
+                {
+                    double transmission=1;
+                    for(int y=i*rows;y<(i+1)*rows;y++)transmission*=1-walls[0,y];
+                    Require(Math.Abs(transmission-table.BeamTransmittance)<1e-6,
+                        $"Балка {i}, разрешение {resolution}, пропускание {transmission} вместо {table.BeamTransmittance}");
+                }
+            }
+            Debug.Log($"Beam rows PASS: {table.BeamTransmittance}, 12 проб");
+        }
+
+        public static void CheckHubMap()
+        {
+            CheckBeamRows();
+            var world=new Remains.Domain.WorldState();
+            var room=RoomAuthoring.Load("hub").CreateLayout(false);
+            var visual=AuthoredRoomVisual.Create("hub",room,world);
+            try
+            {
+                var view=visual.GetComponent<FactoryLevelView>();
+                var travel=new TravelPointVisuals();
+                travel.Bind(visual);
+                var lights=new System.Collections.Generic.List<WorldLightEmission>();
+                travel.AppendMapLights(lights,null);
+                var map=lights.Single();
+                var center=map.Bounds.center;
+                view.Synchronize(room,world,1);
+                view.Focus(center);
+                view.SetViewArea(new Rect(center.x-6,center.y-4,12,8));
+                Finish(view.Light);
+                const string texture="_RemainsBackgroundRadiance";
+                Color[] Frame(params WorldLightEmission[] sources)
+                {
+                    view.RenderMuzzleFlashes(null,null,null,sources);
+                    return Read(texture);
+                }
+                var baseline=Frame();
+                var normal=Frame(map);
+                var doubled=Frame(new WorldLightEmission(map.Id,map.Samples,map.Bounds,map.Radiance,map.Width,map.Reach,2));
+                var off=Frame();
+                var rect=Shader.GetGlobalVector("_RemainsRadianceRect");
+                var area=new Rect(rect.x,rect.y,rect.z,rect.w);
+                int width=Shader.GetGlobalTexture(texture).width;
+                float Green(Color[] field,Vector2 p)
+                {
+                    Require(area.Contains(p),"Проба стены вне поля освещения "+p);
+                    return At(field,area,width,p).g-At(baseline,area,width,p).g;
+                }
+                Debug.Log($"Карта хаба {map.Bounds}, радиус {map.Reach}, область {area}, остаток {Difference(baseline,off)}");
+                foreach(float side in new[]{-1f,1f})
+                {
+                    var edge=center+Vector2.right*(side*map.Bounds.width*.5f);
+                    var near=edge+Vector2.right*(side*.15f);
+                    var far=edge+Vector2.right*(side*1f);
+                    float g=Green(normal,near),g2=Green(doubled,near);
+                    Debug.Log($"Карта хаба сторона {side}, центр {Green(normal,center)}, стена 0,15 м {g}, удвоение {g2}, 1 м {Green(normal,far)}");
+                    Require(g>0 && g2>g && Green(normal,far)<g,"Нет затухания света карты у стены "+near);
+                }
+                Require(Difference(baseline,off)<.001f,"Свет карты остался на стене после отключения.");
+                Debug.Log("Hub map light PASS");
+            }
+            finally {Object.DestroyImmediate(visual);}
+        }
+
         private static void CheckRange(Report report)
         {
             const int pixelsPerMetre=10, sourceX=10, sourceY=19;

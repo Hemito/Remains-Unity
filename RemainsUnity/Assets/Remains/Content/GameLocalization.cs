@@ -218,6 +218,12 @@ namespace Remains.Content
             return Resolve(key.StartsWith("unity/",StringComparison.Ordinal)?UiTable:OriginalTable,key,russian,context);
         }
         public static string UiText(string key,string russian,string context)=>Resolve(UiTable,key,russian,context);
+        public static string SkillRequirement(string skill,string russianName,int rank,string context)
+        {
+            string name=Text($"eff:{skill}[0]/n[0]",russianName,context);
+            return Text("info:needSkill[0]/n[0]","Требуется навык @1-@2",context)
+                .Replace("@2",rank.ToString()).Replace("@1",name);
+        }
         public static string Format(string key,FormattableString source,string context)
         {
             Initialize();var result=currentTables[UiTable].GetEntry(key);
@@ -250,7 +256,15 @@ namespace Remains.Content
         {
             return Resolve(ItemsTable,id+"/name",russian,context);
         }
-        public static string ItemDescription(string id,string russian,string context)=>Resolve(ItemsTable,id+"/description",russian,context);
+        public static string ItemDescription(string id,string russian,string context)
+        {
+            if(id is "item:mod_analis" or "item:mod_target")
+                return Text(id+"[0]/info[0]",russian,context);
+            var source=id.StartsWith("item:",StringComparison.Ordinal)?id.Substring(5):OriginalWeaponIds.SourceId(id);
+            if(source is "acidgr" or "cryogr" or "bomb" or "dbomb" or "cryomine" or "balemine" or "arson" or "bfg")
+                return Text("weapon:"+source+"[0]/info[0]",russian,context);
+            return Resolve(ItemsTable,id+"/description",russian,context);
+        }
         private static void Warn(string key,string context)
         {
             if(warned.Add(CurrentLanguage+"|"+key))Debug.LogWarning($"Нет однозначного перевода: language={CurrentLanguage}, key={key}, context={context}. Показан русский исходный текст.");

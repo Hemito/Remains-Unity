@@ -69,7 +69,9 @@ namespace Remains.Editor
                 // Unqualified legacy IDs follow ExportedContentCatalog.TryItem: item has precedence over weapon.
                 // Qualified IDs are unambiguous. Repeated graphic grade bindings intentionally share a text.
                 if(entries.ContainsKey(id))return;
-                entries.Add(id,new ItemTextDefinition {id=id,name=title,description=Description(id,item,parameters)});
+                entries.Add(id,new ItemTextDefinition {id=id,name=title,description=ProgressionCatalog.IsSkillSphere(id)
+                    ?index[item.key].Element("info")?.Value.Trim()??throw new InvalidDataException("Нет описания шара памяти: "+item.key)
+                    :Description(id,item,parameters)});
             }
         }
         internal static HashSet<string> InventoryDefinitions(ExportedContentCatalog catalog)
@@ -101,9 +103,10 @@ namespace Remains.Editor
                 string key=kind+":"+id;
                 if(index.TryGetValue(key,out var previous))
                 {
-                    // The importer consumes only <n>; unrelated UI entries (for example pip:hp) are excluded.
+                    // For the sphere we also use the original effect description.
                     // Repeated needed labels are accepted only if the consumed text is identical.
-                    if(previous.Element("n")?.Value.Trim()!=entry.Element("n")?.Value.Trim())
+                    if(previous.Element("n")?.Value.Trim()!=entry.Element("n")?.Value.Trim() ||
+                       ProgressionCatalog.IsSkillSphere(key) && previous.Element("info")?.Value.Trim()!=entry.Element("info")?.Value.Trim())
                         throw new InvalidDataException("Противоречивые исходные названия предметов: "+key);
                     continue;
                 }

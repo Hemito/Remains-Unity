@@ -7,6 +7,7 @@ namespace Remains.Gameplay
     // Pose-dependent descending release remains in MovementController/LadderPoseContact.
     public static class LadderMotion
     {
+        public static float Axis(RoomLadder ladder)=>ladder.x+ladder.movementOffset;
         public static bool InReach(RoomLadder ladder,float x,float y)=>Mathf.Abs(x-ladder.x-ladder.movementOffset)<.65f &&
             y>=ladder.bottom-.1f && y<ladder.top+.2f;
 
@@ -31,7 +32,7 @@ namespace Remains.Gameplay
             =>selected!=null && !detach && !stepOff && (wasClimbing || inputY>.1f && y<selected.top-.001f || downEntry);
 
         public static Vector2 Velocity(RoomLadder selected,float x,float inputY,float dt,float walkSpeed,float climbSpeed,float downMultiplier)
-            =>new(dt>0?Mathf.Clamp((selected.x+selected.movementOffset-x)/dt,-walkSpeed,walkSpeed):0,
+            =>new(dt>0?Mathf.Clamp((Axis(selected)-x)/dt,-walkSpeed,walkSpeed):0,
                 inputY*climbSpeed*(inputY<0?downMultiplier:1));
     }
 }

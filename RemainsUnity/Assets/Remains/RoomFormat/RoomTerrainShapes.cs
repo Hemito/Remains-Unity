@@ -38,6 +38,12 @@ namespace Remains.RoomFormat
         public static RoomTerrainShapes Compute(RoomFile room)
         {
             var shapes = new RoomTerrainShapes(room.Width, room.Height);
+            shapes.Refresh(room,0,0,room.Width,room.Height);
+            return shapes;
+        }
+
+        public void Refresh(RoomFile room,int left,int bottom,int right,int top)
+        {
             char At(string layer, int x, int y) => room.Layers.TryGetValue(layer, out var rows) ? rows[room.Height - 1 - y][x] : RoomFile.Empty;
             bool Inside(int x, int y) => x >= 0 && y >= 0 && x < room.Width && y < room.Height;
             bool Solid(int x, int y) => !Inside(x, y) || At(RoomLayers.Solid, x, y) != RoomFile.Empty;
@@ -45,17 +51,18 @@ namespace Remains.RoomFormat
             bool Shelf(int x, int y) => Inside(x, y) && At(RoomLayers.Platform, x, y) != RoomFile.Empty;
             bool skyBackdrop = room.Options.TryGetValue("backwall", out string backwall) && backwall == "sky";
 
-            for (int x = 0; x < room.Width; x++)
-                for (int y = 0; y < room.Height; y++)
+            for (int x = left; x < right; x++)
+                for (int y = bottom; y < top; y++)
                 {
+                    for(int q=0;q<4;q++){front[x,y,q]=-1;back[x,y,q]=-1;}
                     bool solid = At(RoomLayers.Solid, x, y) != RoomFile.Empty;
                     char ownBack = At(RoomLayers.Back, x, y);
                     if (solid)
                     {
-                        Fill(shapes.front, x, y, (dx, dy) => Solid(x + dx, y + dy), (dx, dy) => Solid(x + dx, y + dy));
+                        Fill(front, x, y, (dx, dy) => Solid(x + dx, y + dy), (dx, dy) => Solid(x + dx, y + dy));
                         // Back behind a solid cell: orthogonals also accept a back wall or a beam; diagonals do not.
                         if (ownBack != RoomFile.Empty)
-                            Fill(shapes.back, x, y, (dx, dy) => Solid(x + dx, y + dy) || HasBack(x + dx, y + dy) || Shelf(x + dx, y + dy), (dx, dy) => Solid(x + dx, y + dy));
+                            Fill(back, x, y, (dx, dy) => Solid(x + dx, y + dy) || HasBack(x + dx, y + dy) || Shelf(x + dx, y + dy), (dx, dy) => Solid(x + dx, y + dy));
                     }
                     else if (ownBack != RoomFile.Empty)
                     {
@@ -66,10 +73,9 @@ namespace Remains.RoomFormat
                             char other = At(RoomLayers.Back, nx, ny);
                             return other == ownBack || skyBackdrop && other != RoomFile.Empty || Solid(nx, ny) || Shelf(nx, ny);
                         }
-                        Fill(shapes.back, x, y, Same, Same);
+                        Fill(back, x, y, Same, Same);
                     }
                 }
-            return shapes;
         }
 
         // Neighbour offsets in y-up cells: TopLeft looks up (0,+1), left (-1,0), up-left (-1,+1), etc.

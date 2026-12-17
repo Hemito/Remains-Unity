@@ -10,15 +10,30 @@ namespace Remains.Domain
         public string id,definition,level,surfaceTexture;
         // Lower-left corner of the closed blocking volume, independent of artwork.
         public float x,y,width,height;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool trialSealed;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool switchLocked;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public double closeDelay;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public double closeAt;
         public bool open;
+        public int alarmLevel;
         public bool interactive=true;
         public DoorIntegrity integrity;
         public DoorInteractionVolume interaction;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public DoorSkillLock skillLock;
         public long revision;
+        // A search hint only. The current body in this slot must still intersect the opening.
+        [NonSerialized] internal int occupancySlot=-1;
         public Rect Bounds=>new(x,y,width,height);
         public bool Destroyed=>integrity!=null && integrity.health<=0;
         public bool Blocks=>!open && !Destroyed;
-        public bool CanInteract=>interactive && !Destroyed;
+        public bool CanInteract=>interactive && !switchLocked && !trialSealed && !Destroyed;
+        public bool Locked=>skillLock!=null && !skillLock.unlocked;
+        public bool LockJammed=>Locked && (skillLock.lockHealth==0 || skillLock.hackAttemptsRemaining==0);
         // Absence is the explicit legacy policy: interaction equals physical bounds.
         public Rect InteractionBounds=>interaction==null?Bounds:interaction.BoundsFrom(Bounds);
         public float DistanceTo(Vector2 point)
@@ -28,11 +43,25 @@ namespace Remains.Domain
         }
         public void Validate()
         {
-            if(string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(definition) || string.IsNullOrWhiteSpace(level) ||
+            if(!double.IsFinite(closeDelay) || closeDelay<0 || !double.IsFinite(closeAt) || closeAt<0 || alarmLevel<0 || string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(definition) || string.IsNullOrWhiteSpace(level) ||
                 string.IsNullOrWhiteSpace(surfaceTexture) || revision<0 || !float.IsFinite(x) || !float.IsFinite(y) ||
                 !float.IsFinite(width) || !float.IsFinite(height) || width<=0 || height<=0 || !float.IsFinite(x+width) || !float.IsFinite(y+height))
                 throw new InvalidOperationException($"Некорректная дверь: id={id}, type={definition}, level={level}, bounds=({x},{y},{width},{height}), revision={revision}.");
             integrity?.Validate(id);interaction?.Validate(Bounds,id);
+            if(skillLock!=null && (skillLock.difficulty<=0 || skillLock.masterRank<0 ||
+               !LockSkillRules.Supported(skillLock.kind) || open && !skillLock.unlocked ||
+               skillLock.lockHealth is float hp && (!float.IsFinite(hp) || hp<0)))
+                throw new InvalidOperationException($"Некорректный замок двери {id}: тип={skillLock.kind}, сложность={skillLock.difficulty}.");
         }
+    }
+
+    [Serializable]
+    public sealed class DoorSkillLock
+    {
+        public int kind,difficulty,masterRank;
+        public bool unlocked;
+        public float? lockHealth;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int? hackAttemptsRemaining;
     }
 }

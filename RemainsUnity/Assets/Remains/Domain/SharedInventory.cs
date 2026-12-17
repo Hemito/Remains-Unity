@@ -35,7 +35,14 @@ namespace Remains.Domain
             var recipient=world.Find(grant.recipient);
             if(!world.completedTransactions.Contains(grant.transaction))
             {
-                if(recipient!=null) {InventoryStacks.Add(recipient,grant.item);recipient.revision++;}
+                if(recipient!=null)
+                {
+                    var item=grant.item;
+                    if(item.requiredLootPerk!=null || item.requiredLootItem!=null)
+                    {item=item.Copy();item.requiredLootItem=null;item.requiredLootPerk=null;item.requiredLootPerkRank=0;}
+                    item.weaponState?.InitializeCondition(item);
+                    InventoryStacks.Add(recipient,item);recipient.revision++;
+                }
                 else
                 {
                     var container=InventorySource.Resolve(world,grant.containerId);

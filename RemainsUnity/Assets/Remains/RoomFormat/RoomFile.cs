@@ -10,6 +10,17 @@ namespace Remains.RoomFormat
         public const int CurrentVersion = 1;
         public const char Empty = '.';
 
+        // A view owns its mutable solid rows. All other source data stays read-only.
+        public RoomFile TerrainCopy(string[] original)
+        {
+            var copy=new RoomFile {Template=Template,Width=Width,Height=Height,Cell=Cell};
+            foreach(var pair in Layers)copy.Layers.Add(pair.Key,pair.Value);
+            foreach(var pair in Palettes)copy.Palettes.Add(pair.Key,pair.Value);
+            foreach(var pair in Options)copy.Options.Add(pair.Key,pair.Value);
+            copy.Layers[RoomLayers.Solid]=(string[])(original??Layers[RoomLayers.Solid]).Clone();
+            return copy;
+        }
+
         public string Template;
         public int Width, Height;
         public double Cell = 0.8;

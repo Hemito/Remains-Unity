@@ -1,6 +1,8 @@
 // Editor comparison: preserve DirectLight's source shape, energy, range and absorption rules.
 // All emitting samples keep their own polar layer; only the view direction is discretised at 5cm/radius.
 #pragma kernel BuildMaps
+#pragma kernel BuildSightMaps SIGHT_ONLY
+#pragma kernel Sight
 #pragma kernel Field
 #pragma kernel ExactField
 #pragma kernel ClearWork
@@ -30,18 +32,18 @@ int2 _WorkSize,_WorkOrigin,_WorkFieldOrigin;
 int4 _WorkClip;
 int2 _SceneSize,_FieldOrigin,_FieldSize;
 int _SampleCount,_SampleOffset,_Angles,_RadialSamples;
-float4 _SceneRect,_SourceBounds,_Radiance;
+float4 _SceneRect,_SourceBounds,_Radiance,_Incident;
 float _PPU,_Radius,_ProjectedWidth,_MarchStep;
 static const float Tau=6.283185307179586;
 // HLSL static storage is invocation-local, not groupshared: the shared filter calls the active sample's prefix.
+float2 _Eye;
 static int ActiveSample=0;
 static int ActiveRow=-1;
 bool Inside(int2 p){return all(p>=0) && all(p<_SceneSize);}
 int2 ScenePoint(float2 world){return int2(floor((world-_SceneRect.xy)*_PPU));}
 float2 WorldOf(int2 p){return _SceneRect.xy+(float2(p)+.5)/_PPU;}
 bool InEmitterBounds(float2 world){return all(world>=_SourceBounds.xy) && all(world<=_SourceBounds.zw);}
-// The angular box is one bin wide; atan2 supplies [0,N), so only the adjacent
-// seam bins -1/N can escape. Avoid two integer divisions per prefix lookup.
+// The filter spans less than one revolution. One wrap on either side suffices.
 int Wrap(int angle){return angle<0?angle+_Angles:(angle>=_Angles?angle-_Angles:angle);}
 float4 SourceSample(int index)
 {
@@ -49,14 +51,35 @@ float4 SourceSample(int index)
     return _Samples[_SampleOffset+index];
 }
 
+#ifdef SIGHT_ONLY
+#define BuildMaps BuildSightMaps
+#else
+float ExactTransmission(float2 from,float2 to);
+groupshared float IncidentTransmission;
+#endif
 [numthreads(64,1,1)]
 void BuildMaps(uint3 id:SV_DispatchThreadID)
 {
+    float incoming=1;
+#ifndef SIGHT_ONLY
+    // A single visibility query per thread group, including partial absorption along the
+    // first leg. The barrier precedes the edge-lane return. No extra pass or CPU readback.
+    [branch] if(_Incident.z>0)
+    {
+        if((id.x&63u)==0) IncidentTransmission=ExactTransmission(SourceSample(0).xy,_Incident.xy);
+        GroupMemoryBarrierWithGroupSync();
+        incoming=IncidentTransmission;
+    }
+#endif
     if(id.x>=uint(_Angles) || id.y>=uint(_SampleCount))return;
     float angle=(id.x+.5)*Tau/_Angles;
     float2 direction=float2(cos(angle),sin(angle));
+#ifdef SIGHT_ONLY
+    float2 from=_Eye;
+#else
     float2 from=SourceSample(id.y).xy;
-    float transmission=1;bool stopped=false,leaving=true;
+#endif
+    float transmission=incoming;bool stopped=incoming<.0001,leaving=true;
     [loop] for(int row=0;row<_RadialSamples;row++)
     {
         if(!stopped)
@@ -66,6 +89,10 @@ void BuildMaps(uint3 id:SV_DispatchThreadID)
             else
             {
                 float alpha=saturate(_Scene[p]);
+#ifdef SIGHT_ONLY
+                // Only solid geometry blocks vision. Furniture and platforms absorb light below .99.
+                alpha=alpha>=.99 ? 1 : 0;
+#endif
                 if(!(leaving && InEmitterBounds(world) && alpha>=.99))
                 {
                     leaving=false;
@@ -89,12 +116,16 @@ int PrefixRow(float distanceWorld)
 }
 float PolarSample(int angle,float distanceWorld){return ActiveRow<0?1:_Map[int3(Wrap(angle),ActiveRow,ActiveSample)];}
 #include "PolarAngularFilter.hlsl"
-float PolarTransmission(float2 delta,float distanceWorld)
+float FilterTransmission(float2 delta,float distanceWorld,float bins)
 {
     if(distanceWorld<.5/_PPU)return 1;
     ActiveRow=PrefixRow(distanceWorld);
     float angle=frac(atan2(delta.y,delta.x)/Tau+1)*_Angles;
-    return PolarBoxFilter(angle,.05*_Angles/(Tau*_Radius),distanceWorld);
+    return PolarBoxFilter(angle,bins,distanceWorld);
+}
+float PolarTransmission(float2 delta,float distanceWorld)
+{
+    return FilterTransmission(delta,distanceWorld,.05*_Angles/(Tau*_Radius));
 }
 float ExactTransmission(float2 from,float2 to)
 {
@@ -121,27 +152,93 @@ float3 Irradiance(float2 target,bool exact)
     [loop] for(int pointIndex=0;pointIndex<_SampleCount;pointIndex++)
     {
         float4 source=SourceSample(pointIndex);float2 delta=target-source.xy;float d=length(delta);
-        float edge=LightRangeWeight(d,_Radius);
+        // Angular falloff and range use the whole optical path, without restarting at the wall.
+        float distanceFromEmitter=d+_Incident.z;
+        float edge=LightRangeWeight(distanceFromEmitter,_Radius+_Incident.z);
         if(edge<=0)continue;
         ActiveSample=pointIndex;
         float transmission=exact?ExactTransmission(source.xy,target):PolarTransmission(delta,d);
         float patchWidth=source.z*_ProjectedWidth;
-        float value=2*atan(patchWidth/(2*max(d,.5/_PPU)))*edge;
+        float value=2*atan(patchWidth/(2*max(distanceFromEmitter,.5/_PPU)))*edge;
         light+=_Radiance.rgb*(value*transmission);
+    }
+    return light;
+}
+float3 AtReceiver(float2 world,bool exact,bool sight)
+{
+    if(!sight)return Irradiance(world,exact);
+    float2 delta=world-_Eye;
+    return PolarTransmission(delta,length(delta)).xxx;
+}
+float3 SurfaceReceiver(int2 p,bool exact,bool sight)
+{
+    const int2 sides[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
+    float3 light=0;
+    [unroll]for(int side=0;side<4;side++)
+    {
+        int2 q=p+sides[side];
+        if(Inside(q) && _Scene[q]<.99)light=max(light,AtReceiver(WorldOf(q),exact,sight));
     }
     return light;
 }
 float3 Receiver(int2 p,bool exact)
 {
     if(_Scene[p]<.99)return Irradiance(WorldOf(p),exact);
-    const int2 sides[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
-    float3 light=0;
-    [unroll]for(int side=0;side<4;side++)
+    return SurfaceReceiver(p,exact,false);
+}
+// Same polar prefix as light, sampled without emission, range weight or bounce.
+float4 _SightRect;
+Texture2D<float> _BaseScene;
+
+// Reveal a skin of the solid itself. Never change ray transmission to open space.
+// A solid laid over open air (a closed panel) can show its entire near-facing
+// artwork, but cannot extend into an adjacent wall or beyond the far edge.
+float SightSurface(int2 cell)
+{
+    bool panel=_BaseScene[cell]<.99;
+    int depth=panel ? max(3,(int)ceil(.8*_PPU)) : 3;
+    int2 toward=int2(sign(_Eye-WorldOf(cell)));
+    float visible=0;
+    [unroll]for(int axis=0;axis<2;axis++)
     {
-        int2 q=p+sides[side];
-        if(Inside(q) && _Scene[q]<.99)light=max(light,Irradiance(WorldOf(q),exact));
+        int2 stepDir=axis==0?int2(toward.x,0):int2(0,toward.y);
+        [loop]for(int i=1;i<=depth;i++)
+        {
+            int2 q=cell+stepDir*i;
+            if(!Inside(q))break;
+            if(_Scene[q]<.99)
+            {
+                visible=max(visible,AtReceiver(WorldOf(q),false,true).x);
+                break;
+            }
+            if(panel && _BaseScene[q]>=.99)break;
+        }
     }
-    return light;
+    return visible;
+}
+
+[numthreads(8,8,1)]
+void Sight(uint3 id:SV_DispatchThreadID)
+{
+    if(any(id.xy>=uint2(_FieldSize)))return;
+    float2 world=_SightRect.xy+(float2(id.xy)+.5)*_SightRect.zw/_FieldSize;
+    int2 cell=ScenePoint(world);
+    float visible=0;
+    if(Inside(cell))
+    {
+        [branch] if(_Scene[cell]>=.99)visible=SightSurface(cell);
+        else
+        {
+            // Integrate the projected mask footprint at the target, not at the far plane.
+            // Limit near-eye work. Never blur the wall receiver or sample outside the scene.
+            float2 delta=world-_Eye;
+            float d=length(delta);
+            float pitch=_SightRect.z/_FieldSize.x;
+            float bins=clamp(1.65*pitch*_Angles/(Tau*max(d,pitch)),1.0,12.0);
+            visible=FilterTransmission(delta,d,bins);
+        }
+    }
+    _Field[id.xy]=float4(0,0,0,1-saturate(visible));
 }
 [numthreads(8,8,1)]
 void Field(uint3 id:SV_DispatchThreadID)

@@ -192,24 +192,105 @@ namespace Remains.Editor
             try {AuditFormats();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
-        public static int AuditFormats()
+        // Texture payload only. No driver alignment, CPU copy, packaging or residency estimate.
+        private static long StorageBytes(Texture2D texture,TextureFormat format)
         {
-            int checkedCount=0;var fallback=new List<string>();
+            long bytes=0;
+            for(int i=0;i<texture.mipmapCount;i++)
+            {
+                long w=Math.Max(1,texture.width>>i),h=Math.Max(1,texture.height>>i);
+                bytes+=format switch
+                {
+                    TextureFormat.BC7 or TextureFormat.DXT5=>((w+3)/4)*((h+3)/4)*16,
+                    TextureFormat.DXT1=>((w+3)/4)*((h+3)/4)*8,
+                    TextureFormat.Alpha8 or TextureFormat.R8=>w*h,
+                    TextureFormat.RGB24=>w*h*3,
+                    TextureFormat.RGBA32 or TextureFormat.ARGB32 or TextureFormat.BGRA32=>w*h*4,
+                    _=>throw new InvalidDataException($"Неизвестный формат {format} у {texture.name}.")
+                };
+            }
+            return bytes;
+        }
+
+        // Run separately from padding: the vector package and lazy sprite split must be final.
+        public static void AuditBuildCandidates()
+        {
+            CatalogArtBuildSplit.Validate();
+            var known=new HashSet<string>(TextureSizingPolicy.Entries().Select(e=>e.path),StringComparer.Ordinal);
+            int extraSources=0;
+            foreach(string file in Directory.GetFiles(CatalogSpriteAuthoring.Textures,"*.png"))
+            {
+                string path=file.Replace('\\','/');
+                if(known.Contains(path))continue;
+                if(!VectorSource(path))throw new InvalidDataException("Игровой растр отсутствует в таблице размеров: "+path);
+                extraSources++;
+            }
+            Debug.Log($"Векторных исходников за пределами таблицы размеров: {extraSources}.");
+            AuditFormats(true);
+        }
+
+        private static bool VectorSource(string path)=>
+            path.StartsWith(CatalogSpriteAuthoring.Textures,StringComparison.Ordinal) &&
+            CatalogArtBuildSplit.IsCovered("Imported/Art/"+Path.GetFileNameWithoutExtension(path));
+
+        public static int AuditFormats()=>AuditFormats(false);
+
+        private static int AuditFormats(bool checkCoverage)
+        {
+            int checkedCount=0,exceptions=0,missing=0;
+            var fallback=new List<string>();
+            var sizes=new List<string>{"path\twidth\theight\tmipCount\tformat\texpected\tbytes\texpectedBytes"};
+            long excess=0,editorExcess=0;
+            int editorSources=0,editorFallbacks=0;
+            if(checkCoverage)sizes[0]+="\tvectorSource";
             foreach(var entry in TextureSizingPolicy.Entries())
             {
-                if(entry.decision=="exception") continue;
+                if(entry.decision=="exception"){exceptions++;continue;}
                 var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(entry.path);
-                if(texture==null) continue;
+                if(texture==null)
+                {
+                    missing++;
+                    fallback.Add($"{entry.path}: не загружена текстура из таблицы размеров.");
+                    continue;
+                }
                 checkedCount++;
                 var expected=entry.decision=="alpha-only"?TextureFormat.Alpha8:TextureFormat.BC7;
                 if(texture.format!=expected) fallback.Add($"{entry.path}: {texture.width}×{texture.height}, формат {texture.format} вместо {expected}");
-                Resources.UnloadAsset(texture);
+                try
+                {
+                    long actual=StorageBytes(texture,texture.format);
+                    long requested=StorageBytes(texture,expected);
+                    sizes.Add($"{entry.path}\t{texture.width}\t{texture.height}\t{texture.mipmapCount}\t{texture.format}\t{expected}\t{actual}\t{requested}");
+                    long extra=Math.Max(0,actual-requested);
+                    excess+=extra;
+                    if(checkCoverage)
+                    {
+                        bool vectorSource=VectorSource(entry.path);
+                        sizes[sizes.Count-1]+=vectorSource?"\t1":"\t0";
+                        if(vectorSource)
+                        {
+                            editorSources++;
+                            editorExcess+=extra;
+                            if(texture.format!=expected)editorFallbacks++;
+                        }
+                    }
+                }
+                finally{Resources.UnloadAsset(texture);}
             }
+            if(checkedCount==0)throw new InvalidDataException("Нет текстур для проверки в "+TextureSizingPolicy.TablePath);
             foreach(string line in fallback.Take(50)) Debug.LogWarning("Текстура без выбранного сжатия: "+line);
             // The whole list for review (the log keeps the first 50).
             string report=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.reference/texture-sizing/format-audit.txt"));
             Directory.CreateDirectory(Path.GetDirectoryName(report));File.WriteAllLines(report,fallback);
-            Debug.Log($"Проверка форматов текстур: проверено {checkedCount}, без выбранного сжатия {fallback.Count}"+(fallback.Count>50?" (первые 50 выше)":"")+".");
+            File.WriteAllLines(checkCoverage?Path.ChangeExtension(report,"candidates.tsv"):Path.ChangeExtension(report,"tsv"),sizes);
+            if(checkCoverage)
+            {
+                if(missing!=0)throw new InvalidDataException($"Для оценки состава сборки не загружено текстур: {missing}.");
+                Debug.Log($"Исходники векторов Editor: {editorSources}, отклонений {editorFallbacks}, разница {editorExcess} байт. "+
+                    $"Остальная графика: отклонений {fallback.Count-editorFallbacks}, разница {excess-editorExcess} байт. Фактический состав проверяет BuildReport.");
+            }
+            Debug.Log($"Объём сверх выбранного формата с учётом mip-уровней {excess} байт. Явных исключений {exceptions}, отсутствует {missing}.");
+            Debug.Log($"Проверка форматов текстур: проверено {checkedCount}, без выбранного сжатия {fallback.Count-missing}"+(fallback.Count>50?" (первые 50 выше)":"")+".");
             return fallback.Count;
         }
     }

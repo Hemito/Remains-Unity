@@ -32,10 +32,25 @@ namespace Remains.Domain
             }
             foreach(var prop in WorldProps.All(world)) Consider(new TelekinesisTarget(prop));
             foreach(var body in world.actors)
-                if(body.id!=holder.id && ActorPresence.IsPresent(body) && !ActorPresence.Hidden(body)) Consider(new TelekinesisTarget(body));
+                if(body.id!=holder.id && ActorPresence.IsPresent(body) && !ActorPresence.Hidden(body) && !ConcealedSlime.Stationary(body)) Consider(new TelekinesisTarget(body));
             return nearest;
         }
     }
+    // Called on capture only. A held object can pass behind cover, and a mod may omit sight checks.
+    public static class TelekinesisGrab
+    {
+        public static string Rejection(ITelekinesisRule rule,ActorState holder,PropState prop,
+            System.Func<string,RoomLayout> room)
+        {
+            string reason=rule.Rejection(holder,prop,false);
+            return reason??(rule is ITelekinesisSightRule sight?sight.SightRejection(holder,prop,room(holder.level)):null);
+        }
+
+        public static string Rejection(IActorTelekinesisRule rule,ActorState holder,TelekinesisTarget target,
+            System.Func<string,RoomLayout> room)
+            =>rule.Rejection(holder,target,false)??rule.SightRejection(holder,target,room(holder.level));
+    }
+
     public interface IActorTelekinesisRule
     {
         string Rejection(ActorState holder,TelekinesisTarget target,bool alreadyHeld);

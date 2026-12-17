@@ -11,6 +11,7 @@ namespace Remains.Editor
     {
         public static void Run()
         {
+            Remains.Content.WeaponCatalog.Load();
             PlatformDropChecks.Run();
             LadderHoldChecks.Run();
             LadderEntryPoseChecks.Run();
@@ -18,6 +19,7 @@ namespace Remains.Editor
             VariableJumpChecks.Run();
             CheckSolidGeometry();
             CheckSmallGaps();
+            CheckEdgeJump();
             SavedPlacementChecks.Run();
             var factory=RoomLayout.Load();var movement=new MovementController(factory);
             var actor=new ActorState {x=0,y=0};movement.Step(actor,Vector2.zero,true,.05f);
@@ -80,8 +82,50 @@ namespace Remains.Editor
             Debug.Log("Проверки движения: PASS — появление в хабе, опоры, лестницы, восстановление старых позиций без потери состояния.");
         }
 
+        public static void CheckEdgeJump()
+        {
+            Anatomy.Load();
+            var settings=Remains.Content.MovementSettings.Load();
+            var hull=Anatomy.Movement("pony");
+            foreach(int rate in new[]{15,30,60,144}) foreach(int direction in new[]{-1,1})
+            foreach(string scenario in new[]{"late","expired","damage","life","replacement","relocated","perk"})
+            {
+                var room=new RoomLayout {id="edge-jump",left=-6,right=6,bottom=-8,top=8,
+                    platforms=new[]{new RoomSurface{x=direction>0?-6:0,y=-1,width=6,height=1}},ladders=Array.Empty<RoomLadder>()};
+                var actor=new ActorState {id="edge",player=true,connected=true,health=100,actorType="pony",anatomy="pony",x=-direction*2};
+                if(scenario=="perk")actor.progression=new CharacterProgression {skills={["tele"]=20},perks={["levitation"]=1}};
+                var motion=new MovementController(room,settings);
+                float dt=1f/rate;
+                Vector2 input=Vector2.right*direction;
+                for(int i=0;i<rate*3 && ActorTerrainMotion.Supported(room,hull,actor.Position);i++)motion.Step(actor,input,false,dt);
+                Require(!ActorTerrainMotion.Supported(room,hull,actor.Position),"Не сошли с края");
+                int ticks=scenario=="expired"?Mathf.CeilToInt(.14f*rate):Mathf.Max(1,Mathf.FloorToInt(.065f*rate));
+                for(int i=0;i<ticks;i++)motion.Step(actor,input,false,dt);
+                Require(actor.y<0 && actor.vy<0,"Окно прыжка задержало падение");
+                if(scenario=="damage")actor.damageSequence++;
+                if(scenario=="life")actor.lifecycleSequence++;
+                if(scenario=="replacement")actor.id="other";
+                if(scenario=="relocated")actor.x+=direction;
+                motion.Step(actor,input,true,dt);
+                Require((actor.vy>0)==(scenario is "late" or "perk") && !actor.airJumpUsed,$"Прыжок с края {scenario}, {rate} Гц, направление {direction}, vy={actor.vy}");
+                if(scenario=="perk")
+                {
+                    motion.Step(actor,input,true,dt,jumpHeld:true);
+                    Require(actor.airJumpUsed && actor.vy>0,"Левитация не сработала после запоздалого прыжка");
+                    float impulse=actor.vy;
+                    motion.Step(actor,input,true,dt);
+                    Require(actor.airJumpUsed && actor.vy<impulse,"Повторная левитация с одного края");
+                }
+                if(scenario!="late")continue;
+                float speed=actor.vy;
+                motion.Step(actor,input,true,dt);
+                Require(actor.vy<speed,"Повторный ввод обновил прыжок с края");
+            }
+            Debug.Log("Прыжок после схода PASS — 56 случаев, 15–144 Гц.");
+        }
         public static void CheckSmallGaps()
         {
+            Anatomy.Load();
             var hull=Anatomy.Movement("pony");var settings=Remains.Content.MovementSettings.Load();
             RoomLayout Gap(float width)=>new() {id="gap-check",left=-6,right=6,bottom=-6,top=8,
                 platforms=new[]{new RoomSurface{x=-6,y=-1,width=6-width*.5f,height=1},new RoomSurface{x=width*.5f,y=-1,width=6-width*.5f,height=1}},
@@ -94,10 +138,38 @@ namespace Remains.Editor
                 {movement.Step(actor,Vector2.right,false,1f/rate,sprint:run);lowest=Mathf.Min(lowest,actor.y);}
                 Require(actor.x>=2 && lowest>=-.001f,$"Щель уже тела прервала опору: gap={hull.width*ratio}, width={hull.width}, rate={rate}, run={run}, y={lowest}");
             }
+            foreach(int rate in new[]{15,30,60,144}) foreach(int direction in new[]{-1,1})
+            {
+                foreach(float width in new[]{1.6f,2.4f})
+                {
+                    var room=Gap(width);
+                    var actor=new ActorState {id="stride",player=true,connected=true,x=-direction*3f};
+                    var motion=new MovementController(room,settings);
+                    bool crossedCenter=false;
+                    for(int i=0;i<rate*2 && actor.x*direction<2 && actor.y>-.2f;i++)
+                    {
+                        motion.Step(actor,Vector2.right*direction,false,1f/rate,sprint:true);
+                        if(width>1.6f) continue;
+                        Require(Mathf.Abs(actor.y)<.001f,$"Бег через две клетки: {rate} Гц x={actor.x} y={actor.y} vx={actor.vx}");
+                        if(crossedCenter || Mathf.Abs(actor.x)>.28f) continue;
+                        crossedCenter=true;
+                        var coast=actor.Copy();
+                        new MovementController(room,settings).Step(coast,Vector2.zero,false,1f/rate);
+                        Require(coast.y<0 || ActorTerrainMotion.Supported(room,hull,coast.Position),"После отпускания направления над ямой осталась опора");
+                        var stopped=actor.Copy();stopped.vx=0;
+                        new MovementController(room,settings).Step(stopped,Vector2.zero,false,1f/rate);
+                        Require(stopped.y<0,"После остановки над ямой осталась опора");
+                        var jumper=actor.Copy();
+                        new MovementController(room,settings).Step(jumper,Vector2.right*direction,true,1f/rate,sprint:true);
+                        Require(jumper.vy>0,"На беговом шаге потерян прыжок");
+                    }
+                    Require(width>1.6f?actor.y<-.2f:crossedCenter && actor.x*direction>=2,$"Разрыв {width}, {rate} Гц: {actor.Position}");
+                }
+            }
             var open=Gap(hull.width*1.5f);var falling=new ActorState {id="gap-fall",player=true,connected=true,health=100,actorType="pony",anatomy="pony",x=0,y=0};
             new MovementController(open,settings).Step(falling,Vector2.zero,false,.1f);
             Require(falling.y<-.01f,"Щель шире тела получила выдуманную физическую опору");
-            Debug.Log("Малые щели: PASS — ходьба/бег при 30/60/144 Гц сохраняют опору по ширине тела; широкая щель не создаёт мостик.");
+            Debug.Log("Малые щели: PASS — ходьба/бег при 30/60/144 Гц сохраняют опору по ширине тела; разбег в обе стороны через 1,6 м, остановка, прыжок и падение при 2,4 м на 15/30/60/144 Гц.");
         }
         private static void CheckSolidGeometry()
         {

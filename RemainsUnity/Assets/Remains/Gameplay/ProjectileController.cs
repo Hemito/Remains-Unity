@@ -16,6 +16,7 @@ namespace Remains.Gameplay
         public float finishedAge;
         public readonly ReplicationCadence progressCadence=new(.05);
         public readonly HashSet<string> hit=new();
+        internal readonly HashSet<string> missed=new();
         internal readonly HashSet<string> observedContacts=new();
         internal readonly List<(AttackEvent attack,AttackTargetSnapshot target)> pendingContacts=new();
     }
@@ -52,6 +53,7 @@ namespace Remains.Gameplay
                         // owning its decision. Re-evaluate from canonical progress; the target's
                         // durable attack receipts, not this visual cache, prevent double damage.
                         existing.hit.Clear();
+                        existing.missed.Clear();
                         existing.pendingContacts.Clear();existing.awaitingConfirmation=false;
                     }
                     else if(existing.awaitingConfirmation && !session.Projectiles.IsPending(state.launch.id))
@@ -60,6 +62,22 @@ namespace Remains.Gameplay
                         existing.awaitingConfirmation=false;
                         existing.state.launch.friendlyFireDecision=state.launch.friendlyFireDecision;
                         existing.segment.friendlyFireDecision=state.launch.friendlyFireDecision;
+                        existing.state.launch.progressionDamageMultiplier=state.launch.progressionDamageMultiplier;
+                        existing.segment.progressionDamageMultiplier=state.launch.progressionDamageMultiplier;
+                        existing.state.launch.progressionFlatDamage=state.launch.progressionFlatDamage;
+                        existing.segment.progressionFlatDamage=state.launch.progressionFlatDamage;
+                        existing.state.launch.ammoVariant=state.launch.ammoVariant;
+                        existing.state.launch.progressionArmorPiercing=state.launch.progressionArmorPiercing;
+                        existing.segment.ammoVariant=state.launch.ammoVariant;
+                        existing.segment.progressionArmorPiercing=state.launch.progressionArmorPiercing;
+                        existing.state.launch.disintegrationChance=state.launch.disintegrationChance;
+                        existing.segment.disintegrationChance=state.launch.disintegrationChance;
+                        existing.state.launch.projectileAccuracy=state.launch.projectileAccuracy;
+                        existing.segment.projectileAccuracy=state.launch.projectileAccuracy;
+                        existing.state.launch.weaponImpact=state.launch.weaponImpact;
+                        existing.segment.weaponImpact=state.launch.weaponImpact;
+                        existing.state.launch.criticalHit=state.launch.criticalHit;
+                        existing.segment.criticalHit=state.launch.criticalHit;
                     }
                     continue;
                 }
@@ -83,6 +101,14 @@ namespace Remains.Gameplay
                     foreach(var pending in flight.pendingContacts)
                     {
                         pending.attack.friendlyFireDecision=state.launch.friendlyFireDecision;
+                        pending.attack.progressionDamageMultiplier=state.launch.progressionDamageMultiplier;
+                        pending.attack.progressionFlatDamage=state.launch.progressionFlatDamage;
+                        pending.attack.ammoVariant=state.launch.ammoVariant;
+                        pending.attack.progressionArmorPiercing=state.launch.progressionArmorPiercing;
+                        pending.attack.disintegrationChance=state.launch.disintegrationChance;
+                        pending.attack.projectileAccuracy=state.launch.projectileAccuracy;
+                        pending.attack.weaponImpact=state.launch.weaponImpact;
+                        pending.attack.criticalHit=state.launch.criticalHit;
                         apply(pending.attack,pending.target,state.owner);Contacts++;
                     }
                     flight.pendingContacts.Clear();
@@ -110,18 +136,34 @@ namespace Remains.Gameplay
             attack.speed=flight.path.Speed;
             attack.originX=start.x;attack.originY=start.y;attack.endX=end.x;attack.endY=end.y;
             var definition=WeaponCatalog.Get(attack.weapon);
+            if(definition.flightGravity>0)
+            {attack.curveFrom=flight.path.Traveled;attack.curveTo=flight.path.StepEnd;}
             RoomSurface surface=null;
             float? terrain=definition.stopAtTerrain?ShotObstacles.FirstContact(geometry.Get(attack.level),start,end,out surface):null;
-            var contacts=AttackContacts.Capture(session.World.actors,attack,session.World.friendlyFire,definition.stopAtFirstActor,terrain??float.PositiveInfinity);
-            float? stop=terrain;
+            float? mineStop=definition.stopAtFirstActor?
+                MineRules.FirstProjectileContact(session.World.mines,attack,terrain??float.PositiveInfinity,out _,AcceptMineContact):null;
+            float? stop=mineStop??terrain;
+            bool through=AmmoVariants.Find(attack.ammoVariant)?.retained>0;
+            var contacts=AttackContacts.Capture(session.World.actors,attack,session.World.friendlyFire,definition.stopAtFirstActor && !through,
+                stop??float.PositiveInfinity,AcceptContact);
+            if(through && contacts.Count>1)
+            {
+                contacts.Sort((left,right)=>
+                {
+                    Anatomy.Contact(session.World.Find(left.id),attack,out float a);
+                    Anatomy.Contact(session.World.Find(right.id),attack,out float b);
+                    return a!=b?a.CompareTo(b):string.CompareOrdinal(left.id,right.id);
+                });
+            }
             bool stoppedAtActor=false;
             foreach(var target in contacts)
             {
                 var actor=session.World.Find(target.id);
                 Anatomy.Contact(actor,attack,out float entry);
-                if(definition.stopAtFirstActor) {stop=entry;stoppedAtActor=true;}
+                if(definition.stopAtFirstActor && !through) {stop=entry;stoppedAtActor=true;}
                 if(flight.hit.Add(target.id))
                 {
+                    if(through)attack.precedingContacts=flight.hit.Count-1;
                     // NPC contact is a report, not a local health change. The reliable
                     // launch precedes this report on the same connection, so the host can
                     // validate it and route it to the NPC owner without a return trip first.
@@ -131,23 +173,53 @@ namespace Remains.Gameplay
                 }
                 Observe(flight,"actor:"+target.id,Vector2.Lerp(start,end,entry),target.id,actor.actorType,null);
             }
-            if(terrain.HasValue && !stoppedAtActor)
+            if(terrain.HasValue && !stoppedAtActor && !mineStop.HasValue)
             {
                 var point=Vector2.Lerp(start,end,terrain.Value);
                 Observe(flight,"terrain",point,null,null,surface.texture,surface.sourceDoorId);
                 if(flight.state.owner==session.LocalOwner && !string.IsNullOrEmpty(surface.sourceDoorId))
                     session.DoorDamage.Report(attack,surface.sourceDoorId,point,flight.state.generation);
+                if(flight.state.owner==session.LocalOwner && definition.wallBlockDamage>0 &&
+                    TerrainDurability.Target(geometry.Get(attack.level),surface,point) is {} blockId)
+                    session.SendToServer(new WallBlockHitMessage
+                    {
+                        world=session.World.worldId, attack=attack.id, block=blockId,
+                        generation=flight.state.generation,
+                        segmentStart=flight.path.Traveled,
+                        segmentEnd=flight.path.StepEnd
+                    });
             }
             if(flight.state.owner==session.LocalOwner) session.Lamps.ReportContacts(attack,stop??1,flight.state.generation);
-            if(flight.state.owner==session.LocalOwner) session.Hazards.ReportContacts(attack,stop??1,flight.state.generation);
+            if(flight.state.owner==session.LocalOwner)
+                session.Hazards.ReportContacts(attack,stop??1,flight.state.generation,acceptMine:AcceptMineContact);
             return stop;
+
+            bool AcceptContact(ActorState actor,float entry)
+            {
+                if(flight.awaitingConfirmation || !attack.projectileAccuracy.HasValue) return true;
+                if(flight.missed.Contains(actor.id)) return false;
+                if(ProjectileAccuracy.AllowsContact(attack,actor,entry)) return true;
+                flight.missed.Add(actor.id);
+                return false;
+            }
+
+            bool AcceptMineContact(MineState mine,float entry)
+            {
+                if(flight.awaitingConfirmation || !attack.projectileAccuracy.HasValue) return true;
+                string key="mine:"+mine.id;
+                if(flight.missed.Contains(key)) return false;
+                if(MineRules.AllowsProjectileContact(mine,attack,entry)) return true;
+                flight.missed.Add(key);
+                return false;
+            }
         }
         private void Observe(ProjectileFlight flight,string key,Vector2 position,string target,string targetType,string texture,string sourceDoorId=null)
         {
             // Keep observation receipts across ownership recovery; damage receipts remain separate.
             if(!flight.observedContacts.Add(key)) return;
             var launch=flight.state.launch;
-            ContactObserved?.Invoke(new ProjectileContact(launch.id,launch.weapon,launch.level,position,target,targetType,texture,sourceDoorId));
+            ContactObserved?.Invoke(new ProjectileContact(launch.id,launch.weapon,launch.level,position,target,targetType,texture,sourceDoorId,
+                flight.segment.End-flight.segment.Origin));
         }
     }
 }

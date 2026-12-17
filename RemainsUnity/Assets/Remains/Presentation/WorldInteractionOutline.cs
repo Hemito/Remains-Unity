@@ -78,7 +78,7 @@ namespace Remains.Presentation
             if(compensation.parent!=parent) {compensation.SetParent(parent,false);hasOwnerMatrix=false;changed=true;}
             foreach(var bar in bars)
             {
-                if(bar.gameObject.layer!=source.GameLayer) {bar.gameObject.layer=source.GameLayer;changed=true;}
+                if(bar.gameObject.layer!=source.HighlightLayer) {bar.gameObject.layer=source.HighlightLayer;changed=true;}
                 if(bar.sortingLayerID!=source.Group.sortingLayerID) {bar.sortingLayerID=source.Group.sortingLayerID;changed=true;}
                 if(!bar.enabled) {bar.enabled=true;changed=true;}
                 if(bar.forceRenderingOff) bar.forceRenderingOff=false;
@@ -109,7 +109,7 @@ namespace Remains.Presentation
             if(compensation.parent!=parent)
             {Unavailable("actual owner сменился после target refresh; требуется ранняя привязка до camera pass");return;}
             foreach(var bar in bars)
-                if(bar==null || !bar.enabled || bar.gameObject.layer!=source.GameLayer || bar.sortingLayerID!=source.Group.sortingLayerID)
+                if(bar==null || !bar.enabled || bar.gameObject.layer!=source.HighlightLayer || bar.sortingLayerID!=source.Group.sortingLayerID)
                 {Unavailable("стороны контура не зарегистрированы до camera pass; требуется ранний target refresh");return;}
             var matrix=parent.localToWorldMatrix;
             if(!hasOwnerMatrix || ownerMatrix!=matrix)

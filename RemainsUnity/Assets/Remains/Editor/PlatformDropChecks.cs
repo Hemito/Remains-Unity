@@ -18,6 +18,9 @@ namespace Remains.Editor
                         new RoomSurface {x=-10,y=-1,width=20,height=1},
                         new RoomSurface {x=-3,y=1,width=6,height=.1f,oneWay=true},
                         new RoomSurface {x=-3,y=3,width=6,height=.1f,oneWay=true}}};
+                CheckNewControl(room,dt,"персонаж",a=>a.id="other");
+                CheckNewControl(room,dt,"владелец",a=>a.generation++);
+                CheckNewControl(room,dt,"новая жизнь",a=>a.lifecycleSequence++);
                 var actor=new ActorState {id="drop",x=0,y=3.1f};
                 var movement=new MovementController(room);
                 for(int i=0;i<30;i++) movement.Step(actor,Vector2.down,false,dt);
@@ -40,6 +43,19 @@ namespace Remains.Editor
                 Require(!gesture.Step(true,dt),"Медленные нажатия не считаются двойными");
                 Debug.Log($"Спуск через платформу: PASS, dt={dt}, следующая опора и твёрдый пол сохранены.");
             }
+        }
+        private static void CheckNewControl(RoomLayout room,float dt,string change,Action<ActorState> replace)
+        {
+            var movement=new MovementController(room);
+            var actor=new ActorState {id="first",player=true,connected=true,level="hub",y=3.1f};
+            movement.Step(actor,Vector2.down,false,dt);
+            movement.Step(actor,Vector2.zero,false,dt);
+            replace(actor);
+            movement.Step(actor,Vector2.down,false,dt);
+            Require(Mathf.Abs(actor.y-3.1f)<.001f && actor.vy==0,$"{change}, dt={dt}: перенесено чужое нажатие S");
+            movement.Step(actor,Vector2.zero,false,dt);
+            movement.Step(actor,Vector2.down,false,dt);
+            Require(actor.y<3.1f && actor.vy<0,$"{change}, dt={dt}: собственное повторное S не сбросило с полки");
         }
         private static void Require(bool condition,string message)
         {if(!condition) throw new InvalidOperationException("Проверка спуска: "+message);}

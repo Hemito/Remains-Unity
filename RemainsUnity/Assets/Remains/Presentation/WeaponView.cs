@@ -66,10 +66,10 @@ namespace Remains.Presentation
             var source=RestReference;
             if(source==null) throw new InvalidOperationException("Нет исходной регистрации оружия: "+id);
             source.Validate("Оружие "+id);var rect=source.Rect;var pivot=source.Pivot;
-            var barrel=muzzle==null?Vector3.zero:transform.InverseTransformPoint(muzzle.position);
-            if(muzzle!=null && (!float.IsFinite(barrel.x) || !float.IsFinite(barrel.y) || barrel.x<=0 || Mathf.Abs(barrel.z)>.00001f))
+            var barrel=muzzle==null || muzzle==transform?Vector3.zero:transform.InverseTransformPoint(muzzle.position);
+            if(muzzle!=null && muzzle!=transform && (!float.IsFinite(barrel.x) || !float.IsFinite(barrel.y) || barrel.x<=0 || Mathf.Abs(barrel.z)>.00001f))
                 throw new InvalidOperationException($"Оружие {id}: дуло должно иметь конечные координаты, X>0 и Z=0 относительно корня.");
-            return new WeaponRig {id=id,x=(int)rect.x,y=(int)rect.y,width=(int)rect.width,height=(int)rect.height,
+            return new WeaponRig {id=id,rootEmitter=muzzle==transform,x=(int)rect.x,y=(int)rect.y,width=(int)rect.width,height=(int)rect.height,
                 pixelsPerUnit=source.PixelsPerUnit,
                 pivotX=pivot.x/rect.width,pivotY=pivot.y/rect.height,muzzleX=barrel.x,muzzleY=barrel.y};
         }

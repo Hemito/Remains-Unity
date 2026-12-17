@@ -25,6 +25,9 @@ namespace Remains.Content
             throw new InvalidOperationException("Каталог механизмов "+name+": нет платформы "+id);
         public MechanismButtonAsset Button(string id)=>buttons.SingleOrDefault(b=>b.Id==id) ??
             throw new InvalidOperationException("Каталог механизмов "+name+": нет кнопки "+id);
+        public const string TargetId="base:knop2";
+        public static string ArtworkId(Domain.MechanismButtonState button)=>
+            button.definition=="base:knop1" && button.trial?.damageType!=null ? TargetId : button.definition;
         public static MechanismCatalogAsset Load()
         {
             var catalog=GameAssets.Load<MechanismCatalogAsset>("Content/mechanisms");

@@ -14,6 +14,70 @@ namespace Remains.Editor
     {
         public const string Folder="Assets/Remains/Resources/Presentation";
 
+        internal static void ClearCopiedBinding(Text label)
+        {
+            if(label.TryGetComponent<LocalizedUiText>(out var binding))
+                UnityEngine.Object.DestroyImmediate(binding);
+        }
+
+        private static IEnumerable<Text> RuntimeButtonLabels(GameObject root)
+        {
+            foreach(var lift in root.GetComponentsInChildren<LiftView>(true))
+            {
+                yield return lift.Title;
+                yield return lift.Exit.GetComponentInChildren<Text>(true);
+                yield return lift.Close.GetComponentInChildren<Text>(true);
+                foreach(var floor in lift.Floors) yield return floor.GetComponentInChildren<Text>(true);
+            }
+            foreach(var picker in root.GetComponentsInChildren<WorldPickerView>(true))
+                yield return picker.Refresh.GetComponentInChildren<Text>(true);
+            foreach(var device in root.GetComponentsInChildren<PipDeviceView>(true))
+            {
+                yield return device.Information.GetComponentInChildren<Text>(true);
+                foreach(var tab in device.Tabs)yield return tab.GetComponentInChildren<Text>(true);
+            }
+            foreach(var map in root.GetComponentsInChildren<WorldMapView>(true))
+            {
+                if(map.Sewer)yield return map.Sewer.GetComponentInChildren<Text>(true);
+                if(map.Stable)yield return map.Stable.GetComponentInChildren<Text>(true);
+            }
+            foreach(var inventory in root.GetComponentsInChildren<PersonalInventoryView>(true))
+                if(inventory.OpenStatus)yield return inventory.OpenStatus.GetComponentInChildren<Text>(true);
+            foreach(var status in root.GetComponentsInChildren<CharacterStatusView>(true))
+            {
+                foreach(var button in status.Tabs.Concat(status.Rows))
+                    yield return button.GetComponentInChildren<Text>(true);
+                yield return status.Inventory.GetComponentInChildren<Text>(true);
+                yield return status.Purchase.GetComponentInChildren<Text>(true);
+            }
+        }
+
+        public static void CheckRuntimeButtons()
+        {
+            foreach(var (file,expected) in new[]{("PersonalInventory",1+6+5+13+2),("WorldMap",2),("WorldPicker",1),("Lift",6)})
+            {
+                string path=Folder+"/"+file+".prefab";
+                var root=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var labels=RuntimeButtonLabels(root).ToArray();
+                if(labels.Length!=expected || labels.Any(t=>!t))
+                    throw new InvalidOperationException($"Проверить динамические подписи {path}, найдено {labels.Length}");
+                foreach(var label in labels)
+                {
+                    bool bound=label.TryGetComponent<LocalizedUiText>(out var binding);
+                    // WorldCatalogUiAuthoring explicitly assigns this key in the prefab.
+                    if(file=="WorldPicker")
+                    {
+                        if(!bound || binding.SourceKey!="worlds.catalog.refresh")
+                            throw new InvalidOperationException($"Утеряна привязка обновления списка миров в {path}");
+                    }
+                    else if(bound)
+                        throw new InvalidOperationException($"Динамическая кнопка {path}/{label.transform.parent.name} унаследовала ключ {binding.SourceKey}");
+                }
+            }
+            InventoryItemActionChecks.CheckStatusLanguages();
+            RegionJourneyChecks.CheckGuestMap();
+        }
+
         public static JObject[] Collect()
         {
             var records=new Dictionary<string,JObject>(StringComparer.Ordinal);
@@ -27,7 +91,7 @@ namespace Remains.Editor
                 try
                 {
                     prefabs++;
-                    var dynamicTexts=new HashSet<Text>();
+                    var dynamicTexts=RuntimeButtonLabels(root).ToHashSet();
                     foreach(var view in root.GetComponentsInChildren<MonoBehaviour>(true))
                     {
                         if(view==null || !view.GetType().Name.EndsWith("View",StringComparison.Ordinal))continue;
