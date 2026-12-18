@@ -127,6 +127,7 @@ namespace Remains.Presentation
         private GameObject quickActions;
         private readonly HudNotices notices=new();
         private PersonalInventoryPanel personalItems;
+        internal QuickSelectionView QuickSelection {get;private set;}
         internal void SetPipMap(Texture texture)=>personalItems?.Information.SetMap(texture);
         private ItemShortcutActions itemActions;
         public string PersonalSelectedItemId=>personalItems.SelectedItemId;
@@ -242,6 +243,7 @@ namespace Remains.Presentation
             inventory.SetActive(false);
             personalItems=new PersonalInventoryPanel(inventoryView.PersonalContents,session,ItemName,()=>0,weapon=>EquipWeapon?.Invoke(weapon),inventoryArtwork,item=>EquipWeaponItem?.Invoke(item),inventoryAudio.Page,itemText,()=>itemActions);
             combatHud.Observed+=personalItems.Information.Observe;
+            QuickSelection=new QuickSelectionView(transform,elements,itemText);
             var pauseView=PauseMenuView.Create(transform);
             pauseMenuLayer=pauseView.transform;
             friendlyFire=pauseView.FriendlyFire;friendlyFire.onClick.AddListener(()=>session.SetFriendlyFire(!session.World.friendlyFire));
@@ -360,6 +362,13 @@ namespace Remains.Presentation
             if(InventoryOpen && !point.Portable) return;
             if(!InventoryOpen) ToggleInventory();
             if(InventoryOpen) personalItems.OpenCrafting(point);
+        }
+        public void OpenPipPage(PipShortcut target)
+        {
+            if(target==PipShortcut.None || RoomPresentationPending || SettingsOpen || PauseMenu.IsOpen ||
+                WorldMap.IsOpen || debugItems?.IsOpen==true)return;
+            if(!InventoryOpen)ToggleInventory();
+            if(InventoryOpen)personalItems.OpenPage(target);
         }
         public void ToggleInventory() {if(RoomPresentationPending || SettingsOpen || PauseMenu.IsOpen || debugItems?.IsOpen==true) return;if(WorldMap.IsOpen) WorldMap.Close();personalItems.EndCrafting();personalItems.CloseStatus();inventoryAudio.Toggle();inventory.SetActive(!inventory.activeSelf);if(inventory.activeSelf) inventory.transform.SetAsLastSibling();Refresh();PauseMenu.PublishIntent();}
         public void OpenContainer() {if(!ContainerOpen) ToggleContainer();}

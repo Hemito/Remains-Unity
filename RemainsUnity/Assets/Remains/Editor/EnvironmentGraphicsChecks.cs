@@ -37,7 +37,7 @@ namespace Remains.Editor
                 var options=panel.GetComponentsInChildren<Button>(true);
                 Require(options.Length==5,"Не все варианты графики доступны.");
                 options[2].onClick.Invoke();
-                Require(EnvironmentGraphics.Quick && EnvironmentGraphics.TextureCount==11 && prop.Artwork.sharedMaterial==original,
+                Require(EnvironmentGraphics.Quick && EnvironmentGraphics.TextureCount==EnvironmentGraphics.FrameKeys.Select(EnvironmentGraphics.ArtworkTexture).Distinct().Count()+EnvironmentTerrain.Tiles.Count && prop.Artwork.sharedMaterial==original,
                     "Не подготовлен второй комплект.");
                 Require(EnvironmentGraphics.Toggle() && prop.Artwork.sharedMaterial.GetTexture("_UpdatedTex")?.name=="barrel" &&
                     prop.Artwork.sprite==sprite && prop.Artwork.bounds==bounds,"Переключение изменило геометрию или не применило оформление.");

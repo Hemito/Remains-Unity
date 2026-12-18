@@ -4,43 +4,75 @@ using Remains.Content;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
+#if UNITY_EDITOR
+[assembly:System.Runtime.CompilerServices.InternalsVisibleTo("Assembly-CSharp-Editor")]
+#endif
+
 namespace Remains.Presentation
 {
     // One local presentation preference. Neither network state nor collision geometry depends on it.
     public static class EnvironmentGraphics
     {
-        private const string Preference="Remains.EnvironmentGraphics";
+        internal const string Preference="Remains.EnvironmentGraphics";
         private const int DefaultPreference=1|2; // Updated artwork and quick switching.
         private const string Folder="Presentation/StoreKit/";
         private static readonly Dictionary<string,Texture2D> textures=new(StringComparer.Ordinal);
         private static readonly Dictionary<(Material,Sprite,string),Material> variants=new();
+        private static EnvironmentTranslations translations;
         internal static event Action Changed;
         public static bool Updated {get;private set;}
         public static bool Quick {get;private set;}
         public static int TextureCount=>textures.Count;
 
         // Normalized artwork bounds, measured on the supplied PNG before Unity import.
-        private static readonly Dictionary<string,(string file,Rect rect)> artwork=new(StringComparer.Ordinal)
+        private static Dictionary<string,string> itemFrames;
+        internal static string ItemFrame(string id)
         {
-            ["radbarrel"]=("barrel",Region(1049,1499,70,25,909,1458)),
-            ["mcrate3"]=("mcrate3",Region(1254,1254,18,12,1218,1229)),
-            ["box"]=("box",Region(1254,1254,18,11,1219,1232)),
-            ["case"]=("case",Region(1374,1145,9,62,1358,986)),
-            ["chest"]=("chest",Region(1536,1024,30,187,1476,582)),
-            ["instr1"]=("tools",Region(1536,1024,9,110,1517,750)),
-            ["safe"]=("safe",Region(1254,1254,30,29,1195,1195)),
-            ["remains:decor:depot"]=("rack",Region(1208,1302,40,11,1128,1266))
-        };
-        // Same world phase for every room and every tile of the same material.
-        internal static readonly Dictionary<string,(string file,float period,float origin)> Terrain=new(StringComparer.Ordinal)
+            _=Artwork;
+            return id!=null && itemFrames.TryGetValue(id,out string frame)?frame:null;
+        }
+        private static Dictionary<string,EnvironmentArtwork> artwork;
+        private static Dictionary<string,EnvironmentArtwork> Artwork=>artwork??=ReadArtwork();
+        private static Dictionary<string,EnvironmentArtwork> ReadArtwork()
         {
-            ["texture:tMetalRust"]=("wall",5.6f,9.6f),
-            ["texture:tKlep"]=("floor",.8f,0f),
-            ["texture:tShelf"]=("beam",3.2f,0f)
-        };
+            var frames=new Dictionary<string,EnvironmentArtwork>(StringComparer.Ordinal)
+            {
+                ["object:radbarrel:1"]=new("barrel",Region(1049,1499,70,25,909,1458)),
+                ["object:mcrate3:1"]=new("mcrate3",Region(1254,1254,18,12,1218,1229)),
+                ["object:box:1"]=new("box",Region(1254,1254,18,11,1219,1232)),
+                ["object:case:1"]=new("case",Region(1374,1145,9,62,1358,986)),
+                ["object:chest:1"]=new("chest",Region(1536,1024,30,187,1476,582)),
+                ["object:instr1:1"]=new("instr1-1",new Rect(0,0,1,1)),
+                ["object:instr1:2"]=new("instr1-2",new Rect(0,0,1,1)),
+                ["object:safe:1"]=new("safe",Region(1254,1254,30,29,1195,1195)),
+                ["decor:depot:1"]=new("rack",Region(1208,1302,40,11,1128,1266))
+            };
+            var items=new Dictionary<string,string>(StringComparer.Ordinal);
+            EnvironmentArtwork.ReadApproved(frames,"approved-sprites",items);
+            EnvironmentArtwork.ReadApproved(frames,"gates");
+            itemFrames=items;
+            return frames;
+        }
         private static Rect Region(float w,float h,float x,float y,float width,float height)=>new(x/w,y/h,width/w,height/h);
-        internal static bool Supports(string id)=>artwork.ContainsKey(id);
-        internal static Texture2D Texture(string file)=>textures[file];
+        private static string FrameKey(string id)=>id.Contains(':')?id:"object:"+id+":1";
+        internal static bool Supports(string id)=>!string.IsNullOrEmpty(id) && Artwork.ContainsKey(FrameKey(id));
+        internal static Texture2D ArtworkTexture(string key)=>Texture(Artwork[FrameKey(key)].File);
+        internal static Rect ArtworkUV(string key)=>Artwork[FrameKey(key)].UV;
+        internal static IEnumerable<string> FrameKeys=>Artwork.Keys;
+        internal static Texture2D Texture(string file)=>Translated(file)??textures[file];
+        internal static Texture2D Translated(string file)=>translations?.Find(file);
+        internal static IReadOnlyList<string> LocalizedFiles=>translations?.Files??Array.Empty<string>();
+
+        private static void LanguageChanged()=>translations.Select(GameLocalization.CurrentLanguage,RefreshLanguage);
+
+        private static void RefreshLanguage()
+        {
+            // Inactive rooms can reuse these materials later. Keep the instances and their lighting state.
+            foreach(var pair in variants)
+                pair.Value.SetTexture("_UpdatedTex",ArtworkTexture(pair.Key.Item3));
+            StatuetteIcon.Release();
+            Changed?.Invoke();
+        }
 
         internal static void Initialize()
         {
@@ -66,8 +98,11 @@ namespace Remains.Presentation
             {
                 try
                 {
-                    foreach(var item in artwork.Values)Load(item.file);
-                    foreach(var item in Terrain.Values)Load(item.file);
+                    foreach(var item in Artwork.Values)Load(item.File);
+                    foreach(var tile in EnvironmentTerrain.Tiles.Values)Load(tile.File);
+                    translations=new EnvironmentTranslations(textures);
+                    translations.Select(GameLocalization.CurrentLanguage,null);
+                    GameLocalization.Changed+=LanguageChanged;
                 }
                 catch {Release();throw;}
             }
@@ -79,6 +114,7 @@ namespace Remains.Presentation
 
         private static void Load(string file)
         {
+            if(textures.ContainsKey(file))return;
             var texture=GameAssets.Load<Texture2D>(Folder+file);
             if(texture==null)throw new InvalidOperationException("Нет текстуры обновлённого окружения "+Folder+file);
             textures.Add(file,texture);
@@ -86,9 +122,13 @@ namespace Remains.Presentation
 
         private static void Release()
         {
+            StatuetteIcon.Release();
             foreach(var material in variants.Values)
                 if(Application.isPlaying)Object.Destroy(material);else Object.DestroyImmediate(material);
             variants.Clear();
+            GameLocalization.Changed-=LanguageChanged;
+            translations?.Release();
+            translations=null;
             foreach(var texture in textures.Values)Resources.UnloadAsset(texture);
             textures.Clear();
         }
@@ -112,13 +152,12 @@ namespace Remains.Presentation
                 material.SetTexture("_UpdatedTex",null);
                 return;
             }
-            var item=artwork[id];
-            Rect src=sprite.textureRect;
-            Vector2 size=new(sprite.texture.width,sprite.texture.height);
-            Vector2 scale=item.rect.size*size/src.size;
-            Vector2 offset=item.rect.position-src.position/size*scale;
-            material.SetVector("_UpdatedUV",new Vector4(scale.x,scale.y,offset.x,offset.y));
-            material.SetTexture("_UpdatedTex",Texture(item.file));
+            var item=Artwork[FrameKey(id)];
+            material.SetVector("_UpdatedUV",item.Transform(sprite));
+            material.SetVector("_UpdatedBounds",item.Bounds);
+            if(material.HasProperty("_PreserveOutside"))material.SetFloat("_PreserveOutside",id.StartsWith("item:",StringComparison.Ordinal)?1:0);
+            if(material.HasProperty("_UpdatedTranspose"))material.SetFloat("_UpdatedTranspose",item.Transpose?1:0);
+            material.SetTexture("_UpdatedTex",Texture(item.File));
             material.EnableKeyword("REMAINS_UPDATED");
         }
     }

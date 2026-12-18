@@ -5,6 +5,8 @@ Shader "Remains/HeldPropGlow"
         _MainTex ("Изображение", 2D) = "white" {}
         [HideInInspector] _UpdatedTex ("Обновлённое оформление", 2D) = "white" {}
         [HideInInspector] _UpdatedUV ("Область оформления", Vector) = (1,1,0,0)
+        [HideInInspector] _UpdatedBounds ("Границы рисунка", Vector) = (0,0,1,1)
+        [HideInInspector] _PreserveOutside ("Сохранить окружение рисунка", Float) = 0
         _Color ("Цвет магии", Color) = (0.1,1,0.15,0.7)
         _SpriteRect ("Область спрайта", Vector) = (0,0,1,1)
         _Radius ("Радиус", Vector) = (.05,.05,0,0)
@@ -24,7 +26,8 @@ Shader "Remains/HeldPropGlow"
             #pragma multi_compile_local _ REMAINS_UPDATED
             #ifdef REMAINS_UPDATED
             sampler2D _UpdatedTex;
-            float4 _UpdatedUV;
+            float4 _UpdatedUV,_UpdatedBounds;
+                float _PreserveOutside;
             #endif
             #include "UnityCG.cginc"
             sampler2D _MainTex;
@@ -48,7 +51,11 @@ Shader "Remains/HeldPropGlow"
                 float2 sampleUV=clamp(_SpriteRect.xy+saturate(uv)*_SpriteRect.zw,
                     _SpriteRect.xy+texel,_SpriteRect.xy+_SpriteRect.zw-texel);
                 #ifdef REMAINS_UPDATED
-                return tex2D(_UpdatedTex,sampleUV*_UpdatedUV.xy+_UpdatedUV.zw).a*inside;
+                float2 updated=sampleUV*_UpdatedUV.xy+_UpdatedUV.zw;
+                float alpha=tex2D(_UpdatedTex,updated).a;
+                if(any(updated<_UpdatedBounds.xy) || any(updated>_UpdatedBounds.zw))
+                    alpha=_PreserveOutside>0.5?tex2D(_MainTex,sampleUV).a:0;
+                return alpha*inside;
                 #else
                 return tex2D(_MainTex,sampleUV).a*inside;
                 #endif

@@ -2,7 +2,7 @@
 #pragma kernel Recall
 #pragma kernel Gather
 #pragma kernel Outline
-#pragma kernel Pack
+#pragma kernel RestoreDetail
 #pragma kernel Restore
 #pragma kernel Refine
 
@@ -14,9 +14,10 @@ int2 _Offset, _Dimensions;
 float4 _FogUV;
 float _Brightness, _Blur;
 int _Monochrome;
-// 20x20 blocks per page. Each record contains a 4x4 visibility mask, a signature
+// REM1 only: 20x20 blocks per page. Each record contains a 4x4 visibility mask, a signature
 // of the known pixels and sixteen RGB565 samples of the last observed scenery.
 RWStructuredBuffer<uint> _Cells;
+StructuredBuffer<uint> _Detail;
 
 // One alpha byte holds the page state and four base-3 subpixels
 // (background, item, actor). No extra persistent texture or disk sample.
@@ -47,12 +48,6 @@ uint Signature(uint hash,float3 color,uint shape)
     return (hash^(rgb.r|(rgb.g<<8)|(rgb.b<<16)|(shape<<24)))*16777619u;
 }
 
-uint Encode(float3 color)
-{
-    uint3 rgb=(uint3)round(saturate(color)*float3(31,63,31));
-    return rgb.r|(rgb.g<<5)|(rgb.b<<11);
-}
-
 float3 Decode(uint value)
 {
     return float3(value&31,(value>>5)&63,(value>>11)&31)/float3(31,63,31);
@@ -65,48 +60,47 @@ int _SampleSide;
 int2 SampleOrigin(int2 block,uint i){return block*BLOCK_SIDE+int2(i%4,i/4)*_SampleSide;}
 int2 SampleOffset(int j){return int2(j%_SampleSide,j/_SampleSide);}
 
-[numthreads(4,4,1)]
-void Pack(uint3 id:SV_DispatchThreadID)
+// A delayed upload must not overwrite observations made during the disk read.
+[numthreads(8,8,1)]
+void RestoreDetail(uint3 id:SV_DispatchThreadID)
 {
-    uint at=(id.y*20+id.x)*10;
-    uint bits=0,hash=2166136261u;
-    bool fresh=false;
-    uint colors[8];
-    [loop]for(uint i=0;i<16;i++)
-    {
-        int2 start=SampleOrigin(id.xy,i);
-        float3 sum=0;
-        uint candidate=hash;
-        bool seen=true;
-        [loop]for(int j=0;j<SAMPLE_AREA;j++)
-        {
-            float4 c=_History[start+SampleOffset(j)];
-            seen=seen && c.a>0;
-            fresh=fresh || c.a>.6;
-            sum+=c.rgb;
-            candidate=Signature(candidate,c.rgb,ShapeCode(c.a));
-        }
-        // A partly visible sample cannot disclose the far side of a thin wall.
-        if(seen){bits|=1u<<i;hash=candidate;}
-        uint rgb=seen?Encode(sum/SAMPLE_AREA):0;
-        if(i%2==0)colors[i/2]=rgb;
-        else colors[i/2]|=rgb<<16;
-    }
-    if(!fresh || bits==0)return;
-    _Cells[at]=bits|65536u;
-    _Cells[at+1]=hash;
-    [unroll]for(int k=0;k<8;k++)_Cells[at+2+k]=colors[k];
+    uint width,height;
+    _Page.GetDimensions(width,height);
+    uint v=_Detail[id.y*width+id.x];
+    if(v==0 || _Page[id.xy].a>0)return;
+    _Page[id.xy]=float4(v&255,(v>>8)&255,(v>>16)&255,v>>24)/255.;
+}
+
+bool LegacySample(int2 cell,out float3 color)
+{
+    color=0;
+    if(any(cell<0) || any(cell>=80))return false;
+    uint at=((cell.y/4)*20+cell.x/4)*10;
+    uint i=cell.y%4*4+cell.x%4;
+    if((_Cells[at]&(1u<<i))==0)return false;
+    color=Decode(_Cells[at+2+i/2]>>((i%2)*16));
+    return true;
 }
 
 [numthreads(8,8,1)]
 void Restore(uint3 id:SV_DispatchThreadID)
 {
-    uint2 cell=id.xy/(uint)_SampleSide;
-    uint at=((cell.y/4)*20+cell.x/4)*10;
-    uint i=cell.y%4*4+cell.x%4;
-    if((_Cells[at]&(1u<<i))==0 || _Page[id.xy].a>0)return;
-    uint value=_Cells[at+2+i/2]>>((i%2)*16);
-    _Page[id.xy]=float4(Decode(value),32./255.);
+    int2 cell=int2(id.xy)/_SampleSide;
+    float3 center;
+    if(_Page[id.xy].a>0 || !LegacySample(cell,center))return;
+    // Old files only have one sample per 8x8 texels. Interpolate within known
+    // coverage, never across an unknown gap or from the current scene.
+    float2 delta=(float2(id.xy)+.5)/_SampleSide-(float2(cell)+.5);
+    int2 stepDir=int2(sign(delta));
+    float3 h,v,d;
+    bool hasH=LegacySample(cell+int2(stepDir.x,0),h);
+    bool hasV=LegacySample(cell+int2(0,stepDir.y),v);
+    bool hasD=LegacySample(cell+stepDir,d);
+    if(!hasH)h=center;
+    if(!hasV)v=center;
+    if(!hasH || !hasV || !hasD)d=hasH?h:v;
+    float2 t=abs(delta);
+    _Page[id.xy]=float4(lerp(lerp(center,h,t.x),lerp(v,d,t.x),t.y),32./255.);
 }
 
 // Recover fine detail only when the entire previously seen part still matches.

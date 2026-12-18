@@ -82,6 +82,7 @@ namespace Remains.Presentation
                     var closed=view.closed.GetComponentInChildren<Renderer>(true);var opened=view.opened.GetComponentInChildren<Renderer>(true);
                     if(closed==null || opened==null) throw new InvalidOperationException("Кнопка без renderer: "+button.id);
                     closed.gameObject.layer=opened.gameObject.layer=ExplorationMemory.DetailLayer;
+                    MechanismArtwork.Bind(type.Id,closed,opened);
                     buttonRenderers.Add(button.id,(closed,opened));
                 }
                 view.closed.transform.localPosition=view.opened.transform.localPosition=new Vector3(button.x,button.y,0);

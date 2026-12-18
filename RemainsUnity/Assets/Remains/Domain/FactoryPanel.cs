@@ -70,6 +70,8 @@ namespace Remains.Domain
         public static bool Expert(ActorState actor)=>actor.progression!=null &&
             actor.progression.perks.TryGetValue("security",out int rank) && rank>0;
 
+        internal bool NeedsQuickTool(CharacterProgression progress)=>kind!=PanelKind.Lift && RequiresHold &&
+            LockTools.NeedsQuickTool(LockSkillRules.Electronic,difficulty,masterRank,progress);
         public bool RequiresHold=>kind is PanelKind.Lift or PanelKind.Cell or PanelKind.Robots or PanelKind.Locks or PanelKind.Data;
         public double HoldSeconds(ActorState actor)=>!RequiresHold?0:
             LockSkillRules.AttemptRating(LockSkillRules.Electronic,actor.progression)>difficulty ? .6 : 1;

@@ -30,11 +30,17 @@ namespace Remains.Presentation
         public bool MotionPending=>motion.Pending;
         private HeldPropGlow glow;
         private EnvironmentSprite style;
+        private string closedKey,openedKey;
         internal void BindEnvironment(string id)
         {
-            if(!EnvironmentGraphics.Supports(id))return;
+            BindFrames("object:"+id+":1","object:"+id+":2");
+        }
+        internal void BindFrames(string closed,string opened=null)
+        {
+            if(!EnvironmentGraphics.Supports(closed) && (opened==null || !EnvironmentGraphics.Supports(opened))) return;
+            closedKey=closed;openedKey=opened;
             style=gameObject.AddComponent<EnvironmentSprite>();
-            style.Bind(id,artwork,glow.Renderer);
+            style.Bind(closedKey,artwork,glow.Renderer);
         }
         private SortingGroup sorting;
         private WorldVisualOrderBinding depth;
@@ -96,7 +102,8 @@ namespace Remains.Presentation
             state.appearance.Validate(state.id);containerArtwork.Validate(state.definition);
             var sprite=containerArtwork.Select(state.appearance.opened);
             if(artwork.sprite==sprite) return;
-            SpriteArtworkMaterial.Apply(artwork,sprite);shadowBoundsValid=false;glow?.SetFrame(sprite);style?.Refresh();
+            SpriteArtworkMaterial.Apply(artwork,sprite);shadowBoundsValid=false;glow?.SetFrame(sprite);
+            style?.SetFrame(state.appearance.opened?openedKey:closedKey);
             // Registration/scale is authored per frame. Never fit the alternate to the closed body.
         }
         public void PrepareHeldGlow()

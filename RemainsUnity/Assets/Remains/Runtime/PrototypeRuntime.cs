@@ -18,6 +18,7 @@ namespace Remains.Runtime
     public sealed class PrototypeRuntime : MonoBehaviour
     {
         private readonly HornLightSources hornLights=new();
+        private QuickControls quickControls;
         private readonly FlashlightLightSources flashlights=new();
         private readonly BouncingLightSources throwableLights=new();
         private readonly List<WorldLightEmission> worldLightEmissions=new();
@@ -137,6 +138,9 @@ namespace Remains.Runtime
             if(LocalizationProbe.IsRequested)return;
             try
             {
+                Options=LaunchOptions.Parse();
+                await ProjectStorage.PrepareAsync(Options);
+                if(this==null || disposed)return;
                 await Remains.Content.GameLocalization.PrepareAsync();
                 if(this==null || disposed)return;
                 enabled=true;Initialize();
@@ -153,7 +157,6 @@ namespace Remains.Runtime
 
         private void Initialize()
         {
-            Options=LaunchOptions.Parse();
             Remains.Content.RoomAuthoring.PartitionProbeEnabled=Options.Smoke?.StartsWith("training-wall-partition",System.StringComparison.Ordinal)==true;
             if(Options.Smoke=="pony-render-validation")
             {
@@ -348,6 +351,7 @@ namespace Remains.Runtime
             entryRoom=new EntryRoomPreparation(this,Session,Geometry,BindEntryPresentation);
             entryRoom.Prepared+=context=>EntryPresentationPrepared?.Invoke(context);
             ItemActions=new ItemShortcutActions(Session,EquipWeaponItem);
+            quickControls=new QuickControls(Session,ItemActions,InputPreferences,cameraZoom);
             ItemActions.SelectPaint=item=>
             {
                 if(item!=null)
@@ -791,6 +795,10 @@ namespace Remains.Runtime
             {
             Session.Admission.Step();Session.Travel.Step();Session.Lobby.Step();Session.Pause.Step();Session.Deposits.Step();Session.ActorHolds.Step();
             Session.LevelTime.Step(Time.deltaTime);
+            // A local reply can arrive before the first animation tick. Keep the paired
+            // destination until Bind has consumed it during the room change.
+            if(Session.LocalActor?.level==shownLevel)
+                travelPointVisuals.Step(Session.Travel.Pending,LevelPresentationReady,Time.deltaTime);
             Session.PropImpacts.Step();
             Session.Mechanisms.Step();Platforms.Step(Time.deltaTime);
             }
@@ -901,6 +909,7 @@ namespace Remains.Runtime
         }
         private void ReleaseStoppedRoom()
         {
+            quickControls?.Cancel(hud?.QuickSelection);
             ReleaseSuspendedParent();
             // CoopSession raises this after both Mirror endpoints stop and FactoryContentSources.Clear().
             if(disposed || quitting || NetworkClient.active || NetworkServer.active)return;
@@ -949,11 +958,16 @@ namespace Remains.Runtime
             {
                 command.pointer=mouse.position.ReadValue();command.hasPointer=true;
                 command.planUndo=mouse.rightButton.wasPressedThisFrame;
-                command.lookAhead=mouse.rightButton.isPressed;
+                command.lookAhead|=mouse.rightButton.isPressed;
                 command.hasAim=true;command.aim=cameraView.ScreenToWorldPoint(command.pointer);
                 bool clearPointer=!hud.BlocksPointerGameplay(command.pointer) &&
                     (UnityEngine.EventSystems.EventSystem.current==null || !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject());
                 command.tossHeld&=clearPointer;
+                if(clearPointer && !hud.ContainerOpen)
+                {
+                    command.sats|=mouse.middleButton.wasPressedThisFrame;
+                    command.wheel=-System.Math.Sign(mouse.scroll.ReadValue().y);
+                }
                 bool singlePress=!paintBrush.Active && (WeaponCatalog.IsGrenade(Session.LocalActor?.weapon) || HeldItemSelection.HasSelection(Session.LocalActor));
                 command.fire=clearPointer && (singlePress?mouse.leftButton.wasPressedThisFrame:mouse.leftButton.isPressed);
             }
@@ -989,18 +1003,26 @@ namespace Remains.Runtime
                 command=new PlayerCommand {menu=command.menu,inventory=command.inventory};
             }
             if(command.hasPointer && hud?.BlocksPointerGameplay(command.pointer)==true) command.fire=command.tossHeld=false;
-            if(command.hasAim && hud?.BlocksGameplayInput!=true && (!command.hasPointer ||
+            bool gameplayAim=command.hasAim && hud?.BlocksGameplayInput!=true && (!command.hasPointer ||
                 hud?.BlocksPointerGameplay(command.pointer)!=true && (UnityEngine.EventSystems.EventSystem.current==null ||
-                !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))) lastGameplayAim=command.aim;
+                !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()));
+            if(gameplayAim) lastGameplayAim=command.aim;
             if(Session.Sats.Active)command.tossHeld=false;
             if(Session.Sats.Active && command.menu) {Session.Sats.Cancel(Session,actor);command.menu=false;command.fire=false;}
             if(command.inventory) hud?.ToggleInventory();
-            if(command.menu) hud?.ToggleMenu();
+            else if(!command.menu && !Session.Sats.Active && !Session.Travel.Pending && command.pip!=PipShortcut.None)
+                hud?.OpenPipPage(command.pip);
+
             var interactionRoom=Geometry.Get(actor.level);
             InteractionFocus.Step(Session.World,actor,Session.Rules,command.hasAim?command.aim:(Vector2?)null,
                 IsLevelPreparing || Session.Travel.Pending || hud?.BlocksGameplayInput==true || command.hasPointer &&
                     (hud?.BlocksPointerGameplay(command.pointer)==true || UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject()==true),
                 interactionRoom.travelPoints,MechanismInteraction.Points,interactionRoom.beds,interactionRoom,pointerContainers,actorFrames,pointerDoors);
+            quickControls.Step(actor,hud?.QuickSelection,InteractionFocus.Target,
+                IsLevelPreparing || Session.Travel.Pending || Session.Sats.Active || Session.Pause.IsPaused(actor.level) ||
+                hud==null || hud.BlocksGameplayInput || hud.ContainerOpen || !Application.isFocused ||
+                BedRest.Active(actor) || ActorHoldRules.Active(actor) || paintBrush.Active,ref command);
+            if(command.menu)hud?.ToggleMenu();
             if(pendingLockTool!=null)
             {
                 if(!pendingLockContext.Current(Session.World,actor) || IsLevelPreparing || Session.Travel.Pending ||
@@ -1033,7 +1055,7 @@ namespace Remains.Runtime
                         Session.Doors.Request(door.id,!door.open);
                     }
                     else if(target.kind==InteractionKind.Map) hud.WorldMap.Open(Session.Travel.Find(target.id,actor.level));
-                    else if(target.kind==InteractionKind.Exit) Session.Travel.RequestVia(target.id);
+                    else if(target.kind==InteractionKind.Exit) travelPointVisuals.RequestVia(Session.Travel,target.id);
                     else if(target.kind==InteractionKind.Mine) Session.Mines.RequestDisarm(target.id);
                     else if(target.kind==InteractionKind.Hazard) Session.Hazards.RequestAction(target.id);
                     else if(target.kind==InteractionKind.Craft) hud.OpenCrafting(target.station);
@@ -1046,6 +1068,8 @@ namespace Remains.Runtime
             hud?.CloseContainerForSprint(command.sprint,command.movement);
             if(Session.Pause.IsPaused(actor.level)) {Revival.Step(InteractionFocus.Target,false,0);return;}
             if(Session.Travel.Pending) command=default;
+            if(activeVisuals.TryGetValue(actor.id,out var localView) && localView is PonyVisual localPony)
+                localPony.SetLookTarget(gameplayAim && command.hasAim?command.aim.y:null);
             // On a bed it lies still; W or Space gets it up, and that press does not also jump.
             if(BedRest.Active(actor))
             {
@@ -1059,7 +1083,8 @@ namespace Remains.Runtime
                 movement.Step(actor,command.movement,command.jump,dt,command.sprint,command.jumpHeld,inCombat:inCombat,dash:command.dash,
                     teleportCursor:command.hasAim && !command.telekinesis && !Session.Travel.Pending &&
                         (!command.hasPointer || hud?.BlocksPointerGameplay(command.pointer)!=true)?command.aim:null,
-                    teleportHeld:command.teleport);
+                    teleportHeld:command.teleport,careful:command.revive && !command.telekinesis &&
+                        InteractionFocus.Target.kind==InteractionKind.None && hud?.ContainerOpen!=true);
             }
             long selectionBefore=actor.weaponSelectionRevision;
             if(command.weaponItem!=null) EquipWeaponItem(command.weaponItem);
@@ -1177,6 +1202,7 @@ namespace Remains.Runtime
                 Session.FlushSaveWrites();
             }
             ReleaseSuspendedParent();
+            travelPointVisuals.Clear();
             entryRoom?.Dispose();entryRoom=null;EntryPresentationPrepared=null;
             actorShadows?.Dispose();actorShadows=null;hornLights.Clear();flashlights.Clear();throwableLights.Clear();worldLightEmissions.Clear();
             ActiveLevelLighting?.Release();

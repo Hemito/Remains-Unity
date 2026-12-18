@@ -22,8 +22,7 @@ namespace Remains.Presentation
             Device.Information.onClick.AddListener(()=>
             {
                 if(station!=null || Information.Active)return;
-                CloseStatus();view.Items.SetActive(false);portrait.Refresh(null);
-                Information.Open();Refresh(container);sound?.Invoke();
+                OpenPage(Remains.Gameplay.PipShortcut.Map);sound?.Invoke();
             });
             string[] names={"Здоровье","Голова","Корпус","Ноги","Кровь","Магическая сила","Оружие","Броня","Крышки"};
             string[] codes={"hp","head","tors","legs","blood","mana","inv1","inv2","caps"};

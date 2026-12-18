@@ -39,19 +39,22 @@ namespace Remains.Presentation
             var backdrop=(RectTransform)root.transform;
             backdrop.anchorMin=Vector2.zero;backdrop.anchorMax=Vector2.one;backdrop.offsetMin=backdrop.offsetMax=Vector2.zero;
             root.GetComponent<Image>().color=new Color(0,0,0,.68f);
-            var panel=ui.Panel(backdrop,"Клавиатура",Vector2.zero,new Vector2(830,582)).GetComponent<RectTransform>();
+            var panel=ui.Panel(backdrop,"Клавиатура",Vector2.zero,new Vector2(1234,582)).GetComponent<RectTransform>();
             panel.anchorMin=panel.anchorMax=panel.pivot=new Vector2(.5f,.5f);
             panel.GetComponent<Image>().color=new Color(.04f,.08f,.07f,1);
             var title=ui.Label(panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.a4bba03c40fd1c0a", "Управление", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(24,-16),new Vector2(780,32));title.fontSize=25;
             ui.Label(panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.108079294c4651e9", "ДЕЙСТВИЯ", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(24,-54),new Vector2(364,25)).fontSize=16;
             ui.Label(panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.0ee0b9ea7d6f9e68", "БЫСТРЫЕ ЯЧЕЙКИ", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(428,-54),new Vector2(364,25)).fontSize=16;
-            int actions=0,slots=0;
+            ui.Label(panel,()=>Remains.Content.GameLocalization.Text("key:keyPip[0]/n[0]","ПипБак",nameof(ControlSettingsPanel)),
+                new Vector2(832,-54),new Vector2(364,25)).fontSize=16;
+            int actions=0,slots=0,extra=0;
             for(int i=0;i<KeyboardBindings.Count;i++)
             {
                 var action=(PlayerBinding)i;
                 bool shortcut=KeyboardBindings.IsShortcut(action);
-                int row=shortcut?slots++:actions++;
-                float x=shortcut?428:24;
+                bool additional=action>=PlayerBinding.PipItems;
+                int row=additional?extra++:shortcut?slots++:actions++;
+                float x=additional?832:shortcut?428:24;
                 float y=-83-row*21;
                 var titleLabel=ui.Label(panel,()=>KeyboardBindings.ActionName(action),new Vector2(x,y),new Vector2(240,21));
                 titleLabel.fontSize=16;
@@ -78,10 +81,10 @@ namespace Remains.Presentation
             fullscreenLabel.resizeTextForBestFit=true;fullscreenLabel.resizeTextMinSize=12;fullscreenLabel.resizeTextMaxSize=18;
             var shortcutHint=ui.Label(panel,"Alt + Enter",new Vector2(428,-466),new Vector2(380,24));
             shortcutHint.alignment=TextAnchor.MiddleCenter;shortcutHint.fontSize=15;
-            status=ui.Label(panel,()=>Instructions,new Vector2(24,-498),new Vector2(782,33));status.fontSize=15;
+            status=ui.Label(panel,()=>Instructions,new Vector2(24,-498),new Vector2(1188,33));status.fontSize=15;
             CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.5d74e9a8efa53246", "Стандартные", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(24,-537),new Vector2(187,35),Reset).name="Reset";
-            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.8fbe9b75cbdfbfa6", "Отмена", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(442,-537),new Vector2(173,35),Cancel);
-            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.b4d30cae52894cf0", "Сохранить", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(632,-537),new Vector2(174,35),Save).name="Save";
+            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.8fbe9b75cbdfbfa6", "Отмена", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(846,-537),new Vector2(173,35),Cancel);
+            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.b4d30cae52894cf0", "Сохранить", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(1036,-537),new Vector2(174,35),Save).name="Save";
             LocalizedUiText.BindTree(root.transform);root.SetActive(false);
         }
 

@@ -12,7 +12,8 @@ namespace Remains.Gameplay
     public enum PlayerBinding
     {
         Left,Right,Up,Down,Jump,Sprint,Inventory,Menu,Reload,Interact,Telekinesis,Grenade,Heal,Strike,
-        Slot1,Slot2,Slot3,Slot4,Slot5,Slot6,Slot7,Slot8,Slot9,Slot0,SlotMinus,SlotEquals,Dash,Sats,Teleport,TossHeld,Graphics
+        Slot1,Slot2,Slot3,Slot4,Slot5,Slot6,Slot7,Slot8,Slot9,Slot0,SlotMinus,SlotEquals,Dash,Sats,Teleport,TossHeld,Graphics,
+            PipItems,PipStatus,PipSkills,PipHealth,PipMap,PipQuests,PreviousItem,NextItem,UseItem,ManaPotion,QuickUnlock,LookAhead,CycleZoom,FullScreen
     }
 
     public sealed class KeyboardBindings
@@ -20,7 +21,7 @@ namespace Remains.Gameplay
         private static readonly (Key key,Func<string> action)[] definitions=
         {
             (Key.A,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.b7d9d6924d7583bf", "Движение влево", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.D,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.98a3f37e1558e5d7", "Движение вправо", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.W,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.13973caa31e8e362", "Вверх / встать", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.S,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.4631754738e7175e", "Вниз / присесть", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),
-            (Key.Space,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.5b1b5a05b2d4f568", "Прыжок", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.LeftShift,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.f3758fc6f971587f", "Бег / модификатор", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Tab,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.3c7fd48a2f8d798a", "Инвентарь", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Escape,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.72bc78b12a6cb391", "Меню / закрыть окно", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),
+            (Key.Space,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.5b1b5a05b2d4f568", "Прыжок", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.LeftShift,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.f3758fc6f971587f", "Бег / модификатор", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Tab,()=>Remains.Content.GameLocalization.Text("key:keyPip[0]/n[0]","ПипБак",nameof(KeyboardBindings))),(Key.Escape,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.72bc78b12a6cb391", "Меню / закрыть окно", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),
             (Key.R,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.38a1907ceacc134c", "Перезарядка", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.E,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.a7a7c218126169bd", "Взаимодействие / помощь", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Q,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.6bb5d2c7d65ad8f5", "Телекинез", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.G,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.1d2006afc3e40470", "Бросить гранату", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),
             (Key.H,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.f9a8b05f19b36d31", "Аптечка", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.F,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.fa6e9746466df689", "Удар копытом", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),
             (Key.Digit1,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.25ab204b14416ac8", "Ячейка 1", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Digit2,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.9c213364fd1e189e", "Ячейка 2", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Digit3,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.826f5466634835c4", "Ячейка 3", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),(Key.Digit4,()=>Remains.Content.GameLocalization.UiText("source.KeyboardBindings.5ab5ee84cdf358c0", "Ячейка 4", "RemainsUnity/Assets/Remains/Gameplay/KeyboardBindings.cs")),
@@ -30,7 +31,21 @@ namespace Remains.Gameplay
             (Key.V,()=>Remains.Content.GameLocalization.Text("key:keySats[0]/n[0]","З.П.С.",nameof(KeyboardBindings))),
             (Key.T,()=>Remains.Content.GameLocalization.Text("eff:spell_port[0]/n[0]","Телепортация",nameof(KeyboardBindings))),
             (Key.None,()=>Remains.Content.GameLocalization.UiText("ui.controls.toss","Бросить предмет из копыт",nameof(KeyboardBindings))),
-            (Key.F5,()=>Remains.Content.GameLocalization.UiText("ui.graphics.switch","Переключить графику",nameof(KeyboardBindings)))
+            (Key.F5,()=>Remains.Content.GameLocalization.UiText("ui.graphics.switch","Переключить графику",nameof(KeyboardBindings))),
+            (Key.I,()=>Remains.Content.GameLocalization.Text("key:keyInvent[0]/n[0]","Инвентарь",nameof(KeyboardBindings))),
+            (Key.O,()=>Remains.Content.GameLocalization.Text("key:keyStatus[0]/n[0]","Статус",nameof(KeyboardBindings))),
+            (Key.K,()=>Remains.Content.GameLocalization.Text("key:keySkills[0]/n[0]","Навыки",nameof(KeyboardBindings))),
+            (Key.L,()=>Remains.Content.GameLocalization.Text("key:keyMed[0]/n[0]","Здоровье",nameof(KeyboardBindings))),
+            (Key.M,()=>Remains.Content.GameLocalization.Text("key:keyMap[0]/n[0]","Карта",nameof(KeyboardBindings))),
+            (Key.J,()=>Remains.Content.GameLocalization.Text("key:keyQuest[0]/n[0]","Задания",nameof(KeyboardBindings))),
+            (Key.LeftBracket,()=>Remains.Content.GameLocalization.Text("key:keyItemPrev[0]/n[0]","Предыдущий предмет",nameof(KeyboardBindings))),
+            (Key.RightBracket,()=>Remains.Content.GameLocalization.Text("key:keyItemNext[0]/n[0]","Следующий предмет",nameof(KeyboardBindings))),
+            (Key.P,()=>Remains.Content.GameLocalization.Text("key:keyItem[0]/n[0]","Использовать предмет",nameof(KeyboardBindings))),
+            (Key.B,()=>Remains.Content.GameLocalization.Text("key:keyMana[0]/n[0]","Быстрое зелье магии",nameof(KeyboardBindings))),
+            (Key.Y,()=>Remains.Content.GameLocalization.Text("key:keyCrack[0]/n[0]","Дополнительное действие",nameof(KeyboardBindings))),
+            (Key.Semicolon,()=>Remains.Content.GameLocalization.Text("key:keyLook[0]/n[0]","Двигать камеру",nameof(KeyboardBindings))),
+            (Key.Quote,()=>Remains.Content.GameLocalization.Text("key:keyZoom[0]/n[0]","Масштаб",nameof(KeyboardBindings))),
+            (Key.Enter,()=>Remains.Content.GameLocalization.Text("key:keyFull[0]/n[0]","Полноэкранный режим",nameof(KeyboardBindings)))
         };
         public static readonly KeyboardBindings Defaults=new(new Key[definitions.Length]);
         public static int Count=>definitions.Length;
@@ -85,7 +100,7 @@ namespace Remains.Gameplay
             Key.UpArrow=>"↑",Key.DownArrow=>"↓",Key.LeftArrow=>"←",Key.RightArrow=>"→",
             Key.None=>"—",
             Key.Minus=>"-",Key.Equals=>"=",Key.Backquote=>"`",Key.LeftBracket=>"[",Key.RightBracket=>"]",
-            Key.Semicolon=>";",Key.Quote=>"'",Key.Comma=>",",Key.Period=>".",Key.Slash=>"/",Key.Backslash=>"\\",
+            Key.Semicolon=>";",Key.Enter=>"Enter",Key.Quote=>"'",Key.Comma=>",",Key.Period=>".",Key.Slash=>"/",Key.Backslash=>"\\",
             >=Key.Digit1 and <=Key.Digit0=>((int)(key-Key.Digit1+1)%10).ToString(),
             _=>key.ToString()
         };
@@ -138,7 +153,12 @@ namespace Remains.Gameplay
                 {
                     replacement=Key.Digit1;
                     while(replacement<=Key.Digit0 && occupied.Contains(replacement)) replacement++;
-                    if(replacement>Key.Digit0) throw new InvalidDataException($"Нет свободной клавиши для {action}.");
+                    if(replacement>Key.Digit0)
+                    {
+                        replacement=Key.F1;
+                        while(replacement<=Key.F12 && occupied.Contains(replacement)) replacement++;
+                        if(replacement>Key.F12)throw new InvalidDataException($"Нет свободной клавиши для {action}.");
+                    }
                 }
             }
             keys[(int)action]=replacement;
@@ -159,6 +179,8 @@ namespace Remains.Gameplay
             bindings.ReserveNewAction(PlayerBinding.Sats,overrides,moved);
             bindings.ReserveNewAction(PlayerBinding.Teleport,overrides,moved);
             bindings.ReserveNewAction(PlayerBinding.Graphics,overrides,moved);
+            for(int i=(int)PlayerBinding.PipItems;i<Count;i++)
+                bindings.ReserveNewAction((PlayerBinding)i,overrides,moved);
             for(int i=0;i<Count;i++)
                 if(bindings.Conflict((PlayerBinding)i) is string error) throw new InvalidDataException(error);
             return bindings;
@@ -175,11 +197,19 @@ namespace Remains.Gameplay
             if(keyboard==null) return default;
             bool sprint=Held(keyboard,PlayerBinding.Sprint);
             bool left=Held(keyboard,PlayerBinding.Left),right=Held(keyboard,PlayerBinding.Right);
+            PipShortcut page=PipShortcut.None;
+            for(var action=PlayerBinding.PipItems;action<=PlayerBinding.PipQuests;action++)
+                if(Pressed(keyboard,action)){page=(PipShortcut)(1+(int)action-(int)PlayerBinding.PipItems);break;}
             return new PlayerCommand
             {
                 movement=new Vector2((right?1:0)-(left?1:0),
                     (Held(keyboard,PlayerBinding.Up)?1:0)-(Held(keyboard,PlayerBinding.Down)?1:0)),
                 jump=Pressed(keyboard,PlayerBinding.Jump),jumpHeld=Held(keyboard,PlayerBinding.Jump),sprint=sprint,dash=Pressed(keyboard,PlayerBinding.Dash),teleport=Held(keyboard,PlayerBinding.Teleport),sats=Pressed(keyboard,PlayerBinding.Sats),
+                pip=page,lookAhead=Held(keyboard,PlayerBinding.LookAhead),cycleZoom=Pressed(keyboard,PlayerBinding.CycleZoom),
+                fullScreen=Pressed(keyboard,PlayerBinding.FullScreen) && !keyboard.leftAltKey.isPressed && !keyboard.rightAltKey.isPressed,
+                quickUnlock=Pressed(keyboard,PlayerBinding.QuickUnlock),manaPotion=Pressed(keyboard,PlayerBinding.ManaPotion),
+                useItem=Pressed(keyboard,PlayerBinding.UseItem),
+                itemStep=(Pressed(keyboard,PlayerBinding.NextItem)?1:0)-(Pressed(keyboard,PlayerBinding.PreviousItem)?1:0),
                 inventory=Pressed(keyboard,PlayerBinding.Inventory),menu=Pressed(keyboard,PlayerBinding.Menu),
                 reload=Pressed(keyboard,PlayerBinding.Reload),interact=Pressed(keyboard,PlayerBinding.Interact),
                 revive=Held(keyboard,PlayerBinding.Interact),telekinesis=Held(keyboard,PlayerBinding.Telekinesis),

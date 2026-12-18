@@ -69,8 +69,8 @@ namespace Remains.Gameplay
             var state=passengers.ForActor(actor);
             state.Observe(frame);return state;
         }
-        // dropThrough: an NPC's decision to pass down through a one-way platform (a player double-taps down instead).
-        public void Step(ActorState actor, Vector2 input, bool jump, float dt, bool sprint=false,bool jumpHeld=false,PassengerMotionState passenger=null,float? lookAtX=null,bool dropThrough=false,bool inCombat=false,bool dash=false,Vector2? teleportCursor=null,bool teleportHeld=false,bool trot=false)
+        // dropThrough: explicit NPC request. Player input is resolved against the current support below.
+        public void Step(ActorState actor, Vector2 input, bool jump, float dt, bool sprint=false,bool jumpHeld=false,PassengerMotionState passenger=null,float? lookAtX=null,bool dropThrough=false,bool inCombat=false,bool dash=false,Vector2? teleportCursor=null,bool teleportHeld=false,bool trot=false,bool careful=false)
         {
             if(lookAtX.HasValue && !float.IsFinite(lookAtX.Value))
                 throw new System.InvalidOperationException($"Некорректная цель взгляда: actor={actor?.id}, room={room.id}, lookAtX={lookAtX.Value}.");
@@ -101,7 +101,8 @@ namespace Remains.Gameplay
             bool dashRight=actor.player && rightTap.Step(input.x>.1f,dt);
             actor.dashCooldown=Mathf.Max(0,actor.dashCooldown-dt);
             if(actor.dashCooldown>.5f) jump=false;
-            sprint &= PlayerStamina.CanRun(actor);
+            careful &= actor.player && !actor.climbing && !actor.crouched && !flying;
+            sprint &= !careful && PlayerStamina.CanRun(actor);
             bool dropPressed=downTap.Step(input.y<-.1f,dt) || dropThrough;
             float accelerationTime=sprintPreparation.AccelerationTime(actor,input.x,sprint,dt,settings.sprintPreparationSeconds);
             if(droppedSurface.HasValue && Mathf.Abs(actor.y-droppedSurface.Value)>RoomSupport.ContactTolerance) droppedSurface=null;
@@ -121,7 +122,11 @@ namespace Remains.Gameplay
             var selected=SelectLadder(actor,sameLadderActor);
             bool wasClimbing=actor.climbing && selected!=null;
             bool detach=jump && input.y<=.1f;
+            bool downHeld=actor.player && input.y<-.1f;
             bool grounded=ActorTerrainMotion.Supported(room,hull,actor.Position) || PassengerMotion.PreviouslySupported(room,hull,actor.Position,dt);
+            // Crossing a beam exactly at the end of a tick must not reattach the feet or a ladder.
+            if(grounded && downHeld && actor.vy<0 && !wasClimbing && ActorTerrainMotion.CanDrop(room,hull,actor.Position))
+                grounded=false;
             bool physicalSupport=grounded;
             bool stride=actor.player && sprint && !actor.crouched && !actor.climbing && !recovered &&
                 Mathf.Abs(input.y)<=.1f && input.x*actor.vx>settings.walkSpeed && actor.vy==0 && !droppedSurface.HasValue;
@@ -147,10 +152,14 @@ namespace Remains.Gameplay
             // landing still supports the actor. Only a one-way top can be crossed.
             bool releaseDown=actor.player && jump && input.y<-.1f && Mathf.Abs(input.x)<=.1f &&
                 !swimming && (wasClimbing || downEntry);
-            bool dropSurface=(dropPressed || releaseDown) && grounded && ActorTerrainMotion.CanDrop(room,hull,actor.Position);
+            // UnitPlayer 1.04: S + jump on a shelf, S alone in the air. Preserve lateral ladder jumps.
+            bool dropChord=downHeld && (jump || jumpHeld) && !wasClimbing && !swimming && !flying;
+            bool dropSurface=(dropPressed || dropChord || releaseDown) && grounded && ActorTerrainMotion.CanDrop(room,hull,actor.Position);
             bool drop=dropSurface || (releaseDown && !grounded);
             bool wasCrouched=actor.crouched;
-            CrouchMotion.Step(actor,room,settings,input,jump,grounded,ladder,drop,dt);
+            // Holding S through a fall does not start a new S press at touchdown.
+            bool descendingThrough=downHeld && !ladder && !swimming && !flying && !physicalSupport && actor.vy<0;
+            CrouchMotion.Step(actor,room,settings,input,jump,grounded,ladder,drop || descendingThrough,dt);
             hull=Anatomy.Movement(actor);
             if(actor.crouched) {ladder=false;jump=false;}
             bool dashing=(dash || sprint && (dashLeft || dashRight)) && grounded && !drop && !ladder && !actor.crouched &&
@@ -177,6 +186,15 @@ namespace Remains.Gameplay
                 var trauma=ProgressionCatalog.Original.LegTraumaMotion(actor.progression);
                 walkSpeedMultiplier=trauma.walk;
                 runSpeedMultiplier*=trauma.walk*trauma.run;
+            }
+            if(careful && grounded && !ladder && !swimming && !actor.crouched)
+            {
+                const float speed=3f*30f/(float)Remains.RoomFormat.RoomSpriteLayout.SourcePixelsPerMeter;
+                if(settings.walkSpeed*walkSpeedMultiplier>speed)
+                {
+                    walkSpeedMultiplier=speed/settings.walkSpeed;
+                    accelerationTime=Mathf.Max(0,accelerationTime)*.4f;
+                }
             }
             float swimMultiplier=swimming?walkSpeedMultiplier*ItemModifiers.Scale(actor.progression,"speedPlavMult"):1f;
             if(grounded && actor.player && !ladder && !swimming)
@@ -270,7 +288,8 @@ namespace Remains.Gameplay
             }
             var desired=new Vector2(actor.vx*dt,verticalDistance);
             bool keepFlatPath=!flying && !swimming && actor.player && input.y<=.1f;
-            var sweep=BodyMotion.Sweep(room,hull,previous,desired,ladder || swimming,true,droppedSurface:droppedSurface,keepFlatPath:keepFlatPath);
+            bool passPlatforms=downHeld && !ladder && !flying && (!physicalSupport || drop);
+            var sweep=BodyMotion.Sweep(room,hull,previous,desired,ladder || swimming || passPlatforms,true,droppedSurface:droppedSurface,keepFlatPath:keepFlatPath);
             actor.Position=sweep.Feet;
             if(grounded && !actor.crouched && !ladder && !drop && !launched && !dashing &&
                 ActorStepMotion.TryMove(room,hull,previous,desired,actor.Position,settings.stepHeight,out var stepped))
@@ -288,7 +307,7 @@ namespace Remains.Gameplay
                 hull=Anatomy.Movement(actor);
             }
             else if(actor.player && !swimming && !grounded && !jumpSinceSupport && !actor.crouched && !ladder &&
-                !drop && !droppedSurface.HasValue && !launched && descendingBeforeStep && desired.y<=0 &&
+                !passPlatforms && !drop && !droppedSurface.HasValue && !launched && descendingBeforeStep && desired.y<=0 &&
                 (Mathf.Abs(input.x)>.1f || input.y>.1f && Mathf.Abs(actor.vx)>.1f) &&
                 ActorStepMotion.TryAssist(room,hull,previous,desired,actor.Position,settings.stepHeight,out var assisted))
                 actor.Position=assisted;
@@ -304,6 +323,8 @@ namespace Remains.Gameplay
                 actor.y=y;
             }
             bool supported=spanning || ActorTerrainMotion.Supported(room,hull,actor.Position);
+            if(supported && passPlatforms && actor.vy<0 && ActorTerrainMotion.CanDrop(room,hull,actor.Position))
+                supported=false;
             if(!edgeEligible || supported || launched || airJump || actor.spendingMovementMana)edgeJumpRemaining=0;
             else if(physicalSupport && input.x*actor.vx>0 && actor.vy<=0)
             {

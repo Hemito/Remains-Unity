@@ -13,6 +13,36 @@ namespace Remains.Domain
             _=>0
         };
 
+        // Interact.needRuna: never spend a consumable on a routine attempt via the hotkey.
+        internal static bool NeedsQuickTool(int kind,int difficulty,int tier,CharacterProgression progress)=>
+            kind is LockSkillRules.Mechanical or LockSkillRules.Electronic &&
+            (difficulty-LockSkillRules.AttemptRating(kind,progress)>1 || tier>LockSkillRules.Mastery(kind,progress));
+
+        public static ItemStack QuickTool(WorldState world,ActorState actor,InteractionTarget target)
+        {
+            if(actor?.progression==null || world==null || actor.down || actor.health<=0)return null;
+            int kind;
+            if(target.kind==InteractionKind.Door && world.FindDoor(target.id) is
+                {Locked:true,CanInteract:true,open:false,alarmLevel:0,skillLock:{} doorLock})
+            {
+                kind=doorLock.kind;
+                if(!NeedsQuickTool(kind,doorLock.difficulty,doorLock.masterRank,actor.progression))return null;
+            }
+            else if((target.terminalBox ?? (target.kind==InteractionKind.Container?
+                InventorySource.Resolve(world,target.id)?.Part as ContainerState:null)) is {trialSealed:false,AlarmArmed:false} box &&
+                LockSkillRules.IsLocked(box))
+            {
+                kind=LockSkillRules.Type(box);
+                if(!NeedsQuickTool(kind,box.lockLevel,LockSkillRules.MasterRank(box),actor.progression))return null;
+            }
+            else if(target.kind==InteractionKind.Panel && target.panel?.NeedsQuickTool(actor.progression)==true)
+                kind=LockSkillRules.Electronic;
+            else return null;
+            foreach(var stack in actor.inventory)
+                if(Kind(stack.definition)==kind && InventoryAvailability.Count(actor,stack)>0)return stack;
+            return null;
+        }
+
         private static bool Spend(WorldState world,ActorState actor,string itemId,string operation,int kind)
         {
             if(actor is not {player:true,connected:true,down:false,health:>0} || actor.revision==long.MaxValue ||

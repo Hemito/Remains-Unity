@@ -64,6 +64,8 @@ namespace Remains.Presentation
                 var renderer=obj.AddComponent<SpriteRenderer>();
                 renderer.sprite=art.Tile(placed.ArtId).sprite;
                 renderer.sharedMaterial=MaterialFor(d);
+                if(EnvironmentGraphics.Supports(placed.ArtId))
+                    obj.AddComponent<EnvironmentSprite>().Bind(placed.ArtId,renderer);
                 renderer.color=new Color(1,1,1,(float)placed.Alpha);
                 renderer.sortingOrder=Order(placed);
                 if(placed.Kind==RoomSpriteKind.Decor) decorCount++; else objectCount++;

@@ -308,17 +308,26 @@ namespace Remains.Presentation
                 obj.transform.localPosition=new Vector3(x*cell,(y+1)*cell,0);   // original: tile top-left is the registration point
                 var renderer=obj.AddComponent<SpriteRenderer>();
                 renderer.sprite=entry.sprite;
-                renderer.sharedMaterial=SpriteMaterial();
+                // The source grid has one repeated frame per side. In the new artwork the last
+                // segment has a separate handhold. Read the composed grid, not a room boundary.
+                string frame=definition.FrontSprite;
+                if(definition.Kind==RoomDefinitionKind.Ladder && y+1<room.Height &&
+                    Definition(RoomLayers.Ladder,x,y+1)?.FrontSprite!=frame)
+                    frame=frame switch {"front:1"=>"front:2","front:3"=>"front:4",_=>frame};
+                renderer.sharedMaterial=SpriteMaterial(frame,entry.sprite);
                 renderer.sortingOrder=definition.Rear?RearSpriteOrder:FrontSpriteOrder;
             }
 
             // Sprites (ladders, stair sprites) share the world lighting of the terrain (WorldSprite).
-            private Material SpriteMaterial()
+            private Material SpriteMaterial(string frame,Sprite sprite)
             {
-                const string key="спрайты";
+                string source=EnvironmentTerrain.FrontSource(frame);
+                bool approved=EnvironmentTerrain.Tiles.TryGetValue(source,out var style);
+                string key=approved?frame:"спрайты";
                 if(lifetime.Materials.TryGetValue(key,out var material)) return material;
                 var spriteShader=GameAssets.Load<Shader>(SpriteShaderResource)??throw new InvalidOperationException("Нет шейдера "+SpriteShaderResource);
-                material=new Material(spriteShader){name="Sprites:"+room.Template};
+                material=new Material(spriteShader){name="Sprites:"+room.Template+" "+key};
+                if(approved)lifetime.BindFront(material,sprite,style.File,source!=frame);
                 lifetime.Materials.Add(key,material);
                 return material;
             }

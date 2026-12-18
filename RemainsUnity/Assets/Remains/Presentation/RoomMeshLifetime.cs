@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace Remains.Presentation
 {
+    [ExecuteAlways]
     public sealed class RoomMeshLifetime : MonoBehaviour
     {
         public readonly List<Mesh> Meshes=new();
@@ -11,26 +12,50 @@ namespace Remains.Presentation
         private readonly List<System.Action<bool>> bindings=new();
         internal void BindTerrain(Material material,string id)
         {
-            if(!EnvironmentGraphics.Terrain.TryGetValue(id,out var style))return;
+            if(!EnvironmentTerrain.Tiles.TryGetValue(id,out var style))return;
             var texture=material.GetTexture("_MaterialTex");
             var origin=material.GetVector("_MaterialOrigin");
             float density=material.GetFloat("_TexelsPerMeter");
+            // The approved sheets may change aspect ratio on import. Keep both original world
+            // periods and the same grid origin, including across adjacent backdrop meshes.
+            var mapping=style.WorldWidth>0?new Vector4(0,style.WorldTop,0,0):
+                new Vector4(origin.x,origin.y,density*style.Cycles/texture.width,density*style.CyclesY/texture.height);
+            string keyword=style.File=="beam"?"REMAINS_BEAM":style.WorldWidth>0?null:
+                style.Glass?"REMAINS_GLASS":style.Strip.y>0?"REMAINS_STRIP":"REMAINS_TILE";
+            if(style.Strip.y>0)material.SetVector("_MaterialStrip",style.Strip);
             void Apply(bool updated)
             {
-                if(style.file=="beam")
+                if(keyword!=null)
                 {
-                    if(updated)material.EnableKeyword("REMAINS_BEAM");
-                    else material.DisableKeyword("REMAINS_BEAM");
+                    if(updated)material.EnableKeyword(keyword);
+                    else material.DisableKeyword(keyword);
                 }
-                var selected=updated?EnvironmentGraphics.Texture(style.file):texture;
+                if(style.Glass)material.SetTexture("_GlassMask",updated?texture:null);
+                var selected=updated?EnvironmentGraphics.Texture(style.File):texture;
                 material.SetTexture("_MaterialTex",selected);
-                material.SetVector("_MaterialOrigin",updated?new Vector4(0,style.origin,0,0):origin);
-                material.SetFloat("_TexelsPerMeter",updated?selected.width/style.period:density);
+                material.SetVector("_MaterialOrigin",updated?mapping:origin);
+                material.SetFloat("_TexelsPerMeter",updated && style.WorldWidth>0?selected.width/style.WorldWidth:density);
             }
-            bindings.Add(Apply);
+            Bind(Apply);
+        }
+        internal void BindFront(Material material,Sprite sprite,string file,bool mirror)
+        {
+            var uv=new EnvironmentArtwork(file,new Rect(0,0,1,1)).Transform(sprite);
+            if(mirror){uv.x=-uv.x;uv.z=1-uv.z;}
+            material.SetVector("_UpdatedUV",uv);
+            Bind(updated=>
+            {
+                material.SetTexture("_UpdatedTex",updated?EnvironmentGraphics.Texture(file):null);
+                if(updated)material.EnableKeyword("REMAINS_UPDATED");
+                else material.DisableKeyword("REMAINS_UPDATED");
+            });
+        }
+        private void Bind(System.Action<bool> apply)
+        {
+            bindings.Add(apply);
             if(!isActiveAndEnabled)return;
             if(bindings.Count==1)EnvironmentGraphics.Changed+=Refresh;
-            Apply(EnvironmentGraphics.Updated);
+            apply(EnvironmentGraphics.Updated);
         }
         private void Refresh()
         {

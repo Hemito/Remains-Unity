@@ -28,13 +28,13 @@ namespace Remains.Presentation
         }
         public void Set(Image image,string id)
         {
-            if(id==null) {image.enabled=false;image.sprite=null;return;}
-            if(!TryGet(id,out var sprite))
+            bool found=TryGet(id,out var sprite);
+            StatuetteIcon.Set(image,id,sprite);
+            image.enabled=found;
+            if(!found && id!=null)
             {
                 if(missing.Add(id)) Debug.LogWarning($"Нет иконки инвентаря для предмета {id}. Изображение пропущено, текст сохранён.");
-                image.enabled=false;image.sprite=null;return;
             }
-            image.sprite=sprite;image.enabled=true;
         }
         public bool TryGet(string id,out Sprite sprite)
         {

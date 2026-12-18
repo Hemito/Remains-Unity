@@ -27,8 +27,9 @@ namespace Remains.Presentation
             if(obj.layer is 0 or DetailLayer or ActorLayer) obj.layer=layer;
         }
 
-        // REM1 keeps a fixed world footprint per sample, regardless of render density.
-        const int Density=40, Side=16*Density, Capacity=160;
+        // One pixel per saved sample, shared by the GPU and REM2.
+        const int Density=ExplorationSnapshot.Density, Side=ExplorationSnapshot.Side, Capacity=160;
+        readonly ExplorationUpload upload=new();
         [SerializeField] private Camera capture;
         [SerializeField] private ComputeShader shader;
         [SerializeField,Range(0,1),InspectorName("Смутные воспоминания — яркость")] float vague=.32f;
@@ -55,7 +56,7 @@ namespace Remains.Presentation
         RenderTexture image,result;
         Texture mask;
         string world,branch,player,level;
-        int tier,write,read,pack,restore,refine,gather,outline;
+        int tier,write,read,detail,restore,refine,gather,outline;
         bool sketch;
         RenderTexture historyFrame,silhouettes;
         Vector2Int origin;
@@ -81,7 +82,7 @@ namespace Remains.Presentation
                 throw new InvalidOperationException("Память: проверьте камеру окружения, её слой и шейдер.");
             gather=shader.FindKernel("Gather");outline=shader.FindKernel("Outline");
             write=shader.FindKernel("Remember");read=shader.FindKernel("Recall");
-            pack=shader.FindKernel("Pack");restore=shader.FindKernel("Restore");refine=shader.FindKernel("Refine");
+            detail=shader.FindKernel("RestoreDetail");restore=shader.FindKernel("Restore");refine=shader.FindKernel("Refine");
             RenderPipelineManager.endCameraRendering-=Finish;
             RenderPipelineManager.endCameraRendering+=Finish;
             Camera.onPostRender-=AfterBuiltin;
@@ -103,14 +104,27 @@ namespace Remains.Presentation
         {
             Pause();
             if(!image && !result && pages.Count==0 && archive==null)return;
-            foreach(var page in pages.Values)page.Save(shader,restore,pack,true);
+            // Bound full-resolution readbacks and queued writes on profile change or shutdown.
+            var batch=new List<ExplorationPage>(ExplorationArchive.BatchSize);
+            void Drain()
+            {
+                foreach(var pending in batch)
+                {
+                    pending.Release();
+                    LightTextureBudget.Release(pending.Texture);
+                }
+                batch.Clear();
+                archive?.Flush();
+            }
             foreach(var page in pages.Values)
             {
-                page.Release();
-                LightTextureBudget.Release(page.Texture);
+                page.Save(shader,restore,detail,true);
+                batch.Add(page);
+                if(batch.Count==ExplorationArchive.BatchSize)Drain();
             }
+            Drain();
+            upload.Clear();
             dirty.Clear();
-            archive?.Flush();
             archive=null;profile=character=world=branch=player=level=levelPath=null;
             pages.Clear();recent.Clear();nodes.Clear();
             if(capture)capture.targetTexture=null;
@@ -212,12 +226,12 @@ namespace Remains.Presentation
                 var last=recent.Last.Value;
                 var previous=pages[last];
                 if(previous.QueueNode.List!=null)dirty.Remove(previous.QueueNode);
-                previous.Save(shader,restore,pack,true);
+                previous.Save(shader,restore,detail,true);
                 previous.Release();
                 t=previous.Texture;pages.Remove(last);nodes.Remove(last);recent.RemoveLast();
             }
             else t=Allocate(Side,Side,"участок");
-            page=new ExplorationPage(t,archive,levelPath,x,y);
+            page=new ExplorationPage(t,archive,levelPath,x,y,upload);
             pages.Add(key,page);nodes.Add(key,recent.AddFirst(key));
             cmd.SetRenderTarget(t);cmd.ClearRenderTarget(false,true,Color.clear);
             cmd.SetRenderTarget(image);
@@ -251,7 +265,7 @@ namespace Remains.Presentation
                 {
                     var page=dirty.First.Value;
                     dirty.RemoveFirst();
-                    page.Save(shader,restore,pack,false);
+                    page.Save(shader,restore,detail,false);
                     if(page.Dirty)dirty.AddLast(page.QueueNode);
                     nextSave=Time.unscaledTime+.5f;
                 }
@@ -298,7 +312,7 @@ namespace Remains.Presentation
                     cmd.SetComputeIntParams(shader,"_Region",region);
                     cmd.SetComputeIntParams(shader,"_Offset",offset);
                     if(record && archive!=null && saved.QueueNode.List==null)dirty.AddLast(saved.QueueNode);
-                    saved.Prepare(cmd,shader,restore,refine,scenery,record,width,height);
+                    saved.Prepare(cmd,shader,restore,detail,refine,scenery,record,width,height);
                     if(record)
                     {
                         cmd.SetComputeTextureParam(shader,write,"_Page",page);

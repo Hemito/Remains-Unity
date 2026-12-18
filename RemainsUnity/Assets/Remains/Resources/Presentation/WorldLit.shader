@@ -5,6 +5,8 @@ Shader "Remains/WorldLit"
         [PerRendererData] _MainTex ("Texture", 2D) = "white" {}
         [HideInInspector] _UpdatedTex ("Обновлённое оформление", 2D) = "white" {}
         [HideInInspector] _UpdatedUV ("Область оформления", Vector) = (1,1,0,0)
+        [HideInInspector] _UpdatedBounds ("Границы рисунка", Vector) = (0,0,1,1)
+        [HideInInspector] _PreserveOutside ("Сохранить окружение рисунка", Float) = 0
         _Color ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _RendererColor ("Renderer", Color) = (1,1,1,1)
         [HideInInspector] _Flip ("Flip", Vector) = (1,1,1,1)
@@ -26,7 +28,8 @@ Shader "Remains/WorldLit"
             #pragma multi_compile_local _ REMAINS_UPDATED
             #ifdef REMAINS_UPDATED
             sampler2D _UpdatedTex;
-            float4 _UpdatedUV;
+            float4 _UpdatedUV,_UpdatedBounds;
+                float _PreserveOutside;
             #endif
             #pragma multi_compile_local _ REMAINS_PUPIL
             #ifdef REMAINS_PUPIL
@@ -82,7 +85,10 @@ Shader "Remains/WorldLit"
                 color.a*=tex2D(_EyeMask,input.uv).a*all(abs(pupilUV-.5)<=.5);
                 #else
                 #ifdef REMAINS_UPDATED
-                fixed4 color=tex2D(_UpdatedTex,input.uv*_UpdatedUV.xy+_UpdatedUV.zw)*input.color;
+                float2 uv=input.uv*_UpdatedUV.xy+_UpdatedUV.zw;
+                fixed4 color=tex2D(_UpdatedTex,uv)*input.color;
+                if(any(uv<_UpdatedBounds.xy) || any(uv>_UpdatedBounds.zw))
+                    color=_PreserveOutside>0.5?SampleSpriteTexture(input.uv)*input.color:fixed4(0,0,0,0);
                 #else
                 fixed4 color=SampleSpriteTexture(input.uv)*input.color;
                 #endif

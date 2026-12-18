@@ -44,6 +44,7 @@ namespace Remains.Presentation
         private Rect viewArea;
         private readonly List<(RoomSpriteAuthoring sprite,RoomDefinition definition)> pictures=new();
         private readonly List<List<int>> picturesByRoom=new();
+        private readonly List<(SpriteRenderer renderer,EnvironmentSprite style)> generators=new();
         private readonly Dictionary<int,List<(string Id,SpriteRenderer Renderer)>> projectedByRoom=new();
         private readonly List<(Rect bounds,double opacity)> doors=new();   // blocking doors, level-local rectangles
         private readonly List<LevelLightScene.Door> lightDoors=new();      // every door of the level, world rectangles
@@ -176,13 +177,15 @@ namespace Remains.Presentation
                 if(isBroken && !hasBrokenArt && warnedLampArt.Add(definition.Id))
                     Debug.LogWarning($"Лампа {id}, {definition.Id}: {(brokenLampArt.IsKnownOmission(definition.Id)?"разбитая графика не включена в авторский архив":"нет записи разбитой графики")}; используется исходная графика выключения, а при её отсутствии исходный корпус.",this);
                 renderer.sprite=sprite;
-                if(hasBrokenArt) renderer.sprite=brokenSprite;
+                string key=TileManifest.DecorFrameId(definition.Art,frame);
+                if(hasBrokenArt) {renderer.sprite=brokenSprite;key=null;}
                 else if(off && definition.DecorFrameOff>0)
                 {
                     string frameId=TileManifest.DecorFrameId(definition.Art,definition.DecorFrameOff);
-                    if(root.Art.Manifest.Art.ContainsKey(frameId)) renderer.sprite=root.Art.Tile(frameId).sprite;
+                    if(root.Art.Manifest.Art.ContainsKey(frameId)) {renderer.sprite=root.Art.Tile(frameId).sprite;key=frameId;}
                     else Debug.LogWarning($"Лампа {id}, {definition.Id}: отсутствует кадр выключения {frameId}; свет погашен, исходный корпус сохранён до подготовки разбитой графики.",this);
                 }
+                if(picture.TryGetComponent<EnvironmentSprite>(out var style))style.SetFrame(key);
             }
             pendingLampArtwork.Clear();
         }
@@ -219,7 +222,7 @@ namespace Remains.Presentation
                 var view=Instantiate(device.IsCell?cell:button,parent,false);
                 view.name=device.id;
                 view.transform.localPosition=device.position-(Vector2)parent.localPosition+Vector2.up*.02f;
-                view.Prepare(factory.Catalog.Art.Tile(device.IsCell?"object:robocell:2":"object:alarm:2").sprite);
+                view.Prepare(factory.Catalog.Art.Tile(device.IsCell?"object:robocell:2":"object:alarm:2").sprite,device.IsCell);
                 securityViews.Add((device,view));
             }
         }
@@ -250,6 +253,17 @@ namespace Remains.Presentation
                 var broken=world.lamps.Where(lamp=>lamp.level==LampWorldLevel && lamp.broken && !excludedLamps.Contains(lamp.id)).Select(lamp=>lamp.id).ToArray();
                 bool unpowered=root is FactoryTemplateLevel {HasGenerator:true} &&
                     !world.mechanismButtons.Exists(b=>b.level==Room.id && b.trial?.action=="generator" && b.pressed);
+                if(generators.Count!=0)
+                {
+                    string key=TileManifest.ObjectFrameId("generat",unpowered?1:2);
+                    var frame=root.Art.Tile(key).sprite;
+                    foreach(var (renderer,style) in generators)
+                    {
+                        if(renderer.sprite==frame)continue;
+                        renderer.sprite=frame;
+                        style.SetFrame(key);
+                    }
+                }
                 SyncLamps(unpowered?lamps.Keys.ToArray():broken,world.lampRevision,broken);
             }
             catch(Exception error) {ReportFailure(error);throw;}
@@ -463,7 +477,7 @@ namespace Remains.Presentation
             // The same ambient for WorldLit artwork (actors, props, doors), which does not read Light2D.
             ambientRadiance=(Vector4)(ambientLight.color*ambientLight.intensity);
 
-            pictures.Clear();lamps.Clear();lampByPicture.Clear();darkLamps.Clear();brokenLamps.Clear();pendingLampArtwork.Clear();lampPlacements.Clear();windowSourceIds.Clear();
+            pictures.Clear();generators.Clear();lamps.Clear();lampByPicture.Clear();darkLamps.Clear();brokenLamps.Clear();pendingLampArtwork.Clear();lampPlacements.Clear();windowSourceIds.Clear();
             excludedLamps.Clear();
             foreach(var entry in LampContent.Describe(level,table))
             {
@@ -492,9 +506,17 @@ namespace Remains.Presentation
                         "unit"=>ExplorationMemory.ActorLayer,
                         _=>ExplorationMemory.DetailLayer
                     };
-                if(sprite.Frame==1 && EnvironmentGraphics.Supports(sprite.Definition) &&
-                    !sprite.TryGetComponent<EnvironmentSprite>(out _))
-                    sprite.gameObject.AddComponent<EnvironmentSprite>().Bind(sprite.Definition,sprite.GetComponent<SpriteRenderer>());
+                string artKey=sprite.Kind==RoomSpriteKind.Decor?TileManifest.DecorFrameId(definition.Art,sprite.Frame):
+                    TileManifest.ObjectFrameId(definition.Art,sprite.Frame);
+                if(EnvironmentGraphics.Supports(artKey) || lampByPicture.ContainsKey(sprite))
+                {
+                    var renderer=sprite.GetComponent<SpriteRenderer>();
+                    if(!sprite.TryGetComponent<EnvironmentSprite>(out var style))
+                        style=sprite.gameObject.AddComponent<EnvironmentSprite>();
+                    style.Bind(artKey,renderer);
+                    if(level is FactoryTemplateLevel {HasGenerator:true} && definition.Art=="generat")
+                        generators.Add((renderer,style));
+                }
                 pictures.Add((sprite,definition));
             }
             // Pictures by room: a window change looks only at its rooms' pictures (the others are inactive anyway).
@@ -829,7 +851,7 @@ namespace Remains.Presentation
             if(ambient!=null) {ambient.SetActive(false);Destroy(ambient);}
             projectedByRoom.Clear();
             roomIndex=null;visibleRooms.Clear();nextRooms.Clear();
-            terrain=ambient=null;root=null;pictures.Clear();doors.Clear();lightDoors.Clear();lamps.Clear();lampByPicture.Clear();darkLamps.Clear();brokenLamps.Clear();pendingLampArtwork.Clear();lampPlacements.Clear();windowRooms=new RectInt(-1,-1,0,0);
+            terrain=ambient=null;root=null;pictures.Clear();generators.Clear();doors.Clear();lightDoors.Clear();lamps.Clear();lampByPicture.Clear();darkLamps.Clear();brokenLamps.Clear();pendingLampArtwork.Clear();lampPlacements.Clear();windowRooms=new RectInt(-1,-1,0,0);
             shadowSources.Clear();windowSourceIds.Clear();shadowTerrain=null;ShadowSourceRevision++;
             Room=null;PresentationChanged?.Invoke(this);
         }

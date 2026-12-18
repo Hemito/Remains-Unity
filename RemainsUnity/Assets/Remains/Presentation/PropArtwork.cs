@@ -64,7 +64,11 @@ namespace Remains.Presentation
                 if(shape.sprite!=renderer.sprite) throw new InvalidOperationException("Форма предмета собрана для другой графики: "+state.presentationItem);
                 view.ConfigureDroppedArtwork(shape);
             }
-            view.FitWidth(state.width);view.PrepareHeldGlow();return view;
+            view.FitWidth(state.width);view.PrepareHeldGlow();
+            // Physics retains the full frame even when the UI uses a separate layer.
+            var frame=EnvironmentGraphics.ItemFrame(state.presentationItem);
+            if(frame!=null)view.BindFrames(frame);
+            return view;
         }
         public PropView CreateView(string id,string name,float width)
         {

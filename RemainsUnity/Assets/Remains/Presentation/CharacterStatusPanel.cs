@@ -10,7 +10,7 @@ namespace Remains.Presentation
 {
     public sealed class CharacterStatusPanel
     {
-        private enum Page { Overview,Skills,Perks,Effects,Health }
+        internal enum Page { Overview,Skills,Perks,Effects,Health }
         private readonly CharacterStatusView view;
         private readonly CoopSession session;
         private readonly InventoryPortrait portrait;
@@ -78,7 +78,8 @@ namespace Remains.Presentation
             });
         }
         private static void BindDynamic(Text text)=>LocalizedUiText.Bind(text,()=>text.text);
-        public void Open(){view.gameObject.SetActive(true);Select(Page.Overview);}
+        public void Open()=>Open(Page.Overview);
+        internal void Open(Page target){view.gameObject.SetActive(true);Select(target);}
         private void ResetDraft(){draft.Clear();reserved=0;}
         public void Close(){ResetDraft();view.gameObject.SetActive(false);}
         private void Select(Page value)

@@ -38,9 +38,13 @@ namespace Remains.Persistence
         private readonly List<string> warnings=new();
         public IReadOnlyList<string> Warnings {get {lock(gate) return warnings.ToArray();}}
         public WorldLibraryMigration(string profilesDirectory,string worldDirectory,string initialProfileDirectory)
+            :this(profilesDirectory,worldDirectory)
+        {
+            initialProfile=SavePath.Absolute(initialProfileDirectory);
+        }
+        private WorldLibraryMigration(string profilesDirectory,string worldDirectory)
         {
             profiles=SavePath.Absolute(profilesDirectory);worlds=SavePath.Absolute(worldDirectory);
-            initialProfile=SavePath.Absolute(initialProfileDirectory);
             ledgerPath=Path.Combine(worlds,"LegacyMigration","ledger.json");
             pendingPath=Path.Combine(worlds,"LegacyMigration","pending.jsonl");
         }
@@ -64,17 +68,41 @@ namespace Remains.Persistence
                 finally {if(acquired) mutex.ReleaseMutex();}
             }
         }
-        private void Migrate(CancellationToken cancellation)
+        // Old imports are indexed by absolute source path. Keep tombstones effective after a root move.
+        internal static void RebaseImportedSources(string sourceRoot,string targetRoot)
         {
-            cancellation.ThrowIfCancellationRequested();
+            string targetProfiles=Path.Combine(targetRoot,"Profiles");
+            var migration=new WorldLibraryMigration(targetProfiles,Path.Combine(targetRoot,"WorldLibrary"));
+            if(!File.Exists(migration.ledgerPath) && !File.Exists(migration.pendingPath))return;
+            string prefix=Path.Combine(sourceRoot,"Profiles")+Path.DirectorySeparatorChar;
+            var ledger=migration.LoadLedger(out _,out bool dirty);
+            foreach(var record in ledger.sources)
+            {
+                if(!record.source.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
+                record.source=targetProfiles+Path.DirectorySeparatorChar+record.source.Substring(prefix.Length);
+                dirty=true;
+            }
+            if(dirty)migration.Publish(ledger);
+            migration.ClearPending();
+        }
+
+        private Ledger LoadLedger(out Dictionary<(string source,string bytes),SourceRecord> known,out bool dirty)
+        {
             var ledger=File.Exists(ledgerPath)?StateJson.FromJson<Ledger>(File.ReadAllText(ledgerPath)):new Ledger();
             if(ledger==null || ledger.version!=1 || ledger.sources==null)
                 throw new InvalidDataException("Неподдерживаемый журнал переноса миров: "+ledgerPath);
             // One durable small journal record per source; consolidate the growing ledger once.
             // Replay precedes scanning, so a deleted imported snapshot is never recreated.
-            var known=new Dictionary<(string source,string bytes),SourceRecord>();
+            known=new Dictionary<(string source,string bytes),SourceRecord>();
             foreach(var record in ledger.sources) Index(known,record);
-            bool dirty=ReplayPending(ledger,known);
+            dirty=ReplayPending(ledger,known);
+            return ledger;
+        }
+
+        private void Migrate(CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var ledger=LoadLedger(out var known,out bool dirty);
             var latest=ledger.sources.GroupBy(record=>record.source,StringComparer.Ordinal)
                 .ToDictionary(group=>group.Key,group=>group.Last(),StringComparer.Ordinal);
             int imported=0;string preferred=null;
@@ -161,10 +189,14 @@ namespace Remains.Persistence
                 ledger.selectionInitialized=true;dirty=true;
             }
             if(dirty) Publish(ledger);
-            // A crash after Publish and before this reset only replays identical records.
+            ClearPending();
+            if(imported>0) Warn($"Миры профилей перенесены в общую библиотеку: снимков={imported}, каталог={worlds}. Исходники сохранены; точные резервные копии и журнал находятся в LegacyMigration.");
+        }
+        // A crash after Publish and before this reset only replays identical records.
+        private void ClearPending()
+        {
             if(File.Exists(pendingPath) && new FileInfo(pendingPath).Length>0)
                 AtomicSaveFile.Write(pendingPath,string.Empty,uniqueTemporary:true);
-            if(imported>0) Warn($"Миры профилей перенесены в общую библиотеку: снимков={imported}, каталог={worlds}. Исходники сохранены; точные резервные копии и журнал находятся в LegacyMigration.");
         }
         private bool IsInitialSelection(string profile,string source)=>
             string.Equals(profile,initialProfile,StringComparison.OrdinalIgnoreCase) && Path.GetFileName(source)=="world.json";

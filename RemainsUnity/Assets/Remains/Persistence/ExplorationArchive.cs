@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Remains.Domain;
 using System.IO.Compression;
@@ -21,6 +22,7 @@ namespace Remains.Persistence
         readonly Task<List<string>> parents;
         // Only accessed by the serialized worker queue.
         readonly Dictionary<string,List<string>> history=new(StringComparer.Ordinal);
+        readonly Dictionary<string,byte[]> digests=new(StringComparer.Ordinal);
         Task work=Task.CompletedTask;
 
         public ExplorationArchive(string profile,string character,string world,string branch,IReadOnlyList<WorldAncestor> ancestors=null)
@@ -76,7 +78,14 @@ namespace Remains.Persistence
         public Task<uint[]> Load(string level,int x,int y)
             =>LoadPages<uint[]>(level,$"{x}_{y}.mem",(data,path)=>
             {
-                var bytes=Read(path,Version,Count*sizeof(uint));
+                var bytes=Read(path,Version,Count*sizeof(uint),out var digest);
+                if(bytes.Length==ExplorationSnapshot.Bytes)
+                {
+                    var pixels=ExplorationSnapshot.Decode(bytes);
+                    if(data!=null)throw new InvalidDataException("После REM2 обнаружена запись старой версии REM1.");
+                    digests[Path.Combine(level,$"{x}_{y}.mem")]=digest;
+                    return pixels;
+                }
                 var source=new uint[Count];Buffer.BlockCopy(bytes,0,source,0,bytes.Length);
                 if(data==null)return source;
                 for(int at=0;at<Count;at+=Words)
@@ -95,19 +104,19 @@ namespace Remains.Persistence
                     }
                 }
                 return data;
-            });
+            },page=>page.Length==ExplorationSnapshot.Pixels);
 
         public Task<byte[]> LoadMap(string level,int x,int y,byte maxTile)
             =>LoadPages<byte[]>(level,$"{x}_{y}.map",(data,path)=>
             {
-                var bytes=Read(path,MapVersion,MapSide*MapSide);
+                var bytes=Read(path,MapVersion,MapSide*MapSide,out _);
                 foreach(byte tile in bytes)if(tile>maxTile)throw new InvalidDataException($"Неизвестный тип клетки карты {tile}.");
                 if(data==null)return bytes;
                 for(int i=0;i<bytes.Length;i++)if(data[i]==0)data[i]=bytes[i];
                 return data;
             });
 
-        Task<T> LoadPages<T>(string level,string name,Func<T,string,T> merge) where T:class
+        Task<T> LoadPages<T>(string level,string name,Func<T,string,T> merge,Func<T,bool> complete=null) where T:class
         {
             var read=work.ContinueWith(_=>
             {
@@ -115,7 +124,13 @@ namespace Remains.Persistence
                 foreach(string folder in History(level))
                 {
                     string path=Path.Combine(folder,name);
-                    try{if(File.Exists(path))data=merge(data,path);}
+                    try
+                    {
+                        if(!File.Exists(path))continue;
+                        data=merge(data,path);
+                        // REM2 includes the inherited pixels. Only REM1 and MAP1 need older fragments.
+                        if(complete!=null && complete(data))break;
+                    }
                     catch(Exception error)
                     {
                         Debug.LogWarning($"Не удалось прочитать память участка {path}. Загрузка более старых данных остановлена. {error.Message}");
@@ -128,6 +143,20 @@ namespace Remains.Persistence
             return read;
         }
 
+        // The GPU callback supplies a private copy. Only the single writer uses the byte buffer.
+        readonly ConcurrentQueue<uint[]> free=new();
+        byte[] scratch;
+        internal const int BatchSize=4;
+        internal uint[] RentSnapshot()=>free.TryDequeue(out var page)?page:new uint[ExplorationSnapshot.Pixels];
+
+        internal void StoreSnapshot(string level,int x,int y,uint[] pixels)
+            =>QueueWrite(Path.Combine(level,$"{x}_{y}.mem"),ExplorationSnapshot.Version,()=>
+            {
+                try{return ExplorationSnapshot.Encode(pixels,scratch??=new byte[ExplorationSnapshot.Bytes]);}
+                finally{if(free.Count<BatchSize)free.Enqueue(pixels);}
+            });
+
+        // Retained for compatibility tests with saves made before REM2.
         public void Store(string level,int x,int y,uint[] data)
             =>QueueWrite(Path.Combine(level,$"{x}_{y}.mem"),Version,()=>
             {
@@ -155,7 +184,13 @@ namespace Remains.Persistence
                 try
                 {
                     var bytes=snapshot();
-                    if(bytes!=null)Write(path,version,bytes);
+                    if(bytes==null)return;
+                    using var hash=SHA256.Create();
+                    var digest=hash.ComputeHash(bytes);
+                    if(version==ExplorationSnapshot.Version && digests.TryGetValue(path,out var last) &&
+                        CryptographicOperations.FixedTimeEquals(last,digest))return;
+                    Write(path,version,bytes,digest);
+                    if(version==ExplorationSnapshot.Version)digests[path]=digest;
                 }
                 catch(Exception error){Debug.LogWarning($"Не удалось сохранить память участка {path}. {error.Message}");}
             },TaskScheduler.Default);
@@ -163,12 +198,14 @@ namespace Remains.Persistence
 
         public void Flush()=>work.GetAwaiter().GetResult();
 
-        static byte[] Read(string path,uint version,int size)
+        static byte[] Read(string path,uint version,int size,out byte[] digest)
         {
             using var file=File.OpenRead(path);
             using var reader=new BinaryReader(file);
-            if(reader.ReadUInt32()!=version)throw new InvalidDataException("Неизвестный формат памяти.");
-            var digest=reader.ReadBytes(32);
+            uint format=reader.ReadUInt32();
+            if(version==Version && format==ExplorationSnapshot.Version)size=ExplorationSnapshot.Bytes;
+            else if(format!=version)throw new InvalidDataException($"Неизвестный формат памяти {format:X8}.");
+            digest=reader.ReadBytes(32);
             var bytes=new byte[size];
             using var input=new DeflateStream(file,CompressionMode.Decompress);
             for(int offset=0;offset<bytes.Length;)
@@ -183,10 +220,8 @@ namespace Remains.Persistence
             return bytes;
         }
 
-        static void Write(string path,uint version,byte[] bytes)
+        static void Write(string path,uint version,byte[] bytes,byte[] digest)
         {
-            using var hash=SHA256.Create();
-            byte[] digest=hash.ComputeHash(bytes);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try

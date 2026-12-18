@@ -11,6 +11,8 @@ Shader "Remains/WorldSprite"
         [PerRendererData] _MainTex ("Спрайт", 2D) = "white" {}
         [HideInInspector] _UpdatedTex ("Обновлённое оформление", 2D) = "white" {}
         [HideInInspector] _UpdatedUV ("Область оформления", Vector) = (1,1,0,0)
+        [HideInInspector] _UpdatedBounds ("Границы рисунка", Vector) = (0,0,1,1)
+        [HideInInspector] _UpdatedTranspose ("Поменять оси", Float) = 0
         _Color ("Tint", Color) = (1,1,1,1)
         [Enum(Normal,0,Multiply,1,Overlay,2)] _BlendMode ("Смешивание (оригинал blend)", Float) = 0
         [HideInInspector] _SrcBlend ("", Float) = 5
@@ -59,7 +61,8 @@ Shader "Remains/WorldSprite"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
-                float4 _UpdatedUV;
+                float4 _UpdatedUV,_UpdatedBounds;
+                float _UpdatedTranspose;
                 half4 _Color;
                 float _BlendMode;
                 float _EraseAffected;
@@ -97,7 +100,9 @@ Shader "Remains/WorldSprite"
             half4 Frag(Varyings i) : SV_Target
             {
                 #ifdef REMAINS_UPDATED
-                half4 main=SAMPLE_TEXTURE2D(_UpdatedTex,sampler_UpdatedTex,i.uv*_UpdatedUV.xy+_UpdatedUV.zw)*i.color;
+                float2 uv=(_UpdatedTranspose>0.5?i.uv.yx:i.uv)*_UpdatedUV.xy+_UpdatedUV.zw;
+                half4 main=SAMPLE_TEXTURE2D(_UpdatedTex,sampler_UpdatedTex,uv)*i.color;
+                main.a*=(all(uv>=_UpdatedBounds.xy) && all(uv<=_UpdatedBounds.zw))?1:0;
                 #else
                 half4 main=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv)*i.color;
                 #endif

@@ -10,6 +10,8 @@ namespace Remains.Presentation
     {
         [SerializeField,InspectorName("Определение двери")] private DoorAsset definition;
         [SerializeField,InspectorName("Изображение")] private SpriteRenderer artwork;
+        private EnvironmentSprite style;
+        private string closedKey,openedKey,brokenKey;
         public DoorAsset Definition=>definition;
         public SpriteRenderer Artwork=>artwork;
         public SortingGroup Sorting {get;private set;}
@@ -19,7 +21,26 @@ namespace Remains.Presentation
             Sorting=GetComponent<SortingGroup>();if(Sorting==null) Sorting=gameObject.AddComponent<SortingGroup>();
             artwork.gameObject.layer=ExplorationMemory.SceneryLayer;
             artwork.sortingOrder=0;
+            BindEnvironment();
             Depth=gameObject.AddComponent<WorldVisualOrderBinding>();Depth.Initialize(orders,WorldVisualKind.Door,id,Sorting);
+        }
+        // Bind runtime instances only. Editor configuration still authors the original sprites.
+        public void BindEnvironment()
+        {
+            if(style!=null) throw new InvalidOperationException("Повторная привязка оформления двери "+name);
+            string id=definition.Id switch
+            {
+                "office-window1" or "office-septum" or "office-door1" or "office-door1a" or "office-door1b" or "office-hatch1"
+                    => definition.Id.Substring("office-".Length),
+                "warehouse-metal-door"=>"door2",
+                _=>definition.Id
+            };
+            string prefix="object:"+id+":";
+            closedKey=prefix+"1";openedKey=prefix+"2";brokenKey=prefix+"3";
+            if(!EnvironmentGraphics.Supports(closedKey) && !EnvironmentGraphics.Supports(openedKey) &&
+                !EnvironmentGraphics.Supports(brokenKey)) return;
+            style=gameObject.AddComponent<EnvironmentSprite>();
+            style.Bind(closedKey,artwork);
         }
         public void Configure(DoorAsset asset,SpriteRenderer renderer) {definition=asset;artwork=renderer;Show(false);}
         // No local toggle or pivot correction: every state keeps its authored registration.
@@ -38,6 +59,7 @@ namespace Remains.Presentation
             if(destroyed && (definition.MaxHealth<=0 || definition.Destroyed==null))
                 throw new InvalidOperationException($"Проём {name}, type={definition.Id}: состояние разрушено, но определение не поддерживает разрушение.");
             artwork.sprite=destroyed?definition.Destroyed:open?definition.Opened:definition.Closed;
+            style?.SetFrame(destroyed?brokenKey:open?openedKey:closedKey);
         }
     }
 }

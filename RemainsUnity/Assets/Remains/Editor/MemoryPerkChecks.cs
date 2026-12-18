@@ -139,7 +139,7 @@ namespace Remains.Editor
             memory.Shutdown();frame.Release();
         }
 
-        static void CheckCapture()
+        public static void CheckCapture()
         {
             var memory=Object.Instantiate(GameAssets.Load<ExplorationMemory>("Presentation/ExplorationMemoryCamera"));
             memory.Initialize();
@@ -156,8 +156,15 @@ namespace Remains.Editor
             scene.transform.localScale=Vector3.one*4;scene.layer=ExplorationMemory.SceneryLayer;
             var mat=new Material(Shader.Find("Sprites/Default")){color=Color.red};
             scene.GetComponent<Renderer>().sharedMaterial=mat;
-            var stripes=new Texture2D(160,1,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
-            for(int i=0;i<stripes.width;i++)stripes.SetPixel(i,0,i%2==0?Color.white:Color.black);
+            var stripes=new Texture2D(160,3,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
+            for(int i=0;i<stripes.width;i++)
+            {
+                stripes.SetPixel(i,0,Color.blue);
+                stripes.SetPixel(i,1,i%2==0?Color.white:Color.black);
+                stripes.SetPixel(i,2,Color.yellow);
+            }
+            Color[] captured=null;
+            bool captureFrame=false;
             stripes.Apply();
             Color Sample(int tier,bool show,bool ready=true,bool sketch=false,float centerY=0)
             {
@@ -172,6 +179,7 @@ namespace Remains.Editor
                 read.WaitForCompletion();
                 if(read.hasError)throw new InvalidOperationException("Память: ошибка чтения GPU.");
                 var pixels=read.GetData<Color>();
+                if(captureFrame)captured=pixels.ToArray();
                 var c=pixels[target.width*(target.height/2)+target.width/2];
                 if(sketch)
                 {
@@ -225,6 +233,14 @@ namespace Remains.Editor
                 view.transform.position+=Vector3.left*.2f;
                 if(legacy.r<.75f || legacy.g>.01f || Sample(3,false).r>.01f)
                     throw new Exception("Память: смещение или утечка в соседнюю ячейку старого участка REM1.");
+                memory.Clear();
+                data[last]|=1u<<14;
+                data[last+9]|=31u<<11;
+                archive.Store(archive.Level(actor.level),1,-1,data);
+                archive.Flush();
+                view.transform.position=new Vector3(31.8f,-.1f,-10);
+                var blend=Reload();
+                if(blend.r<.15f || blend.b<.15f)throw new Exception($"Память REM1: не сглажена граница соседних ячеек {blend}.");
                 memory.Clear();
                 view.transform.position=new Vector3(0,0,-10);
                 actor.level="factory:0";
@@ -320,11 +336,17 @@ namespace Remains.Editor
                 var clear=Sample(2,false);
                 if(blurry.r<.035f || blurry.r>.285f || (clear.r>.01f && clear.r<.44f))
                     throw new Exception($"Неверная резкость воспоминаний: {blurry} / {clear}.");
+                captureFrame=true;
                 var sharp=Sample(3,false);
+                var savedFrame=captured;
+                // Change the hidden scene so a matching live fingerprint cannot reconstruct the stripes.
+                mat.mainTexture=null;mat.color=Color.green;
                 var detailed=Reload();
+                captureFrame=false;
+                if(!savedFrame.SequenceEqual(captured))throw new Exception("Память REM2: изменился кадр на стыке четырёх участков.");
+                Debug.Log($"Память REM2: совпали все {captured.Length} пикселей после смены скрытой сцены.");
                 if(Mathf.Abs(sharp.r-.4f)<.25f || Mathf.Abs(sharp.r-detailed.r)>.02f)
                     throw new Exception($"Не восстановлены мелкие детали: {sharp} → {detailed}.");
-                mat.mainTexture=null;mat.color=Color.green;
                 Sample(3,true);
                 // Four pages around the origin per level. Force an eviction without closing the profile.
                 for(int i=1;i<=41;i++)
@@ -350,9 +372,9 @@ namespace Remains.Editor
                 try
                 {
                     half.SetPixels(new[]{Color.clear,Color.black});half.Apply();
-                    memory.Prepare(state,actor,3,view,half,new Rect(-9,-9,20,20),true);
+                    memory.Prepare(state,actor,3,view,half,new Rect(-9,-9,20,20),true,profilePath:profile);
                     camera.Render();
-                    var target=memory.Prepare(state,actor,3,view,hidden,new Rect(-9,-9,20,20),true);
+                    var target=memory.Prepare(state,actor,3,view,hidden,new Rect(-9,-9,20,20),true,profilePath:profile);
                     camera.Render();
                     var read=AsyncGPUReadback.Request(target,0,TextureFormat.RGBAFloat);
                     read.WaitForCompletion();
@@ -362,6 +384,11 @@ namespace Remains.Editor
                     float inner=pixels[center-2].g,edge=pixels[center-1].g,outer=pixels[center].g;
                     if(inner<.75f || edge<.2f || edge>.6f || outer>.01f || pixels[center].a<.99f)
                         throw new Exception($"Граница памяти {inner}/{edge}/{outer}, альфа={pixels[center].a}");
+                    var expected=pixels.ToArray();
+                    mat.color=Color.red;
+                    captureFrame=true;
+                    Reload();
+                    if(!expected.SequenceEqual(captured))throw new Exception("Память REM2: изменилась граница видимости после загрузки.");
                 }
                 finally{Object.DestroyImmediate(half);}
             }

@@ -79,6 +79,10 @@ namespace Remains.Presentation
         private PonyRigDrawPlan.Frame drawnRig;
         private int lastAmbientClip=-2,lastAmbientFrame=-1,lastDamage;
         private float alertRemaining;
+        private PonyHeadLook headLook;
+        private float? cursorY;
+        private float drawnPitch;
+        public void SetLookTarget(float? worldY)=>cursorY=worldY;
         public PonyFacialExpression DrawnExpression {get;private set;}
         public string DrawnIdle {get;private set;}
         public bool DrawnEyeClosed {get;private set;}
@@ -166,7 +170,7 @@ namespace Remains.Presentation
             // A replacement snapshot of the same actor has not changed the visible
             // meshes yet. Keep their actual bounds/frame until the next DrawPose.
             if(string.IsNullOrEmpty(actor?.id) || actor.id!=state?.id)
-            {appearance=null;frame=-1;hasDrawnBounds=false;DrawnPartCount=0;drawnParts=null;magicDirty=true;lastDamage=actor?.damageSequence??0;alertRemaining=0;drawnRig=null;lastAmbientClip=-2;}
+            {appearance=null;frame=-1;hasDrawnBounds=false;DrawnPartCount=0;drawnParts=null;magicDirty=true;lastDamage=actor?.damageSequence??0;alertRemaining=0;drawnRig=null;lastAmbientClip=-2;cursorY=null;headLook=default;}
             state = actor;
             if(actor!=null){blink.Bind(actor.id);PonyGaze.Prepare();}
             var prepared=actor==null?null:PonyRenderSelection.PrepareEquipment(actor);
@@ -232,8 +236,11 @@ namespace Remains.Presentation
         public void AdvanceNestedAnimation(float seconds)
         {
             if(state==null)return;
-            bool allowed=!ActorSessionRules.IsPassive(state) && state.health>0 && !state.down &&
-                !(state.pose?.StartsWith("hide",StringComparison.Ordinal)??false);
+            bool awake=!ActorSessionRules.IsPassive(state) && state.health>0 && !state.down;
+            bool hiding=state.pose?.StartsWith("hide",StringComparison.Ordinal)??false;
+            bool allowed=awake && !hiding;
+            bool tracking=awake && state.player && !BedRest.Active(state) && !ActorHoldRules.Active(state);
+            headLook.Advance(tracking?cursorY-state.y:null,hiding,seconds);
             if(lastDamage!=state.damageSequence){lastDamage=state.damageSequence;alertRemaining=.6f;}
             alertRemaining=Mathf.Max(0,alertRemaining-seconds);
             blink.Advance(seconds,allowed && !state.attackBusy && alertRemaining<=0);
@@ -347,14 +354,28 @@ namespace Remains.Presentation
             if(drawnRig==null)return;
             int clip=!raw && AllowsIdle() && ambient.Active?ambient.ClipIndex:-1;
             int motionFrame=clip>=0?ambient.Frame:-1;
-            if(lastAmbientClip==clip && lastAmbientFrame==motionFrame)return;
+            float pitch=raw?0:headLook.Pitch;
+            bool refresh=lastAmbientClip!=clip || lastAmbientFrame!=motionFrame;
+            if(!refresh && pitch==drawnPitch)return;
+            drawnPitch=pitch;
             lastAmbientClip=clip;lastAmbientFrame=motionFrame;
             DrawnIdle=clip<0?null:PonyAmbientMotion.Bank.Clips[clip].id;
             var moving=clip<0?null:PonyAmbientMotion.Frame(clip,motionFrame);
-            for(int n=0;n<drawnRig.Nodes.Length;n++)
+            if(refresh)
             {
-                var node=moving==null?drawnRig.Nodes[n].transform:moving[n];
-                rigOuter[n].SetLocalPositionAndRotation(node.position,node.rotation);rigOuter[n].localScale=node.scale;rigInner[n].localRotation=node.innerRotation;
+                for(int n=0;n<drawnRig.Nodes.Length;n++)
+                {
+                    var node=moving==null?drawnRig.Nodes[n].transform:moving[n];
+                    rigOuter[n].SetLocalPositionAndRotation(node.position,node.rotation);
+                    rigOuter[n].localScale=node.scale;
+                    if(n!=drawnRig.HeadNode)rigInner[n].SetLocalPositionAndRotation(Vector3.zero,node.innerRotation);
+                }
+            }
+            int head=drawnRig.HeadNode;
+            if(head>=0)
+            {
+                var node=moving==null?drawnRig.Nodes[head].transform:moving[head];
+                PonyHeadLook.Apply(rigInner[head],node.innerRotation,pitch);
             }
         }
         private void RefreshMagic(PonyAppearanceKey tint)

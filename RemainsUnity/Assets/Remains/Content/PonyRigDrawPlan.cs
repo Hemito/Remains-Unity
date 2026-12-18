@@ -8,7 +8,7 @@ namespace Remains.Content
     // Built once per selected wardrobe, outside animation updates. Geometry stays in the current shared bank for this first integration.
     public sealed class PonyRigDrawPlan
     {
-        public sealed class Frame {public PonyRigNode[] Nodes;public int[] PartNodes;public Bounds Bounds;public int EyeNode=-1;public Vector3 EyeLocal;}
+        public sealed class Frame {public PonyRigNode[] Nodes;public int[] PartNodes;public Bounds Bounds;public int HeadNode=-1,EyeNode=-1;public Vector3 EyeLocal;}
         private readonly Dictionary<string,Frame[]> clips=new(StringComparer.Ordinal);
         private readonly Dictionary<string,Frame[]> closedClips=new(StringComparer.Ordinal);
         private readonly Dictionary<string,Frame[]> alertClips=new(StringComparer.Ordinal),deadClips=new(StringComparer.Ordinal);
@@ -39,6 +39,7 @@ namespace Remains.Content
             var matrices=new Matrix4x4[nodes.Length];
             for(int n=0;n<nodes.Length;n++){lookup.Add(nodes[n].top,n);matrices[n]=nodes[n].transform.Matrix;}
             var frame=new Frame {Nodes=nodes,PartNodes=new int[parts.Length]};bool found=false;
+            if(lookup.TryGetValue("head",out int head))frame.HeadNode=head;
             for(int p=0;p<parts.Length;p++)
             {
                 var part=parts[p];int slash=part.sourcePath.IndexOf('/');string top=slash<0?part.sourcePath:part.sourcePath.Substring(0,slash);

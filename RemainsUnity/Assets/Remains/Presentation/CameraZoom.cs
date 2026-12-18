@@ -6,7 +6,7 @@ namespace Remains.Presentation
     // One instance per local world camera. Keep the scene size as the absolute baseline.
     public sealed class CameraZoom
     {
-        private const string Key="Remains.CameraZoomPercent";
+        internal const string Key="Remains.CameraZoomPercent";
         private static readonly int[] Steps={75,85,100,115,125};
         public const int DefaultPercent=100;
         private readonly Camera camera;
@@ -37,6 +37,11 @@ namespace Remains.Presentation
             return Steps[Mathf.Clamp(index+Math.Sign(direction),0,Steps.Length-1)];
         }
 
+        public void Cycle()
+        {
+            int index=Array.IndexOf(Steps,Percent);
+            Save(Steps[(index+1)%Steps.Length]);
+        }
         public void Save(int percent)
         {
             if(percent==Percent)return;

@@ -28,12 +28,50 @@ namespace Remains.Editor
             {
                 CheckPresentation();
                 CheckBlink();
+                CheckHeadLook();
                 CheckPolar();
                 Debug.Log("Polar sight PASS");
             }
             catch(Exception e){Debug.LogException(e);EditorApplication.Exit(1);}
         }
 
+        public static void CheckHeadLook()
+        {
+            ActorTypes.Load();WeaponCatalog.Load();Anatomy.Load();PonyVisual.Prepare();
+            var actor=new ActorState{id="sight-aim",actorType="pony",anatomy="pony",player=true,connected=true,
+                appearance=new CharacterAppearance{version=1},pose="idle",health=100,facing=1,vx=.1f,y=10};
+            var visual=(PonyVisual)ActorVisualFactory.Create(actor);
+            try
+            {
+                visual.Bind(actor);
+                Vector2 Eye(bool raw=false)
+                {
+                    visual.DrawPose(0,raw);
+                    if(!visual.TryGetEyeCenter(out var eye))throw new InvalidOperationException("Не найден глаз при проверке наклона головы.");
+                    return eye;
+                }
+                Vector2 Look(float? height,int hz)
+                {
+                    visual.SetLookTarget(actor.y+height);
+                    for(int i=0;i<hz;i++)visual.AdvanceNestedAnimation(1f/hz);
+                    return Eye();
+                }
+                foreach(int facing in new[]{1,-1})
+                {
+                    actor.facing=facing;
+                    var neutral=Eye(true);
+                    var up=Look(11,30);
+                    var down=Look(-7,60);
+                    var high=Look(50,144);
+                    var low=Look(-50,144);
+                    if(up.y<=neutral.y || down.y>=neutral.y || Vector2.Distance(up,high)>.001f ||
+                        Vector2.Distance(down,low)>.001f || Eye(true)!=neutral || Look(null,60)!=neutral)
+                        throw new InvalidOperationException($"Взгляд {facing}: центр={neutral}, вверх={up}/{high}, вниз={down}/{low}.");
+                    Debug.Log($"Наклон головы PASS: сторона={facing}, центр={neutral}, вверх={up}, вниз={down}.");
+                }
+            }
+            finally{UnityEngine.Object.DestroyImmediate(visual.gameObject);}
+        }
         private static void CheckBlink()
         {
             WeaponCatalog.Load();Anatomy.Load();PonyVisual.Prepare();

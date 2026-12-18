@@ -11,7 +11,9 @@ Shader "Remains/WorldTerrain"
         [PerRendererData] _MainTex ("Маска формы", 2D) = "white" {}
         _MaterialTex ("Текстура материала", 2D) = "white" {}
         _TexelsPerMeter ("Пикселей текстуры на метр", Float) = 50
-        _MaterialOrigin ("Начало заливки (левый верх комнаты, м)", Vector) = (0,0,0,0)
+        _MaterialOrigin ("Начало заливки (м) и частота повторов (1/м)", Vector) = (0,0,0,0)
+        [HideInInspector] _MaterialStrip ("Верх, высота, левый край и ширина секции", Vector) = (1,1,0,1)
+        [HideInInspector] _GlassMask ("Проёмы исходных окон", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         [NoScaleOffset] _EdgeTex ("Кромки стен (клетка: открытые стороны/углы, высота)", 2D) = "black" {}
         _EdgeWidth ("Ширина освещённой кромки (м), 0 — без кромки", Float) = 0
@@ -34,7 +36,7 @@ Shader "Remains/WorldTerrain"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile_local _ REMAINS_BEAM
+            #pragma multi_compile_local _ REMAINS_BEAM REMAINS_TILE REMAINS_STRIP REMAINS_GLASS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
 
             struct Attributes
@@ -58,12 +60,16 @@ Shader "Remains/WorldTerrain"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_MaterialTex); SAMPLER(sampler_MaterialTex);
+            #ifdef REMAINS_GLASS
+            TEXTURE2D(_GlassMask); SAMPLER(sampler_GlassMask);
+            #endif
             TEXTURE2D(_EdgeTex); SAMPLER(sampler_EdgeTex);
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 float4 _MaterialTex_TexelSize;
                 float _TexelsPerMeter;
                 float4 _MaterialOrigin;
+                float4 _MaterialStrip;
                 float4 _EdgeTex_TexelSize;
                 float _EdgeWidth;
                 float _EdgeCell;
@@ -151,6 +157,18 @@ Shader "Remains/WorldTerrain"
                 float2 uv=float2(.017,.756)+frac(tile)*span;
                 mask*=step(frac(tile.y),.525/.8);
                 half4 main=SAMPLE_TEXTURE2D_GRAD(_MaterialTex,sampler_MaterialTex,uv,ddx(tile)*span,ddy(tile)*span)*i.color;
+                #elif defined(REMAINS_STRIP)
+                // Repeat the approved band only. Derivatives of wrapped UVs would blur the seams.
+                float2 tile=(i.world-_MaterialOrigin.xy)*_MaterialOrigin.zw;
+                float2 span=_MaterialStrip.wy;
+                float2 uv=_MaterialStrip.zx+float2(frac(tile.x),-frac(-tile.y))*span;
+                half4 main=SAMPLE_TEXTURE2D_GRAD(_MaterialTex,sampler_MaterialTex,uv,ddx(tile)*span,ddy(tile)*span)*i.color;
+                #elif defined(REMAINS_TILE) || defined(REMAINS_GLASS)
+                float2 uv=(i.world-_MaterialOrigin.xy)*_MaterialOrigin.zw;
+                half4 main=SAMPLE_TEXTURE2D(_MaterialTex,sampler_MaterialTex,uv)*i.color;
+                #ifdef REMAINS_GLASS
+                mask*=SAMPLE_TEXTURE2D(_GlassMask,sampler_GlassMask,uv).a;
+                #endif
                 #else
                 half4 main=SAMPLE_TEXTURE2D(_MaterialTex,sampler_MaterialTex,texel*_MaterialTex_TexelSize.xy)*i.color;
                 #endif

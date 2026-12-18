@@ -34,7 +34,9 @@ namespace Remains.Editor
                 ReferenceEquals(rejected,defaults) && conflict.Contains(KeyboardBindings.ActionName(PlayerBinding.Interact)),"Конфликт не называет существующее действие");
             Require(!defaults.TryAssign(PlayerBinding.Jump,Key.RightShift,out _,out _) &&
                 !defaults.TryAssign(PlayerBinding.Heal,Key.Escape,out _,out _),"Не учтены резервные клавиши");
-            var changed=Assign(defaults,PlayerBinding.Interact,Key.K);
+            var changed=Assign(defaults,PlayerBinding.PipSkills,Key.F7);
+            changed=Assign(changed,PlayerBinding.PipQuests,Key.F8);
+            changed=Assign(changed,PlayerBinding.Interact,Key.K);
             changed=Assign(changed,PlayerBinding.Slot1,Key.F2);
             changed=Assign(changed,PlayerBinding.Left,Key.LeftArrow);
             changed=Assign(changed,PlayerBinding.Sprint,Key.LeftCtrl);
@@ -72,6 +74,7 @@ namespace Remains.Editor
                 prefs.Save(defaults);
                 Require(notifications==2 && new InputPreferences(path).Current.KeyFor(PlayerBinding.Interact)==Key.E,"Сброс не сохраняется");
                 CheckLegacyBindings(path);
+                QuickControlChecks.Run();
                 File.WriteAllText(path,"{\"Interact\":\"R\"}");
                 var invalid=new InputPreferences(path);
                 Require(invalid.LoadWarning!=null && invalid.Current.KeyFor(PlayerBinding.Interact)==Key.E &&
@@ -102,7 +105,7 @@ namespace Remains.Editor
                 "После сохранения переназначение повторилось.");
             File.WriteAllText(path,"{\"Sats\":\"T\",\"Heal\":\"F2\"}");
             prefs=new InputPreferences(path);
-            Require(prefs.Current.KeyFor(PlayerBinding.Sats)==Key.T && prefs.Current.KeyFor(PlayerBinding.Teleport)==Key.Y &&
+            Require(prefs.Current.KeyFor(PlayerBinding.Sats)==Key.T && prefs.Current.KeyFor(PlayerBinding.Teleport)!=Key.T && prefs.Current.KeyFor(PlayerBinding.QuickUnlock)==Key.Y &&
                 prefs.Current.KeyFor(PlayerBinding.Heal)==Key.F2,"Профиль до появления телепортации изменил З.П.С.");
             File.WriteAllText(path,"{\"Sats\":\"T\",\"Teleport\":\"T\"}");
             Require(new InputPreferences(path).Current.KeyFor(PlayerBinding.Sats)==Key.V,"Явный конфликт замаскирован миграцией.");
@@ -183,15 +186,16 @@ namespace Remains.Editor
                     prefs,()=>fullscreen,value=>{fullscreen=value;changes++;},zoom);
                 panel.Open();
                 var buttons=root.GetComponentsInChildren<Button>();
-                int slots=0,actions=0;
+                int slots=0,actions=0,extra=0;
                 for(int i=0;i<KeyboardBindings.Count;i++)
                 {
                     var action=(PlayerBinding)i;
                     var button=buttons.Single(b=>b.name==action.ToString());
                     var rect=(RectTransform)button.transform;
                     bool shortcut=Enumerable.Range(0,ItemShortcuts.Keys.Count).Any(index=>KeyboardBindings.Shortcut(index)==action);
-                    int row=shortcut?slots++:actions++;
-                    Require(rect.anchoredPosition.x==(shortcut?671:267) && rect.anchoredPosition.y==-83-21*row &&
+                    bool additional=action>=PlayerBinding.PipItems;
+                    int row=additional?extra++:shortcut?slots++:actions++;
+                    Require(rect.anchoredPosition.x==(additional?1075:shortcut?671:267) && rect.anchoredPosition.y==-83-21*row &&
                         rect.sizeDelta.y<=21 && rect.anchoredPosition.y-rect.sizeDelta.y>=-498,"Положение клавиши "+action);
                     var title=rect.parent.GetChild(rect.GetSiblingIndex()-1).GetComponent<Text>();
                     Require(title.text==KeyboardBindings.ActionName(action) && title.GetComponent<LocalizedUiText>()!=null &&

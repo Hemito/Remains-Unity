@@ -91,10 +91,7 @@ namespace Remains.Presentation
             view.OpenStatus.onClick.AddListener(()=>
             {
                 if(station!=null || status.Active)return;
-                Information.Close();
-                view.Items.SetActive(false);
-                portraitRect.anchoredPosition=new Vector2(102,-111);portraitRect.sizeDelta=new Vector2(232,294);
-                status.Open();Refresh(container);pageSound?.Invoke();
+                OpenPage(PipShortcut.Status);pageSound?.Invoke();
             });
             view.Status.Inventory.onClick.AddListener(()=>{CloseStatus();Refresh(container);pageSound?.Invoke();});
             for(int i=0;i<categories.Length;i++)
@@ -213,6 +210,32 @@ namespace Remains.Presentation
             view.Items.SetActive(false);
             portrait.Refresh(null);
             Information.Open(3,id);
+            Refresh(container);
+        }
+
+        internal void OpenPage(PipShortcut target)
+        {
+            if(station!=null)return;
+            if(target==PipShortcut.Items)CloseStatus();
+            else if(target is PipShortcut.Map or PipShortcut.Quests)
+            {
+                CloseStatus();view.Items.SetActive(false);portrait.Refresh(null);
+                Information.Open(target==PipShortcut.Map?0:1);
+            }
+            else
+            {
+                Information.Close();
+                view.Items.SetActive(false);
+                var rect=(RectTransform)view.Portrait.transform;
+                rect.anchoredPosition=new Vector2(102,-111);rect.sizeDelta=new Vector2(232,294);
+                status.Open(target switch
+                {
+                    PipShortcut.Status=>CharacterStatusPanel.Page.Overview,
+                    PipShortcut.Skills=>CharacterStatusPanel.Page.Skills,
+                    PipShortcut.Health=>CharacterStatusPanel.Page.Health,
+                    _=>throw new ArgumentOutOfRangeException(nameof(target))
+                });
+            }
             Refresh(container);
         }
 

@@ -52,9 +52,9 @@ namespace Remains.Domain
         public static double SuccessChance(int kind, int difficulty, int masterRank, CharacterProgression progress,
             bool improvedChance = false)
         {
-            string skill = SkillId(kind);
+            _=SkillId(kind);
             if ((kind is Mechanical or Electronic) &&
-                Remains.Content.ProgressionCatalog.Original.SkillRank(progress,skill)+Stimulants.Add(progress,kind==Mechanical?"unlockMaster":"hackerMaster")<masterRank) return 0;
+                Mastery(kind,progress)<masterRank) return 0;
             int gap = difficulty - AttemptRating(kind,progress);
             if (kind == Panel)
                 return gap switch { < 0 => .90, 0 => .75, 1 => .40, 2 => .15, _ => 0 };
@@ -63,6 +63,10 @@ namespace Remains.Domain
             if(kind is Mechanical or Electronic && CarriedItems.Bonus(progress,"upChance")>0)improvedChance=true;
             return (improvedChance ? ImprovedChances : StandardChances)[gap + 2];
         }
+
+        internal static float Mastery(int kind,CharacterProgression progress)=>
+            Remains.Content.ProgressionCatalog.Original.SkillRank(progress,SkillId(kind))+
+            Stimulants.Add(progress,kind==Mechanical?"unlockMaster":"hackerMaster");
 
         internal static int AttemptRating(int kind,CharacterProgression progress)
         {
