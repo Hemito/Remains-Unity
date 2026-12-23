@@ -42,12 +42,16 @@ namespace Remains.Networking
             if(world==null || plausibility==null || parts==null) return;
             plausibility.ResetWorld(world.worldId);double now=Time.unscaledTimeAsDouble;
             foreach(var part in parts)
-                if(part is PropState prop && PropImpactRules.IsBox(prop)) plausibility.ObserveCanonical(world.worldId,prop,now);
+                // The initial snapshot also contains moving boxes in unloaded regions.
+                // Their poses are frozen until SessionTravel restores the level and its limits.
+                if(part is PropState prop && PropImpactRules.IsBox(prop) && session.StartupRooms?.Deferred(prop.level)!=true)
+                    plausibility.ObserveCanonical(world.worldId,prop,now);
         }
         public void ObserveCanonicalPose(PropState prop)
         {
             var world=session.ServerWorld;
             if(world==null || plausibility==null || prop==null || !PropImpactRules.IsBox(prop)) return;
+            if(session.StartupRooms?.Deferred(prop.level)==true)return;
             if(!ReferenceEquals(WorldProps.Find(world,prop.id),prop))
             {Debug.LogWarning($"История Box отклонила неканоническую позу: world={world.worldId}, prop={prop.id}.");return;}
             plausibility.ObserveCanonical(world.worldId,prop,Time.unscaledTimeAsDouble);

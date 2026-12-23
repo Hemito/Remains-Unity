@@ -22,6 +22,7 @@ namespace Remains.Presentation
         private SimulationGeometry geometry;
         private RoomLayout visibleRoom;
         private readonly List<LiftFlowView> flows=new();
+        private readonly List<(MechanismButtonState button,Transform closed,Transform opened)> targets=new();
         private void RefreshFlows()
         {
             if(flows.Count==0)return;
@@ -39,6 +40,7 @@ namespace Remains.Presentation
             if(prefab==null)throw new InvalidOperationException("Нет префаба потока "+LiftFlowView.Resource);
             foreach(var field in room.lifts)
             {
+                if(field.Gravity>0)continue; // Reduced gravity has no upward stream.
                 var flow=Instantiate(prefab,transform,false);
                 flow.Bind(field);
                 flows.Add(flow);
@@ -73,6 +75,7 @@ namespace Remains.Presentation
             var catalog=MechanismCatalogAsset.Load();
             foreach(var platform in selectedPlatforms)
                 if(!platforms.ContainsKey(platform.id)) platforms.Add(platform.id,Create(catalog.Platform(platform.definition).Prefab,"Платформа: "+platform.id,WorldVisualKind.Platform,platform.id));
+            targets.Clear();
             foreach(var button in selectedButtons)
             {
                 if(!buttons.TryGetValue(button.id,out var view))
@@ -86,6 +89,7 @@ namespace Remains.Presentation
                     buttonRenderers.Add(button.id,(closed,opened));
                 }
                 view.closed.transform.localPosition=view.opened.transform.localPosition=new Vector3(button.x,button.y,0);
+                if(button.trial?.motion!=null)targets.Add((button,view.closed.transform,view.opened.transform));
                 view.closed.SetActive(!button.pressed);view.opened.SetActive(button.pressed);
             }
             DrawPlatforms();
@@ -101,13 +105,22 @@ namespace Remains.Presentation
         private void LateUpdate() {using(Remains.Diagnostics.FrameHitchLog.Section("MechanismVisuals.LateUpdate")) DrawPlatforms();}
         private void DrawPlatforms()
         {
+            if(targets.Count>0 && session.LevelTime.HasLocal(level))
+            {
+                double now=session.LevelTime.ReadLocal(level);
+                foreach(var target in targets)
+                {
+                    var offset=target.button.trial.motion.Offset(now);
+                    target.closed.localPosition=target.opened.localPosition=new Vector3(target.button.x+offset.x,target.button.y+offset.y,0);
+                }
+            }
             foreach(var pair in platforms)
                 if(simulation.TrySample(pair.Key,out var sample)) pair.Value.transform.localPosition=new Vector3(sample.Anchor.x,sample.Anchor.y,0);
                 else throw new InvalidOperationException("Нет физического положения изображения платформы: "+pair.Key);
         }
         private static void Remove(GameObject view) {view.SetActive(false);Destroy(view);}
         private void Clear()
-        {BindFlows(null);foreach(var view in platforms.Values) Remove(view);foreach(var view in buttons.Values) {Remove(view.closed);Remove(view.opened);}platforms.Clear();buttons.Clear();buttonRenderers.Clear();}
+        {targets.Clear();BindFlows(null);foreach(var view in platforms.Values) Remove(view);foreach(var view in buttons.Values) {Remove(view.closed);Remove(view.opened);}platforms.Clear();buttons.Clear();buttonRenderers.Clear();}
         private void OnDestroy() {if(session!=null){session.Changed-=Reconcile;session.Pause.Changed-=RefreshFlows;}}
     }
 }

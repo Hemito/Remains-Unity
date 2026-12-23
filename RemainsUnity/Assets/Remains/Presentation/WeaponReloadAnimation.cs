@@ -94,7 +94,20 @@ namespace Remains.Presentation
                 throw new InvalidOperationException($"Некорректное время изображения перезарядки: {context}, duration={duration}, remaining={remaining}.");
             return Mathf.Clamp01(1-remaining/duration);
         }
-        public Sprite Select(ActorState actor,Sprite rest)=>TryGet(actor,out var status)?clips[status.Weapon].Frame(status.Frame)??rest:rest;
+        public Sprite Select(ActorState actor,Sprite rest)
+        {
+            string key=null;
+            return Select(actor,rest,ref key);
+        }
+        internal Sprite Select(ActorState actor,Sprite rest,ref string key)
+        {
+            if(!TryGet(actor,out var status))return rest;
+            var clip=clips[status.Weapon];
+            var sprite=clip.Frame(status.Frame);
+            if(sprite==null)return rest;
+            key=clip.FrameKey(status.Frame);
+            return sprite;
+        }
         public void Step(float dt)
         {
             if(!float.IsFinite(dt) || dt<0) throw new ArgumentOutOfRangeException(nameof(dt),"Некорректный шаг изображения перезарядки.");

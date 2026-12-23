@@ -34,7 +34,7 @@ namespace Remains.Gameplay
             if(!float.IsFinite(feet.x) || !float.IsFinite(feet.y) || feet.x<room.left+body.width*.5f ||
                 feet.x>room.right-body.width*.5f || feet.y<room.bottom || feet.y+body.height>room.top ||
                 actor.mana<cost || room.IsSpatialMagicDisabledAt(feet) ||
-                !RoomVisibility.Clear(room,InventorySource.BodyBounds(actor).center,target) ||
+                !TeleportSight.Clear(room,actor,target) ||
                 !ActorTerrainMotion.IsClear(room,body,feet)) return false;
             actor.mana-=cost;
             ManaHealth.OwnerSpend(actor,25*ProgressionCatalog.Original.HeadTraumaManaMultiplier(actor.progression));
@@ -44,11 +44,22 @@ namespace Remains.Gameplay
             return true;
         }
 
-        public static bool Hover(ActorState actor,RoomLayout room,float vertical,float dt)
+        public static int HoverRank(ActorState actor,RoomLayout room)
         {
             if(!actor.player || actor.down || actor.health<=0 || actor.progression==null || ProgressionCatalog.MagicBlockedByTrauma(actor.progression) ||
                 !actor.progression.perks.TryGetValue("selflevit",out int rank) || rank<1 ||
-                room.IsLevitationDisabledAt(actor.Position)) return false;
+                room.IsLevitationDisabledAt(actor.Position)) return 0;
+            return rank;
+        }
+        public static bool CanCounterPull(ActorState actor,RoomLayout room)=>
+            actor is {player:true,connected:true,stunRemaining:<=0,mana:>0} &&
+            !RatForm.Active(actor) && HoverRank(actor,room)>0 &&
+            room.WaterAt(actor.Position,Anatomy.Movement(actor).height)!=WaterDepth.Swimming;
+
+        public static bool Hover(ActorState actor,RoomLayout room,float vertical,float dt)
+        {
+            int rank=HoverRank(actor,room);
+            if(rank==0)return false;
             float cost=(rank==1?5:1)*(vertical>.1f?5:1)*dt*3*
                 ProgressionCatalog.Original.HeadTraumaManaMultiplier(actor.progression);
             if(actor.mana<cost) return false;

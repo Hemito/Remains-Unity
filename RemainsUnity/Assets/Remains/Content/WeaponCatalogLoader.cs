@@ -12,19 +12,45 @@ namespace Remains.Content
     {
         public readonly Dictionary<string,WeaponDefinition> definitions=new();
         public string fingerprint,description;
+#if UNITY_EDITOR
         public readonly List<LoadedCodeMod> codeMods=new();
         public readonly List<LoadedCosmeticPack> cosmetics=new();
+#endif
         public readonly ContentManifest manifest=new();
     }
     public static class WeaponCatalogLoader
     {
+        private const string BaseVersion="prototype-content-v2";
+        public static LoadedWeaponCatalog LoadBuiltIn(string baseJson)
+        {
+            var result=ReadBase(baseJson,new Dictionary<string,string>(),false);
+            return Finish(result,BaseVersion+baseJson,"Базовый контент v2");
+        }
+        private static LoadedWeaponCatalog ReadBase(string baseJson,Dictionary<string,string> sources,bool deferDamageTypeReferences)
+        {
+            var result=new LoadedWeaponCatalog();
+            Apply(result,sources,baseJson,"base",Array.Empty<WeaponOverride>(),deferDamageTypeReferences);
+            result.manifest.packs.Add(new ContentPackRecord {id="base",version=BaseVersion,fingerprint=Hash(baseJson),dependencies=Array.Empty<string>()});
+            return result;
+        }
+        private static LoadedWeaponCatalog Finish(LoadedWeaponCatalog result,string signature,string description)
+        {
+            result.fingerprint=Hash(signature);
+            result.manifest.fingerprint=result.fingerprint;
+            result.description=description;
+            return result;
+        }
+        private static string Hash(string text)
+        {using var hash=SHA256.Create();return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-","");}
+
+#if UNITY_EDITOR
+        // Explicit editor checks only. Normal startup uses LoadBuiltIn even in Play Mode.
         public static LoadedWeaponCatalog Load(string baseJson,string modRoot,bool deferDamageTypeReferences=false)
         {
-            var result=new LoadedWeaponCatalog();var sources=new Dictionary<string,string>();
-            Apply(result,sources,baseJson,"base",Array.Empty<WeaponOverride>(),deferDamageTypeReferences);
-            result.manifest.packs.Add(new ContentPackRecord {id="base",version="prototype-content-v2",fingerprint=Hash(baseJson),dependencies=Array.Empty<string>()});
+            var sources=new Dictionary<string,string>();
+            var result=ReadBase(baseJson,sources,deferDamageTypeReferences);
             string root=Path.GetFullPath(modRoot),orderPath=Path.Combine(root,"load-order.json");
-            var signature=new StringBuilder("prototype-content-v2").Append(baseJson);
+            var signature=new StringBuilder(BaseVersion).Append(baseJson);
             var description=new StringBuilder("Базовый контент v2");var loaded=new HashSet<string>();
             if(File.Exists(orderPath))
             {
@@ -95,13 +121,8 @@ namespace Remains.Content
                     {throw new InvalidDataException($"Ошибка загрузки мода: позиция={index+1}, папка={folder}, id={source}. {failure.Message}",failure);}
                 }
             }
-            using var hash=SHA256.Create();
-            result.fingerprint=BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(signature.ToString()))).Replace("-","");
-            result.manifest.fingerprint=result.fingerprint;
-            result.description=description.ToString();return result;
+            return Finish(result,signature.ToString(),description.ToString());
         }
-        private static string Hash(string text)
-        {using var hash=SHA256.Create();return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-","");}
         private static string Hash(byte[] bytes)
         {using var hash=SHA256.Create();return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","");}
         [Serializable] private sealed class CosmeticPackShape {public int schema;public string[] slots;public object[] items;}
@@ -113,6 +134,7 @@ namespace Remains.Content
                 throw new InvalidDataException("Файл "+field+" находится вне папки мода: "+path);
             return absolute;
         }
+#endif
         private static void Apply(LoadedWeaponCatalog result,Dictionary<string,string> sources,string json,string source,WeaponOverride[] declarations,bool deferDamageTypeReferences)
         {
             var overrides=new Dictionary<string,string>();
@@ -203,9 +225,9 @@ namespace Remains.Content
                 throw new InvalidDataException($"Урон по блокам требует взрыва либо останавливаемого преградой снаряда или замаха: источник={source}, id={weapon.id}, урон={weapon.wallBlockDamage}.");
             foreach(float value in new[]{weapon.flightGravity,weapon.flightAcceleration,weapon.preparationSeconds,weapon.damage,weapon.speedDamage,weapon.maxSpeedDamage,weapon.range,weapon.cooldown,weapon.manaCost,weapon.manaHealthCost,weapon.reloadSeconds,weapon.projectileSpeed,weapon.projectileSpeedVariation,weapon.projectileLifetime})
                 if(!float.IsFinite(value) || value<0) throw new InvalidDataException($"Некорректное число оружия: источник={source}, id={weapon.id}.");
-            if(weapon.CastFromHorn && (weapon.manaCost<=0 || weapon.projectileSpeed<=0 || weapon.UsesMagazine ||
+            if(weapon.CastFromHorn && (weapon.projectileSpeed<=0 || weapon.UsesMagazine ||
                 weapon.magazineSize!=0 || weapon.meleeMotion!=null || weapon.explosive))
-                throw new InvalidDataException($"Для магии с рога нужны обе цены и снаряд без магазина: источник={source}, id={weapon.id}.");
+                throw new InvalidDataException($"Для магии с рога нужен снаряд без магазина: источник={source}, id={weapon.id}.");
             if(weapon.unlimitedReserve && (!string.IsNullOrEmpty(weapon.ammo) || weapon.magazineSize<=0 || weapon.ammoPerShot<=0 || weapon.ammoPerShot>weapon.magazineSize || weapon.reloadSeconds<=0))
                 throw new InvalidDataException($"Бесконечный запас требует магазин без патронов: источник={source}, weapon={weapon.id}.");
             if(!float.IsFinite(weapon.rechargeSeconds) || weapon.rechargeSeconds<0 || weapon.rechargeSeconds>0 &&

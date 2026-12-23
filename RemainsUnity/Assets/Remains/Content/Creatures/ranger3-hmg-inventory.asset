@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1897bacc50b3944d943418309220653, type: 3}
+  m_Name: ranger3-hmg-inventory
+  m_EditorClassIdentifier: 
+  table:
+    id: ranger3-hmg-weapon
+    version: 1
+    entries:
+    - id: weapon
+      definition: weapon:hmg:grade:0
+      weaponState:
+        rid: 7151861792101367815
+      minimum: 1
+      maximum: 1
+      probability: 1
+      afterFailure: 
+      afterSuccess: 
+    - id: ammo
+      definition: item:p127
+      weaponState:
+        rid: -2
+      minimum: 90
+      maximum: 180
+      probability: 1
+      afterFailure: 
+      afterSuccess: 
+    - id: medkit
+      definition: heal
+      weaponState:
+        rid: -2
+      minimum: 1
+      maximum: 1
+      probability: 0.3
+      afterFailure: 
+      afterSuccess: 
+    - id: grenade1
+      definition: grenade
+      weaponState:
+        rid: -2
+      minimum: 1
+      maximum: 1
+      probability: 0.2
+      afterFailure: 
+      afterSuccess: 
+    - id: grenade2
+      definition: grenade
+      weaponState:
+        rid: -2
+      minimum: 1
+      maximum: 1
+      probability: 0.25
+      afterFailure: 
+      afterSuccess: grenade1
+    - id: grenade3
+      definition: grenade
+      weaponState:
+        rid: -2
+      minimum: 1
+      maximum: 1
+      probability: 0.2
+      afterFailure: 
+      afterSuccess: grenade2
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
+    - rid: 7151861792101367815
+      type: {class: WeaponItemState, ns: Remains.Domain, asm: Assembly-CSharp}
+      data:
+        revision: 0
+        rounds: 90
+        variant: 
+        jammed: 0

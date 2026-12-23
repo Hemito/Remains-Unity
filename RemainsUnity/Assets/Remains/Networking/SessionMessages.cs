@@ -1,14 +1,41 @@
 using Mirror;
+using Remains.Persistence;
 
 namespace Remains.Networking
 {
-    // The character profile travels as UTF-8 bytes (JoinCharacter): a Mirror string is limited to 64 KB.
+    public struct ZombieQuakeMessage : NetworkMessage
+    {
+        public string source,level;
+        public int serial;
+        public UnityEngine.Vector2 position,roomMin,roomMax;
+        public float strength;
+        public bool start;
+    }
+
+    // One reliable pulse. Each simulation owner applies it only to its own living ghouls.
+    public struct ZombieFlareMessage : NetworkMessage
+    { public string level; public UnityEngine.Vector2 position; public float radius,amount; public UnityEngine.Vector2 roomMin,roomMax; }
+
+    // Cosmetic cue only. The host publishes the actual impulse with each affected body.
+    public struct GuardBlastMessage : NetworkMessage
+    { public string id,level; public UnityEngine.Vector2 position; }
+
+    // The profile carries the same packed UTF-8 text as a full actor update.
     public struct JoinMessage : NetworkMessage
     { public string character; public string displayName; public byte[] characterUtf8; public string modFingerprint; public bool acceptMismatch; }
     public static class JoinCharacter
     {
-        public static byte[] Encode(string json)=>json==null?null:new System.Text.UTF8Encoding(false,true).GetBytes(json);
-        public static string Decode(byte[] utf8)=>utf8==null || utf8.Length==0?null:new System.Text.UTF8Encoding(false,true).GetString(utf8);
+        private static readonly System.Text.UTF8Encoding Utf8=new(false,true);
+        internal const int MaximumBytes=4*1024*1024;
+
+        public static byte[] Encode(string json)=>json==null?null:Pack(Utf8.GetBytes(json));
+        internal static byte[] Pack(byte[] bytes)
+        {
+            if(bytes.Length>MaximumBytes)
+                throw new System.IO.InvalidDataException($"Данные персонажа занимают {bytes.Length} байт при пределе {MaximumBytes}.");
+            return PayloadCodec.Pack(bytes);
+        }
+        public static string Decode(byte[] packed)=>packed==null?null:Utf8.GetString(PayloadCodec.Unpack(packed,MaximumBytes));
         // The whole message must fit one reliable transport message; fail with a clear reason before sending.
         public static void RequireFits(JoinMessage message,int maxBytes)
         {
@@ -29,6 +56,7 @@ namespace Remains.Networking
         public uint baseSequence,sequence;
         public string template;
         public string[] cold;
+        public bool appendAttacks,appendExplosions;
     }
     public struct PoseMessage : NetworkMessage
     {
@@ -49,7 +77,7 @@ namespace Remains.Networking
         public float stamina;
         public bool staminaExhausted;
         public float dashCooldown;
-        public bool airJumpUsed;
+        public bool airJumpUsed,flightActive;
         public string weapon;
         public float weaponAngle,weaponTipX,weaponTipY;
         public float weaponReach,weaponLift;
@@ -63,12 +91,14 @@ namespace Remains.Networking
         public float attackRemaining,attackCooldown;
         public string target;
         public Remains.Domain.NpcPerceptionMemory perception;
+        public Remains.Domain.HellhoundTimers hound;
     }
     // Every sender and receiver goes through From/Read (StateJson). UnityEngine.JsonUtility writes an absent string as ""
     // and an absent object as a default one: a re-sent grenade explosion arrived as a natural attack of type "".
     public struct AttackMessage : NetworkMessage
     {
         public string json;
+        public uint phoenixSample;
         public static AttackMessage From(Remains.Domain.AttackEvent attack)=>new() {json=Remains.Serialization.StateJson.ToJson(attack)};
         public Remains.Domain.AttackEvent Read()=>Remains.Serialization.StateJson.FromJson<Remains.Domain.AttackEvent>(json);
     }

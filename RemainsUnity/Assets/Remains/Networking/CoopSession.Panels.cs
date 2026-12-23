@@ -72,9 +72,42 @@ namespace Remains.Networking
             var actor=ConnectedActor(connection);
             if(!message.interaction.Current(world,actor) || Pause.IsServerPaused(actor.level)) return;
             var layout=FactoryContentSources.Security(world,actor.level);
-            if(layout==null || string.IsNullOrEmpty(message.id)) return;
-            var panel=layout.Panel(message.id)??FactoryPanel.AttachedTo(world,actor.level,message.id);
-            if(!message.interaction.MatchesPanel(world,actor,panel,CurrentServerInteractionRoom(actor.level))) return;
+            if(string.IsNullOrEmpty(message.id))return;
+            bool camp=actor.level=="hub" && world.campaign!=null;
+            if(!camp && layout==null)return;
+            var panel=camp?CampResidents.Load(world).Find(message.id):
+                layout.Panel(message.id)?.ForWorld(world)??FactoryPanel.AttachedTo(world,actor.level,message.id);
+            if(panel==null)return;
+            var room=CurrentServerInteractionRoom(actor.level);
+            if(!message.interaction.MatchesPanel(world,actor,panel,room))return;
+            if(panel.kind==PanelKind.Phoenix)
+            {
+                if(!PhoenixFriendship.Feed(world,actor,panel,room,out bool fed))return;
+                CommitWorld();
+                if(SharedHostWorld)RaiseChanged(WorldChangeKind.Skeleton,null);
+                if(!fed || world.campaign.phoenix.fed.Count<PhoenixFriendship.Required)
+                    connection.Send(new PanelReply {kind=PanelKind.Phoenix,result=fed?FactoryPanel.Result.Success:FactoryPanel.Result.Retry});
+                return;
+            }
+            if(panel.kind is PanelKind.Conversation or PanelKind.Pulse or PanelKind.DarkSphere or PanelKind.RetreatingSafe)
+            {
+                if(panel.kind==PanelKind.RetreatingSafe)
+                {
+                    if(!AwaySafe.Touch(world,panel,actor,room,LevelTime.ReadServer(actor.level)))return;
+                }
+                else if(panel.kind==PanelKind.DarkSphere)
+                {
+                    if(!panel.BindSphere(world,actor,room))return;
+                }
+                else if(panel.kind==PanelKind.Pulse)
+                {
+                    if(!panel.Discharge(world,actor,room))return;
+                }
+                else if(!panel.BeginConversation(world,actor,room))return;
+                CommitWorld();
+                if(SharedHostWorld)RaiseChanged(WorldChangeKind.Skeleton,null);
+                return;
+            }
             CompletePanel(connection,actor,layout,panel,false);
         }
 
@@ -87,6 +120,8 @@ namespace Remains.Networking
             var result=layout.AttemptPanel(world,panel,state,actor,lockRolls,usedTool);
             if(result!=FactoryPanel.Result.Locked)
             {
+                if(panel.Mechanical && result==FactoryPanel.Result.Retry)
+                    state.lockHealth=ApplyFailedLockCost(actor,panel.LockKind,panel.Difficulty,state.lockHealth,panel.id,state.attempts-1,lockRolls);
                 if(result==FactoryPanel.Result.Triggered)
                     FactorySecurity.Signal(world,new FactorySignal {id=panel.id,level=actor.level,x=panel.area.center.x,
                         y=panel.area.yMin,started=LevelTime.ReadServer(actor.level)});
@@ -94,29 +129,56 @@ namespace Remains.Networking
                 {
                     if(!panel.Attached && (panel.kind is PanelKind.Cell or PanelKind.Alarm)) world.disabledDeviceCount++;
                     if(panel.kind==PanelKind.Robots) layout.Control(world,panel.id,state.allied,AwardCreatureExperience);
-                    if(panel.kind==PanelKind.Locks) layout.Unlock(world,panel.id);
+                    if(first && panel.kind==PanelKind.Locks) layout.Unlock(world,panel.id);
                     if(first && panel.kind==PanelKind.Data) layout.ReadData(world,actor,panel.id);
-                    if(first && panel.kind==PanelKind.Trigger)layout.ActivateSwitch(world,panel.id,Hazards.TriggerScript);
-                    else if(first && !usedTool) AwardSkillPractice(actor,panel.kind==PanelKind.Alarm?"sneak":"science");
+                    if(first && panel.Mechanical)
+                    {
+                        if(panel.kind==PanelKind.Captive)
+                        {
+                            var award=CampaignCaptives.Rescue(world.campaign,panel.id);
+                            AwardGroup(actor.level,award.experience,panel.id,award.points);
+                        }
+                        if(panel.RequiresHold && !usedTool)AwardSkillPractice(actor,LockSkillRules.SkillId(panel.LockKind));
+                    }
+                    else if(first && panel.kind==PanelKind.Trigger)layout.ActivateSwitch(world,panel.id,Hazards.TriggerScript);
+                    else if(first && !usedTool && !panel.OpenTerminal) AwardSkillPractice(actor,panel.kind==PanelKind.Alarm?"sneak":"science");
                 }
                 CommitWorld();
             }
-            if(panel.kind==PanelKind.Trigger)return;
+            if(panel.Mechanical)
+            {
+                if(panel.RequiresHold)connection.Send(new ContainerUnlockReply{unlocked=result==FactoryPanel.Result.Success,jammed=state.lockHealth==0});
+                return;
+            }
+            if(panel.kind==PanelKind.Trigger || panel.OpenTerminal)return;
             connection.Send(new PanelReply {kind=panel.kind,allied=state.allied,result=result,remaining=state.remaining});
         }
 
-        private void ShowPanelResult(PanelReply reply)
+        private void ShowPanelResult(PanelReply reply)=>ShowNotice(PanelNotice(reply));
+
+        internal static string PanelNotice(PanelReply reply)
         {
-            string Text(string key,string source)=>GameLocalization.Text("info:"+key+"[0]/n[0]",source,nameof(CoopSession));
-            ShowNotice(reply.kind==PanelKind.Alarm?reply.result switch
+            if(reply.kind==PanelKind.Phoenix)
+                return reply.result==FactoryPanel.Result.Success?GameLocalization.Original("txt:phoenixFeed2[0]/n[0]"):
+                    GameLocalization.Original("txt:phoenixFeed1[0]/n[0]");
+            if(reply.kind==PanelKind.Alarm)
+                return reply.result switch
+                {
+                    FactoryPanel.Result.Triggered=>GameLocalization.Original("info:signalZhopa[0]/n[0]"),
+                    FactoryPanel.Result.Success=>GameLocalization.Original("info:signalOff[0]/n[0]"),
+                    _=>GameLocalization.Original("info:signalFail[0]/n[0]")
+                };
+            if(reply.result!=FactoryPanel.Result.Success)
+                return reply.remaining.HasValue?LockAttemptNotice(false,false,reply.remaining):
+                    GameLocalization.Original("info:unTermLockFail2[0]/n[0]");
+            return reply.kind switch
             {
-                FactoryPanel.Result.Triggered=>Text("signalZhopa","Сработала сигнализация!"),
-                FactoryPanel.Result.Retry=>Text("signalFail","Не удалось отключить сигнализацию."),
-                _=>Text("signalOff","Сигнализация отключена.")
-            }:reply.result!=FactoryPanel.Result.Success?LockAttemptNotice(false,reply.remaining==0,reply.remaining):
-                reply.allied?GameLocalization.Text("eff:security[0]/n[0]","Эксперт по безопасности",nameof(CoopSession)):
-                reply.kind==PanelKind.Robots?Text("term1Act","Системы безопасности отключены"):
-                reply.kind==PanelKind.Locks?Text("term2Act","Замки отключены."):LockAttemptNotice(true,false,null));
+                PanelKind.Robots when reply.allied=>GameLocalization.Original("eff:security[0]/n[0]"),
+                PanelKind.Robots=>GameLocalization.Original("info:term1Act[0]/n[0]"),
+                PanelKind.Locks=>GameLocalization.Original("info:term2Act[0]/n[0]"),
+                PanelKind.Cell=>GameLocalization.Original("info:robocellOff[0]/n[0]"),
+                _=>GameLocalization.Original("info:unTermLock[0]/n[0]")
+            };
         }
     }
 }

@@ -85,11 +85,41 @@ namespace Remains.Presentation
             }
             catch{Dispose();throw;}
         }
+        private GridLightSeeds zones;
+        internal int ZoneCount {get;private set;}
+        internal void SetZones(Dictionary<string,GridLightSeed[]> data)
+        {
+            if(built || zones!=null)throw new InvalidOperationException("Цветные зоны задаются один раз при подготовке уровня.");
+            zones=new GridLightSeeds(Field.Width,data);
+            ZoneCount=data.Count;
+            sourceArrayBytes+=data.Values.Sum(s=>s.LongLength*20);
+        }
+        private readonly List<(RectInt sky,Color light)> outdoor=new();
+        internal void AddSky(RectInt sky,Color light)
+        {
+            if(built)throw new InvalidOperationException("Свет неба задаётся при подготовке уровня.");
+            outdoor.Add((sky,light));
+        }
+        private List<GridLightSeed> QuerySeeds(RectInt area)
+        {
+            var seeds=SeedIndex.Query(area);
+            // Keep the masks immutable. Door updates only revisit the affected buckets.
+            if(zones!=null)
+                foreach(var seed in zones.Query(area))
+                {
+                    float absorption=Absorption[seed.Index];
+                    if(absorption<GridLightField.OpaqueThreshold)
+                        seeds.Add(new GridLightSeed(seed.Index,seed.Radiance*(1-absorption)));
+                }
+            foreach(var (sky,light) in outdoor)
+                if(area.Overlaps(sky))SkyLight.Emit(sky,area,light,Field.Width,Absorption,seeds);
+            return seeds;
+        }
         public IEnumerator BuildAllSteps()
         {
             EnsureAlive();built=false;ResetMetrics();
             ApplyPending();coarseWork.Clear();fineWork.Clear();
-            Field.Solve(SeedIndex.Query(new RectInt(0,0,Field.Width,Field.Height)));
+            Field.Solve(QuerySeeds(new RectInt(0,0,Field.Width,Field.Height)));
             long solvedCells=Field.RecomputedCells;
             if(gridTexture==null)gridTexture=new GridLightTexture(Field);else gridTexture.Update(Field,new RectInt(0,0,Field.Width,Field.Height));
             PrepareLocalPipeline();
@@ -112,7 +142,7 @@ namespace Remains.Presentation
                 var affected=Field.AffectedRegion(dirty);
                 if((long)affected.width*affected.height>32768)continue;
                 var clock=System.Diagnostics.Stopwatch.StartNew();
-                var updated=Field.Update(SeedIndex.Query(affected),dirty);gridTexture.Update(Field,updated);
+                var updated=Field.Update(QuerySeeds(affected),dirty);gridTexture.Update(Field,updated);
                 InitialLocalWarmupMs=clock.Elapsed.TotalMilliseconds;localPipelinePrepared=true;break;
             }
         }
@@ -141,7 +171,7 @@ namespace Remains.Presentation
             int localRegions=coarseWork.Count; // At most maximumSources, already preflighted above.
             for(int region=0;region<localRegions;region++)
             {
-                var dirty=coarseWork.Dequeue();var affected=Field.Update(SeedIndex.Query(Field.AffectedRegion(dirty)),dirty);
+                var dirty=coarseWork.Dequeue();var affected=Field.Update(QuerySeeds(Field.AffectedRegion(dirty)),dirty);
                 gridTexture.Update(Field,affected);LastGridCells+=Field.RecomputedCells;LastChangedRect=Union(LastChangedRect,affected);
             }
             // All source states/coarse fields are final before any fine output dispatch. Each local region is one
@@ -248,7 +278,7 @@ namespace Remains.Presentation
             long fineRemaining=PreparedFineTexelBudget;
             while(budget>0 && coarseWork.Count>0)
             {
-                var dirty=coarseWork.Dequeue();var affected=Field.Update(SeedIndex.Query(Field.AffectedRegion(dirty)),dirty);
+                var dirty=coarseWork.Dequeue();var affected=Field.Update(QuerySeeds(Field.AffectedRegion(dirty)),dirty);
                 gridTexture.Update(Field,affected);LastGridCells+=Field.RecomputedCells;LastChangedRect=Union(LastChangedRect,affected);
                 LastStepCoarseUpdates++;
                 var output=ReconstructionRect(affected);long area=(long)output.width*output.height;

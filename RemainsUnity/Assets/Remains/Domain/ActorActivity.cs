@@ -25,7 +25,7 @@ namespace Remains.Domain
         // Visual coverage may exceed the AI room on an unusually wide viewport. It affects animation/pose
         // writers only; NpcController continues to use NpcActivity's gameplay rectangle.
         public void SetVisibleArea(string level,Rect area) {visibleLevel=level;visibleArea=area;}
-        public bool InVisibleArea(ActorState actor)=>visibleLevel==null || actor.level==visibleLevel && visibleArea.Contains(actor.Position);
+        public bool InVisibleArea(ActorState actor)=>visibleLevel==null || actor.level==visibleLevel && (ThunderFlight.Of(actor) is {} ship?ship.Sky.Overlaps(visibleArea):visibleArea.Contains(actor.Position));
         private bool InSimulation(ActorState actor)=>actor.player || ActorSessionRules.IsPassive(actor) ||
             ActorHoldRules.Active(actor) || NpcActivity.Awake(connected.Players,actor);
         public bool Simulated(ActorState actor)=>ActorPresence.IsPresent(actor) && connected.OnLevel(actor.level) && InSimulation(actor);

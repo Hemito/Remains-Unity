@@ -210,9 +210,30 @@ namespace Remains.Presentation
             AppliedDoorRevision=PresentedDoorRevision=AppliedLampRevision=-1;
             synchronizedBlocks=null;
         }
+        private HiddenSafeView painting;
+        internal void DrawPainting(TrialProgress trial,double now)
+        {
+            painting?.Draw(trial.cover,now);
+            painting?.DrawSpectre(trial.spectre);
+        }
+        private readonly List<(FactoryPanel panel,PhoenixView view)> perched=new();
         public void InstallSecurity(FactoryLevelRoot factory,FactorySecurity layout)
         {
-            if(noGraphics || layout==null || layout.Devices.Count==0) return;
+            painting=!noGraphics && factory.Prepared.Trial?.id==HiddenSafe.Trial?new HiddenSafeView(factory):null;
+            if(noGraphics || layout==null)return;
+            if(layout.phoenixSites.Count>0)
+            {
+                var prefab=GameAssets.Load<PhoenixView>(CampaignCast.Folder+"Phoenix");
+                if(!prefab)throw new InvalidOperationException("Не найден префаб жар-феникса для "+factory.Prepared.Level);
+                foreach(var (point,panel) in layout.phoenixSites)
+                {
+                    var view=Instantiate(prefab,factory.RoomInstance(point.Room),false);
+                    view.transform.localPosition=panel.perch.feet-factory.Offset(point.Room);
+                    view.gameObject.SetActive(false);
+                    perched.Add((panel,view));
+                }
+            }
+            if(layout.Devices.Count==0)return;
             var button=GameAssets.Load<FactoryDeviceView>("Presentation/FactoryAlarm");
             var cell=GameAssets.Load<FactoryDeviceView>("Presentation/FactoryRobotCell");
             if(!button || !cell) throw new InvalidOperationException("Не найдены префабы устройств завода "+factory.name);
@@ -227,6 +248,21 @@ namespace Remains.Presentation
             }
         }
 
+        private StableResidentSpeech residents;
+        internal void InstallResidents(FactoryLevelRoot factory,WorldState world)=>
+            residents=StableResidentView.Install(factory,world);
+        internal void ObserveResidents(ActorState viewer,float delta)=>residents?.Step(roomIndex,Room,viewer,delta);
+
+        private CampaignCast cast;
+        internal GameplayAudio CastAudio {private get;set;}
+        internal SpriteRenderer Captive(string id)=>cast?.Captive(id);
+        internal void Descend(SurfaceRescue state,double now)=>cast?.Descend(state,now);
+        internal void Fly(ObserverDeparture flight,double now)=>cast?.Fly(flight,now);
+        internal void InstallCast(FactoryLevelRoot factory,CampaignState state)
+        {
+            if(state!=null)cast=new CampaignCast(factory,state);
+        }
+
         public void Synchronize(RoomLayout room,WorldState world,long revision)
         {
             if(!ReferenceEquals(room,Room)) throw new InvalidOperationException("Свет завода ссылается на другую игровую геометрию.");
@@ -235,7 +271,14 @@ namespace Remains.Presentation
             if(synchronizedWorld!=world.worldId || synchronizedBranch!=world.branchId)
             {
                 ResetSynchronization();
+                cast?.Invalidate();
                 synchronizedWorld=world.worldId;synchronizedBranch=world.branchId;
+            }
+            cast?.Refresh(world.campaign,CastAudio);
+            foreach(var (panel,view) in perched)
+            {
+                bool active=PhoenixFriendship.Visible(world,panel);
+                if(view.gameObject.activeSelf!=active)view.gameObject.SetActive(active);
             }
             if(panelCount!=world.disabledDeviceCount || signalCount!=world.factorySignals.Count || patchCount!=world.contentPatches.Count)
             {
@@ -508,7 +551,15 @@ namespace Remains.Presentation
                     };
                 string artKey=sprite.Kind==RoomSpriteKind.Decor?TileManifest.DecorFrameId(definition.Art,sprite.Frame):
                     TileManifest.ObjectFrameId(definition.Art,sprite.Frame);
-                if(EnvironmentGraphics.Supports(artKey) || lampByPicture.ContainsKey(sprite))
+                bool modeled=false;
+                if(Application.isPlaying && definition.Kind==RoomDefinitionKind.Object && sprite.Frame is 1 or 2 &&
+                    !string.IsNullOrEmpty(definition.Art) && ContainerModel.Find(definition.Art,out _))
+                {
+                    var panel=sprite.GetComponent<SpriteRenderer>();
+                    if(panel.enabled && panel.sprite!=null)
+                        modeled=ContainerModelView.Bind(panel,definition.Art,true,sprite.Frame==2)!=null;
+                }
+                if(!modeled && (EnvironmentGraphics.Supports(artKey) || lampByPicture.ContainsKey(sprite)))
                 {
                     var renderer=sprite.GetComponent<SpriteRenderer>();
                     if(!sprite.TryGetComponent<EnvironmentSprite>(out var style))
@@ -742,10 +793,15 @@ namespace Remains.Presentation
                 lightScene=new LevelLightScene(walls,origin,resolution,objects);
                 lightScene.SetDoors(lightDoors,null);
                 var result=new LevelLight(lightScene,new LevelLightSources(list,lightScene.Width,lightScene.Height),(float)table.RadianceAlbedo,directCacheBytes,useGridFill);
+                if(result.Fill!=null)
+                {
+                    SkyLight.Install(root,result.Fill,table,levelTint);
+                    DecorLightZones.Install(root,result.Fill);
+                }
                 var names=new List<string>(objects.Count);
                 foreach(var item in objects) names.Add($"{item.Sprite.name}@{item.LocalToWorld.GetColumn(3)}:{item.Absorption:R}");
                 names.Sort(StringComparer.Ordinal);
-                Debug.Log($"Свет уровня {root.Level}: сетка {lightScene.Width}×{lightScene.Height}, источников {list.Count}, поглощающих предметов {objects.Count} "+
+                Debug.Log($"Свет уровня {root.Level}: сетка {lightScene.Width}×{lightScene.Height}, источников {list.Count}, цветных зон {result.Fill?.ZoneCount??0}, поглощающих предметов {objects.Count} "+
                     $"(отпечаток {Fingerprint(string.Join("|",names))}), дверей {lightDoors.Count}.",this);
                 return result;
             }

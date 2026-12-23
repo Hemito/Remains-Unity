@@ -15,6 +15,51 @@ namespace Remains.Editor
         private const string Folder="Assets/Remains/Resources/Presentation/Doors/";
         private const string Objects="Assets/Remains/Rooms/Original/Tiles/objects/";
         private const string Root="Assets/Remains/Resources/Content/FactoryLevelRoot.prefab";
+        public static void BuildAlicorn()
+        {
+            AlicornFields();
+            SaveKinds();
+        }
+        private static void AlicornFields()
+        {
+            var sound=AssetDatabase.LoadAssetAtPath<AudioClip>(Folder+"pole_off.wav")??
+                throw new IOException("Нет звука отключения полей аликорнов.");
+            var vertical=new Vector2(.8f,5.6f);
+            var horizontal=new Vector2(5.6f,.8f);
+            Create("alib1",vertical,vertical,false,10000,null,sound);
+            Create("alib2",horizontal,horizontal,false,10000,null,sound);
+        }
+        public static void BuildHorizontalGrate()
+        {
+            HorizontalGrate();
+            SaveKinds();
+        }
+        private static void HorizontalGrate()
+        {
+            var size=new Vector2(2.4f,.8f);
+            Create("hgrate",size,size,false,1000,Require(Folder+"door3.asset"));
+        }
+        public static void BuildCampaignDoors()
+        {
+            CampaignDoors();
+            SaveKinds();
+        }
+        private static void CampaignDoors()
+        {
+            var size=new Vector2(.8f,2.4f);
+            var metal=Require(Folder+"office-door1b.asset");
+            Create("basedoor",size,size,true,4000,metal);
+            Create("stdoor",size,size,true,1000,metal);
+        }
+        public static void BuildEnclave()
+        {
+            var size=new Vector2(.8f,2.4f);
+            Create("encldoor",size,size,true,4000,Require(Folder+"office-door1b.asset"));
+            var sound=AssetDatabase.LoadAssetAtPath<AudioClip>(Folder+"pole_off.wav")??
+                throw new IOException("Нет звука отключения барьера Анклава.");
+            Create("enclpole",size,size,true,5000,null,sound);
+            SaveKinds();
+        }
         public static void BuildArmoredWindow()
         {
             ArmoredWindow();
@@ -55,6 +100,9 @@ namespace Remains.Editor
             try
             {
                 Field();
+                HorizontalGrate();
+                AlicornFields();
+                CampaignDoors();
                 Copy("door1a",Folder+"office-door1a");Copy("door1b",Folder+"office-door1b");
                 Copy("septum",Folder+"office-septum");Copy("window1",Folder+"office-window1");
                 ArmoredWindow();
@@ -81,7 +129,10 @@ namespace Remains.Editor
         {
             Kind("door1a","door:wood",false),Kind("door1b","floor",false),Kind("septum","door:wood",false),Kind("window1","door:glass",false),
             Kind("window2","door:glass",false),
-            Kind("hatch2","floor",true),Kind("grate","floor",false),Kind("platform1","floor",true),Kind("door4","floor",false),
+            Kind("alib1","floor",false),Kind("alib2","floor",true),
+            Kind("basedoor","floor",false),Kind("stdoor","floor",false),
+            Kind("encldoor","floor",false),Kind("enclpole","floor",false),
+            Kind("hatch2","floor",true),Kind("grate","floor",false),Kind("hgrate","floor",true),Kind("platform1","floor",true),Kind("door4","floor",false),
         };
         private static FactoryDoorKind Kind(string id,string surface,bool horizontal)=>new()
         {

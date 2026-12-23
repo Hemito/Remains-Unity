@@ -16,8 +16,46 @@ namespace Remains.Editor
 
         private static ItemStack Pistol(int rounds)=>new() {id=Guid.NewGuid().ToString("N"),definition="pistol",count=1,
             weaponState=new WeaponItemState {rounds=rounds,revision=1,extensions=new Dictionary<string,JToken> {{"test:mark","kept"}}}};
+        public static void CheckLateReload()
+        {
+            WeaponCatalog.Load();
+            var gun=WeaponCatalog.Get(OriginalWeaponIds.Runtime("autor",0));
+            var host=new ActorState {id="shooter",player=true,weaponInventoryVersion=1,health=90};
+            var rifle=SharedInventory.Create(gun.id,1);
+            rifle.weaponState=new WeaponItemState {rounds=0,revision=12,conditionFraction=.8};
+            host.progression=new CharacterProgression();
+            host.progression.AwardExperience(checked((int)CharacterProgression.ExperienceForNextLevel(4)));
+            for(int i=0;i<20;i++)Require(host.progression.IncreaseSkill("smallguns",false,true),"Навык стрелка");
+            rifle=InventoryStacks.Add(host,rifle);
+            InventoryStacks.Add(host,SharedInventory.Create(gun.ammo,gun.magazineSize+5));
+            Require(WeaponInventory.Select(host,rifle.id,out _),"Выбор винтовки");
+            var owner=host.Copy();
+            Require(WeaponAmmunition.CompleteReload(owner,gun),"Перезарядка владельца");
+            host.revision+=2;
+            owner.health=100;
+            var malformed=owner.Copy();
+            malformed.inventoryUses[0].debits[0].count--;
+            var respawned=owner.Copy();
+            respawned.lifecycleSequence++;
+            var changed=owner.Copy();
+            changed.weaponSelectionRevision++;
+            Require(!ActorVersion.CanPublishOwnerState(owner,host) &&
+                !WeaponAmmunition.AcceptLateReload(host,malformed) && !WeaponAmmunition.AcceptLateReload(host,respawned) &&
+                !WeaponAmmunition.AcceptLateReload(host,changed) && WeaponAmmunition.Reserve(host,gun)==gun.magazineSize+5,
+                "Списан неподтверждённый магазин");
+            Require(WeaponAmmunition.AcceptLateReload(host,owner) && !WeaponAmmunition.AcceptLateReload(host,owner) &&
+                host.health==90 && WeaponAmmunition.Reserve(host,gun)==5 && rifle.weaponState.rounds==gun.magazineSize &&
+                host.inventoryUses.Count==1 && host.inventoryUses[0].id==owner.inventoryUses[0].id,"Состояние магазина после подтверждения");
+            Require(WeaponAmmunition.SpendHostShot(host,gun,out var reason),"Выстрел после перезарядки "+reason);
+            Require(!WeaponAmmunition.AcceptLateReload(host,owner) &&
+                InventoryJournal.Merge(host,owner,out var items,out _) &&
+                items.Find(i=>i.id==rifle.id).weaponState.rounds==gun.magazineSize-1,"Повтор или потеря перезарядки");
+            UnityEngine.Debug.Log("Поздняя перезарядка PASS");
+        }
+
         public static void Run()
         {
+            CheckLateReload();
             CheckWear();
             CheckRepair();
             var caster=new ActorState {id="caster",player=true,mana=30,telekineticThrowManaSpent=4,progression=new CharacterProgression {experience=10000}};

@@ -82,6 +82,7 @@ namespace Remains.Domain
         public const string InstallModule="install-module";
         public const string OpenKit="open-kit";
         public const string Unlock="unlock",ReadNote="read-note",Return="return-hub";
+        public const string CallPet="call-pet",FeedPet="feed-pet";
         public const string SelectAmmo="select-ammo";
         public const string Paint="paint";
         // Consume: an item taken for its effect on the player — a radiation cure (ItemRadiationCures).
@@ -92,6 +93,7 @@ namespace Remains.Domain
             Remains.Content.CraftingCatalog.ModuleKey(item.definition)!=null?InstallModule:
             CraftingStation.PortableKind(item.definition)!=null?OpenKit:
             LockTools.Kind(item.definition)!=0?Unlock:
+            item.definition==PhoenixFriendship.Whistle?CallPet:item.definition==PhoenixFriendship.Cookie?FeedPet:
             ReturnRune.IsRune(item.definition)?Return:
             Remains.Content.PaintPalette.Find(item.definition)!=null?Paint:
             Remains.Content.ProgressionCatalog.Original.IsProgressionBook(item.definition)?ReadSkillBook:

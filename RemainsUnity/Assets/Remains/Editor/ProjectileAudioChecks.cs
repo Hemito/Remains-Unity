@@ -58,6 +58,7 @@ namespace Remains.Editor
                 Require(source!=null && source.volume>0 && playback.RemoteShots==1,
                     "Близкий выстрел потерян после потока неслышимых атак");
                 Require(!Application.isBatchMode || source.mute,"Фоновая проверка не заглушена");
+                ThunderAudioChecks.Run(playback,actor);
                 Debug.Log("Дальние атаки: PASS — не занимают источники, поздний повтор не звучит, близкий выстрел сохранён.");
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}

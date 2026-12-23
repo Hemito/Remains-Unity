@@ -30,6 +30,17 @@ namespace Remains.Networking
             {if(!reply.accepted) session.ShowNotice(reply.reason);Replied?.Invoke(reply);}));
             RegisterTargetClient();
         }
+        // A resistance update belongs to one specific grant. The owner has
+        // already paid for the first hover frame in its cumulative exertion.
+        internal static void MergeResistance(ActorState actor,ActorState incoming,double exertion,RoomLayout room)
+        {
+            if(!actor.player || !ActorHoldRules.Enemy(actor) || incoming.holdEpoch!=actor.holdEpoch ||
+                incoming.hold==null || incoming.hold.token!=actor.hold.token || incoming.hold.holder!=actor.hold.holder)return;
+            actor.hold.resisting=incoming.hold.resisting && (!ZombiePull.Holding(actor) ||
+                room!=null && (actor.hold.resisting || exertion>actor.magicExertion) &&
+                Gameplay.MovementMagic.CanCounterPull(actor,room));
+        }
+
         public void Step()
         {
             if(!NetworkServer.active || session.ServerWorld==null) return;

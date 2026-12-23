@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Remains.Runtime
 {
     public struct LobbyProbeFinish : NetworkMessage { }
-    public sealed class NetworkLobbyProbe : MonoBehaviour
+    public sealed partial class NetworkLobbyProbe : MonoBehaviour
     {
         private PrototypeRuntime runtime;
         private RecoverySnapshot original;
@@ -28,6 +28,16 @@ namespace Remains.Runtime
         {
             runtime=value;deadline=Time.unscaledTime+45;
             if(string.IsNullOrEmpty(value.Options.SaveDirectory)) throw new InvalidOperationException("Лобби-проверка требует отдельного --save-dir.");
+            if(value.Options.Smoke.StartsWith("lobby-room-"))
+            {
+                if(Host && !FreshRoom)
+                {
+                    var saved=new WorldState {seed=143,revision=3,weaponContent=Remains.Content.WeaponCatalog.ManifestCopy()};
+                    WorldHistory.BeginContinuation(saved);
+                    original=value.Session.Saves.SaveWorld(saved);
+                }
+                return;
+            }
             int index=Host?0:int.Parse(value.Options.Character.Split('-').Last());
             var world=new WorldState {worldId="11111111111111111111111111111111",branchId="22222222222222222222222222222222",historyVersion=1,
                 checkpointSequence=index==1?9:4,revision=index==1?10:5,seed=100+index};
@@ -57,6 +67,7 @@ namespace Remains.Runtime
         }
         private IEnumerator Start()
         {
+            if(runtime.Options.Smoke.StartsWith("lobby-room-")){yield return CheckRoom();yield break;}
             if(CharacterScenario)
             {
                 while(runtime.Hud.CharacterContent.ConfirmRect==null && !finished) yield return null;

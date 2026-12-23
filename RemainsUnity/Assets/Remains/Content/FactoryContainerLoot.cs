@@ -15,6 +15,14 @@ namespace Remains.Content
     {
         public const string Version="source-baseline-v1";
 
+        // Interact.as: the additional 20% roll needs both land.rnd and loc.prob == null.
+        internal static bool CanRaiseLock(string level)
+        {
+            if(level==null || level.Contains(":trial:",StringComparison.Ordinal))return false;
+            string parent=WorldFactories.ParentLevel(level);
+            return WorldFactories.IsMainLevel(parent) && !WorldFactories.IsCampaignMap(parent);
+        }
+
         // Resolve once, at the first wear event. Existing saves keep their remaining
         // integrity, including zero, without rebuilding inventories or rolling loot.
         public static float MechanicalIntegrity(ContainerState box)
@@ -140,7 +148,7 @@ namespace Remains.Content
                 if(rule.Attribute("lock")!=null)
                 {
                     if(rule.Attribute("lockch")==null||U()<Number(rule,"lockch",1))
-                        value=(int)Math.Floor(baseLock+(lockTip is 1 or 2?(.3+U())*difficulty*.7:U()*difficulty/4));
+                        value=LockSkillRules.RolledDifficulty(baseLock,lockTip,difficulty,U());
                     if(U()<baseLock-Math.Floor(baseLock))value++;
                 }
                 return value;
@@ -171,7 +179,7 @@ namespace Remains.Content
                 {
                     if(low>0&&U()<low)state.lockLevel=(int)Math.Ceiling(state.lockLevel*.5);
                     state.lockLevel=Math.Min(24,state.lockLevel);
-                    if(state.lockLevel>0&&low<=0&&U()<.2)state.lockLevel+=2+(int)(U()*2);
+                    if(state.lockLevel>0 && low<=0 && CanRaiseLock(level) && U()<.2)state.lockLevel+=2+(int)(U()*2);
                 }
                 else state.lockLevel=Math.Min(7,state.lockLevel);
             }
@@ -196,8 +204,12 @@ namespace Remains.Content
             // Generated factory rooms have no original authored safe-ambush proof metadata.
             if(category=="safe"&&U()<.05)state.extensions["factoryEncounter"]="bloat0";
             double prize=xml.Attribute("prize")!=null?state.lockLevel+(lockTip is 1 or 2?tier*2:state.lockLevel*2)+state.mineLevel*2:50;
-            FactoryLootRules.Generate(category,difficulty,WorldFactories.ParentLevel(level)==WorldFactories.Stable?2:1,prize,U,request=>Emit(request,0,null),reason=>throw new NotSupportedException(reason),
-                type=>state.extensions["factoryEncounter"]=type);
+            FactoryLootRules.Generate(category,difficulty,WorldFactories.BaseRegion(WorldFactories.ParentLevel(level))==WorldFactories.Stable?2:1,prize,U,request=>Emit(request,0,null),reason=>throw new NotSupportedException(reason),
+                type=>state.extensions["factoryEncounter"]=type,
+                id=>world.actors.Any(player=>player.player && player.connected &&
+                    player.inventory.Any(i=>i.count>0 && i.definition==OriginalWeaponIds.Runtime(id,1))),
+                placement.Room.Template.Options.TryGetValue("items",out var roomItems)?roomItems:null,
+                level==null?null:WorldFactories.BaseRegion(WorldFactories.ParentLevel(level)));
             // Separate stream: utility additions do not perturb original loot rolls or refill saved containers.
             var utilityRandom=new Stream(world.worldId+"|"+world.seed+"|"+placement.Id+"|utility-lights-v1");
             LightToolLootRules.Generate(category,utilityRandom.Next,(id,count)=>
@@ -264,13 +276,40 @@ namespace Remains.Content
             return true;
         }
 
+        // LandAct.gameStage comes from the land, not floor difficulty or the repeat index.
+        // Rooms inside a level use their host land. A missing stage in 1.04 means no stage filter.
+        internal static int Stage(FactoryLootCatalog catalog,string level)
+        {
+            string parent=WorldFactories.ParentLevel(level);
+            if(parent==null || WorldFactories.IsFactoryLevel(parent))return catalog.gameStage;
+            return WorldFactories.LandEntry(parent) switch
+            {
+                "begin" or "rbl"=>1,
+                "surf" or "nio"=>2,
+                "raiders"=>3,
+                "random_sewer"=>4,
+                "random_stable"=>5,
+                "core" or "garages"=>6,
+                "random_mane"=>7,
+                "mtn" or "way"=>8,
+                "random_canter" or "minst"=>9,
+                "random_mbase" or "bunker" or "workshop" or "hql"=>10,
+                "post" or "random_encl" or "comm"=>11,
+                "art" or "stable_pi_atk" or "stable_pi_surf" or "thunder"=>12,
+                "covert" or "src" or "stable_pi" or "grave"=>0,
+                _=>throw new InvalidOperationException("Не задан этап доступности добычи для уровня "+level)
+            };
+        }
+        internal static string RuntimeAmmo(XElement source,string id)=>
+            (string)source.Attribute("base")==id && WeaponCatalog.All.Any(value=>value.ammo==id)?id:null;
+
         private static Func<FactoryLootRequest,int,string,bool> CreateEmitter(FactoryLootCatalog catalog,WorldState world,
             ContainerState state,int factoryIndex,Dictionary<string,int> limits,Remains.Presentation.InventoryArtwork artwork,
             Func<double> U,double difficulty,JObject usage)
         {
             string category=state.lootCategory;
             string parent=WorldFactories.ParentLevel(state.level);
-            int stage=parent switch {WorldFactories.Sewer=>4,WorldFactories.Stable=>5,_=>catalog.gameStage};
+            int stage=Stage(catalog,state.level);
             int bonusOrdinal=0;
             string Select(FactoryLootRequest request)
             {
@@ -310,13 +349,21 @@ namespace Remains.Content
                     if(WorldFactories.IsRegion(parent))limit+="@"+parent;
                     else if(factoryIndex!=0) limit+="@"+factoryIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     int used=limits.TryGetValue(limit,out int previous)?previous:0;
-                    double cap=3*Number(source,"mlim",1);
+                    // Bibliographic volumes use the original first visitor limit. Preserve other established farm pools.
+                    int allowance=3;
+                    if(id=="book_cm" && world.campaign!=null)
+                    {
+                        var region=WorldFactories.Find(world,parent);
+                        if(region?.storyLootLimit is int recorded)allowance=recorded;
+                        else UnityEngine.Debug.LogWarning($"Книги, мир {world.worldId}, {parent}, шкаф {state.id}: нет лимита первого посещения. Применён прежний лимит {allowance}.");
+                    }
+                    double cap=allowance*Number(source,"mlim",1);
                     if(used>=cap||source.Attribute("maxlim")!=null&&used>=Number(source,"maxlim",0))return false;
                     limits[limit]=used+1;usage[limit]=(int?)usage[limit]+1??1;
                 }
                 string runtime=weapon?OriginalWeaponIds.HandMade(id,grade):null;
                 if(!weapon&&id=="grenade")runtime="grenade";
-                bool workingAmmo=!weapon&&(string)source.Attribute("base")==id&&WeaponCatalog.All.Any(value=>value.ammo==id);
+                bool workingAmmo=!weapon && RuntimeAmmo(source,id)!=null;
                 ItemStack item;
                 if(runtime!=null)
                 {

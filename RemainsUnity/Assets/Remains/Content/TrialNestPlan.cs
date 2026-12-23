@@ -17,7 +17,7 @@ namespace Remains.Content
             for(int i=0;i<world.actors.Count;i++)
             {
                 var actor=world.actors[i];
-                if(actor.actorType!="ebloat" || !WorldFactories.IsMainLevel(actor.level))continue;
+                if(!TrialNest.IsWorldNest(actor.actorType,actor.level))continue;
                 catalog??=CreatureCatalog.Load();
                 world.factoryNests??=new();
                 if(!world.factoryNests.TryGetValue(actor.level,out var nests))

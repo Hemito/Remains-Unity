@@ -168,7 +168,7 @@ namespace Remains.Editor
             }
             var art=new InventoryArtwork();
             var catalog=CraftingCatalog.Load();
-            foreach(string hidden in new[]{"empbomb","owl","owl_armor","owl_weapon","potion_purif","rollup"})
+            foreach(string hidden in new[]{"owl","owl_armor","owl_weapon","rollup"})
                 if(catalog.Find("item:s_"+hidden)!=null) throw new InvalidOperationException("Доступна неподключённая схема "+hidden);
             int total=0,doubled=0,equipment=0,stackable=0,armor=0;
             foreach(var recipe in catalog.Recipes)
@@ -214,12 +214,12 @@ namespace Remains.Editor
                     equipment++;
                 else if(result.definition=="armor.chitin" && recipe.unique &&
                     result.armorDurability==ArmorProtectionCatalog.Current.Get(result.definition).MaximumDurability) armor++;
-                else if((WeaponCatalog.IsGrenade(result.definition) || MineRules.PlacedWeapon(result.definition)!=null) &&
+                else if((result.definition==HubTrade.PulseBomb || WeaponCatalog.IsGrenade(result.definition) || MineRules.PlacedWeapon(result.definition)!=null) &&
                     recipe.TryCommit(world,actor,point,hub,"craft:2") && InventoryJournal.Count(actor,recipe.output)==2*recipe.amount)
                     stackable++;
                 else throw new InvalidOperationException("Некорректный результат "+recipe.scheme);
             }
-            if(total!=69 || doubled!=8 || equipment!=10 || armor!=1 || stackable!=10) throw new InvalidOperationException($"Покрытие {total} / {doubled}");
+            if(total!=71 || doubled!=9 || equipment!=10 || armor!=1 || stackable!=11) throw new InvalidOperationException($"Покрытие {total} / {doubled}");
             Debug.Log($"Crafting PASS recipes={total} alchemy={doubled}");
         }
     }

@@ -20,15 +20,32 @@ namespace Remains.Presentation
             retained.Clear();
             foreach(var pair in visuals)
             {
-                if(pair.Value is not PonyVisual pony || !pony.TryGetHornLightPose(out var position,out var color,out float opacity))continue;
+                Vector2 position;
+                Color color;
+                float opacity;
+                var pony=pair.Value as PonyVisual;
+                if(pony!=null)
+                {
+                    if(!pony.TryGetHornLightPose(out position,out color,out opacity))continue;
+                }
+                else if(pair.Value is AtlasActorVisual atlas && atlas.TryGetFormLight(out position))
+                {
+                    // The potion leaves a small light inside the transformed body. Same occlusion as the horn.
+                    color=new Color(.90f,.96f,1f);
+                    opacity=.85f;
+                }
+                else continue;
                 var affected=new Rect(position-Vector2.one*Reach,Vector2.one*(Reach*2));
                 if(visibleArea.HasValue && !visibleArea.Value.Overlaps(affected))continue;
                 // The moving rig may carry the horn past the body hull and into or beyond a wall.
-                bool obstructed=pony.HornObstructed(room,position);
-                pony.SetHornObstructed(obstructed);
-                if(obstructed) continue;
-                if(string.IsNullOrEmpty(pony.ActorId) || pair.Key!=pony.ActorId)
-                    throw new InvalidOperationException($"Свет рога: ID представления не совпал с ключом: actor={pony.ActorId}, key={pair.Key}.");
+                if(pony!=null)
+                {
+                    bool obstructed=pony.HornObstructed(room,position);
+                    pony.SetHornObstructed(obstructed);
+                    if(obstructed)continue;
+                }
+                if(string.IsNullOrEmpty(pair.Value.ActorId) || pair.Key!=pair.Value.ActorId)
+                    throw new InvalidOperationException($"Свет персонажа: ID представления не совпал с ключом: actor={pair.Value.ActorId}, key={pair.Key}.");
                 retained.Add(pair.Key);
                 if(!entries.TryGetValue(pair.Key,out var entry))
                 {entry=new Entry{Id="horn:"+pair.Key};entries.Add(pair.Key,entry);}

@@ -106,9 +106,10 @@ namespace Remains.Domain
             if(segment.speed!=flight.flightSpeed || segment.radius!=flight.launch.radius) return false;
             var delta=flight.launch.End-flight.launch.Origin;float range=delta.magnitude;
             if(range<=0) return false;
-            if(Remains.Content.WeaponCatalog.Contains(segment.weapon) && Remains.Content.WeaponCatalog.Get(segment.weapon).flightGravity>0)
+            if(segment.weapon==PhoenixFlame.Weapon || Remains.Content.WeaponCatalog.Contains(segment.weapon) &&
+                Remains.Content.WeaponCatalog.Get(segment.weapon).flightGravity>0)
             {
-                if(segment.curveFrom is not float a || segment.curveTo is not float b || !(a>=0 && b>=a && b<=range+Precision))return false;
+                if(segment.curveFrom is not float a || segment.curveTo is not float b || !(a>=0 && b>=a && b<=flight.Range()+Precision))return false;
                 var path=flight.Path();
                 return (path.PositionAt(a)-segment.Origin).magnitude<=Precision &&
                     (path.PositionAt(b)-segment.End).magnitude<=Precision;

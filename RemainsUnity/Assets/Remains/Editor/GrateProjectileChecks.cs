@@ -22,6 +22,7 @@ namespace Remains.Editor
         {
             Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();PropCatalog.Load();
             Check("grate",false,true);Check("grate",true,true);
+            Check("hgrate",false,true);Check("hgrate",true,true);
             Check("door2",false,false);Check("door2",true,true);
             DoorGeometryChecks.Run();DoorBarrierChecks.Run();DoorCombatChecks.Run();
             Debug.Log("GrateProjectileChecks: PASS — actual pistol projectile and damage pass grate, solid closed door stops shot, open doors pass; closed grate still blocks actor movement; state save roundtrip; existing door geometry/barrier/melee checks.");
@@ -47,6 +48,12 @@ namespace Remains.Editor
                 var room=geometry.Get("hub");
                 var moved=ActorTerrainMotion.Move(room,new MovementHull {width=.5f,height=1.8f},new Vector2(0,0),new Vector2(4,0),true);
                 Require(open?moved.x>3:moved.x<1.5f,$"{definition} open={open}: actor movement policy changed, x={moved.x}");
+                if(definition=="hgrate")
+                {
+                    var feet=ActorTerrainMotion.Move(room,new MovementHull {width=.5f,height=1.8f},
+                        new Vector2(2.5f,2),new Vector2(0,-3),true);
+                    Require(open?feet.y<0:Mathf.Abs(feet.y-.8f)<.01f,$"Горизонтальная решётка, открыта {open}, стопы {feet}.");
+                }
                 int contacts=0;var damage=new DamageReceiver(new PrototypeDamageRule());
                 var controller=new ProjectileController(session,geometry,(attack,contact,owner)=>
                 {contacts++;damage.Apply(target,attack,contact.contact);});

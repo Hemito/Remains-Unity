@@ -24,6 +24,7 @@ namespace Remains.Editor
         public static void Run()
         {
             CheckCorpseFrameBounds();
+            GriffonChecks.Run();
             Anatomy.Load();WeaponCatalog.Load();Remains.Presentation.ShotArtwork.Prepare();
             var catalog=CreatureCatalog.Load();
             Require(catalog.Creatures.Count>0,"каталог пуст");
@@ -52,9 +53,43 @@ namespace Remains.Editor
             foreach(var creature in catalog.Creatures)
             {
                 var type=ActorTypes.Get(creature.actorType);
+                if(type.behavior==NpcCreatureBehaviours.Structure)
+                {
+                    Require(!type.bodyInventory && !type.telekinesisMovable && type.hitMaterial=="metal" &&
+                        creature.spawn.InitialHealth>0 && GameAssets.Load<AtlasSpriteAsset>(type.artwork)!=null,"Повреждённая цель "+type.id);
+                    continue;
+                }
                 CheckCorpsePresentation(creature,type);
                 if(NpcCreatureBehaviours.Fixed(type.behavior)) {Turret(creature,type,exported);continue;}
                 if(type.behavior==NpcCreatureBehaviours.Raider) {Raider(creature,type,exported,voices);continue;}
+                if(type.behavior==NpcCreatureBehaviours.Hellhound)
+                {
+                    Require(!type.hasWeapon && type.naturalAttack?.damage==100 && type.naturalAttack.damageType==DamageTypes.FromOriginal(14) &&
+                        type.bodyInventory && type.motion!=null && Mathf.Approximately(type.motion.runSpeed,10.8f) &&
+                        Mathf.Approximately(type.motion.jumpSpeed,10.8f) && type.perception.closeDistance==8 && creature.spawn.InitialHealth==300,
+                        "Параметры гончей "+type.id);
+                    continue;
+                }
+                if(type.behavior==NpcCreatureBehaviours.Drone)
+                {
+                    Require(!type.hasWeapon && type.naturalAttack!=null && type.motion!=null && !type.bodyInventory &&
+                        type.hitMaterial=="metal" && creature.deathLoot!=null,"Параметры дрона "+type.id);
+                    type.motion.Validate(type.id);
+                    type.naturalAttack.Validate(type.id);
+                    continue;
+                }
+                if(type.behavior==NpcCreatureBehaviours.Enclave)
+                {
+                    Require(type.hasWeapon && type.atlasWeaponSocket && type.motion!=null && type.motion.runSpeed==9 &&
+                        creature.spawn.InitialHealth==1800 && !type.bodyInventory && creature.deathLoot!=null,"Параметры командира "+type.id);
+                    continue;
+                }
+                if(type.behavior==NpcCreatureBehaviours.Ultra)
+                {
+                    Require(type.hasWeapon && type.atlasWeaponSocket && type.motion!=null && type.hitProtection==10 &&
+                        creature.spawn.InitialHealth==3600 && !type.bodyInventory && creature.deathLoot!=null,"Параметры Ультра-стража");
+                    continue;
+                }
                 if(type.behavior==NpcCreatureBehaviours.SpriteBot) {SpriteBot(creature,type,exported,voices);continue;}
                 if(type.behavior==NpcCreatureBehaviours.SpiderMine) {SpiderMine(creature,type,exported);continue;}
                 if(type.behavior==NpcCreatureBehaviours.Roller) {Roller(creature,type,exported,voices);continue;}
@@ -71,7 +106,11 @@ namespace Remains.Editor
                 float hp=float.Parse((string)unit.Element("comb").Attribute("hp"),System.Globalization.CultureInfo.InvariantCulture);
                 var spawned=creature.spawn.Create(new TrainingPlacement {id="check",type=creature.actorType,facing=1},"level");
                 Require(Mathf.Approximately(spawned.health,hp) && spawned.anatomy==creature.actorType,$"{creature.actorType}: здоровье {spawned.health} ≠ AllData {hp}");
-                Require(voices.TrySelect(creature.actorType,0,out _),"голос смерти "+creature.actorType);
+                bool voiced=voices.TrySelect(creature.actorType,0,out _);
+                if(creature.sourceId is "bossalicorn" or "bossnecr" or "necros")Require(!voiced && unit.Element("snd")?.Attribute("die")==null,"Звук гибели "+creature.sourceId);
+                else if(creature.sourceId=="dront")
+                    Require(!voiced && (string)unit.Element("snd")?.Attribute("die")=="expl","У dront в 1.04 нет банка expl.");
+                else Require(voiced,"голос смерти "+creature.actorType);
                 if(type.behavior==NpcCreatureBehaviours.Nest)
                     Require(!type.telekinesisMovable && !type.bodyInventory && type.naturalAttack.approachSpeed==0 && hp==300 && art.Clip("idle").count==1,"гнездо "+creature.actorType);
                 else if(type.behavior==NpcCreatureBehaviours.Vortex)CheckVortex(type,spawned);
@@ -263,10 +302,25 @@ namespace Remains.Editor
                 var frames=atlas.Frames("down");var bounds=atlas.OpaqueVerticalBounds("down");
                 var clip=atlas.CreateDefinition().clips.Single(c=>c.pose=="down");
                 actor.down=true;actor.health=0;actor.pose="down";
+                if(MachineDestruction.Applies(actor))
+                {
+                    MachineDestruction.Begin(actor);
+                    MachineDestruction.Step(actor,149f/30);
+                    visual.Draw();
+                    Require(view.enabled && !ActorPresence.Hidden(actor) && Array.IndexOf(atlas.Frames("idle"),view.sprite)>=0,
+                        "Машина исчезла до взрыва "+actor.actorType);
+                    MachineDestruction.Step(actor,1f/30);
+                }
                 foreach(int facing in new[]{-1,1})
                 for(int frame=0;frame<clip.count;frame++)
                 {
                     actor.facing=facing;actor.poseTime=(frame+.01f)/clip.framesPerSecond;visual.Draw();
+                    if(actor.actorType==NpcCreatureBehaviours.Necros || BloatFamily.Vanishes(actor.actorType) || DroneCombat.IsDrone(actor.actorType) || actor.actorType=="bossultra")
+                    {
+                        Require(!type.bodyInventory && ActorPresence.Hidden(actor) && !view.enabled &&
+                            actor.Position==new Vector2(2,4),"После гибели остался видимым "+actor.actorType);
+                        continue;
+                    }
                     Require(view.color==liveTint,$"Изменён цвет тела: {actor.actorType}, кадр {frame}, направление {facing}.");
                     int drawn=Array.IndexOf(frames,view.sprite);
                     Require(drawn>=0,"труп рисует неизвестный кадр "+actor.actorType);
@@ -292,7 +346,12 @@ namespace Remains.Editor
             var art=AtlasAnimationData.Get(type.artwork);
             foreach(string pose in new[]{"idle","walk","run","jump","down","climb"})
                 Require(art.Clip(pose).count>0 && art.Clip(pose).weaponSockets?.Length==art.Clip(pose).count,$"{id}: поза {pose} с точкой оружия на каждом кадре");
-            Require(art.Clip("jump").UsesMotion,$"{id}: кадр прыжка по вертикальной скорости");
+            if(creature.sourceId.StartsWith("merc",StringComparison.Ordinal))
+                Require(art.Clip("jump").loop && art.Clip("jump").count==14 && art.Clip("walk").count==25 &&
+                    art.Clip("down").count==25 && type.raider.gripOffset.x>0,$"{id}: полёт, шаг, падение и хват грифона");
+            else if(creature.sourceId.StartsWith("encl",StringComparison.Ordinal))
+                Require(art.Clip("jump").loop && art.Clip("jump").count==8 && art.Clip("walk").count==24 && art.Clip("run").count==17,$"{id}: полёт, шаг и рысь Анклава");
+            else Require(art.Clip("jump").UsesMotion,$"{id}: кадр прыжка по вертикальной скорости");
             Require(Anatomy.Movement(new ActorState {anatomy=id}).width>0,"анатомия "+id);
             var unit=System.Xml.Linq.XElement.Parse(exported.Require("unit:"+creature.sourceId).rawXml);
             float hp=float.Parse((string)unit.Element("comb").Attribute("hp"),System.Globalization.CultureInfo.InvariantCulture);
@@ -302,7 +361,11 @@ namespace Remains.Editor
             if(!type.hasWeapon)
             {
                 spawned.inventory.AddRange(items);
-                bool valid=id=="raider3-unarmed"?type.raider.attacker==RaiderAttacker.Teeth:
+                // Empty weap in rooms_mbase / rooms_minst selects the body-only
+                // zebra entry. It has neither a random grenade nor a medkit roll.
+                bool unarmedZebra=id is "zebra1-unarmed" or "zebra3-unarmed" or "zebra4-unarmed";
+                bool valid=unarmedZebra?type.raider.attacker==RaiderAttacker.Teeth && items.Count==0:
+                    id=="raider3-unarmed"?type.raider.attacker==RaiderAttacker.Teeth:
                     type.raider.attacker==RaiderAttacker.Thrower && GrenadeItems.Next(spawned)?.definition==
                         (id.EndsWith("-grenade",StringComparison.Ordinal)?"grenade":"item:"+id.Split('-')[1]);
                 Require(valid && string.IsNullOrEmpty(spawned.weapon) && type.raider.bodyHit!=null &&
@@ -315,14 +378,20 @@ namespace Remains.Editor
             Require(Mathf.Approximately(spawned.health,hp) && spawned.anatomy==id && gun.weaponState?.rounds==weapon.magazineSize &&
                 (string.IsNullOrEmpty(weapon.ammo) || items.Any(i=>i.definition==weapon.ammo && i.count>=weapon.magazineSize)),
                 $"{id}: здоровье AllData, оружие {weapon.id} с полным магазином и запасом патронов");
-            Require(voices.TrySelect(id,0,out _),"голос смерти "+id);
+            if(creature.sourceId=="bossraider")
+            {
+                Require(art.Clip("bac").count==31 && type.bodyMassKg==250 && type.hitProtection==10 && hp==2000 &&
+                    type.damageFactors.Single(f=>f.type=="fire").factor==.3f && type.raider.burstFrames==12 &&
+                    type.raider.holdDistance==(id=="bossraider1-carbine"?40:10),"параметры главаря "+id);
+            }
+            else Require(voices.TrySelect(id,0,out _),"голос смерти "+id);
             // udarUnit: comb damage, plus half of a melee weapon's (of the weapon's type).
             float dam=float.Parse((string)unit.Element("comb").Attribute("damage")??"0",System.Globalization.CultureInfo.InvariantCulture);
             bool melee=WeaponCatalog.IsMelee(weapon.id);var body=type.raider.bodyHit;
             Require(body!=null && (melee?body.damage>dam:Mathf.Approximately(body.damage,dam)) &&
                 (type.raider.attacker is RaiderAttacker.Teeth or RaiderAttacker.Levitated)==melee,$"{id}: удар корпусом {body?.damage} при comb damage {dam}, оружие {weapon.id}");
             if(levitated) Swings(id,type,spawned,items,weapon);
-            Animates(id,art,creature.sourceId);
+            Animates(id,art,creature.sourceId=="bossraider"?id.Split('-')[0]:creature.sourceId);
         }
 
         // A levitated weapon's swing as its owner runs it: begun at once, swept over the weapon's rapid, every contact segment
@@ -640,7 +709,8 @@ namespace Remains.Editor
             for(int i=0;i<10;i++) changed|=raiders.Step(zombie,type,target,true,room,dt).changed;
             Require(zombie.creature.mode==ZombieBrain.EmergingMode && zombie.pose==ZombieBrain.EmergingMode && changed && !ActorPresence.Hidden(zombie),$"{id}: увидев цель, выкапывается");
             for(int i=0;i<60;i++) raiders.Step(zombie,type,target,true,room,dt);
-            Require(zombie.creature.mode==null && zombie.x<0,$"{id}: выкопавшись, преследует ({zombie.x})");
+            Require(zombie.creature.mode==ZombieBrain.Mode(RaiderState.Pursue,s.zombieSuper) && zombie.x<0,
+                $"{id}: выкопавшись, преследует ({zombie.x}, режим {zombie.creature.mode})");
             target.x=zombie.x-1;bool touch=false;
             for(int i=0;i<15;i++) touch|=raiders.Step(zombie,type,target,true,room,dt).bodyHit>0;
             Require(touch,$"{id}: рядом с целью бьёт корпусом");
@@ -658,7 +728,7 @@ namespace Remains.Editor
         // back, runs only while searching and fires in bursts of aiAttackOch.
         private static void Robobrain(CreatureEntry creature,ActorTypeDefinition type,ExportedContentCatalog exported,ActorDeathAudioCatalog voices)
         {
-            string id=creature.actorType;var s=type.raider;bool original=creature.sourceId=="robobrain",eqd=creature.sourceId=="eqd",hover=creature.sourceId=="gutsy",guard=creature.sourceId=="sentinel";
+            string id=creature.actorType;var s=type.raider;bool original=creature.sourceId=="robobrain",eqd=creature.sourceId=="eqd",hover=creature.sourceId is "gutsy" or "gutsy1",guard=creature.sourceId=="sentinel";
             Require(type.combatAi && type.hasWeapon && type.atlasWeaponSocket && type.naturalAttack==null && type.presentation=="atlas" && type.bodyInventory &&
                 type.hitMaterial=="metal" && s!=null && s.robot && s.attacker==RaiderAttacker.Ranged && (original?s.jumpSpeed==0:s.jumpSpeed>0) && !s.climbsLadders && s.burstFrames==100 &&
                 Mathf.Approximately(s.holdDistance,20) && NpcCreatureBehaviours.UsesRaiderBrain(type.behavior) && !NpcCreatureBehaviours.IsFamily(type.behavior),
@@ -678,7 +748,7 @@ namespace Remains.Editor
                 !weapon.UsesMagazine && gun.weaponState!=null && WeaponRigs.Get(weapon.id).HasMuzzle && Remains.Presentation.ShotArtwork.TryGet(weapon.id,out _),
                 $"{id}: здоровье AllData, ствол {weapon.id} без магазина, с дулом и снарядом");
             var table=creature.spawn.ReadInventory();
-            Require(table.entries.Length==(eqd || hover || guard?6:5) && (guard?new[]{"item:scrap","item:frag","item:p5","item:crystal","item:rocket"}:hover?new[]{"item:scrap","item:frag","item:battle_comp","item:fuel","item:energ"}:eqd?new[]{"item:scrap","item:frag","item:magus_comp","item:energ","item:data"}:new[]{"item:scrap","item:frag","item:batt","item:metal_comp"}).All(d=>table.entries.Any(e=>e.definition==d)),
+            Require(table.entries.Length==(guard?7:eqd || hover?6:5) && (guard?new[]{"item:scrap","item:frag","item:p5","item:crystal","item:rocket","item:motiv"}:hover?new[]{"item:scrap","item:frag","item:battle_comp","item:fuel","item:energ"}:eqd?new[]{"item:scrap","item:frag","item:magus_comp","item:energ","item:data"}:new[]{"item:scrap","item:frag","item:batt","item:metal_comp"}).All(d=>table.entries.Any(e=>e.definition==d)),
                 $"{id}: в теле ствол и добыча LootGen");
             if(!eqd)Require(voices.TrySelect(id,0,out _),"голос смерти "+id);
             var actor=new ActorState {id="b",actorType=id,anatomy=id,level="l",x=0,y=0,facing=1,health=spawned.health,weapon=weapon.id};
@@ -692,6 +762,7 @@ namespace Remains.Editor
             RoomSurfaces.Prepare(room);
             if(hover)
             {
+                GutsyChecks.CheckAttack(actor,room);
                 var covered=new RoomLayout {id="hover-ceiling",left=-30,right=30,bottom=-1,top=30,ladders=Array.Empty<RoomLadder>(),
                     platforms=new[]{new RoomSurface {x=-30,y=-1,width=60,height=1},new RoomSurface {x=-30,y=4,width=60,height=1}}};
                 RoomSurfaces.Prepare(covered);
@@ -726,7 +797,7 @@ namespace Remains.Editor
                 if(mind.state is RaiderState.Pursue or RaiderState.Hold) {attackFrames++;if(intent.shoot) shots++;}
             }
             Require(states.Contains(RaiderState.Notice) && states.Contains(RaiderState.Pursue) && states.Contains(RaiderState.Hold),$"{id}: замечает, преследует и держит позицию ({string.Join(",",states)})");
-            Require(attackFrames>0 && shots>attackFrames*.6f && shots<attackFrames*.9f,$"{id}: стреляет очередями — {shots} из {attackFrames} кадров атаки (около 3/4)");
+            Require(attackFrames>0 && (hover?shots>attackFrames*.05f && shots<attackFrames*.15f:shots>attackFrames*.6f && shots<attackFrames*.9f),$"{id}: частота огня на 8 м — {shots} из {attackFrames} кадров атаки");
         }
 
         // A roller: a touch attacker (attKorp) of comb damage and tipdam, its own speed and jump, no hearing, loot dropped
@@ -745,8 +816,19 @@ namespace Remains.Editor
                 Mathf.Approximately(type.motion.jumpSpeed,Num("move","jump")*.6f) && type.perception.hearingDistance==0,
                 $"{id}: касание {type.naturalAttack.damage}, скорость {type.motion.walkSpeed}, прыжок {type.motion.jumpSpeed}, слух {type.perception.hearingDistance} не по AllData");
             Require(type.attackSounds is {Length:>0} && type.attackSounds.All(key=>AudioClipSource.Load(key)!=null) && voices.TrySelect(id,0,out _),$"{id}: звуки касания и голос смерти");
-            Require(creature.deathLoot!=null && creature.deathLoot.Read().entries.Single() is {definition:"item:scrap",probability:var chance} && Mathf.Approximately(chance,.2f),
-                $"{id}: при гибели выпадает металлолом с шансом 0,2 (LootGen roller)");
+            if(id=="roller2")
+            {
+                var blast=WeaponCatalog.Get(type.deathExplosion);
+                var alive=creature.spawn.Create(new TrainingPlacement {id="plasma",type=id,facing=1},"level");
+                var dead=alive.Copy();dead.down=true;dead.health=0;
+                var hit=Remains.Networking.SessionDeathBlasts.Blast(alive,dead);
+                Require(blast.explosive && blast.damage==120 && blast.range==3 && blast.damageType==DamageTypes.Plasma &&
+                    blast.wallBlockDamage==30 && hit?.weapon==blast.id && Remains.Networking.SessionDeathBlasts.Blast(dead,dead)==null &&
+                    !creature.deathLoot.Read().entries.Any(),"Плазменный роллер, взрыв и пустая таблица добычи");
+            }
+            else
+                Require(creature.deathLoot!=null && creature.deathLoot.Read().entries.Single() is {definition:"item:scrap",probability:var chance} && Mathf.Approximately(chance,.2f),
+                    $"{id}: при гибели выпадает металлолом с шансом 0,2 (LootGen roller)");
             var art=AtlasAnimationData.Get(type.artwork);
             foreach(string pose in new[]{"idle","walk","jump",Remains.Gameplay.NpcCreatureController.Charged,"down"}) Require(art.Clip(pose).count>0,$"{id}: поза {pose}");
             Require(art.Clip(Remains.Gameplay.NpcCreatureController.Charged).count==24 && art.Clip(Remains.Gameplay.NpcCreatureController.Charged).loop,$"{id}: заряженный вид — 24 кадра по кругу");

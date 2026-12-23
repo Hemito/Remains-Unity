@@ -119,14 +119,29 @@ namespace Remains.Gameplay
             double expiry=session.LevelTime.ReadLocal(source.level)+Mathf.Max(amount,CurrentReveal(source))/RevealDecayPerSecond;
             reveals[source.id]=(source.level,source.lifecycleSequence,expiry);
         }
+        internal float MaxHearingDistance {get;private set;}
         private void PreparePolicy(ActorState actor)
         {
             if(actor==null || actor.player || policies.ContainsKey(actor.actorType)) return;
             var definition=ActorTypes.Get(actor.actorType);
-            if(definition.combatAi) policies.Add(definition.id,new NpcPerception(definition.perception));
+            if(!definition.combatAi)return;
+            policies.Add(definition.id,new NpcPerception(definition.perception,definition.behavior==NpcCreatureBehaviours.Hellhound));
+            MaxHearingDistance=Mathf.Max(MaxHearingDistance,definition.perception.hearingDistance);
         }
         private readonly List<ActorState> nearby=new();
-        public void Step(ActorState actor,float dt,IReadOnlyList<ActorState> players=null,ActorFrameIndex index=null)
+        internal readonly GuardAlarm Guards=new();
+        internal bool TrackPhoenix(ActorState actor,ActorState bird)
+        {
+            if(bird==null || !PhoenixTarget.CanAnswer(actor))return false;
+            if(!policies.TryGetValue(actor.actorType,out var policy))
+                throw new InvalidOperationException($"Нет политики восприятия: actor={actor.id}, type={actor.actorType}.");
+            return TrackPhoenix(actor,bird,policy,geometry.Get(actor.level));
+        }
+        bool TrackPhoenix(ActorState actor,ActorState bird,NpcPerception policy,RoomLayout room)=>
+            policy.TrackPhoenix(actor,bird,(from,to)=>RoomVisibility.Clear(room,from,to),
+                NpcCreatureBehaviours.Mechanical(ActorTypes.Get(actor.actorType).behavior)?null:brightness,
+                room.TurretSightScale(actor));
+        public void Step(ActorState actor,float dt,IReadOnlyList<ActorState> players=null,ActorFrameIndex index=null,ActorState bird=null)
         {
             elapsed.TryGetValue(actor.id,out float seconds);seconds+=dt;
             if(seconds<.1f) {elapsed[actor.id]=seconds;return;}
@@ -136,10 +151,21 @@ namespace Remains.Gameplay
             string previous=actor.target;
             bool knewPosition=actor.perception.hasKnownPosition;
             var room=geometry.Get(actor.level);
+            if(bird!=null && actor.target==bird.id && TrackPhoenix(actor,bird,perception,room))return;
+            if(previous!=null && ZombiePull.Enabled(ActorTypes.Get(actor.actorType).raider?.zombieSuper??0) &&
+                perception.TrackPullAttacker(actor,index!=null?index.Find(previous):session.World.Find(previous),room,brightness))return;
             if(actor.turretControl==TurretControl.Allied)
             {
                 if(index==null) throw new InvalidOperationException("Нет индекса целей турели "+actor.id);
                 index.NearbyNpcs(actor,ActorTypes.Get(actor.actorType).perception.sightDistance,nearby);
+                players=nearby;
+            }
+            else if(NpcPost.Guard(actor))
+            {
+                // Unit.findCel проверяет только того, кто задел охранника.
+                nearby.Clear();
+                if(actor.target!=null && (index!=null?index.Find(actor.target):session.World.Find(actor.target)) is {} attacker)
+                    nearby.Add(attacker);
                 players=nearby;
             }
             perception.Step(actor,actor.perception,players??session.World.actors,(from,to)=>RoomVisibility.Clear(room,from,to),seconds,
@@ -149,19 +175,23 @@ namespace Remains.Gameplay
                     float radius=ProgressionCatalog.Original.FootstepNoiseRadius(subject.progression,subject.vx);
                     return radius>0f && distance<=radius*radius &&
                         ActorTerrainMotion.Supported(room,Anatomy.Movement(subject),subject.Position)?radius:0f;
-                },CurrentReveal,room.TurretSightScale(actor));
+                },CurrentReveal,room.TurretSightScale(actor),room.ObservationOffset(actor.id));
+            Guards.Relay(actor,perception,room);
             if(previous!=actor.target || knewPosition!=actor.perception.hasKnownPosition)
             {actor.revision++;session.PublishActor(actor);}
         }
         // The owner of an NPC plays near it, so its computer has that light. Without it the NPC sees as in full light.
         private float Brightness(ActorState subject)
         {
-            var read=LevelBrightness?.Invoke(subject.level,subject.BodyPosition+Vector2.up*.8f);
+            var read=LevelBrightness?.Invoke(subject.level,subject.BodyPosition+Vector2.up*PhoenixTarget.AimHeight(subject,.8f));
             if(read.HasValue) return read.Value;
             if(noLightWarned.Add(subject.level))
                 Debug.LogWarning($"Зрение NPC: на этом компьютере нет света уровня {subject.level}, NPC видят как на свету.");
             return 1;
         }
+        internal bool TrackPullAttacker(ActorState actor,ActorState attacker)=>
+            policies[actor.actorType].TrackPullAttacker(actor,attacker,geometry.Get(actor.level),brightness);
+
         public void Alarm(ActorState actor,ActorState attacker)
         {
             if(!policies.TryGetValue(actor.actorType,out var perception))
@@ -180,15 +210,17 @@ namespace Remains.Gameplay
             EmitNoise(attack.id,attack.level,new Vector2(attack.originX,attack.originY),false);
         }
 
-        public void EmitNoise(string eventId,string level,Vector2 origin,bool siren,IReadOnlyList<ActorState> listeners=null,bool laser=false)
+        public void EmitNoise(string eventId,string level,Vector2 origin,bool siren,IReadOnlyList<ActorState> listeners=null,bool laser=false,
+            float? noiseVolume=null,Rect? bounds=null,string exclude=null)
         {
             var room=geometry.Find(level);
             if(room==null) return; // No active simulation on this level.
             foreach(var actor in listeners??session.World.actors)
             {
-                if(actor.player || actor.level!=level || actor.owner!=session.LocalOwner ||
+                if(actor.player || NpcPost.Guard(actor) || actor.level!=level || actor.owner!=session.LocalOwner ||
                     !policies.TryGetValue(actor.actorType,out var perception)) continue;
-                var result=perception.ListenToBroadcast(room,actor,eventId,level,origin,siren,laser);
+                if((exclude!=null && actor.id==exclude) || (bounds.HasValue && !bounds.Value.Contains(actor.Position)))continue;
+                var result=perception.ListenToBroadcast(room,actor,eventId,level,origin,siren,laser,noiseVolume);
                 if(traceHearing)
                     Debug.Log($"Слух NPC: событие={eventId}, уровень={level}, слушатель={actor.id}, тип={actor.actorType}, расстояние={Vector2.Distance(origin,actor.Position):F2}, результат={result}.");
                 if(result==HearingResult.New) {actor.revision++;session.PublishActor(actor);}

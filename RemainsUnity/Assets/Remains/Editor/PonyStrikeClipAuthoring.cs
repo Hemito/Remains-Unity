@@ -10,14 +10,16 @@ using UnityEngine;
 
 namespace Remains.Editor
 {
-    // PT-20261103-04/31: import both COMPLETE original body timelines. Layer 72
+    // PT-20261103-04/31: import the complete strike and wake-up timelines. Layer 72
     // is the separate swipe effect on frames 5..7, not one of the 17 body sockets.
     // It is explicitly excluded; no other body part/frame is dropped or invented.
     public static class PonyStrikeClipAuthoring
     {
         private const string Output="Assets/Remains/Resources/Original/Pony/pony-authored.json";
         private const string Wardrobe="Assets/Remains/Resources/Original/Pony/Wearables";
-        private static readonly string[] Ids={"punch","kick"};
+        private static readonly string[] Ids={"punch","kick","res"};
+        private static int FrameCount(string id)=>id=="res"?98:20;
+        private static int TotalFrames=>Ids.Sum(FrameCount);
         private sealed class Donor
         {
             public PonyClip Clip;public int Frame;public PonyRigPilotArt.Group Group;public PonyPart First;
@@ -33,7 +35,7 @@ namespace Remains.Editor
             try {Check();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
-        [MenuItem("Remains/Пони/Импортировать полные удары оригинала")]
+        [MenuItem("Remains/Пони/Импортировать удары и подъём оригинала")]
         public static void Import()
         {
             string hash=PonyRenderAsset.SourceHash();
@@ -49,7 +51,7 @@ namespace Remains.Editor
             AssetDatabase.ImportAsset(PonyAuthoredBuildPlans.PathAsset,ImportAssetOptions.ForceUpdate);
             AssetDatabase.ImportAsset(Output,ImportAssetOptions.ForceUpdate);
             PonyAuthoredBuildPlans.Reset();PonyAnimationData.Reset();PonyRenderSelection.ResetPrepared();
-            Debug.Log($"Полные удары пони: импортированы punch/kick по20кадров при30FPS, 680узлов; сохранено других клипов {retained.Length}; банков одежды {banks}; ошибка affine {error:G6}; отдельно исключён слой взмаха72 в {excludedEffects}кадрах. Далее PonyAuthoredClipImporter.RebuildBatch отдельным процессом.");
+            Debug.Log($"Удары и подъём пони: импортированы punch, kick и res при 30 FPS, {TotalFrames*17} узлов; сохранено других клипов {retained.Length}; банков одежды {banks}; ошибка affine {error:G6}; отдельно исключён слой взмаха72 в {excludedEffects}кадрах. Далее PonyAuthoredClipImporter.RebuildBatch отдельным процессом.");
         }
         public static void Check()
         {
@@ -63,11 +65,11 @@ namespace Remains.Editor
                 var drawn=runtime.clips.SingleOrDefault(c=>c.id==strike.clip.id);
                 Require(actual!=null && drawn!=null,$"Нет полного клипа {strike.clip.id}.");
                 Require(JsonUtility.ToJson(actual)==JsonUtility.ToJson(strike),$"Редакторский план {strike.clip.id} не совпадает с полным источником.");
-                Require(JsonUtility.ToJson(drawn)==JsonUtility.ToJson(strike.clip),$"Игровой клип {strike.clip.id} отличается от20исходных кадров.");
+                Require(JsonUtility.ToJson(drawn)==JsonUtility.ToJson(strike.clip),$"Игровой клип {strike.clip.id} отличается от исходных кадров.");
             }
             ExistingExcept(plans.baseSourceHash,Array.Empty<string>()); // Every other finished clip still matches its own plan.
             int banks=ValidateWardrobe(plans);
-            Debug.Log($"Полные удары пони: PASS — 40кадров, 680узлов, {banks}банков одежды, ошибка {error:G6}, слой72 отдельно в {excludedEffects}кадрах.");
+            Debug.Log($"Удары и подъём пони: PASS — {TotalFrames} кадров, {TotalFrames*17} узлов, {banks}банков одежды, ошибка {error:G6}, слой72 отдельно в {excludedEffects}кадрах.");
         }
 
         // Shared by targeted importers: preserve every non-target runtime clip and its
@@ -119,20 +121,21 @@ namespace Remains.Editor
             foreach(string id in Ids)
             {
                 var raw=extra.clips.SingleOrDefault(c=>c.id=="x_"+id);
-                Require(raw?.frames?.Length==20 && Math.Abs(raw.fps-30)<.0001f,$"Для {id} требуются все20исходных кадров при30FPS.");
-                var output=new PonyClip {id=id,fps=raw.fps,nonLooping=true,frames=new PonyFrame[20]};
-                var frames=new PonyAuthoredFrame[20];
-                for(int f=0;f<20;f++)
+                int length=FrameCount(id);
+                Require(raw?.frames?.Length==length && Math.Abs(raw.fps-30)<.0001f,$"Для {id} требуются все {length} кадров при 30 FPS.");
+                var output=new PonyClip {id=id,fps=raw.fps,nonLooping=true,frames=new PonyFrame[length]};
+                var frames=new PonyAuthoredFrame[length];
+                for(int f=0;f<length;f++)
                 {
-                    var body=new PonyFrame {parts=raw.frames[f].parts.Where(p=>Top(p.path)!="72").ToArray()};
+                    var body=new PonyFrame {parts=raw.frames[f].parts.Where(p=>id=="res" || Top(p.path)!="72").ToArray()};
                     if(body.parts.Length!=raw.frames[f].parts.Length)excludedEffects++;
                     var groups=PonyRigPilotArt.Groups(body).ToArray();
-                    Require(groups.Length==17 && groups.Select(g=>g.Socket).Distinct().Count()==17,$"Удар {id}/{f}: нужны17частей тела без слоя72.");
+                    Require(groups.Length==17 && groups.Select(g=>g.Socket).Distinct().Count()==17,$"Клип {id}/{f}: нужно 17 частей тела.");
                     var parts=new List<PonyPart>();var recipes=new List<PonyAuthoredNode>();
                     foreach(var group in groups)
                     {
                         string key=Signature(body,group);var first=Sorted(body,group)[0];
-                        Require(donors.TryGetValue(key,out var candidates),$"Удар {id}/{f}/{group.Socket}: нет исходного донора для одежды.");
+                        Require(donors.TryGetValue(key,out var candidates),$"Клип {id}/{f}/{group.Socket}: нет исходного донора для одежды.");
                         var targetMatrix=PonyRigPilotArt.Affine(first.matrix);
                         var donor=candidates.OrderBy(d=>(PonyRigPilotArt.Affine(d.First.matrix).GetColumn(3)-targetMatrix.GetColumn(3)).sqrMagnitude).First();
                         var move=targetMatrix*PonyRigPilotArt.Affine(donor.First.matrix).inverse;
@@ -166,9 +169,10 @@ namespace Remains.Editor
                     output.frames[f]=new PonyFrame {parts=parts.ToArray()};
                     frames[f]=new PonyAuthoredFrame {donorClip="per-node",nodes=recipes.ToArray()};
                 }
-                result.Add(new PonyAuthoredClip {source=$"original/pony-extra/pony-extra.json#x_{id}/0..19;sha256={digest};excludedEffectLayer=72;eyeMask=exact-affine-donor",clip=output,frames=frames});
+                string exclusion=id=="res"?"":"excludedEffectLayer=72;";
+                result.Add(new PonyAuthoredClip {source=$"original/pony-extra/pony-extra.json#x_{id}/0..{length-1};sha256={digest};{exclusion}eyeMask=exact-affine-donor",clip=output,frames=frames});
             }
-            Require(nodes==680 && maximumError<.00005f,$"Удары пони: узлов={nodes}/680, ошибка affine={maximumError:G6}.");
+            Require(nodes==TotalFrames*17 && maximumError<.00005f,$"Удары пони: узлов={nodes}/{TotalFrames*17}, ошибка affine={maximumError:G6}.");
             // The same canonical symbol registration that the compiled rig will consume.
             _=new PonySymbolLayout(new PonyLibrary {clips=original.clips.Concat(result.Select(c=>c.clip)).ToArray()});
             return result.ToArray();
@@ -186,7 +190,7 @@ namespace Remains.Editor
                 PonyAuthoredBuildPlans.Extend(bank,path,plans);
                 PonyAuthoredBuildPlans.Extend(bank,path,plans); // Validate completed depth/index bindings too.
                 foreach(string id in Ids)
-                    Require(bank.clips.Single(c=>c.id==id).frames.Length==20,$"Одежда {path}: потеряны кадры {id}.");
+                    Require(bank.clips.Single(c=>c.id==id).frames.Length==FrameCount(id),$"Одежда {path}: потеряны кадры {id}.");
                 count++;
             }
             Require(count>0,"Не найдены исходные банки одежды для полной проверки ударов.");

@@ -6,6 +6,19 @@ namespace Remains.Domain
     public static class EquippedArmorProtection
     {
         public const string Slot="armor.body";
+        public const string AmuletSlot="armor.amulet";
+
+        public static float AmuletMultiplier(ActorState actor,string type)
+        {
+            if(actor.cosmeticEquipment is not {version:CosmeticEquipment.Version} gear || CampaignSuit.Active(actor))return 1;
+            foreach(var selection in gear.entries)
+            {
+                if(selection.slot!=AmuletSlot || selection.item==null)continue;
+                if(!CosmeticEquipment.TryResolve(actor,selection,out var definition,out _))return 1;
+                return 1-ArmorProtectionCatalog.Current.Get(definition.Id).Resistance(type);
+            }
+            return 1;
+        }
         public static float ConditionProtection(float condition)
         {
             if(!float.IsFinite(condition) || condition<0 || condition>1) throw new ArgumentOutOfRangeException(nameof(condition));
@@ -38,6 +51,7 @@ namespace Remains.Domain
         {
             piece=null;
             if(actor==null) throw new ArgumentNullException(nameof(actor));
+            if(CampaignSuit.Active(actor))return null;
             var state=actor.cosmeticEquipment;
             if(state==null) return null;
             CosmeticEquipment.Validate(actor);

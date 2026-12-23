@@ -33,6 +33,11 @@ namespace Remains.Editor
             var frozen=RecoverySnapshot.FromWorld(world);var intent=SessionStartupIntent.Continue(frozen);
             Require(intent.Mode==SessionStartupMode.ContinueSelected && ReferenceEquals(intent.Selected,frozen),"Continue не заморозил payload");
             intent.RequireLoad(frozen,false);
+            var room=SessionStartupIntent.Continue(frozen,readyRoom:true);
+            var freshRoom=SessionStartupIntent.NewWorld(WorldMode.OriginalStory,readyRoom:true);
+            Require(!room.StartsOnJoin(true) && !room.StartsOnJoin(false) && !room.ChoosesCopies &&
+                ReferenceEquals(room.Selected,frozen) && !freshRoom.StartsOnJoin(true) &&
+                freshRoom.NewWorldMode==WorldMode.OriginalStory,"Сбор группы изменил мир или запустил его до готовности");
             Require(intent.StartsOnJoin(true) && !intent.StartsOnJoin(false),"Continue зависит от remote join вместо собственного host join");
             Require(intent.ReservesHostCharacter(true,"pony-host","pony-host") &&
                 !intent.ReservesHostCharacter(true,"pony-host","pony-guest") &&

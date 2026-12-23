@@ -8,6 +8,10 @@ namespace Remains.Gameplay
     {
         public static void Select(ActorState actor,string target,bool wasCrouched,StandingSupportPose standing=null,RoomLayout room=null,SlopeLocomotionPose slope=null)
         {
+            if(!actor.down && actor.creature?.chief?.phase==ChiefCombat.Phase.Slam && ChiefCombat.IsChief(actor.actorType))
+            {ActorPose.Select(actor,"bac");return;}
+            if(!actor.down && ZombieBrain.ActionPose(actor) is {} action)
+            {ActorPose.Select(actor,action);return;}
             bool standingTarget=target=="idle" || slope!=null && slope.IsStanding(actor,target);
             string landing=Anatomy.LandingPose(actor);
             if(!string.IsNullOrEmpty(landing) && standingTarget)

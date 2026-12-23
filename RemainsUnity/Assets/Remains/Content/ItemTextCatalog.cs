@@ -17,6 +17,7 @@ namespace Remains.Content
         public const string OriginalResource="Content/original-item-text";
         private static ItemTextCatalog loaded;
         private bool localized;
+        private readonly Dictionary<string,string> missionAliases=new(StringComparer.Ordinal);
         private readonly HashSet<string> explicitOverrides=new(StringComparer.Ordinal);
         private readonly Dictionary<string,ItemTextDefinition> entries=new(StringComparer.Ordinal);
         private readonly HashSet<string> missing=new(StringComparer.Ordinal);
@@ -40,6 +41,9 @@ namespace Remains.Content
             var original=GameAssets.Load<TextAsset>(OriginalResource);
             if(original==null)throw new InvalidOperationException("Нет исходных русских названий предметов: "+OriginalResource);
             result.ImportMissing(original.text);
+            foreach(var entry in ExportedContentCatalog.Load().items)
+                if(entry.category=="item" && result.entries.ContainsKey(entry.key) && ItemUseDetails.MissionInfo(entry)!=null)
+                    result.missionAliases.Add(entry.sourceId,entry.key);
             result.localized=true;
             return loaded=result;
         }
@@ -62,7 +66,12 @@ namespace Remains.Content
         }
         private string TextId(string id)
         {
-            if(!localized || Contains(id))return id;
+            if(!localized || string.IsNullOrEmpty(id) || explicitOverrides.Contains(id))return id;
+            // Original orders also accept short IDs. Some of these have an old generic
+            // description of their own. Never remap unrelated homonyms such as energy.
+            if(missionAliases.TryGetValue(id,out var full))return full;
+            if(Contains(id))return id;
+            if(id==Remains.Domain.LostPistol.Pistol)return Remains.Domain.LostPistol.TextId;
             if(Remains.Domain.AmmoVariants.Find(id) is {} variant)return variant.id;
             if(PaintPalette.Find(id) is {} paint)return paint.Id;
             if(Remains.Domain.ReturnRune.IsRune(id))return "item:retr";
@@ -75,12 +84,13 @@ namespace Remains.Content
         {
             id=TextId(id);
             if(Remains.Domain.ModelParts.IsPart(id))
-                return (localized?GameLocalization.UiText("workbench.parts","Детали",context):"Детали")+" · "+Name(Remains.Domain.ModelParts.Model(id),context);
+                return (localized?GameLocalization.Ui("workbench.parts"):"Детали")+" · "+Name(Remains.Domain.ModelParts.Model(id),context);
             if(id!=null && entries.TryGetValue(id,out var entry)) return !localized?entry.name:explicitOverrides.Contains(id)?GameLocalization.TranslateRussian(entry.name,context):GameLocalization.ItemName(id,entry.name,context);
-            if(ExportedContentCatalog.Load().TryItem(id,out var source)&&!string.IsNullOrWhiteSpace(source.displayName))return source.displayName;
             Warn(id,context,"название");return "["+(id??"<null>")+"]";
         }
         public string Description(string id,string context,Remains.Domain.CharacterProgression progress=null)
+            =>Description(id,context,progress,Remains.Gameplay.KeyboardBindings.Defaults);
+        public string Description(string id,string context,Remains.Domain.CharacterProgression progress,Remains.Gameplay.KeyboardBindings keys)
         {
             id=TextId(id);
             if(Remains.Domain.ModelParts.IsPart(id)) return Name(id,context)+" · × "+Remains.Domain.ModelParts.Price;
@@ -88,12 +98,9 @@ namespace Remains.Content
             {
                 if(!localized)return entry.description;
                 if(explicitOverrides.Contains(id))return GameLocalization.TranslateRussian(entry.description,context);
-                return ItemUseDetails.Describe(this,id,entry.description,context,progress);
+                return ItemUseDetails.Describe(this,id,entry.description,context,progress,keys);
             }
-            if(ExportedContentCatalog.Load().TryItem(id,out var source))
-                return (string.IsNullOrWhiteSpace(source.description)?"":source.description+"\n")+
-                    "Подключено как обычный предмет. Специальное действие пока не реализовано.";
-            Warn(id,context,"описание");return "Нет описания предмета «"+(id??"<null>")+"».";
+            Warn(id,context,"описание");return "["+(id??"<null>")+"]";
         }
         private void Warn(string id,string context,string field)
         {

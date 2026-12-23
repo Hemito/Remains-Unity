@@ -175,8 +175,8 @@ namespace Remains.Editor
             player.x=trapProfile.width*.5f+Anatomy.Movement(player).width*.5f+.05f;Require(!HazardRules.Springs(trap,player,trapProfile),"игрок рядом, но не на капкане");
             player.x=0;player.down=true;Require(!HazardRules.Springs(trap,player,trapProfile),"лежащий игрок не задевает капкан");player.down=false;
             trap.closed=true;Require(!HazardRules.Springs(trap,player,trapProfile),"захлопнутый капкан не ловит");
-            Require(HazardRules.Action(trap,trapProfile)=="Взвести","захлопнутый капкан взводят");trap.closed=false;
-            Require(HazardRules.Action(trap,trapProfile)=="Обезвредить","открытый капкан обезвреживают");
+            Require(HazardRules.CanRearm(trap,trapProfile),"захлопнутый капкан взводят");trap.closed=false;
+            Require(!HazardRules.CanRearm(trap,trapProfile),"открытый капкан обезвреживают");
             var own=new HazardState {id="o",level="l",definition=trapProfile.id,side=MineRules.PlayerSide,author="p",health=trapProfile.health};
             HazardRules.Validate(own);
             Require(HazardRules.Springs(own,big,trapProfile) && !HazardRules.Springs(own,npc,trapProfile) && !HazardRules.Springs(own,player,trapProfile),
@@ -194,7 +194,7 @@ namespace Remains.Editor
             Require(HazardRules.Damage(trap,trapProfile,100),"сильный удар ломает капкан");
 
             var charge=HazardRules.Create("c","l",chargeProfile,new Vector2(5,0));world.hazards.Add(charge);
-            Require(HazardRules.Action(charge,chargeProfile)=="Обезвредить","заряд обезвреживают");
+            Require(!HazardRules.CanRearm(charge,chargeProfile),"заряд обезвреживают");
             var blast=HazardRules.Blast(charge,chargeProfile);float range=WeaponCatalog.Get(chargeProfile.blastWeapon).range;
             var near=HazardRules.Create("near","l",chargeProfile,new Vector2(5+range+chargeProfile.width*.5f-.05f,0));
             var far=HazardRules.Create("far","l",chargeProfile,new Vector2(5+range+chargeProfile.width*.5f+.1f,0));

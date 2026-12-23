@@ -15,7 +15,9 @@ namespace Remains.Domain
             {
                 var player=actors[i];
                 if(player.player && player.connected && player.level==npc.level &&
-                    System.Math.Abs(player.x-npc.x)<=HalfWidth && System.Math.Abs(player.y-npc.y)<=HalfHeight) return true;
+                    (npc.id==CampaignFinal.ShipId ? ThunderFlight.Of(npc)?.Sky.Contains(player.Position)??true :
+                     npc.actorType==DroneCombat.Escort ? npc.creature?.drone?.airWing?.Active(player.Position)==true :
+                     System.Math.Abs(player.x-npc.x)<=HalfWidth && System.Math.Abs(player.y-npc.y)<=HalfHeight)) return true;
             }
             return false;
         }

@@ -30,16 +30,9 @@ namespace Remains.Runtime
                 var cleanup=Resources.UnloadUnusedAssets();
                 while(!cleanup.isDone)await System.Threading.Tasks.Task.Yield();
                 string english=GameLocalization.UiText("unity/language","Язык","Player probe");
-                if(english!="Language" && english!="Interface language")throw new InvalidOperationException("Не загружена английская String Table: "+english);
-                if(Array.IndexOf(Environment.GetCommandLineArgs(),"--localization-mod-check")>=0)
-                {
-                    var locale=LocalizationSettings.AvailableLocales.GetLocale("fr");
-                    if(locale==null || english!="Interface language")throw new InvalidOperationException("Не применён пример мода локализации.");
-                    var entry=LocalizationSettings.StringDatabase.GetTableEntry("example:ui.Messages","greeting",locale,FallbackBehavior.DontUseFallback);
-                    if(entry.Entry?.LocalizedValue!="Bonjour du module de traduction !")throw new InvalidOperationException("Не загружена новая таблица мода.");
-                }
+                if(english!="Language")throw new InvalidOperationException("Не загружена штатная английская String Table: "+english);
                 GameLocalization.Select(original);
-                Debug.Log("LOCALIZATION PLAYER PASS: locales="+GameLocalization.Languages.Count+", official StringDatabase, packaged tables and optional local mods.");
+                Debug.Log("LOCALIZATION PLAYER PASS: locales="+GameLocalization.Languages.Count+", official StringDatabase, packaged tables.");
                 Application.Quit(0);
             }
             catch(Exception error){Debug.LogException(error);Application.Quit(1);}

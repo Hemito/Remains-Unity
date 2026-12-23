@@ -46,6 +46,10 @@ namespace Remains.Networking
             replica.Has(session.World?.worldId,level) && localClocks.TryGetValue(level,out var clock) && clock.Initialized;
         public double ReadLocal(string level)=>NetworkServer.active?ReadServer(level):
             HasLocal(level)?localClocks[level].ElapsedSeconds:throw new InvalidOperationException("Нет локального отсчёта уровня "+level);
+        // Кадры общей сцены берутся по подтверждённым часам уровня. Сглаживание
+        // физики сохраняет локальную ошибку на паузе и для выбора кадра не годится.
+        internal double ReadSceneTime(string level)=>NetworkServer.active?ReadServer(level):
+            replica.Read(session.World.worldId,level,NetworkTime.time);
         public bool RunsLocal(string level)=>NetworkServer.active?maySimulate(level):
             replica.Running(session.World?.worldId,level);
         public void EnsureLevel(string level)
@@ -59,13 +63,17 @@ namespace Remains.Networking
             if(NetworkServer.active && session.ServerWorld!=null)
             {
                 (authority??throw new InvalidOperationException("Координатор часов мира не запущен.")).Advance(delta,maySimulate);
+                session.Projectiles.StepClouds();
                 var players=session.ServerPlayers;
                 for(int i=0;i<players.Count;i++)
                 {
                     var actor=players[i];
                     bool reserved=session.HasReservation(actor);
                     if(!actor.connected || session.Pause.IsServerPaused(actor.level)) continue;
+                    PhoenixCompanion.Advance(session.ServerWorld.campaign?.phoenix,actor,delta);
+                    bool expired=RatForm.Dose(actor) is { } dose && dose.seconds<=delta;
                     bool changed=actor.progression?.stimulants is {effects:{Count:>0}} state && state.Advance(delta,actor);
+                    if(expired)session.EndTransformation(actor);
                     changed|=Reanimation.Advance(actor,delta);
                     changed|=ManaHealth.Regenerate(actor,delta,ReadServer(actor.level));
                     if(SatsPoints.Advance(actor,(float)delta,reserved) || changed)

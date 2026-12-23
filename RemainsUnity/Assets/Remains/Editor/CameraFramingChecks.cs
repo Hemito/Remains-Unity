@@ -92,9 +92,11 @@ namespace Remains.Editor
                 CameraFollower.LookOffset(pixels.max+Vector2.one*900,pixels,10,5)!=new Vector2(5,2.5f))
                 throw new InvalidOperationException("Смещение камеры выходит за границы обзора.");
             foreach(int fps in new[]{30,60,120})
-            foreach(float aspect in new[]{4f/3,16f/9,32f/9})
+            foreach(float aspect in new[]{4f/3,16f/9,3440f/1440,32f/9})
+            foreach(int percent in new[]{100,60,50})
             {
                 camera.pixelRect=new Rect(0,0,1200,600);camera.aspect=aspect;camera.orthographicSize=5;
+                _=new CameraZoom(camera,percent,_=>throw new InvalidOperationException("Запись при загрузке"));
                 var follower=new CameraFollower(camera,room);
                 var center=new Vector3(actor.x,actor.y+1,-10);
                 camera.transform.position=center;

@@ -285,26 +285,6 @@ MonoBehaviour:
     - "\u0442\u0435\u043B\u0430 \u043D\u0435\u0442 \u0432 \u043E\u0440\u0438\u0433\u0438\u043D\u0430\u043B\u0435
       (trup 0); \u0437\u0434\u0435\u0441\u044C \u043B\u0435\u0436\u0438\u0442 \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442\u044B\u0439
       \u043A\u043E\u0440\u043F\u0443\u0441, \u043A\u0430\u043A \u0443 \u0442\u0443\u0440\u0435\u043B\u0438"
-  - sourceId: roller
-    actorType: roller
-    family: roller
-    spawn: {fileID: 11400000, guid: ba45eb34f811b0d409fc6bc70ee7a307, type: 2}
-    deathLoot: {fileID: 11400000, guid: 280083b8116b6c24988d5387eab87850, type: 2}
-    deathLootHeight: 0.6
-    notes:
-    - "\u0433\u0438\u0431\u0435\u043B\u044C \u0432 \u0432\u043E\u0434\u0435 (isPlav
-      \u2192 die), \u043E\u0442\u0434\u0430\u0447\u0430 \u0443\u0440\u043E\u043D\u0430
-      (retdam) \u0438 \u043C\u0430\u0433\u0438\u0447\u0435\u0441\u043A\u0430\u044F
-      \u0431\u0440\u043E\u043D\u044F (marmor) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
-    - "\u0440\u0430\u0437\u0431\u0440\u043E\u0441 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438
-      \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u0440\u043E\u043B\u043B\u0435\u0440\u0430
-      (maxSpeed \xB1 1) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0451\u043D;
-      \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435 \u043A\u0440\u0443\u0442\u0438\u0442\u0441\u044F
-      \u043F\u043E \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438, \u0430 \u043D\u0435
-      \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u043C \u0432\u0440\u0430\u0449\u0435\u043D\u0438\u0435\u043C"
-    - "\u0442\u0435\u043B\u0430 \u043D\u0435\u0442 \u0432 \u043E\u0440\u0438\u0433\u0438\u043D\u0430\u043B\u0435
-      (trup 0); \u0437\u0434\u0435\u0441\u044C \u043B\u0435\u0436\u0438\u0442 \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442\u044B\u0439
-      \u043A\u043E\u0440\u043F\u0443\u0441, \u043A\u0430\u043A \u0443 \u0442\u0443\u0440\u0435\u043B\u0438"
   - sourceId: robobrain
     actorType: robobrain-robolaser
     family: robobrain
@@ -337,91 +317,6 @@ MonoBehaviour:
       \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u0430 (L_COMPM) \u0438
       \u0434\u0435\u0442\u0430\u043B\u0438 \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430
       (impgen)"
-  - sourceId: zombie0
-    actorType: zombie0
-    family: zombie
-    spawn: {fileID: 11400000, guid: 34cd80a43a6ab884b83aaa63f11b2086, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-  - sourceId: zombie1
-    actorType: zombie1
-    family: zombie
-    spawn: {fileID: 11400000, guid: 6751a7309d0599a44a674fe8ce011718, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-    - "\u0441\u0443\u043F\u0435\u0440\u0441\u0438\u043B\u0430 ss 1 \u2014 \u044D\u0442\u0430\u043F
-      2"
-  - sourceId: zombie2
-    actorType: zombie2
-    family: zombie
-    spawn: {fileID: 11400000, guid: ae4bb439e4057fc4fb075e2885c36e13, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-    - "\u0441\u0443\u043F\u0435\u0440\u0441\u0438\u043B\u0430 ss 2 \u2014 \u044D\u0442\u0430\u043F
-      2"
-  - sourceId: zombie3
-    actorType: zombie3
-    family: zombie
-    spawn: {fileID: 11400000, guid: 05adefd90f59116458e770cbf72607cd, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-    - "\u0441\u0443\u043F\u0435\u0440\u0441\u0438\u043B\u0430 ss 3 \u2014 \u044D\u0442\u0430\u043F
-      2"
-  - sourceId: zombie4
-    actorType: zombie4
-    family: zombie
-    spawn: {fileID: 11400000, guid: 83f2909b542b9ea4bb40956913b53172, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-    - "\u0441\u0432\u0435\u0442\u044F\u0449\u0438\u0439\u0441\u044F: \u0440\u0430\u0434\u0438\u0430\u0446\u0438\u044F
-      \u0432\u043E\u043A\u0440\u0443\u0433 \u0438 \u0432\u0441\u043F\u044B\u0448\u043A\u0430;
-      \u043B\u0435\u0447\u0435\u043D\u0438\u0435 \u0434\u0440\u0443\u0433\u0438\u0445
-      \u0437\u043E\u043C\u0431\u0438 \u0432\u0441\u043F\u044B\u0448\u043A\u043E\u0439
-      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u043E"
-  - sourceId: zombie5
-    actorType: zombie5
-    family: zombie
-    spawn: {fileID: 11400000, guid: 6e746447d599a8443badf5fa80eba71b, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-    - "\u0441\u0443\u043F\u0435\u0440\u0441\u0438\u043B\u0430 ss 6 \u2014 \u044D\u0442\u0430\u043F
-      2"
-  - sourceId: zombie6
-    actorType: zombie6
-    family: zombie
-    spawn: {fileID: 11400000, guid: acf7018de6700bf41bdb18d6070862b0, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
-      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
-      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
-    - "\u0441\u0443\u043F\u0435\u0440\u0441\u0438\u043B\u0430 ss 4 \u2014 \u044D\u0442\u0430\u043F
-      2"
   - sourceId: eant
     actorType: eant
     family: nest
@@ -586,36 +481,6 @@ MonoBehaviour:
     deathLootHeight: 0
     notes:
     - "\u0441\u0442\u0432\u043E\u043B roboplam"
-    - "\u0442\u0435\u043B\u0435\u043F\u043E\u0440\u0442 (isPort), \u043F\u043E\u0431\u0443\u0434\u043A\u0430
-      \u043A\u043B\u0435\u0442\u043E\u043A \u0440\u043E\u0431\u043E\u0442\u043E\u0432
-      (robocellActivate), \u0440\u0435\u043F\u043B\u0438\u043A\u0438 \u0438 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435
-      (shok) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
-    - "\u0432 \u0434\u043E\u0431\u044B\u0447\u0435 \u043D\u0435\u0442 \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u043E\u0433\u043E
-      \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u0430 (L_COMPM) \u0438
-      \u0434\u0435\u0442\u0430\u043B\u0438 \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430"
-  - sourceId: gutsy
-    actorType: gutsy-roboplasma2
-    family: robobrain
-    spawn: {fileID: 11400000, guid: bb6009414fe93ee4b8121005b2498e77, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u0441\u0442\u0432\u043E\u043B roboplasma2"
-    - "\u0442\u0435\u043B\u0435\u043F\u043E\u0440\u0442 (isPort), \u043F\u043E\u0431\u0443\u0434\u043A\u0430
-      \u043A\u043B\u0435\u0442\u043E\u043A \u0440\u043E\u0431\u043E\u0442\u043E\u0432
-      (robocellActivate), \u0440\u0435\u043F\u043B\u0438\u043A\u0438 \u0438 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435
-      (shok) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
-    - "\u0432 \u0434\u043E\u0431\u044B\u0447\u0435 \u043D\u0435\u0442 \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u043E\u0433\u043E
-      \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u0430 (L_COMPM) \u0438
-      \u0434\u0435\u0442\u0430\u043B\u0438 \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430"
-  - sourceId: gutsy
-    actorType: gutsy-roboplasma
-    family: robobrain
-    spawn: {fileID: 11400000, guid: 8f1efe420d2c46e4d8abf817669674a0, type: 2}
-    deathLoot: {fileID: 0}
-    deathLootHeight: 0
-    notes:
-    - "\u0441\u0442\u0432\u043E\u043B roboplasma"
     - "\u0442\u0435\u043B\u0435\u043F\u043E\u0440\u0442 (isPort), \u043F\u043E\u0431\u0443\u0434\u043A\u0430
       \u043A\u043B\u0435\u0442\u043E\u043A \u0440\u043E\u0431\u043E\u0442\u043E\u0432
       (robocellActivate), \u0440\u0435\u043F\u043B\u0438\u043A\u0438 \u0438 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435
@@ -2122,12 +1987,2411 @@ MonoBehaviour:
       \u043F\u0440\u044F\u0447\u0443\u0449\u0438\u0435\u0441\u044F \u0442\u0443\u0440\u0435\u043B\u0438
       \u0438 \u043B\u0430\u043C\u043F\u0430 \xAB\u0442\u0440\u0435\u0432\u043E\u0433\u0430/\u043F\u043E\u0438\u0441\u043A\xBB
       \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: alicorn1
+    actorType: alicorn1
+    family: alicorn
+    spawn: {fileID: 11400000, guid: 460cb08f5548abc4aa772e85a9de4443, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: alicorn2
+    actorType: alicorn2
+    family: alicorn
+    spawn: {fileID: 11400000, guid: 29a5602c69d50a348ad419fa96729223, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: alicorn3
+    actorType: alicorn3
+    family: alicorn
+    spawn: {fileID: 11400000, guid: d2b4521f7b5da1d409f3e73344c8da0d, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: bossalicorn
+    actorType: bossalicorn
+    family: alicorn
+    spawn: {fileID: 11400000, guid: feca323e3591b814eae4d4388e80904e, type: 2}
+    deathLoot: {fileID: 11400000, guid: f7145f5436a1e83488a134d2583a158d, type: 2}
+    deathLootHeight: 2
+    notes:
+    - "\u043D\u0435\u0442 \u0433\u043E\u043B\u043E\u0441\u0430 \u0441\u043C\u0435\u0440\u0442\u0438
+      \u0432 AllData"
+  - sourceId: bossnecr
+    actorType: bossnecr
+    family: crawler
+    spawn: {fileID: 11400000, guid: c13caec6af715154bbbbbbe059b8f3fa, type: 2}
+    deathLoot: {fileID: 11400000, guid: ff2875eb7f7f4c2418bc4b0879387197, type: 2}
+    deathLootHeight: 1.4
+    notes:
+    - "\u043D\u0435\u0442 \u0433\u043E\u043B\u043E\u0441\u0430 \u0441\u043C\u0435\u0440\u0442\u0438
+      \u0432 AllData"
+  - sourceId: ranger1
+    actorType: ranger1-glau
+    family: raider
+    spawn: {fileID: 11400000, guid: b97158e6bc0746946b2779e3d3fec893, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:glau:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger1
+    actorType: ranger1-lmg
+    family: raider
+    spawn: {fileID: 11400000, guid: 8c5b14d9d77cbf9418ced8c10d74c3ec, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger1
+    actorType: ranger1-minigun
+    family: raider
+    spawn: {fileID: 11400000, guid: 0664fcde51852594c8a6a4a66d353e9f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:minigun:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger1
+    actorType: ranger1-incin
+    family: raider
+    spawn: {fileID: 11400000, guid: 18ebc17e4cd944a4da5e435680689727, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:incin:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger2
+    actorType: ranger2-cflamer
+    family: raider
+    spawn: {fileID: 11400000, guid: 3f90f436928596140acd37e6626cd45f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:cflamer:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger2
+    actorType: ranger2-gatl
+    family: raider
+    spawn: {fileID: 11400000, guid: 1f3ff401ee4b10848845f3794f029eba, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger2
+    actorType: ranger2-gatp
+    family: raider
+    spawn: {fileID: 11400000, guid: 0d2745a256364df4f89158f17df8e87a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatp:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger3
+    actorType: ranger3-gatp
+    family: raider
+    spawn: {fileID: 11400000, guid: 3de98c0f698c33d4c80ef93901b02edd, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatp:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger3
+    actorType: ranger3-hmg
+    family: raider
+    spawn: {fileID: 11400000, guid: 35e932bcf56b32c4a89e55bf350a0e74, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:hmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger3
+    actorType: ranger3-antidrak
+    family: raider
+    spawn: {fileID: 11400000, guid: 01bc7b73b1765ad42907d16a14235a3a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:antidrak:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: ranger3
+    actorType: ranger3-lmg
+    family: raider
+    spawn: {fileID: 11400000, guid: 63678c95d89d51b4b887cb4b7bc14a0c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lmg:grade:1"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRanger1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-p127mm
+    family: raider
+    spawn: {fileID: 11400000, guid: 2bb0c2d042af9b7478c368d6e6cddf5a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:p127mm:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-elsword
+    family: raider
+    spawn: {fileID: 11400000, guid: fd7eb9b6c5906a54690dafa016e6a0b9, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:elsword:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-p308c
+    family: raider
+    spawn: {fileID: 11400000, guid: ed8b72e706652f240a4d0e0d8dc3744a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:p308c:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-zsword
+    family: raider
+    spawn: {fileID: 11400000, guid: b9b9f3f497334d446a14cc7d65c1753d, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:zsword:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-cknife
+    family: raider
+    spawn: {fileID: 11400000, guid: 7e991a001c86e844399607d6417a771c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:cknife:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-p10s
+    family: raider
+    spawn: {fileID: 11400000, guid: d61cab4eb481f6b418dc40ea99cb3e72, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:p10s:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra1
+    actorType: zebra1-unarmed
+    family: raider
+    spawn: {fileID: 11400000, guid: 8b78a3400bfa4464ea62e2f5d9b7866a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 "
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra2
+    actorType: zebra2-plamg
+    family: raider
+    spawn: {fileID: 11400000, guid: 506882bccb2336143bce09b990f4dab2, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plamg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra2
+    actorType: zebra2-termo
+    family: raider
+    spawn: {fileID: 11400000, guid: 3b36da44ce0828546878cf74e3b8370d, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:termo:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra2
+    actorType: zebra2-sparkl
+    family: raider
+    spawn: {fileID: 11400000, guid: 5b9f43072fdc2e34a8e8e70c279bbf04, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:sparkl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra2
+    actorType: zebra2-plar
+    family: raider
+    spawn: {fileID: 11400000, guid: dd92ed6cdfbe9e94e8927d174deaa714, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plar:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra2
+    actorType: zebra2-lasr
+    family: raider
+    spawn: {fileID: 11400000, guid: eaf6aa5b1212c234caa31fc733a69179, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lasr:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra2
+    actorType: zebra2-plap
+    family: raider
+    spawn: {fileID: 11400000, guid: d11b8b5539ab3e1438f94ae5f51f6395, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plap:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra3
+    actorType: zebra3-anti
+    family: raider
+    spawn: {fileID: 11400000, guid: 652962d069a463648bfd63510bd63ad8, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:anti:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra3
+    actorType: zebra3-grom
+    family: raider
+    spawn: {fileID: 11400000, guid: 8d1c297813bf0054fbe094d7317982f4, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:grom:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra3
+    actorType: zebra3-rail
+    family: raider
+    spawn: {fileID: 11400000, guid: 0fdde2a077efb8a43ab35141ac343b01, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:rail:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra3
+    actorType: zebra3-lassn
+    family: raider
+    spawn: {fileID: 11400000, guid: 74fe0926852ef8f4088b8d5677ce857d, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lassn:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra3
+    actorType: zebra3-sniper
+    family: raider
+    spawn: {fileID: 11400000, guid: 0525bb4a6af681e45b1e24f4144637e0, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:sniper:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra3
+    actorType: zebra3-unarmed
+    family: raider
+    spawn: {fileID: 11400000, guid: 5f3e648b06c39fc4295a1b601503068e, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 "
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra4
+    actorType: zebra4-lmg
+    family: raider
+    spawn: {fileID: 11400000, guid: 81b51ad743fa83a4fa54221a7ccf4934, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra4
+    actorType: zebra4-pshot
+    family: raider
+    spawn: {fileID: 11400000, guid: 597dcb2494595344aad02caa76ce50b1, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:pshot:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra4
+    actorType: zebra4-zebr
+    family: raider
+    spawn: {fileID: 11400000, guid: 207525f880bfbff49abafc45ec4ee10a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:zebr:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra4
+    actorType: zebra4-unarmed
+    family: raider
+    spawn: {fileID: 11400000, guid: 410db186b42a388428e224e35c9f5fcf, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 "
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra5
+    actorType: zebra5-lsword
+    family: raider
+    spawn: {fileID: 11400000, guid: 46aaa877f1e9a374c9e96e7f02bee89b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lsword:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra5
+    actorType: zebra5-sword
+    family: raider
+    spawn: {fileID: 11400000, guid: 7424b6f5b2931f64ab92e3ff96cf7235, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:sword:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra5
+    actorType: zebra5-zsword
+    family: raider
+    spawn: {fileID: 11400000, guid: 0d4e33ad1a6f3ce4eb0aeae41a48ed6b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:zsword:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Teeth"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra5
+    actorType: zebra5-lmg
+    family: raider
+    spawn: {fileID: 11400000, guid: e3b8358447d79c443a4ec62abb77244f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: zebra5
+    actorType: zebra5-zebr
+    family: raider
+    spawn: {fileID: 11400000, guid: 93a257962b2f0124eb03814cc460128c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:zebr:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosZebra1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl1
+    actorType: encl1-plar
+    family: raider
+    spawn: {fileID: 11400000, guid: 2431a40c74cdcce45a6a56f1dc0e7819, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plar:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl1
+    actorType: encl1-sparkl
+    family: raider
+    spawn: {fileID: 11400000, guid: 4c5127bc81e6add4f9b186ca9f4bd601, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:sparkl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl1
+    actorType: encl1-cryo
+    family: raider
+    spawn: {fileID: 11400000, guid: d3b8a1452ae4862488c1e7a1c73ec8d5, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:cryo:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl1
+    actorType: encl1-prism
+    family: raider
+    spawn: {fileID: 11400000, guid: 731ca8f89f90e9d4cbaea6f1092ad87c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:prism:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl2
+    actorType: encl2-nova
+    family: raider
+    spawn: {fileID: 11400000, guid: 0333d5d159f9f4c4aaca08b7e956e73f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:nova:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl2
+    actorType: encl2-plam
+    family: raider
+    spawn: {fileID: 11400000, guid: c6f88685d3d044549b784e1a21a5a07e, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plam:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl2
+    actorType: encl2-lassn
+    family: raider
+    spawn: {fileID: 11400000, guid: 1dfe3b46be502c24f935a26a8125f0cb, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lassn:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl2
+    actorType: encl2-grom
+    family: raider
+    spawn: {fileID: 11400000, guid: 2c1eeea1312fe1d4092becfe52dc9e56, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:grom:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl2
+    actorType: encl2-plamg
+    family: raider
+    spawn: {fileID: 11400000, guid: 5299d9b1ef258174c854eea22c1c938d, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plamg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl3
+    actorType: encl3-plamg
+    family: raider
+    spawn: {fileID: 11400000, guid: eb1b33a75966cb04da28892f39979981, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plamg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl3
+    actorType: encl3-gatl
+    family: raider
+    spawn: {fileID: 11400000, guid: 10e9a58f20bfa264ab50461b92ab7613, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl3
+    actorType: encl3-termo
+    family: raider
+    spawn: {fileID: 11400000, guid: c4f8953f5d678024bb52908ba4e52a14, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:termo:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl3
+    actorType: encl3-grom
+    family: raider
+    spawn: {fileID: 11400000, guid: c5b60b2f322a1a8479eef96b395075a0, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:grom:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl3
+    actorType: encl3-nova
+    family: raider
+    spawn: {fileID: 11400000, guid: 09d1d9f66f080134e975865b3e400dca, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:nova:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl4
+    actorType: encl4-gatl
+    family: raider
+    spawn: {fileID: 11400000, guid: e8eba3798c1863143ab238b5f67b3cc5, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl4
+    actorType: encl4-gatp
+    family: raider
+    spawn: {fileID: 11400000, guid: c584584f51777e64597c98b1d7955f7a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatp:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl4
+    actorType: encl4-rail
+    family: raider
+    spawn: {fileID: 11400000, guid: e14602f4742a4254da1614e7a8aa05d8, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:rail:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl4
+    actorType: encl4-grom
+    family: raider
+    spawn: {fileID: 11400000, guid: e879712936c5a1f4996dbe36ecf57245, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:grom:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: encl4
+    actorType: encl4-quick
+    family: raider
+    spawn: {fileID: 11400000, guid: 13d2f203340c69d40852b07c6035f6c1, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:quick:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosEncl1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: thunderhead
+    actorType: thunderhead
+    family: structure
+    spawn: {fileID: 11400000, guid: 640223232bcbf8648a8f965edc39f596, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: destr1
+    actorType: destr1
+    family: structure
+    spawn: {fileID: 11400000, guid: 0f1e3fa824bb2794785b9859316e6377, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: bossraider
+    actorType: bossraider1-carbine
+    family: raider
+    spawn: {fileID: 11400000, guid: 6d58141853d59c040a828ace097504cd, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - UnitBossRaider
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:carbine:grade:0"
+    - "\u0442\u043E\u0447\u043A\u0430 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F
+      58% \u0432\u044B\u0441\u043E\u0442\u044B"
+  - sourceId: bossraider
+    actorType: bossraider2-flamer
+    family: raider
+    spawn: {fileID: 11400000, guid: 1a94cf3a6ccfa6c4688e8c2dcbc0b851, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - UnitBossRaider
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:flamer:grade:0"
+    - "\u0442\u043E\u0447\u043A\u0430 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F
+      58% \u0432\u044B\u0441\u043E\u0442\u044B"
+  - sourceId: bossultra
+    actorType: bossultra
+    family: ultra
+    spawn: {fileID: 11400000, guid: 57a40b68b0ce9b9418465d8b722aea13, type: 2}
+    deathLoot: {fileID: 11400000, guid: 59291e0e55c7c3c41a208160664d6d9b, type: 2}
+    deathLootHeight: 2
+    notes:
+    - "\u041A\u043E\u0440\u043F\u0443\u0441 visualUltraSentinel 1922, \u0441\u0442\u0432\u043E\u043B
+      \u043A\u0440\u0435\u043F\u0438\u0442\u0441\u044F \u043D\u0430 110 \u043F\u0438\u043A\u0441\u0435\u043B\u0435\u0439
+      \u0432\u044B\u0448\u0435 \u043E\u043F\u043E\u0440\u044B."
+  - sourceId: bloat7
+    actorType: bloat7
+    family: bloat
+    spawn: {fileID: 11400000, guid: d51758676b1319c41944f8f9b9546cff, type: 2}
+    deathLoot: {fileID: 11400000, guid: a0d67916a799db5438225d7a12963b66, type: 2}
+    deathLootHeight: 0.6
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: bloat8
+    actorType: bloat8
+    family: bloat
+    spawn: {fileID: 11400000, guid: ee44caecf64c1c04c825096cd9acbfdd, type: 2}
+    deathLoot: {fileID: 11400000, guid: 50c9b9e72371c5d419e6ef0cd7bb9768, type: 2}
+    deathLootHeight: 0.7
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: bloat9
+    actorType: bloat9
+    family: bloat
+    spawn: {fileID: 11400000, guid: 8653f11b6e3b7b84a99249db0f50d472, type: 2}
+    deathLoot: {fileID: 11400000, guid: 11c5d884737774646b5afc5a9859a43c, type: 2}
+    deathLootHeight: 0.8
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: bloat10
+    actorType: bloat10
+    family: bloat
+    spawn: {fileID: 11400000, guid: 6c0c0b2df25aec549a67baa199d17d30, type: 2}
+    deathLoot: {fileID: 11400000, guid: f643b716efd4fea4889246bdb3cebdf7, type: 2}
+    deathLootHeight: 1
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: bossencl
+    actorType: bossencl1
+    family: enclave-wing
+    spawn: {fileID: 11400000, guid: 544ccc4767483fa4f89a786752d5d7e0, type: 2}
+    deathLoot: {fileID: 11400000, guid: a0425b929deae2f47be58d608c25843f, type: 2}
+    deathLootHeight: 2
+    notes:
+    - "\u041B\u0451\u0442\u043D\u0430\u044F \u0442\u0440\u043E\u0439\u043A\u0430
+      \u0410\u043D\u043A\u043B\u0430\u0432\u0430, \u0432\u0430\u0440\u0438\u0430\u043D\u0442
+      1"
+  - sourceId: bossencl
+    actorType: bossencl2
+    family: enclave-wing
+    spawn: {fileID: 11400000, guid: 2a97527454c4bfe41b8c044fc2c2d20a, type: 2}
+    deathLoot: {fileID: 11400000, guid: 5c4557c0b236dba40bf94a653c68fad8, type: 2}
+    deathLootHeight: 2
+    notes:
+    - "\u041B\u0451\u0442\u043D\u0430\u044F \u0442\u0440\u043E\u0439\u043A\u0430
+      \u0410\u043D\u043A\u043B\u0430\u0432\u0430, \u0432\u0430\u0440\u0438\u0430\u043D\u0442
+      2"
+  - sourceId: bossencl
+    actorType: bossencl3
+    family: enclave-wing
+    spawn: {fileID: 11400000, guid: dc7bc745240c9464e8cd201610a62b01, type: 2}
+    deathLoot: {fileID: 11400000, guid: 3a452b153ec1e524588da20017efe353, type: 2}
+    deathLootHeight: 2
+    notes:
+    - "\u041B\u0451\u0442\u043D\u0430\u044F \u0442\u0440\u043E\u0439\u043A\u0430
+      \u0410\u043D\u043A\u043B\u0430\u0432\u0430, \u0432\u0430\u0440\u0438\u0430\u043D\u0442
+      3"
+  - sourceId: hellhound1
+    actorType: hellhound1
+    family: hellhound
+    spawn: {fileID: 11400000, guid: 72ce265e3b3a4f8438e2d11bcd6a2803, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043D\u0435\u0442 \u0433\u043E\u043B\u043E\u0441\u0430 \u0441\u043C\u0435\u0440\u0442\u0438
+      \u0432 AllData"
+  - sourceId: roller
+    actorType: roller
+    family: roller
+    spawn: {fileID: 11400000, guid: ba45eb34f811b0d409fc6bc70ee7a307, type: 2}
+    deathLoot: {fileID: 11400000, guid: 280083b8116b6c24988d5387eab87850, type: 2}
+    deathLootHeight: 0.6
+    notes:
+    - "\u0433\u0438\u0431\u0435\u043B\u044C \u0432 \u0432\u043E\u0434\u0435 (isPlav
+      \u2192 die), \u043E\u0442\u0434\u0430\u0447\u0430 \u0443\u0440\u043E\u043D\u0430
+      (retdam) \u0438 \u043C\u0430\u0433\u0438\u0447\u0435\u0441\u043A\u0430\u044F
+      \u0431\u0440\u043E\u043D\u044F (marmor) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+    - "\u0440\u0430\u0437\u0431\u0440\u043E\u0441 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438
+      \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u0440\u043E\u043B\u043B\u0435\u0440\u0430
+      (maxSpeed \xB1 1) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0451\u043D;
+      \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435 \u043A\u0440\u0443\u0442\u0438\u0442\u0441\u044F
+      \u043F\u043E \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438, \u0430 \u043D\u0435
+      \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u043C \u0432\u0440\u0430\u0449\u0435\u043D\u0438\u0435\u043C"
+    - "\u0442\u0435\u043B\u0430 \u043D\u0435\u0442 \u0432 \u043E\u0440\u0438\u0433\u0438\u043D\u0430\u043B\u0435
+      (trup 0); \u0437\u0434\u0435\u0441\u044C \u043B\u0435\u0436\u0438\u0442 \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442\u044B\u0439
+      \u043A\u043E\u0440\u043F\u0443\u0441, \u043A\u0430\u043A \u0443 \u0442\u0443\u0440\u0435\u043B\u0438"
+  - sourceId: roller2
+    actorType: roller2
+    family: roller
+    spawn: {fileID: 11400000, guid: e49bfab5cf90bb34f906ab08da9c0f7c, type: 2}
+    deathLoot: {fileID: 11400000, guid: bf38dbf73a64a6b43940f947e5e0563b, type: 2}
+    deathLootHeight: 0.7
+    notes:
+    - "\u0433\u0438\u0431\u0435\u043B\u044C \u0432 \u0432\u043E\u0434\u0435 (isPlav
+      \u2192 die), \u043E\u0442\u0434\u0430\u0447\u0430 \u0443\u0440\u043E\u043D\u0430
+      (retdam) \u0438 \u043C\u0430\u0433\u0438\u0447\u0435\u0441\u043A\u0430\u044F
+      \u0431\u0440\u043E\u043D\u044F (marmor) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+    - "\u0440\u0430\u0437\u0431\u0440\u043E\u0441 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438
+      \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u0440\u043E\u043B\u043B\u0435\u0440\u0430
+      (maxSpeed \xB1 1) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0451\u043D;
+      \u0432 \u0432\u043E\u0437\u0434\u0443\u0445\u0435 \u043A\u0440\u0443\u0442\u0438\u0442\u0441\u044F
+      \u043F\u043E \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438, \u0430 \u043D\u0435
+      \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u043C \u0432\u0440\u0430\u0449\u0435\u043D\u0438\u0435\u043C"
+    - "\u0442\u0435\u043B\u0430 \u043D\u0435\u0442 \u0432 \u043E\u0440\u0438\u0433\u0438\u043D\u0430\u043B\u0435
+      (trup 0); \u0437\u0434\u0435\u0441\u044C \u043B\u0435\u0436\u0438\u0442 \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442\u044B\u0439
+      \u043A\u043E\u0440\u043F\u0443\u0441, \u043A\u0430\u043A \u0443 \u0442\u0443\u0440\u0435\u043B\u0438"
+  - sourceId: slaver2
+    actorType: slaver2-wquest1
+    family: raider
+    spawn: {fileID: 11400000, guid: 1425e452b9ab5d14ebafbf56463edb63, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:wquest1:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRaider1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: fish1
+    actorType: fish1
+    family: fish
+    spawn: {fileID: 11400000, guid: e5d737f7adf9cba4694552ce606d9a82, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: fish2
+    actorType: fish2
+    family: fish
+    spawn: {fileID: 11400000, guid: 3cb815011b7038241937948c07425128, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: fish3
+    actorType: fish3
+    family: fish
+    spawn: {fileID: 11400000, guid: 5a12f32fac5cd394d910575f1cf85907, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: zombie0
+    actorType: zombie0
+    family: zombie
+    spawn: {fileID: 11400000, guid: 34cd80a43a6ab884b83aaa63f11b2086, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie1
+    actorType: zombie1
+    family: zombie
+    spawn: {fileID: 11400000, guid: 6751a7309d0599a44a674fe8ce011718, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie2
+    actorType: zombie2
+    family: zombie
+    spawn: {fileID: 11400000, guid: ae4bb439e4057fc4fb075e2885c36e13, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie3
+    actorType: zombie3
+    family: zombie
+    spawn: {fileID: 11400000, guid: 05adefd90f59116458e770cbf72607cd, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie4
+    actorType: zombie4
+    family: zombie
+    spawn: {fileID: 11400000, guid: 83f2909b542b9ea4bb40956913b53172, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+    - "\u0441\u0432\u0435\u0442\u044F\u0449\u0438\u0439\u0441\u044F: \u0440\u0430\u0434\u0438\u0430\u0446\u0438\u044F
+      \u0432\u043E\u043A\u0440\u0443\u0433 \u0438 \u043B\u0435\u0447\u0435\u0431\u043D\u0430\u044F
+      \u0432\u0441\u043F\u044B\u0448\u043A\u0430"
+  - sourceId: zombie5
+    actorType: zombie5
+    family: zombie
+    spawn: {fileID: 11400000, guid: 6e746447d599a8443badf5fa80eba71b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie6
+    actorType: zombie6
+    family: zombie
+    spawn: {fileID: 11400000, guid: acf7018de6700bf41bdb18d6070862b0, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie7
+    actorType: zombie7
+    family: zombie
+    spawn: {fileID: 11400000, guid: d1e9e9cb30620324f80bb6896571a29b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie8
+    actorType: zombie8
+    family: zombie
+    spawn: {fileID: 11400000, guid: 4b3fe8e1fa9c6f241ad7b471c9094eb6, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: zombie9
+    actorType: zombie9
+    family: zombie
+    spawn: {fileID: 11400000, guid: d5acb21b0221dae49a705b012499f97b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u044D\u0442\u0430\u043F 1: \u043E\u0431\u0449\u0435\u0435 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435,
+      \u0437\u0430\u043A\u043E\u043F\u0430\u043D\u043D\u044B\u0435, \u0443\u0434\u0430\u0440
+      \u043A\u043E\u0440\u043F\u0443\u0441\u043E\u043C"
+  - sourceId: necros
+    actorType: necros
+    family: necros
+    spawn: {fileID: 11400000, guid: 59db2019a3e496f4eaf31756fdac6604, type: 2}
+    deathLoot: {fileID: 11400000, guid: a52276891a4cb874d845c939e98e6f36, type: 2}
+    deathLootHeight: 1.2
+    notes:
+    - "\u043D\u0435\u0442 \u0433\u043E\u043B\u043E\u0441\u0430 \u0441\u043C\u0435\u0440\u0442\u0438
+      \u0432 AllData"
+  - sourceId: scythe
+    actorType: scythe
+    family: structure
+    spawn: {fileID: 11400000, guid: 7f1b46cdae049de46b1681be3cdb437c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: bloat5
+    actorType: bloat5
+    family: bloat
+    spawn: {fileID: 11400000, guid: b7fb9edd39a4b614abd5aa0a029aa0ef, type: 2}
+    deathLoot: {fileID: 11400000, guid: a5b4449747a0b184ba351a3ac5ecec39, type: 2}
+    deathLootHeight: 0.6
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: bloat6
+    actorType: bloat6
+    family: bloat
+    spawn: {fileID: 11400000, guid: 17b9163383114f443a40d563451a1dd7, type: 2}
+    deathLoot: {fileID: 11400000, guid: 821c13b803c04854a9eb3e65d7bbeafb, type: 2}
+    deathLootHeight: 0.6
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: bloodwing2
+    actorType: bloodwing2
+    family: bat
+    spawn: {fileID: 11400000, guid: 9f0ada1c625b6b14cb1509329a867b35, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: scorp3
+    actorType: scorp3
+    family: crawler
+    spawn: {fileID: 11400000, guid: ce8a330f77200b248bc3ffecaed5d49b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: merc1
+    actorType: merc1-psc
+    family: raider
+    spawn: {fileID: 11400000, guid: b97283cfe1336414aa60237d40f540e4, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:psc:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc1
+    actorType: merc1-p127mm
+    family: raider
+    spawn: {fileID: 11400000, guid: 4a73f133b8fe0d64f9aa60c7cfdf65a0, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:p127mm:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc1
+    actorType: merc1-p308c
+    family: raider
+    spawn: {fileID: 11400000, guid: f1372a139a8054d4eb653311e2118e09, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:p308c:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc1
+    actorType: merc1-revo
+    family: raider
+    spawn: {fileID: 11400000, guid: aff074c553944b84c9e680df794e5e85, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:revo:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-pshot
+    family: raider
+    spawn: {fileID: 11400000, guid: a99b54a28605a4042bf3c1383fabe822, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:pshot:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-zebr
+    family: raider
+    spawn: {fileID: 11400000, guid: a4aaf12645444c24a85eaf18b63fae31, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:zebr:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-nova
+    family: raider
+    spawn: {fileID: 11400000, guid: 2bd4e0ef3c8f3c44e906742698f9945b, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:nova:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-plam
+    family: raider
+    spawn: {fileID: 11400000, guid: 7942aab4ad43d8a4abc69f16e71faae6, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plam:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-saf9
+    family: raider
+    spawn: {fileID: 11400000, guid: 5323ac5129c688447835ee300f29a827, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:saf9:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-shotgun
+    family: raider
+    spawn: {fileID: 11400000, guid: dfb36212f31afbc48b2ed0e19739a3ba, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:shotgun:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-carbine
+    family: raider
+    spawn: {fileID: 11400000, guid: d702dcdaa32febe43adb48e67d86625e, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:carbine:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc2
+    actorType: merc2-prism
+    family: raider
+    spawn: {fileID: 11400000, guid: 32bf4440d7e7ec44c89f345f6fc5ecb9, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:prism:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-cflamer
+    family: raider
+    spawn: {fileID: 11400000, guid: 346bb3045790537468af65eedba3bb79, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:cflamer:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-autor
+    family: raider
+    spawn: {fileID: 11400000, guid: e419eac2d419bf6429f274e0a23c1394, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:autor:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-gatp
+    family: raider
+    spawn: {fileID: 11400000, guid: 16da1a0e525717f408c342cc1ac660e2, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatp:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-quick
+    family: raider
+    spawn: {fileID: 11400000, guid: 8bdd436909a3dbf43b46df1a0894035f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:quick:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-gatl
+    family: raider
+    spawn: {fileID: 11400000, guid: f0e0935ff2415a94f81fbfa6e9841e8c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-plamg
+    family: raider
+    spawn: {fileID: 11400000, guid: 7d575e7e2df8e6949a7f272f6a4634dc, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:plamg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-lmg
+    family: raider
+    spawn: {fileID: 11400000, guid: ca49cf7c4ce1a1f46bab42a34a9ff653, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-minigun
+    family: raider
+    spawn: {fileID: 11400000, guid: 28ba4a861c8cf8949b8068362a40bebc, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:minigun:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc3
+    actorType: merc3-antidrak
+    family: raider
+    spawn: {fileID: 11400000, guid: 570b40400d2ef4b40b0cf05e4645f7fb, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:antidrak:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc4
+    actorType: merc4-grom
+    family: raider
+    spawn: {fileID: 11400000, guid: 690b22a2117a68547b03b6249662084f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:grom:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc4
+    actorType: merc4-anti
+    family: raider
+    spawn: {fileID: 11400000, guid: d6a517bc258f3a441a4994635acf26fe, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:anti:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc4
+    actorType: merc4-rail
+    family: raider
+    spawn: {fileID: 11400000, guid: 276b886e85470d9498283360117df942, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:rail:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc4
+    actorType: merc4-lassn
+    family: raider
+    spawn: {fileID: 11400000, guid: 291827905ec10b0499e117dbd01afc2e, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lassn:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc4
+    actorType: merc4-sniper
+    family: raider
+    spawn: {fileID: 11400000, guid: 05012cdddfa3a184f9762c698aa4cc77, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:sniper:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc5
+    actorType: merc5-anti
+    family: raider
+    spawn: {fileID: 11400000, guid: 3845d0a6904ec6241890c12a2a525c40, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:anti:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc5
+    actorType: merc5-lmg
+    family: raider
+    spawn: {fileID: 11400000, guid: b817507684c1c0d4dbc73f99456e769c, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:lmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc5
+    actorType: merc5-hmg
+    family: raider
+    spawn: {fileID: 11400000, guid: 89dcb799f8ba5f24f8d20795840e5c15, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:hmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc5
+    actorType: merc5-gatl
+    family: raider
+    spawn: {fileID: 11400000, guid: 36c2a524a020a8749bc4ef23079e88eb, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatl:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc5
+    actorType: merc5-gatp
+    family: raider
+    spawn: {fileID: 11400000, guid: 4bbea5088f2085849916b5fabcd1550e, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:gatp:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: merc5
+    actorType: merc5-pshot
+    family: raider
+    spawn: {fileID: 11400000, guid: e685040bc72d5924ba72881113b22318, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:pshot:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosGriffon1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0411\u0440\u043E\u043D\u044F comb armor \u0438 \u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u0438
+      vulner, \u0431\u0435\u0437 \u0438\u0437\u043D\u043E\u0441\u0430 \u0431\u0440\u043E\u043D\u0438"
+  - sourceId: bossdron
+    actorType: bossdron
+    family: drone
+    spawn: {fileID: 11400000, guid: fae4cb5cefd78564ea35189658fc2406, type: 2}
+    deathLoot: {fileID: 11400000, guid: 80f97c451779bd14b98055e70eafe188, type: 2}
+    deathLootHeight: 1.8
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+    - "\u043D\u0435\u0442 \u0433\u043E\u043B\u043E\u0441\u0430 \u0441\u043C\u0435\u0440\u0442\u0438
+      \u0432 AllData"
+  - sourceId: dron1
+    actorType: dron1
+    family: drone
+    spawn: {fileID: 11400000, guid: 474effe535de36945a361f6937d7131d, type: 2}
+    deathLoot: {fileID: 11400000, guid: 9c72020f1d1433444b6b9e57ebe83219, type: 2}
+    deathLootHeight: 0.76
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: dron2
+    actorType: dron2
+    family: drone
+    spawn: {fileID: 11400000, guid: 67a15f9e73fef7844b3d98c928873df6, type: 2}
+    deathLoot: {fileID: 11400000, guid: 7a1e60bbd16f4654293e0df6d0762ede, type: 2}
+    deathLootHeight: 0.76
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: dron3
+    actorType: dron3
+    family: drone
+    spawn: {fileID: 11400000, guid: bca616fa720ae90469d4008742189099, type: 2}
+    deathLoot: {fileID: 11400000, guid: 634a1cb3cf0b7ec4bb3312f4f5f7d1cd, type: 2}
+    deathLootHeight: 0.76
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: dront
+    actorType: dront
+    family: drone
+    spawn: {fileID: 11400000, guid: 74d107305f1567e4ba1c02a200794743, type: 2}
+    deathLoot: {fileID: 11400000, guid: 7147990882d2a0d469597407a115b2bf, type: 2}
+    deathLootHeight: 2.4
+    notes:
+    - "\u043E\u0434\u043D\u0430 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F
+      \u043D\u0430 \u0432\u0441\u0435 \u043F\u043E\u0437\u044B; \u0441\u043C\u0435\u0440\u0442\u044C
+      \u2014 \u0441\u0442\u043E\u044F\u0449\u0438\u0439 \u043A\u0430\u0434\u0440
+      \u043F\u0435\u0440\u0435\u0432\u0451\u0440\u043D\u0443\u0442"
+  - sourceId: raider4
+    actorType: raider4-hunt
+    family: raider
+    spawn: {fileID: 11400000, guid: c868dd41ed0ef844aabafed36bbebb2f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:hunt:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRaider1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: slaver2
+    actorType: slaver2-anti
+    family: raider
+    spawn: {fileID: 11400000, guid: caf4e82c8ffdd9845b1d5a13958d483f, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:anti:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRaider1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: slaver5
+    actorType: slaver5-hmg
+    family: raider
+    spawn: {fileID: 11400000, guid: b2e94e2134729ab47bd1762388325ad4, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:hmg:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRaider1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: slaver5
+    actorType: slaver5-smg10
+    family: raider
+    spawn: {fileID: 11400000, guid: fd0b627bb925346489226dd08bfc60b6, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:smg10:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRaider1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: slaver5
+    actorType: slaver5-minigun
+    family: raider
+    spawn: {fileID: 11400000, guid: 186fe7c356608a04c841ddfa229c0fa1, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u043E\u0440\u0443\u0436\u0438\u0435 weapon:minigun:grade:0"
+    - "\u0430\u0442\u0430\u043A\u0430 Ranged"
+    - "\u0442\u0430\u0431\u043B\u0438\u0446\u0430 \u043E\u0440\u0443\u0436\u0438\u044F
+      wPosRaider1"
+    - "\u0434\u043E\u0431\u044B\u0447\u0430 raider (\u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0435
+      \u0435\u0434\u0430/\u043F\u0430\u0442\u0440\u043E\u043D\u044B/\u0432\u0437\u0440\u044B\u0432\u0447\u0430\u0442\u043A\u0430
+      \u043F\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F\u043C LootGen)
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u0430 \u2014
+      \u0443 \u0442\u0435\u043B\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E
+      \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C"
+    - "\u0431\u0440\u043E\u043D\u044F comb armor \u043A\u0430\u043A \u043F\u043E\u0433\u043B\u043E\u0449\u0435\u043D\u0438\u0435;
+      aqual, armorhp, vulner, dexter, skill \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: turret3
+    actorType: turret3-7
+    family: turret
+    spawn: {fileID: 11400000, guid: 8aaecd5478a6c204c9367d4249257802, type: 2}
+    deathLoot: {fileID: 11400000, guid: a2d6fa389a25c4f4699dce2d2649375e, type: 2}
+    deathLootHeight: 1.4
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B turret7"
+    - "\u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u0441\u0442\u0432\u043E\u043B\u0430
+      \u043C\u0435\u0436\u0434\u0443 \u0443\u0433\u043B\u0430\u043C\u0438 \u043D\u0430\u0431\u043B\u044E\u0434\u0435\u043D\u0438\u044F,
+      \u043F\u0440\u044F\u0447\u0443\u0449\u0438\u0435\u0441\u044F \u0442\u0443\u0440\u0435\u043B\u0438
+      \u0438 \u043B\u0430\u043C\u043F\u0430 \xAB\u0442\u0440\u0435\u0432\u043E\u0433\u0430/\u043F\u043E\u0438\u0441\u043A\xBB
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: turret3
+    actorType: turret3-5
+    family: turret
+    spawn: {fileID: 11400000, guid: 10bb849600a74ef48981607fcbfcb183, type: 2}
+    deathLoot: {fileID: 11400000, guid: 318b73193cf411d4d94c841213358e96, type: 2}
+    deathLootHeight: 1.4
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B turret5"
+    - "\u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u0441\u0442\u0432\u043E\u043B\u0430
+      \u043C\u0435\u0436\u0434\u0443 \u0443\u0433\u043B\u0430\u043C\u0438 \u043D\u0430\u0431\u043B\u044E\u0434\u0435\u043D\u0438\u044F,
+      \u043F\u0440\u044F\u0447\u0443\u0449\u0438\u0435\u0441\u044F \u0442\u0443\u0440\u0435\u043B\u0438
+      \u0438 \u043B\u0430\u043C\u043F\u0430 \xAB\u0442\u0440\u0435\u0432\u043E\u0433\u0430/\u043F\u043E\u0438\u0441\u043A\xBB
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: turret3
+    actorType: turret3-6
+    family: turret
+    spawn: {fileID: 11400000, guid: 0ed25794c3b4e824d991cf4f74f16089, type: 2}
+    deathLoot: {fileID: 11400000, guid: fa52f1d10d541ef48bf2d3a379595cf2, type: 2}
+    deathLootHeight: 1.4
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B turret6"
+    - "\u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u0441\u0442\u0432\u043E\u043B\u0430
+      \u043C\u0435\u0436\u0434\u0443 \u0443\u0433\u043B\u0430\u043C\u0438 \u043D\u0430\u0431\u043B\u044E\u0434\u0435\u043D\u0438\u044F,
+      \u043F\u0440\u044F\u0447\u0443\u0449\u0438\u0435\u0441\u044F \u0442\u0443\u0440\u0435\u043B\u0438
+      \u0438 \u043B\u0430\u043C\u043F\u0430 \xAB\u0442\u0440\u0435\u0432\u043E\u0433\u0430/\u043F\u043E\u0438\u0441\u043A\xBB
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: turret0
+    actorType: turret0-5
+    family: turret
+    spawn: {fileID: 11400000, guid: d4e2a75baf893224880d7dc9da3a694f, type: 2}
+    deathLoot: {fileID: 11400000, guid: 89eb199abddc7674bbcf6567ce2d6766, type: 2}
+    deathLootHeight: 0.76
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B turret5"
+    - "\u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u0441\u0442\u0432\u043E\u043B\u0430
+      \u043C\u0435\u0436\u0434\u0443 \u0443\u0433\u043B\u0430\u043C\u0438 \u043D\u0430\u0431\u043B\u044E\u0434\u0435\u043D\u0438\u044F,
+      \u043F\u0440\u044F\u0447\u0443\u0449\u0438\u0435\u0441\u044F \u0442\u0443\u0440\u0435\u043B\u0438
+      \u0438 \u043B\u0430\u043C\u043F\u0430 \xAB\u0442\u0440\u0435\u0432\u043E\u0433\u0430/\u043F\u043E\u0438\u0441\u043A\xBB
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: gutsy
+    actorType: gutsy-roboplasma2
+    family: robobrain
+    spawn: {fileID: 11400000, guid: bb6009414fe93ee4b8121005b2498e77, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B roboplasma2"
+    - "\u0442\u0435\u043B\u0435\u043F\u043E\u0440\u0442 (isPort), \u043F\u043E\u0431\u0443\u0434\u043A\u0430
+      \u043A\u043B\u0435\u0442\u043E\u043A \u0440\u043E\u0431\u043E\u0442\u043E\u0432
+      (robocellActivate), \u0440\u0435\u043F\u043B\u0438\u043A\u0438 \u0438 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435
+      (shok) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+    - "\u0432 \u0434\u043E\u0431\u044B\u0447\u0435 \u043D\u0435\u0442 \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u043E\u0433\u043E
+      \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u0430 (L_COMPM) \u0438
+      \u0434\u0435\u0442\u0430\u043B\u0438 \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430"
+  - sourceId: gutsy
+    actorType: gutsy-roboplasma
+    family: robobrain
+    spawn: {fileID: 11400000, guid: 8f1efe420d2c46e4d8abf817669674a0, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B roboplasma"
+    - "\u0442\u0435\u043B\u0435\u043F\u043E\u0440\u0442 (isPort), \u043F\u043E\u0431\u0443\u0434\u043A\u0430
+      \u043A\u043B\u0435\u0442\u043E\u043A \u0440\u043E\u0431\u043E\u0442\u043E\u0432
+      (robocellActivate), \u0440\u0435\u043F\u043B\u0438\u043A\u0438 \u0438 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435
+      (shok) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+    - "\u0432 \u0434\u043E\u0431\u044B\u0447\u0435 \u043D\u0435\u0442 \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u043E\u0433\u043E
+      \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u0430 (L_COMPM) \u0438
+      \u0434\u0435\u0442\u0430\u043B\u0438 \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430"
+  - sourceId: gutsy1
+    actorType: gutsy1-roboplasma2
+    family: robobrain
+    spawn: {fileID: 11400000, guid: 15596221672a4a54ba3b170e1f1270fb, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B roboplasma2"
+    - "\u0442\u0435\u043B\u0435\u043F\u043E\u0440\u0442 (isPort), \u043F\u043E\u0431\u0443\u0434\u043A\u0430
+      \u043A\u043B\u0435\u0442\u043E\u043A \u0440\u043E\u0431\u043E\u0442\u043E\u0432
+      (robocellActivate), \u0440\u0435\u043F\u043B\u0438\u043A\u0438 \u0438 \u043E\u0433\u043B\u0443\u0448\u0435\u043D\u0438\u0435
+      (shok) \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+    - "\u0432 \u0434\u043E\u0431\u044B\u0447\u0435 \u043D\u0435\u0442 \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u043E\u0433\u043E
+      \u043A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442\u0430 (L_COMPM) \u0438
+      \u0434\u0435\u0442\u0430\u043B\u0438 \u0447\u0435\u043C\u043F\u0438\u043E\u043D\u0430"
+  - sourceId: turret5
+    actorType: turret5-10
+    family: turret
+    spawn: {fileID: 11400000, guid: 3c21614e8e1479f44955f4000d159660, type: 2}
+    deathLoot: {fileID: 11400000, guid: a55c926a422e83f4bb78dd1082c608bf, type: 2}
+    deathLootHeight: 0.76
+    notes:
+    - "\u0441\u0442\u0432\u043E\u043B turret10"
+    - "\u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u0441\u0442\u0432\u043E\u043B\u0430
+      \u043C\u0435\u0436\u0434\u0443 \u0443\u0433\u043B\u0430\u043C\u0438 \u043D\u0430\u0431\u043B\u044E\u0434\u0435\u043D\u0438\u044F,
+      \u043F\u0440\u044F\u0447\u0443\u0449\u0438\u0435\u0441\u044F \u0442\u0443\u0440\u0435\u043B\u0438
+      \u0438 \u043B\u0430\u043C\u043F\u0430 \xAB\u0442\u0440\u0435\u0432\u043E\u0433\u0430/\u043F\u043E\u0438\u0441\u043A\xBB
+      \u043D\u0435 \u043F\u0435\u0440\u0435\u043D\u0435\u0441\u0435\u043D\u044B"
+  - sourceId: transmitter
+    actorType: transmitter
+    family: structure
+    spawn: {fileID: 11400000, guid: 4cd6f9628fe1b354aa3a43d7393ac992, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: transmitter
+    actorType: transmitter-wall
+    family: structure
+    spawn: {fileID: 11400000, guid: 7c3472ac7bd3d6c4298e3ca9c000942a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
+  - sourceId: transmitter
+    actorType: transmitter-ceiling
+    family: structure
+    spawn: {fileID: 11400000, guid: 632ad1b1d6d356747a3a10320912455a, type: 2}
+    deathLoot: {fileID: 0}
+    deathLootHeight: 0
+    notes: []
   objects:
   - objectId: armturret
     actorTypes:
     - turret3-1
     - turret3-2
     - turret3-3
+    - turret3-5
+    - turret3-6
+    - turret3-7
     variantRule: 
     variants: []
   - objectId: bloat
@@ -2137,11 +4401,18 @@ MonoBehaviour:
     - bloat2
     - bloat3
     - bloat4
+    - bloat7
+    - bloat8
+    - bloat9
+    - bloat10
+    - bloat5
+    - bloat6
     variantRule: 
     variants: []
   - objectId: bloodwing
     actorTypes:
     - bloodwing
+    - bloodwing2
     variantRule: 
     variants: []
   - objectId: landturret
@@ -2182,6 +4453,7 @@ MonoBehaviour:
     - turret0-1
     - turret0-2
     - turret0-3
+    - turret0-5
     variantRule: 
     variants: []
   - objectId: spritebot
@@ -2194,63 +4466,12 @@ MonoBehaviour:
     - msp
     variantRule: 
     variants: []
-  - objectId: roller
-    actorTypes:
-    - roller
-    variantRule: 
-    variants: []
   - objectId: robot
     actorTypes:
     - robobrain-robolaser
     - robobrain-robospark
     variantRule: 
     variants: []
-  - objectId: zombie
-    actorTypes:
-    - zombie0
-    - zombie1
-    - zombie2
-    - zombie3
-    - zombie4
-    - zombie5
-    - zombie6
-    variantRule: zombie
-    variants:
-    - unit: zombie0
-      cid: 0
-      weapons: []
-      actorType: zombie0
-      gap: 
-    - unit: zombie1
-      cid: 1
-      weapons: []
-      actorType: zombie1
-      gap: 
-    - unit: zombie2
-      cid: 2
-      weapons: []
-      actorType: zombie2
-      gap: 
-    - unit: zombie3
-      cid: 3
-      weapons: []
-      actorType: zombie3
-      gap: 
-    - unit: zombie4
-      cid: 4
-      weapons: []
-      actorType: zombie4
-      gap: 
-    - unit: zombie5
-      cid: 5
-      weapons: []
-      actorType: zombie5
-      gap: 
-    - unit: zombie6
-      cid: 6
-      weapons: []
-      actorType: zombie6
-      gap: 
   - objectId: eant
     actorTypes:
     - eant
@@ -2335,25 +4556,6 @@ MonoBehaviour:
         actorType: eqd-roboplam
       actorType: 
       gap: 
-  - objectId: gutsy
-    actorTypes:
-    - gutsy-roboplasma2
-    - gutsy-roboplasma
-    variantRule: robot
-    variants:
-    - unit: gutsy
-      cid: 0
-      weapons:
-      - weapon: roboplasma2
-        chance: 0.3
-        difficulty: 18
-        actorType: gutsy-roboplasma2
-      - weapon: roboplasma
-        chance: 0
-        difficulty: 0
-        actorType: gutsy-roboplasma
-      actorType: 
-      gap: 
   - objectId: sentinel
     actorTypes:
     - sentinel-robogatl
@@ -2388,6 +4590,7 @@ MonoBehaviour:
     - slaver2-r375
     - slaver2-smg10
     - slaver2-spear
+    - slaver2-anti
     - slaver3-lmg
     - slaver3-zebr
     - slaver3-carbine
@@ -2405,12 +4608,16 @@ MonoBehaviour:
     - slaver5-plar
     - slaver5-lasr
     - slaver5-winchester
+    - slaver5-hmg
+    - slaver5-smg10
+    - slaver5-minigun
     - slaver6-rail
     - slaver6-nova
     - slaver6-lassn
     - slaver6-plamg
     - slaver6-plam
     - slaver6-sparkl
+    - slaver2-wquest1
     variantRule: slaver
     variants:
     - unit: slaver1
@@ -2473,6 +4680,14 @@ MonoBehaviour:
         chance: 0
         difficulty: 0
         actorType: slaver2-spear
+      - weapon: wquest1
+        chance: 0
+        difficulty: 2147483647
+        actorType: slaver2-wquest1
+      - weapon: anti
+        chance: 0
+        difficulty: 2147483647
+        actorType: slaver2-anti
       actorType: 
       gap: 
     - unit: slaver3
@@ -2556,6 +4771,18 @@ MonoBehaviour:
         chance: 0
         difficulty: 0
         actorType: slaver5-winchester
+      - weapon: hmg
+        chance: 0
+        difficulty: 2147483647
+        actorType: slaver5-hmg
+      - weapon: smg10
+        chance: 0
+        difficulty: 2147483647
+        actorType: slaver5-smg10
+      - weapon: minigun
+        chance: 0
+        difficulty: 2147483647
+        actorType: slaver5-minigun
       actorType: 
       gap: 
     - unit: slaver6
@@ -2607,6 +4834,7 @@ MonoBehaviour:
     - raider4-axe
     - raider4-mace
     - raider4-shovel
+    - raider4-hunt
     - raider5-smg10
     - raider5-smg9
     - raider5-p10mm
@@ -2716,6 +4944,10 @@ MonoBehaviour:
         chance: 0
         difficulty: 0
         actorType: raider4-shovel
+      - weapon: hunt
+        chance: 0
+        difficulty: 2147483647
+        actorType: raider4-hunt
       actorType: 
       gap: 
     - unit: raider5
@@ -2835,6 +5067,770 @@ MonoBehaviour:
     - turret2-5
     - turret2-6
     - turret2-7
+    variantRule: 
+    variants: []
+  - objectId: alicorn
+    actorTypes:
+    - alicorn1
+    - alicorn2
+    - alicorn3
+    variantRule: 
+    variants: []
+  - objectId: bossalicorn
+    actorTypes:
+    - bossalicorn
+    variantRule: 
+    variants: []
+  - objectId: bossnecr
+    actorTypes:
+    - bossnecr
+    variantRule: 
+    variants: []
+  - objectId: ranger
+    actorTypes:
+    - ranger1-glau
+    - ranger1-lmg
+    - ranger1-minigun
+    - ranger1-incin
+    - ranger2-cflamer
+    - ranger2-gatl
+    - ranger2-gatp
+    - ranger3-gatp
+    - ranger3-hmg
+    - ranger3-antidrak
+    - ranger3-lmg
+    variantRule: ranger
+    variants:
+    - unit: ranger1
+      cid: 1
+      weapons:
+      - weapon: glau
+        chance: 0.2
+        difficulty: 0
+        actorType: ranger1-glau
+      - weapon: lmg
+        chance: 0.4
+        difficulty: 0
+        actorType: ranger1-lmg
+      - weapon: minigun
+        chance: 0
+        difficulty: 0
+        actorType: ranger1-minigun
+      - weapon: incin
+        chance: 0
+        difficulty: 2147483647
+        actorType: ranger1-incin
+      actorType: 
+      gap: 
+    - unit: ranger2
+      cid: 2
+      weapons:
+      - weapon: cflamer
+        chance: 0.3
+        difficulty: 0
+        actorType: ranger2-cflamer
+      - weapon: gatl
+        chance: 0.7
+        difficulty: 0
+        actorType: ranger2-gatl
+      - weapon: gatp
+        chance: 0
+        difficulty: 0
+        actorType: ranger2-gatp
+      actorType: 
+      gap: 
+    - unit: ranger3
+      cid: 3
+      weapons:
+      - weapon: gatp
+        chance: 0.2
+        difficulty: 0
+        actorType: ranger3-gatp
+      - weapon: hmg
+        chance: 0.7
+        difficulty: 0
+        actorType: ranger3-hmg
+      - weapon: antidrak
+        chance: 0
+        difficulty: 0
+        actorType: ranger3-antidrak
+      - weapon: lmg
+        chance: 0
+        difficulty: 2147483647
+        actorType: ranger3-lmg
+      actorType: 
+      gap: 
+  - objectId: zebra
+    actorTypes:
+    - zebra1-p127mm
+    - zebra1-elsword
+    - zebra1-p308c
+    - zebra1-zsword
+    - zebra1-cknife
+    - zebra1-p10s
+    - zebra1-unarmed
+    - zebra2-plamg
+    - zebra2-termo
+    - zebra2-sparkl
+    - zebra2-plar
+    - zebra2-lasr
+    - zebra2-plap
+    - zebra3-anti
+    - zebra3-grom
+    - zebra3-rail
+    - zebra3-lassn
+    - zebra3-sniper
+    - zebra3-unarmed
+    - zebra4-lmg
+    - zebra4-pshot
+    - zebra4-zebr
+    - zebra4-unarmed
+    - zebra5-lsword
+    - zebra5-sword
+    - zebra5-zsword
+    - zebra5-lmg
+    - zebra5-zebr
+    variantRule: zebra
+    variants:
+    - unit: zebra1
+      cid: 1
+      weapons:
+      - weapon: p127mm
+        chance: 0.2
+        difficulty: 17
+        actorType: zebra1-p127mm
+      - weapon: elsword
+        chance: 0.1
+        difficulty: 17
+        actorType: zebra1-elsword
+      - weapon: p308c
+        chance: 0.3
+        difficulty: 12
+        actorType: zebra1-p308c
+      - weapon: zsword
+        chance: 0.3
+        difficulty: 12
+        actorType: zebra1-zsword
+      - weapon: cknife
+        chance: 0.5
+        difficulty: 0
+        actorType: zebra1-cknife
+      - weapon: p10s
+        chance: 0
+        difficulty: 0
+        actorType: zebra1-p10s
+      - weapon: unarmed
+        chance: 0
+        difficulty: 2147483647
+        actorType: zebra1-unarmed
+      actorType: 
+      gap: 
+    - unit: zebra2
+      cid: 2
+      weapons:
+      - weapon: plamg
+        chance: 0.2
+        difficulty: 18
+        actorType: zebra2-plamg
+      - weapon: termo
+        chance: 0.1
+        difficulty: 18
+        actorType: zebra2-termo
+      - weapon: sparkl
+        chance: 0.15
+        difficulty: 14
+        actorType: zebra2-sparkl
+      - weapon: plar
+        chance: 0.3
+        difficulty: 12
+        actorType: zebra2-plar
+      - weapon: lasr
+        chance: 0.5
+        difficulty: 0
+        actorType: zebra2-lasr
+      - weapon: plap
+        chance: 0
+        difficulty: 0
+        actorType: zebra2-plap
+      actorType: 
+      gap: 
+    - unit: zebra3
+      cid: 3
+      weapons:
+      - weapon: anti
+        chance: 0.1
+        difficulty: 18
+        actorType: zebra3-anti
+      - weapon: grom
+        chance: 0.1
+        difficulty: 18
+        actorType: zebra3-grom
+      - weapon: rail
+        chance: 0.15
+        difficulty: 16
+        actorType: zebra3-rail
+      - weapon: lassn
+        chance: 0.3
+        difficulty: 12
+        actorType: zebra3-lassn
+      - weapon: sniper
+        chance: 0
+        difficulty: 0
+        actorType: zebra3-sniper
+      - weapon: unarmed
+        chance: 0
+        difficulty: 2147483647
+        actorType: zebra3-unarmed
+      actorType: 
+      gap: 
+    - unit: zebra4
+      cid: 4
+      weapons:
+      - weapon: lmg
+        chance: 0.2
+        difficulty: 18
+        actorType: zebra4-lmg
+      - weapon: pshot
+        chance: 0.1
+        difficulty: 18
+        actorType: zebra4-pshot
+      - weapon: zebr
+        chance: 0
+        difficulty: 0
+        actorType: zebra4-zebr
+      - weapon: unarmed
+        chance: 0
+        difficulty: 2147483647
+        actorType: zebra4-unarmed
+      actorType: 
+      gap: 
+    - unit: zebra5
+      cid: 5
+      weapons:
+      - weapon: lsword
+        chance: 0.15
+        difficulty: 0
+        actorType: zebra5-lsword
+      - weapon: sword
+        chance: 0.1
+        difficulty: 0
+        actorType: zebra5-sword
+      - weapon: zsword
+        chance: 0.15
+        difficulty: 0
+        actorType: zebra5-zsword
+      - weapon: lmg
+        chance: 0.1
+        difficulty: 0
+        actorType: zebra5-lmg
+      - weapon: zebr
+        chance: 0
+        difficulty: 0
+        actorType: zebra5-zebr
+      actorType: 
+      gap: 
+  - objectId: encl
+    actorTypes:
+    - encl1-plar
+    - encl1-sparkl
+    - encl1-cryo
+    - encl1-prism
+    - encl2-nova
+    - encl2-plam
+    - encl2-lassn
+    - encl2-grom
+    - encl2-plamg
+    - encl3-plamg
+    - encl3-gatl
+    - encl3-termo
+    - encl3-grom
+    - encl3-nova
+    - encl4-gatl
+    - encl4-gatp
+    - encl4-rail
+    - encl4-grom
+    - encl4-quick
+    variantRule: encl
+    variants:
+    - unit: encl1
+      cid: 1
+      weapons:
+      - weapon: plar
+        chance: 0.2
+        difficulty: 0
+        actorType: encl1-plar
+      - weapon: sparkl
+        chance: 0.4
+        difficulty: 0
+        actorType: encl1-sparkl
+      - weapon: cryo
+        chance: 0.1
+        difficulty: 0
+        actorType: encl1-cryo
+      - weapon: prism
+        chance: 0
+        difficulty: 0
+        actorType: encl1-prism
+      actorType: 
+      gap: 
+    - unit: encl2
+      cid: 2
+      weapons:
+      - weapon: nova
+        chance: 0.2
+        difficulty: 0
+        actorType: encl2-nova
+      - weapon: plam
+        chance: 0.3
+        difficulty: 0
+        actorType: encl2-plam
+      - weapon: lassn
+        chance: 0.5
+        difficulty: 0
+        actorType: encl2-lassn
+      - weapon: grom
+        chance: 0.1
+        difficulty: 0
+        actorType: encl2-grom
+      - weapon: plamg
+        chance: 0
+        difficulty: 0
+        actorType: encl2-plamg
+      actorType: 
+      gap: 
+    - unit: encl3
+      cid: 3
+      weapons:
+      - weapon: plamg
+        chance: 0.2
+        difficulty: 0
+        actorType: encl3-plamg
+      - weapon: gatl
+        chance: 0.3
+        difficulty: 0
+        actorType: encl3-gatl
+      - weapon: termo
+        chance: 0.3
+        difficulty: 0
+        actorType: encl3-termo
+      - weapon: grom
+        chance: 0.3
+        difficulty: 0
+        actorType: encl3-grom
+      - weapon: nova
+        chance: 0
+        difficulty: 0
+        actorType: encl3-nova
+      actorType: 
+      gap: 
+    - unit: encl4
+      cid: 4
+      weapons:
+      - weapon: gatl
+        chance: 0.3
+        difficulty: 0
+        actorType: encl4-gatl
+      - weapon: gatp
+        chance: 0.3
+        difficulty: 0
+        actorType: encl4-gatp
+      - weapon: rail
+        chance: 0.3
+        difficulty: 0
+        actorType: encl4-rail
+      - weapon: grom
+        chance: 0.3
+        difficulty: 0
+        actorType: encl4-grom
+      - weapon: quick
+        chance: 0
+        difficulty: 0
+        actorType: encl4-quick
+      actorType: 
+      gap: 
+  - objectId: thunderhead
+    actorTypes:
+    - thunderhead
+    variantRule: 
+    variants: []
+  - objectId: stolp
+    actorTypes:
+    - destr1
+    variantRule: 
+    variants: []
+  - objectId: bossraider
+    actorTypes:
+    - bossraider1-carbine
+    - bossraider2-flamer
+    variantRule: 
+    variants:
+    - unit: bossraider
+      cid: 1
+      weapons:
+      - weapon: carbine
+        chance: 0
+        difficulty: 0
+        actorType: bossraider1-carbine
+      actorType: 
+      gap: 
+    - unit: bossraider
+      cid: 2
+      weapons:
+      - weapon: flamer
+        chance: 0
+        difficulty: 0
+        actorType: bossraider2-flamer
+      actorType: 
+      gap: 
+  - objectId: ultra
+    actorTypes:
+    - bossultra
+    variantRule: 
+    variants: []
+  - objectId: bossencl
+    actorTypes:
+    - bossencl1
+    - bossencl2
+    - bossencl3
+    variantRule: 
+    variants: []
+  - objectId: hellhound
+    actorTypes:
+    - hellhound1
+    variantRule: 
+    variants: []
+  - objectId: roller
+    actorTypes:
+    - roller
+    - roller2
+    variantRule: 
+    variants: []
+  - objectId: fish
+    actorTypes:
+    - fish1
+    - fish2
+    - fish3
+    variantRule: 
+    variants: []
+  - objectId: zombie
+    actorTypes:
+    - zombie0
+    - zombie1
+    - zombie2
+    - zombie3
+    - zombie4
+    - zombie5
+    - zombie6
+    - zombie7
+    - zombie8
+    - zombie9
+    variantRule: zombie
+    variants:
+    - unit: zombie0
+      cid: 0
+      weapons: []
+      actorType: zombie0
+      gap: 
+    - unit: zombie1
+      cid: 1
+      weapons: []
+      actorType: zombie1
+      gap: 
+    - unit: zombie2
+      cid: 2
+      weapons: []
+      actorType: zombie2
+      gap: 
+    - unit: zombie3
+      cid: 3
+      weapons: []
+      actorType: zombie3
+      gap: 
+    - unit: zombie4
+      cid: 4
+      weapons: []
+      actorType: zombie4
+      gap: 
+    - unit: zombie5
+      cid: 5
+      weapons: []
+      actorType: zombie5
+      gap: 
+    - unit: zombie6
+      cid: 6
+      weapons: []
+      actorType: zombie6
+      gap: 
+    - unit: zombie7
+      cid: 7
+      weapons: []
+      actorType: zombie7
+      gap: 
+    - unit: zombie8
+      cid: 8
+      weapons: []
+      actorType: zombie8
+      gap: 
+    - unit: zombie9
+      cid: 9
+      weapons: []
+      actorType: zombie9
+      gap: 
+  - objectId: necros
+    actorTypes:
+    - necros
+    variantRule: 
+    variants: []
+  - objectId: scythe
+    actorTypes:
+    - scythe
+    variantRule: 
+    variants: []
+  - objectId: scorp3
+    actorTypes:
+    - scorp3
+    variantRule: 
+    variants: []
+  - objectId: merc
+    actorTypes:
+    - merc1-psc
+    - merc1-p127mm
+    - merc1-p308c
+    - merc1-revo
+    - merc2-pshot
+    - merc2-zebr
+    - merc2-nova
+    - merc2-plam
+    - merc2-saf9
+    - merc2-shotgun
+    - merc2-carbine
+    - merc2-prism
+    - merc3-cflamer
+    - merc3-autor
+    - merc3-gatp
+    - merc3-quick
+    - merc3-gatl
+    - merc3-plamg
+    - merc3-lmg
+    - merc3-minigun
+    - merc3-antidrak
+    - merc4-grom
+    - merc4-anti
+    - merc4-rail
+    - merc4-lassn
+    - merc4-sniper
+    - merc5-anti
+    - merc5-lmg
+    - merc5-hmg
+    - merc5-gatl
+    - merc5-gatp
+    - merc5-pshot
+    variantRule: merc
+    variants:
+    - unit: merc1
+      cid: 1
+      weapons:
+      - weapon: psc
+        chance: 0.1
+        difficulty: 18
+        actorType: merc1-psc
+      - weapon: p127mm
+        chance: 0.25
+        difficulty: 16
+        actorType: merc1-p127mm
+      - weapon: p308c
+        chance: 0.5
+        difficulty: 0
+        actorType: merc1-p308c
+      - weapon: revo
+        chance: 0
+        difficulty: 0
+        actorType: merc1-revo
+      actorType: 
+      gap: 
+    - unit: merc2
+      cid: 2
+      weapons:
+      - weapon: pshot
+        chance: 0.25
+        difficulty: 18
+        actorType: merc2-pshot
+      - weapon: zebr
+        chance: 0.1
+        difficulty: 17
+        actorType: merc2-zebr
+      - weapon: nova
+        chance: 0.04
+        difficulty: 17
+        actorType: merc2-nova
+      - weapon: plam
+        chance: 0.3
+        difficulty: 15
+        actorType: merc2-plam
+      - weapon: saf9
+        chance: 0.3
+        difficulty: 15
+        actorType: merc2-saf9
+      - weapon: shotgun
+        chance: 0.2
+        difficulty: 0
+        actorType: merc2-shotgun
+      - weapon: carbine
+        chance: 0.6
+        difficulty: 0
+        actorType: merc2-carbine
+      - weapon: prism
+        chance: 0
+        difficulty: 0
+        actorType: merc2-prism
+      actorType: 
+      gap: 
+    - unit: merc3
+      cid: 3
+      weapons:
+      - weapon: cflamer
+        chance: 0.01
+        difficulty: 19
+        actorType: merc3-cflamer
+      - weapon: autor
+        chance: 0.1
+        difficulty: 18
+        actorType: merc3-autor
+      - weapon: gatp
+        chance: 0.1
+        difficulty: 20
+        actorType: merc3-gatp
+      - weapon: quick
+        chance: 0.1
+        difficulty: 19
+        actorType: merc3-quick
+      - weapon: gatl
+        chance: 0.1
+        difficulty: 15
+        actorType: merc3-gatl
+      - weapon: plamg
+        chance: 0.2
+        difficulty: 0
+        actorType: merc3-plamg
+      - weapon: lmg
+        chance: 0.5
+        difficulty: 0
+        actorType: merc3-lmg
+      - weapon: minigun
+        chance: 0
+        difficulty: 0
+        actorType: merc3-minigun
+      - weapon: antidrak
+        chance: 0
+        difficulty: 2147483647
+        actorType: merc3-antidrak
+      actorType: 
+      gap: 
+    - unit: merc4
+      cid: 4
+      weapons:
+      - weapon: grom
+        chance: 0.15
+        difficulty: 19
+        actorType: merc4-grom
+      - weapon: anti
+        chance: 0.25
+        difficulty: 18
+        actorType: merc4-anti
+      - weapon: rail
+        chance: 0.15
+        difficulty: 15
+        actorType: merc4-rail
+      - weapon: lassn
+        chance: 0.4
+        difficulty: 0
+        actorType: merc4-lassn
+      - weapon: sniper
+        chance: 0
+        difficulty: 0
+        actorType: merc4-sniper
+      actorType: 
+      gap: 
+    - unit: merc5
+      cid: 5
+      weapons:
+      - weapon: anti
+        chance: 0.25
+        difficulty: 19
+        actorType: merc5-anti
+      - weapon: lmg
+        chance: 0.5
+        difficulty: 0
+        actorType: merc5-lmg
+      - weapon: hmg
+        chance: 0.2
+        difficulty: 0
+        actorType: merc5-hmg
+      - weapon: gatl
+        chance: 0.3
+        difficulty: 0
+        actorType: merc5-gatl
+      - weapon: gatp
+        chance: 0.2
+        difficulty: 0
+        actorType: merc5-gatp
+      - weapon: pshot
+        chance: 0
+        difficulty: 0
+        actorType: merc5-pshot
+      actorType: 
+      gap: 
+  - objectId: dron
+    actorTypes:
+    - dron1
+    - dron2
+    - dron3
+    variantRule: 
+    variants: []
+  - objectId: megadron
+    actorTypes:
+    - bossdron
+    variantRule: 
+    variants: []
+  - objectId: gutsy
+    actorTypes:
+    - gutsy-roboplasma2
+    - gutsy-roboplasma
+    - gutsy1-roboplasma2
+    variantRule: robot
+    variants:
+    - unit: gutsy
+      cid: 0
+      weapons:
+      - weapon: roboplasma2
+        chance: 0.3
+        difficulty: 18
+        actorType: gutsy-roboplasma2
+      - weapon: roboplasma
+        chance: 0
+        difficulty: 0
+        actorType: gutsy-roboplasma
+      actorType: 
+      gap: 
+    - unit: gutsy1
+      cid: 1
+      weapons:
+      - weapon: roboplasma2
+        chance: 0
+        difficulty: 0
+        actorType: gutsy1-roboplasma2
+      actorType: 
+      gap: 
+  - objectId: bossturret
+    actorTypes:
+    - turret5-10
+    variantRule: 
+    variants: []
+  - objectId: transm
+    actorTypes:
+    - transmitter
+    - transmitter-wall
+    - transmitter-ceiling
     variantRule: 
     variants: []
   gaps:

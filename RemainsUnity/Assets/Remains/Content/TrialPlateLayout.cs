@@ -13,6 +13,16 @@ namespace Remains.Content
             point.Source.Params.TryGetValue("allid",out var id) && !string.IsNullOrEmpty(id)?id:
             throw new FormatException($"У механизма {point.Id} нет группы.");
 
+        internal static (string weapon,int direction) Gun(FactoryLevelRoot root,FactoryPlacedObject point)
+        {
+            var parameters=point.Source.Params;
+            int variant=parameters.TryGetValue("tr",out var tr)?int.Parse(tr):0;
+            if(variant==0)variant=1+(int)(FactoryRandomEncounters.VariantRandom(root,point.Id)()*profiles.Length);
+            if(variant<1 || variant>profiles.Length)throw new FormatException($"У пушки {point.Id} неизвестный вариант {variant}.");
+            int turn=parameters.TryGetValue("turn",out var value)?int.Parse(value):1;
+            return ($"weapon:{profiles[variant-1]}:grade:0",point.Room.Cell.Mirror?-turn:turn);
+        }
+
         public static void Bind(FactoryLevelRoot root,WorldState world,TrialControls controls)
         {
             string level=root.Prepared.Level;
@@ -21,14 +31,10 @@ namespace Remains.Content
             {
                 if(point.Source.Type!="remains:obj:damshot")continue;
                 string group=Group(point);
-                var parameters=point.Source.Params;
-                int variant=parameters.TryGetValue("tr",out var tr)?int.Parse(tr):0;
-                if(variant==0)variant=1+(int)(FactoryRandomEncounters.VariantRandom(root,point.Id)()*profiles.Length);
-                if(variant<1 || variant>profiles.Length)throw new FormatException($"У пушки {point.Id} неизвестный вариант {variant}.");
-                int turn=parameters.TryGetValue("turn",out var value)?int.Parse(value):1;
+                var (profile,direction)=Gun(root,point);
                 float scale=(float)point.Room.Template.Cell/40;
-                var emitter=new TrialEmitter {id=point.Id,profile=$"weapon:{profiles[variant-1]}:grade:0",
-                    x=point.Position.x,y=point.Position.y+35*scale,direction=point.Room.Cell.Mirror?-turn:turn};
+                var emitter=new TrialEmitter {id=point.Id,profile=profile,
+                    x=point.Position.x,y=point.Position.y+35*scale,direction=direction};
                 emitter.Validate(group);
                 int rank=FactoryEnemyScaling.Roll(world.seed,point.Id,point.Room.Cell.Floor,FactoryEnemyScaling.Charge,30).enemyLevel;
                 var gun=new TrialPlateGun(level,world.trials[level],emitter,rank);

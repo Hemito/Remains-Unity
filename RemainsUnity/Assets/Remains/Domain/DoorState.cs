@@ -14,24 +14,41 @@ namespace Remains.Domain
         public bool trialSealed;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public bool switchLocked;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string campaignKey;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public double closeDelay;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public double closeAt;
         public bool open;
         public int alarmLevel;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public int coverSignal;
         public bool interactive=true;
         public DoorIntegrity integrity;
         public DoorInteractionVolume interaction;
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public DoorSkillLock skillLock;
         public long revision;
+        // Только живая клиентская копия. Ревизии после этой границы ещё не подтверждены.
+        [NonSerialized] public long? predictedFromRevision;
         // A search hint only. The current body in this slot must still intersect the opening.
         [NonSerialized] internal int occupancySlot=-1;
         public Rect Bounds=>new(x,y,width,height);
         public bool Destroyed=>integrity!=null && integrity.health<=0;
         public bool Blocks=>!open && !Destroyed;
         public bool CanInteract=>interactive && !switchLocked && !trialSealed && !Destroyed;
+        // Interact checks the carried key at use time. NPCs and ordinary signals cannot supply it.
+        internal bool CanUse(ActorState actor)
+        {
+            if(CanInteract)return true;
+            if(!interactive || !switchLocked || trialSealed || Destroyed || campaignKey!=CampaignKeys.Cellar ||
+                actor is not {player:true,connected:true} || actor.level!=level)return false;
+            foreach(var item in actor.inventory)
+                if(item.definition is CampaignKeys.CellarItem or CampaignKeys.Cellar && InventoryAvailability.Count(actor,item)>0)
+                    return true;
+            return false;
+        }
         public bool Locked=>skillLock!=null && !skillLock.unlocked;
         public bool LockJammed=>Locked && (skillLock.lockHealth==0 || skillLock.hackAttemptsRemaining==0);
         // Absence is the explicit legacy policy: interaction equals physical bounds.
@@ -59,6 +76,8 @@ namespace Remains.Domain
     public sealed class DoorSkillLock
     {
         public int kind,difficulty,masterRank;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool blocksRune;
         public bool unlocked;
         public float? lockHealth;
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]

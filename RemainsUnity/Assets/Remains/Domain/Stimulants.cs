@@ -16,6 +16,8 @@ namespace Remains.Domain
             public int rank;
             public double seconds;
             public bool persistent;
+            [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+            public CurseEffects.Anchor tether;
         }
         public List<Active> effects=new();
         public Dictionary<string,float> dependence=new();
@@ -25,7 +27,8 @@ namespace Remains.Domain
             if(effects==null || dependence==null) throw new InvalidOperationException("В профиле отсутствует список эффектов или зависимостей.");
             foreach(var pair in dependence)
                 if(!float.IsFinite(pair.Value) || pair.Value<0 || pair.Value>750 ||
-                    StimulantCatalog.Original.Get(pair.Key).post!=null || StimulantCatalog.Original.Get(pair.Key).TimedOnly)
+                    StimulantCatalog.Original.Get(pair.Key).post!=null || StimulantCatalog.Original.Get(pair.Key).TimedOnly ||
+                    StimulantCatalog.Original.Get(pair.Key).PermanentCurse)
                     throw new InvalidOperationException($"Некорректная зависимость {pair.Key}={pair.Value}.");
             var ids=new HashSet<string>();
             bool hasFood=false;
@@ -33,7 +36,15 @@ namespace Remains.Domain
             {
                 if(effect==null || string.IsNullOrEmpty(effect.id)) throw new InvalidOperationException("Пустой эффект стимулятора.");
                 var spec=StimulantCatalog.Original.Get(effect.id);
-                if(spec.TimedOnly && (effect.rank!=spec.RankAt(effect.seconds) || effect.persistent || effect.seconds>spec.seconds) ||
+                if((effect.id=="fetter")!=(effect.tether!=null) || effect.tether is { } anchor && !anchor.Valid)
+                    throw new InvalidOperationException($"Некорректная привязка оков для эффекта {effect.id}.");
+                if(spec.PermanentCurse)
+                {
+                    if(!ids.Add(effect.id) || !effect.persistent || effect.seconds!=0 || effect.rank!=1)
+                        throw new InvalidOperationException("Некорректное бессрочное проклятие "+effect.id);
+                    continue;
+                }
+                if(spec.TimedOnly && (effect.rank!=spec.RankAt(effect.seconds) || effect.persistent || effect.seconds>PsychicEffects.MaximumDuration(spec)) ||
                    spec.food && (hasFood || string.IsNullOrEmpty(effect.foodItem) ||
                    !StimulantCatalog.Original.Find(effect.foodItem,out var meal) || meal!=spec))
                     throw new InvalidOperationException($"Некорректное состояние эффекта {effect.id}, предмет {effect.foodItem}.");
@@ -45,7 +56,7 @@ namespace Remains.Domain
                     throw new InvalidOperationException($"Некорректный эффект {effect.id}, ранг {effect.rank}, остаток {effect.seconds}.");
             }
         }
-        public static bool Supports(string item)=>item is "detoxin" or "item:detoxin" ||
+        public static bool Supports(string item)=>item is "detoxin" or "item:detoxin" or "potion_purif" or "item:potion_purif" ||
             item!=null && StimulantCatalog.Canonical(item).StartsWith("item:",StringComparison.Ordinal) &&
             StimulantCatalog.Original.Find(item,out _);
 
@@ -67,6 +78,11 @@ namespace Remains.Domain
         {
             item=StimulantCatalog.Canonical(item);
             if(!Supports(item)) return false;
+            if(item=="item:potion_purif")
+            {
+                p.stimulants?.effects.RemoveAll(active=>StimulantCatalog.Original.Get(active.id).Purifiable);
+                return true;
+            }
             if(item=="item:detoxin") return p.stimulants?.Detox(random)==true;
             var state=p.stimulants??=new Stimulants();
             StimulantCatalog.Original.Find(item,out var effect);
@@ -146,9 +162,17 @@ namespace Remains.Domain
                     changed|=active.rank!=next;
                     active.rank=next;
                 }
+                if(actor!=null) changed|=CurseEffects.Advance(actor,active,before);
                 if(active.id=="hydra" && actor!=null)
                     Pulse(actor,(long)Math.Ceiling(before)-Math.Max(1L,(long)Math.Ceiling(active.seconds)));
                 if(active.seconds>0) continue;
+                // The host checks standing room at expiration. A blocked transformation is retried
+                // after 29 original ticks, including after loading a save in a narrow tunnel.
+                if(active.id==RatForm.Effect && actor!=null)
+                {
+                    active.seconds=29d/30;
+                    continue;
+                }
                 changed=true;
                 string post=StimulantCatalog.Original.Get(active.id).post;
                 if(post==null) {effects.RemoveAt(i);continue;}

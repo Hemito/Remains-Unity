@@ -7,12 +7,27 @@ namespace Remains.Domain
     // One rising edge for the entire party. A reload while standing in a sensor must not extend a door timer.
     internal sealed class TrialContacts
     {
+        private readonly WorldState world;
         private readonly TrialProgress state;
-        private readonly List<(string id,Rect bounds,Action<double> fire,Predicate<ActorState> eligible)> sensors=new();
+        private readonly List<(string id,Rect bounds,Action<double> fire,Predicate<ActorState> eligible,MechanismButtonState area)> sensors=new();
         private readonly HashSet<string> touching=new(StringComparer.Ordinal);
 
-        public TrialContacts(TrialProgress state)=>this.state=state;
-        public void Add(string id,Rect bounds,Action<double> fire,Predicate<ActorState> eligible)=>sensors.Add((id,bounds,fire,eligible));
+        public TrialContacts(WorldState world,TrialProgress state) {this.world=world;this.state=state;}
+        public void Add(string id,Rect bounds,Action<double> fire,Predicate<ActorState> eligible)=>sensors.Add((id,bounds,fire,eligible,null));
+        public void AddArea(MechanismButtonState area)
+        {
+            var bounds=new Rect(area.x-area.areaWidth*.5f,area.y,area.areaWidth,area.areaHeight);
+            sensors.Add((area.id,bounds,now=>TrialSwitch.Press(world,area,now),null,area));
+        }
+
+        bool Release(string id,MechanismButtonState area)
+        {
+            if(area==null)return state.occupiedSensors?.Remove(id)==true;
+            if(!area.pressed)return false;
+            area.pressed=false;
+            area.Changed(world);
+            return true;
+        }
         public void Visit(ActorState actor,Rect body)
         {
             foreach(var sensor in sensors)
@@ -23,9 +38,8 @@ namespace Remains.Domain
         public bool ReleaseVacated()
         {
             bool changed=false;
-            if(state.occupiedSensors!=null)
-                foreach(var sensor in sensors)
-                    if(!touching.Contains(sensor.id))changed|=state.occupiedSensors.Remove(sensor.id);
+            foreach(var sensor in sensors)
+                if(!touching.Contains(sensor.id))changed|=Release(sensor.id,sensor.area);
             touching.Clear();
             return changed;
         }
@@ -35,17 +49,17 @@ namespace Remains.Domain
             bool changed=false;
             foreach(var sensor in sensors)
             {
-                bool was=state.occupiedSensors?.Contains(sensor.id)==true;
+                bool was=sensor.area?.pressed ?? (state.occupiedSensors?.Contains(sensor.id)==true);
                 if(touching.Contains(sensor.id))
                 {
                     if(was)continue;
                     sensor.fire(now);
-                    (state.occupiedSensors??=new List<string>()).Add(sensor.id);
+                    if(sensor.area==null)(state.occupiedSensors??=new List<string>()).Add(sensor.id);
                 }
                 else
                 {
                     if(!was)continue;
-                    state.occupiedSensors.Remove(sensor.id);
+                    Release(sensor.id,sensor.area);
                 }
                 changed=true;
             }

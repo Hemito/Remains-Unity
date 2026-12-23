@@ -99,17 +99,27 @@ namespace Remains.Editor
                 cellWidth=cellX,cellHeight=cellY,pixelsPerUnit=PixelsPerMetre*scale,pivotX=regX/cellX,pivotY=1-regY/cellY,facesLeft=false,clips=clips};
             var atlas=SaveAtlas(id,texture,art,owned);
 
+            return SaveFlyingGun(id,unit,texture,art,atlas,owned,dies,SpriteBotGun,0,NpcCreatureBehaviours.SpriteBot,
+                width,height,mass,hp,armor,vision,ear,walk,walk*1.5f,new[]{"ствол robolaser","разозлившись, в оригинале видит на 20 м (vision 1); здесь дальность зрения одна на тип — 6 м",
+                    "разброс скорости каждого спрайтбота (maxSpeed ± 1) не перенесён","тела нет в оригинале (trup 0); здесь лежит перевёрнутый корпус, как у турели"});
+        }
+
+        static CreatureEntry SaveFlyingGun(string id,XElement unit,Texture2D texture,AtlasActorArtwork art,
+            AtlasSpriteAsset atlas,HashSet<string> owned,string[] dies,string gun,int rounds,string family,
+            float width,float height,float mass,float hp,float armor,float vision,float ear,float walk,float run,string[] notes)
+        {
+            var move=unit.Element("move");
             var definition=new ActorTypeDefinition
             {
                 id=id,presentation="atlas",artwork=art.resource.Substring(0,art.resource.Length-"sheet".Length)+"artwork",
                 combatAi=true,hasWeapon=true,atlasWeaponSocket=true,bodyInventory=false,canUseDoors=false,bodyMassKg=mass,telekinesisMovable=true,
-                // The calm vision (0.3 × 1000 px) and Unit.detecting (80 px) behind; ear 0 — it does not hear shots.
-                perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=80/PixelsPerMetre,recognitionSeconds=.3f,
+        perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=80/PixelsPerMetre,recognitionSeconds=.3f,
                     memorySeconds=4,hearingDistance=ear*vision*1000/PixelsPerMetre,eyeHeight=height*.5f,targetHeight=.25f},
-                behavior=NpcCreatureBehaviours.SpriteBot,hitMaterial="metal",hitProtection=armor,deathBlastScale=.5f,
+                ram=FlyingRam.Applies(family)?RamProfile(unit):null,
+                behavior=family,hitMaterial="metal",hitProtection=armor,deathBlastScale=family==NpcCreatureBehaviours.Enclave?0:.5f,
+                damageFactors=family is NpcCreatureBehaviours.Ultra or NpcCreatureBehaviours.Enclave?DamageFactors(unit):null,
                 activateTrap=(int)Num(unit.Element("param"),"acttrap",2),
-                // No accel in AllData: the velocity is set at each decision; the acceleration only coasts it during a shot.
-                motion=new CreatureMotionSettings {walkSpeed=walk,runSpeed=walk*1.5f,acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre}
+                motion=new CreatureMotionSettings {walkSpeed=walk,runSpeed=run,acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre}
             };
             string actorPath=ActorFolder+"/"+id+".asset";Guard(actorPath,id,owned);
             var type=AssetDatabase.LoadAssetAtPath<ActorTypeAsset>(actorPath);bool created=type==null;
@@ -119,26 +129,28 @@ namespace Remains.Editor
             EditorUtility.SetDirty(type);
             var entities=EntityAssetCatalog.Load();entities.AddActor(type);EditorUtility.SetDirty(entities);
 
-            // The gun is its initial inventory (no magazine); the body holds nothing to search, its loot drops on death.
+            // The gun is its initial inventory; the body holds nothing to search, its loot drops on death.
             Directory.CreateDirectory(SpawnFolder);
             string inventoryPath=SpawnFolder+"/"+id+"-inventory.asset";Guard(inventoryPath,id,owned);
             var inventory=AssetDatabase.LoadAssetAtPath<ContainerLootAsset>(inventoryPath);bool fresh=inventory==null;
             if(fresh) inventory=ScriptableObject.CreateInstance<ContainerLootAsset>();
-            inventory.Configure(new ContainerLootTable {id=id+"-gun",version="1",entries=new[]{new ContainerLootEntry {id="gun",definition=SpriteBotGun,minimum=1,maximum=1,
-                weaponState=new WeaponItemState {rounds=0}}}});
+            ContainerLootEntry Barrel(string key,string definition)=>new() {id=key,definition=definition,minimum=1,maximum=1,
+                weaponState=new WeaponItemState {rounds=rounds}};
+            var equipment=new List<ContainerLootEntry>{Barrel("gun",gun)};
+            if(family==NpcCreatureBehaviours.Ultra)equipment.Add(Barrel("boost",UltraCombat.BoostedGun));
+            inventory.Configure(new ContainerLootTable {id=id+"-gun",version="1",entries=equipment.ToArray()});
             if(fresh) AssetDatabase.CreateAsset(inventory,inventoryPath);else EditorUtility.SetDirty(inventory);
             string spawnPath=SpawnFolder+"/"+id+"-spawn.asset";Guard(spawnPath,id,owned);
             var spawn=AssetDatabase.LoadAssetAtPath<NpcSpawnAsset>(spawnPath);bool newSpawn=spawn==null;
             if(newSpawn) spawn=ScriptableObject.CreateInstance<NpcSpawnAsset>();
-            spawn.Configure(id,id,hp,SpriteBotGun);spawn.SetInventory(inventory);
+            spawn.Configure(id,id,hp,gun);spawn.SetInventory(inventory);
             if(newSpawn) AssetDatabase.CreateAsset(spawn,spawnPath);else EditorUtility.SetDirty(spawn);
 
             pendingAnatomy[id]=Anatomy(id,art,width,height);
             sounds[id]=dies;
-            return new CreatureEntry {sourceId=id,actorType=id,family=NpcCreatureBehaviours.SpriteBot,spawn=spawn,
+            return new CreatureEntry {sourceId=id,actorType=id,family=family,spawn=spawn,
                 deathLoot=CreatureDeathLootAuthoring.Install(id,unit),deathLootHeight=height,
-                notes=new[]{"ствол robolaser","разозлившись, в оригинале видит на 20 м (vision 1); здесь дальность зрения одна на тип — 6 м",
-                    "разброс скорости каждого спрайтбота (maxSpeed ± 1) не перенесён","тела нет в оригинале (trup 0); здесь лежит перевёрнутый корпус, как у турели"}};
+                notes=notes};
         }
     }
 }

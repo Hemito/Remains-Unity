@@ -14,6 +14,7 @@ namespace Remains.Presentation
         private readonly float manaLineHeight;
         private readonly SelectedItemHudPresentation selectedItem;
         public void RefreshLanguage()=>selectedItem.RefreshLanguage();
+        private readonly RawImage bossFrame,bossFill;
         private readonly Image grenadeIcon;
         private readonly Sprite emptyGrenadeIcon;
         private readonly Image health,pendingHealing,mana;
@@ -46,6 +47,7 @@ namespace Remains.Presentation
             grenades=view.Grenades;grenadeIcon=view.GrenadeIcon;emptyGrenadeIcon=grenadeIcon.sprite;grenadeIcon.preserveAspect=true;
             LayoutReservations=Array.AsReadOnly(new[] {(RectTransform)vitals.transform,(RectTransform)loadout.transform,
                 name.rectTransform,healthText.rectTransform,manaText.rectTransform});
+            bossFrame=view.BossFrame;bossFill=view.BossFill;
             healthWarning=new HealthBarWarning(health.sprite,view.HealthWarningFrames);
             shortcutIcons=new Image[weapons.Length];
             shortcutLabels=new Text[weapons.Length];
@@ -74,9 +76,12 @@ namespace Remains.Presentation
             for(int i=0;i<shortcutLabels.Length;i++)
                 if(shortcutLabels[i]!=null) ShortcutIconBindings.SetKey(shortcutLabels[i],keys.KeyFor(KeyboardBindings.Shortcut(i)));
         }
-        public void Refresh(ActorState actor,bool visible,float? reloadRemaining=null,SatsQueue plan=null)
+        public void Refresh(ActorState actor,bool visible,float? reloadRemaining=null,SatsQueue plan=null,float bossFraction=0,PhoenixFriendship pet=null,WorldState world=null)
         {
             displayedActor=actor;
+            bool showBoss=visible && actor!=null && bossFraction>0;
+            bossFrame.enabled=bossFill.enabled=showBoss;
+            if(showBoss)bossFill.rectTransform.localScale=new Vector3(Mathf.Clamp01(bossFraction),1,1);
             vitals.SetActive(visible);loadout.SetActive(visible);
             float healthLimit=PlayerRadiation.HealthLimit(actor,out float healthMaximum);
             float healthFraction=actor==null?0:Mathf.Clamp01(actor.health/healthMaximum);
@@ -101,7 +106,7 @@ namespace Remains.Presentation
             var (current,limit)=HealthNumbers(actor.health,healthLimit);
             healthText.text=actor.radiation>=.5f?Remains.Content.GameLocalization.Format("source.CombatHud.f619a6052a394b87", $"{current}/{limit}  рад {Mathf.RoundToInt(actor.radiation)}", "RemainsUnity/Assets/Remains/Presentation/CombatHud.cs"):
                 $"{current}/{limit}";
-            RefreshManaAndStamina(actor,plan);
+            RefreshManaAndStamina(actor,plan,pet,world);
             bool ordinaryHeld=HeldItemSelection.HasSelection(actor);
             var heldItem=HeldItemSelection.Selected(actor);
             string activeItem=ordinaryHeld?heldItem?.id:WeaponInventory.Selected(actor)?.id;
@@ -115,12 +120,13 @@ namespace Remains.Presentation
                 artwork.Set(shortcutIcons[i],instances?item?.definition:legacy);
             }
         }
-        internal event System.Action<ActorState,string> Observed;
+        internal event System.Action<ActorState,string,string> Observed;
+        private readonly OpponentJournal opponents=OpponentJournal.Original;
         private ActorState inspected;
         private string analysis,analysisLanguage;
         private float refreshAnalysisAt;
 
-        private string Analysis(ActorState target)
+        private string Analysis(ActorState target,WorldState world)
         {
             if(target==null) {inspected=null;return string.Empty;}
             if(inspected==target && analysisLanguage==GameLocalization.CurrentLanguage && Time.unscaledTime<refreshAnalysisAt)
@@ -145,11 +151,14 @@ namespace Remains.Presentation
                 if(armor.Physical>0) result+="\n"+GameLocalization.Text("pip:armor[0]/n[0]","Броня",nameof(CombatHud))+" "+Mathf.CeilToInt(skin+armor.Physical*scale)+coverage;
                 if(armor.Energy>0) result+="\n"+GameLocalization.Text("pip:marmor[0]/n[0]","Магическая броня",nameof(CombatHud))+" "+Mathf.CeilToInt(skin+armor.Energy*scale)+coverage;
             }
-            Observed?.Invoke(target,result);
-            return analysis=result;
+            string title=NamedOpponent.Name(world,target);
+            if(title==null && !target.player && opponents.TitleKey(target.actorType) is {} key)
+                title=GameLocalization.Text(key,null,nameof(CombatHud));
+            Observed?.Invoke(target,title??target.character,result);
+            return analysis=title==null?result:"\n"+title+result;
         }
 
-        private void RefreshManaAndStamina(ActorState actor,SatsQueue plan)
+        private void RefreshManaAndStamina(ActorState actor,SatsQueue plan,PhoenixFriendship pet,WorldState world)
         {
             string text=GameLocalization.Format("source.CombatHud.dedf58aba43f0366", $"Мана  {actor.mana:0} / 100",
                 "RemainsUnity/Assets/Remains/Presentation/CombatHud.cs");
@@ -177,12 +186,22 @@ namespace Remains.Presentation
                 float free=Mathf.Max(0,SatsPoints.Available(actor)-plan.Reserved);
                 text+=$"\n{label} {free:0.#}/{SatsPoints.Limit(actor):0} · {(plan.Planning?"＋":"▶")} {plan.Count}";
             }
-            text+=Analysis(plan?.Inspected);
+            bool showPhoenix=pet is {recalled:false,health:not null} && pet.friend==actor.id;
+            if(showPhoenix)
+            {
+                string label=GameLocalization.Text("unit:phoenix[0]/n[0]","Жар-феникс",nameof(CombatHud));
+                float maximum=PhoenixHealth.Maximum(actor);
+                string value=pet.health.remaining>0
+                    ?Math.Ceiling(pet.health.remaining)+" "+GameLocalization.Text("gui:sec[0]/n[0]","с",nameof(CombatHud))
+                    :$"{Mathf.CeilToInt(maximum*pet.health.fraction)}/{Mathf.RoundToInt(maximum)}";
+                text+="\n"+label+" "+value;
+            }
+            text+=Analysis(plan?.Inspected,world);
             string effects=statusEffects.Summary(actor.progression?.stimulants);
             text+=effects;
             if(text==manaText.text) return;
             manaText.text=text;
-            float height=showAir || showStamina || showPlan || effects.Length>0?Mathf.Max(2*manaLineHeight,manaText.preferredHeight+4):manaLineHeight;
+            float height=showPhoenix || showAir || showStamina || showPlan || effects.Length>0?Mathf.Max(2*manaLineHeight,manaText.preferredHeight+4):manaLineHeight;
             manaText.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
         }
         internal static (int current,int limit) HealthNumbers(float health,float limit)=>

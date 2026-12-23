@@ -10,13 +10,23 @@ namespace Remains.Presentation
     public sealed class AtlasActorVisual : ActorVisual
     {
         private const float InvertedLift=.8f;
+        private Material skyMaterial;
+        private NecromancerAppearance necromancer;
+        [SerializeField,InspectorName("Бортовые установки")] private ThunderBatteryView battery;
+        public void SetBattery(ThunderBatteryView value)=>battery=value;
+        private void OnDestroy()
+        {
+            necromancer?.Release(view);
+            if(skyMaterial)Destroy(skyMaterial);
+        }
+        static readonly int Infrared=Shader.PropertyToID("_RemainsInfrared");
         // A received snapshot replaces an unarmed creature's state with an older pose time (a sleeping creature does
         // not send its state): the same pose then rewinds. The drawn phase keeps going from where it was; a new pose
         // or a pause (time standing still) is followed exactly. Armed types keep the exact phase (weapon sockets).
         private string phasePose;private uint phaseSequence;private float lastPoseTime,phaseOffset;
         private float DrawnPoseTime(string pose)
         {
-            if(ActorTypes.Get(state.actorType).hasWeapon) return state.poseTime;
+            if(ZombieRevival.Rising(state) || ActorTypes.Get(state.actorType).hasWeapon) return state.poseTime;
             if(pose!=phasePose || state.poseSequence!=phaseSequence) {phasePose=pose;phaseSequence=state.poseSequence;phaseOffset=0;}
             else if(state.poseTime<lastPoseTime-.0001f && !state.climbing) phaseOffset+=lastPoseTime-state.poseTime;
             lastPoseTime=state.poseTime;
@@ -28,7 +38,7 @@ namespace Remains.Presentation
         [SerializeField,InspectorName("Катится (поворот по скорости)")] private bool rolls;
         public const float RollDegreesPerMetre=50f*1.5f;
         private float rollAngle=float.NaN;
-        private bool banks;
+        private bool banks,fish;
         private float bankAngle;
         public void ConfigureRolling(bool value)=>rolls=value;
         public bool Rolls=>rolls;
@@ -47,14 +57,42 @@ namespace Remains.Presentation
         private ActorState state;
         private Func<ActorState,bool> inVisibleArea;
         private bool culled;
+        private AlicornCloak cloak;
         public void ConfigureVisibleArea(Func<ActorState,bool> test)=>inVisibleArea=test;
         [SerializeField,InspectorName("Основной спрайт")] private SpriteRenderer view;
+        [SerializeField,InspectorName("Подвижная лапа с оружием")] private SpriteRenderer arm;
+        [SerializeField,InspectorName("Защитное поле")] private ActorShield shield;
+        public void SetShield(ActorShield field)=>shield=field;
+        public void SetArm(SpriteRenderer renderer)=>arm=renderer;
         public void SetRenderer(SpriteRenderer renderer)=>view=renderer;
         private bool generatedView;
-        private HeldPropGlow heldGlow;
+        private HeldPropGlow heldGlow,arrivalGlow;
+        private static Color ArrivalColor(float strength)=>new(170f/255,221f/255,1,strength);
+        private void DrawArrival(float strength)
+        {
+            AlicornCloak.Apply(view,1-strength);
+            if(arm)AlicornCloak.Apply(arm,1-strength);
+            if(arrivalGlow==null)return;
+            if(strength<=0)
+            {
+                arrivalGlow.Draw(false);
+                var child=arrivalGlow.gameObject;
+                arrivalGlow=null;
+                if(Application.isPlaying)Destroy(child);else DestroyImmediate(child);
+                return;
+            }
+            arrivalGlow.SetColor(ArrivalColor(strength));
+            arrivalGlow.Draw(view.enabled);
+        }
         private string heldRejection;
         public bool HeldGlowVisible=>heldGlow!=null && heldGlow.Visible;
-        public override void SetMemoryLayer(int layer)=>ExplorationMemory.SetDetail(view,layer);
+        public override void SetMemoryLayer(int layer)
+        {
+            ExplorationMemory.SetDetail(view,layer);
+            if(battery)battery.Memory(layer);
+            if(arm)ExplorationMemory.SetDetail(arm,layer);
+            if(shield)ExplorationMemory.SetDetail(shield.Surface,layer);
+        }
         public override void ApplyHeldAppearance(HeldPropColorSource colors)
         {
             bool active=state!=null && ActorHoldRules.Active(state);
@@ -92,6 +130,13 @@ namespace Remains.Presentation
         private string artworkKey,missingPose;
         public string Resource=>artwork?.resource;
         public override string ActorId=>state?.id;
+        internal bool TryGetFormLight(out Vector2 position)
+        {
+            position=default;
+            if(!SmallForm || state==null || state.down || !gameObject.activeInHierarchy || !RatForm.Active(state))return false;
+            position=state.Position+Vector2.up*(RatForm.Hull.height*.5f);
+            return true;
+        }
         public override bool TryGetDrawnBounds(out Bounds bounds)=>ActorArtworkBounds.TryVisibleSprite(view,out bounds);
         public override void AppendLightOccluders(List<LightOccluder> output)=>AppendSpriteOccluder(view,output);
 
@@ -99,20 +144,41 @@ namespace Remains.Presentation
         {
             if(state==null || state.id!=actor.id || state.actorType!=actor.actorType)
             {
-                if(banks)transform.rotation=Quaternion.identity;
+                if(banks || fish)transform.rotation=Quaternion.identity;
                 bankAngle=0;
             }
-            state=actor;var type=ActorTypes.Get(actor.actorType);string key=type.artwork;
+            state=actor;var type=ActorTypes.Get(SmallForm?"rat":actor.actorType);string key=type.artwork;
             banks=type.behavior==NpcCreatureBehaviours.Vortex;
+            fish=type.behavior==NpcCreatureBehaviours.Fish;
             if(view==null) {view=gameObject.AddComponent<SpriteRenderer>();view.sortingOrder=WorldVisualOrderPolicy.ActorPartOrder;generatedView=true;}
             if(artworkKey!=key)
             {
                 if(heldGlow!=null) {heldGlow.Draw(false);Destroy(heldGlow.gameObject);heldGlow=null;}
                 if(string.IsNullOrEmpty(key)) throw new InvalidOperationException($"Нет атласа актёра: {actor.id}, type={actor.actorType}.");
                 if(!cache.TryGetValue(key,out artwork)) {artwork=Load(key);cache.Add(key,artwork);}
+                necromancer?.Release(view);
+                necromancer=null;
+                if(actor.actorType=="bossnecr")
+                {
+                    necromancer=new NecromancerAppearance();
+                    foreach(var pose in artwork.clips.Values)
+                        foreach(var sprite in pose.frames)necromancer.Prepare(sprite);
+                }
                 artworkKey=key;
             }
+            if(battery)battery.Prepare();
             Draw();
+            float strength=AlarmArrival.Glow(actor);
+            if(strength>0 && arrivalGlow==null && view.enabled && view.sprite!=null)
+            {
+                // На время появления исходная поза неподвижна. Готовим один кадр при привязке.
+                var child=new GameObject("Появление подкрепления");
+                child.transform.SetParent(view.transform,false);
+                arrivalGlow=child.AddComponent<HeldPropGlow>();
+                arrivalGlow.Initialize(view,ArrivalColor(strength),.4f);
+                arrivalGlow.Renderer.forceRenderingOff=culled;
+                arrivalGlow.Draw(true);
+            }
         }
         private static Artwork Load(string key)
         {
@@ -154,7 +220,11 @@ namespace Remains.Presentation
             if(hidden!=culled)
             {
                 culled=hidden;view.forceRenderingOff=hidden;
+                if(battery && hidden)battery.Draw(state,false);
+                if(arm)arm.forceRenderingOff=hidden;
+                if(shield)shield.Surface.forceRenderingOff=hidden;
                 if(heldGlow!=null) heldGlow.Renderer.forceRenderingOff=hidden;
+                if(arrivalGlow!=null) arrivalGlow.Renderer.forceRenderingOff=hidden;
             }
             if(!hidden) Draw();
         }
@@ -175,8 +245,21 @@ namespace Remains.Presentation
                 transform.localScale=flatten?Vector3.Scale(originalScale,new Vector3(1,.5f,1)):originalScale;
                 flattened=flatten;
             }
-            bool hidden=ActorPresence.Hidden(state);
+            bool hidden=ActorPresence.Hidden(state) || (!state.down &&
+                (state.creature?.necromancer?.ward==NecromancerCombat.Ward.Invisible ||
+                 state.creature?.alicorn?.Vanished==true && Shader.GetGlobalFloat(Infrared)==0));
+            if(state.actorType=="alicorn1")
+            {
+                float opacity=cloak.Sample(state,Shader.GetGlobalFloat(Infrared)!=0,Time.timeAsDouble);
+                AlicornCloak.Apply(view,opacity);
+                if(shield)AlicornCloak.Apply(shield.Surface,opacity);
+                hidden|=opacity<=0;
+            }
+            if(arrivalGlow!=null || AlarmArrival.Glow(state)>0)DrawArrival(AlarmArrival.Glow(state));
+            if(arm && (hidden || state.down || state.health<=0 || string.IsNullOrEmpty(state.weapon)))arm.enabled=false;
             if(view.enabled==hidden) view.enabled=!hidden;
+            if(shield)shield.Draw(state,!hidden,Time.timeAsDouble);
+            if(battery && hidden)battery.Draw(state,false);
             if(hidden) return;
             // A creature hanging upside down (slime on a ceiling, UnitSlime.setVisPos) is drawn turned over, 0.8 m higher.
             bool inverted=state.creature?.inverted==true && !state.down;
@@ -195,11 +278,25 @@ namespace Remains.Presentation
                     new Vector2(cling==NpcCreatureState.LeftWall?-hull.width*.5f:hull.width*.5f,hull.height*.5f));
                 transform.rotation=Quaternion.Euler(0,0,cling==NpcCreatureState.Ceiling?180:cling==NpcCreatureState.LeftWall?-90:90);
             }
-            else if(banks)
+            else if(state.actorType is Transmitter.Ceiling or Transmitter.Wall)
+            {
+                transform.position=state.Position+Vector2.up*.3f;
+                transform.rotation=state.actorType==Transmitter.Ceiling?Quaternion.Euler(0,0,-90):Quaternion.identity;
+            }
+            else if(state.actorType==ScytheFlight.Type)
+            {
+                var turn=Quaternion.Euler(0,0,ScytheFlight.Rotation(state.poseTime));
+                var centre=Vector2.up*(Anatomy.Movement(state).height*.5f);
+                transform.rotation=turn;
+                transform.position=state.Position+centre-(Vector2)(turn*centre);
+            }
+            else if(banks || fish)
             {
                 // Source tilt is 2.5 degrees per horizontal pixel/frame at 30 Hz, with 1/4 smoothing.
                 float desired=-state.vx*(50f/30f)*2.5f;
-                bankAngle=state.down?0:Mathf.Lerp(bankAngle,desired,1-Mathf.Pow(.75f,Time.deltaTime*30));
+                // UnitFish.animate turns osn about the centre, 3° per px/tick in water, 4° on land.
+                bankAngle=state.down?0:fish?state.facing*state.vy*(50f/30f)*(ActorPose.Clip(state)=="jump"?4f:3f):
+                    Mathf.Lerp(bankAngle,desired,1-Mathf.Pow(.75f,Time.deltaTime*30));
                 var turn=Quaternion.Euler(0,0,bankAngle);
                 var centre=Vector2.up*(Anatomy.Movement(state).height*.5f);
                 transform.rotation=turn;transform.position+= (Vector3)(centre-(Vector2)(turn*centre));
@@ -213,24 +310,55 @@ namespace Remains.Presentation
             }
             else if(wasClinging || rolls) transform.rotation=Quaternion.identity;
             wasClinging=cling!=NpcCreatureState.NoCling;
-            string pose=ActorPose.Clip(state);
+            bool rising=NecromancerCombat.Recovering(state);
+            bool casting=state is {actorType:"bossnecr",down:false} && state.creature?.necromancer?.phase==NecromancerCombat.Phase.Burst;
+            string pose=rising?"down":casting?"attack":MachineDestruction.Pending(state)?"idle":SmallForm?RatForm.Pose(state):ActorPose.Clip(state);
             if(!artwork.clips.TryGetValue(pose,out var clip))
             {
                 if(missingPose!=pose) Debug.LogWarning($"Нет позы атласа: actor={state.id}, artwork={artworkKey}, pose={pose}. Отображение пропущено.",this);
-                missingPose=pose;view.enabled=false;heldGlow?.Draw(false);return;
+                missingPose=pose;view.enabled=false;if(shield)shield.Surface.enabled=false;if(arm)arm.enabled=false;heldGlow?.Draw(false);return;
             }
             missingPose=null;view.enabled=true;if(flatten && clip.frames.Length<2)
                 throw new InvalidOperationException($"Нет второго кадра скрытой слизи: {state.id}, атлас {artworkKey}, поза {pose}.");
-            var sprite=flatten?clip.frames[1]:clip.Sample(state,DrawnPoseTime(pose));
-            if(state.down && fitDeadToFrame)
+            float poseTime=rising?(NecromancerCombat.RevivalTicks-state.creature.necromancer.ticks)/30f:
+                casting?(NecromancerCombat.BurstTicks-state.creature.necromancer.ticks)/30f:DrawnPoseTime(pose);
+            var sprite=flatten?clip.frames[1]:clip.Sample(state,poseTime);
+            if(MachineDestruction.Pending(state))
+            {
+                float remaining=(float)state.creature.breakup;
+                float amplitude=MachineDestruction.Shake(remaining);
+                int frame=Mathf.CeilToInt(remaining);
+                transform.position=state.Position+new Vector2(Mathf.Sin(frame*77.1f),Mathf.Cos(frame*13.7f))*(amplitude*.5f);
+                view.flipY=false;
+            }
+            else if(state.down && fitDeadToFrame)
             {
                 if(clip.verticalBounds==null) throw new InvalidOperationException($"Не подготовлена опора изображения тела: actor={state.id}, atlas={artworkKey}, pose={pose}.");
                 int frame=Array.IndexOf(clip.frames,sprite);
                 float offset=DeadFrameOffset(clip.verticalBounds[frame],view.flipY);
                 transform.position=state.Position+Vector2.up*offset;
             }
+            if(arm && !state.down && state.health>0 && !string.IsNullOrEmpty(state.weapon))
+            {
+                arm.transform.position=AtlasWeaponSockets.Anchor(state);
+                arm.transform.rotation=Quaternion.Euler(0,0,state.weaponAngle);
+                arm.flipY=state.weaponFlipY;
+                arm.enabled=true;
+            }
             if(view.sprite!=sprite)
             {if(generatedView) SpriteArtworkMaterial.Apply(view,sprite);else view.sprite=sprite;}
+            necromancer?.Draw(view,state);
+            if(!skyMaterial && ThunderFlight.Of(state) is {} ship)
+            {
+                var sky=ship.Sky;
+                skyMaterial=new Material(view.sharedMaterial);
+                skyMaterial.EnableKeyword("REMAINS_SKY");
+                skyMaterial.SetVector("_SkyBounds",new Vector4(sky.xMin,sky.yMin,sky.xMax,sky.yMax));
+                view.sharedMaterial=skyMaterial;
+                transform.localScale=new Vector3(ship.HullWidth/sprite.bounds.size.x,ship.HullHeight/sprite.bounds.size.y,1);
+                if(battery)battery.Fit(skyMaterial,transform.localScale.x/ship.Scale);
+            }
+            if(battery)battery.Draw(state,!culled);
             if(heldGlow!=null)
             {
                 heldGlow.SetFrame(sprite);

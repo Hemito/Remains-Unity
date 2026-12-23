@@ -5,21 +5,56 @@ using UnityEngine;
 
 namespace Remains.Content
 {
-    // The hub enters the first starting room of the top band (0,0).
+    // Generated regions use (0,0). Fixed maps designate their own starting cell.
     // A source player marker is an arrival instruction, not a spawned extra player.
     public static class FactoryArrival
     {
+        // RoomsProb.exit_sewer calls gotoland with the room coordinates 2:2.
+        internal static TravelPoint FallsSewerPoint(WorldState world)
+        {
+            const string level="raiders";
+            var root=FactoryContentSources.Require(world,level).GetComponent<FactoryLevelRoot>();
+            var entrance=System.Linq.Enumerable.Single(root.Objects,p=>p.Room.Cell.X==2 && p.Room.Cell.Y==2 &&
+                p.Source.Type=="remains:obj:player");
+            return new TravelPoint {level=level,id=entrance.Id,arrivalX=entrance.Position.x,arrivalY=entrance.Position.y};
+        }
+        public static TravelPoint BoardingPoint(WorldState world)=>BoardingDeck(world).Entry;
+
+        internal static ThunderDeck BoardingDeck(WorldState world)=>
+            BoardingDeck(FactoryContentSources.Require(world,ThunderBoarding.Level).GetComponent<FactoryLevelRoot>());
+
+        internal static ThunderDeck BoardingDeck(FactoryLevelRoot root)
+        {
+            const string level=ThunderBoarding.Level;
+            var ship=System.Linq.Enumerable.Single(root.Objects,p=>p.Room.Cell.X==1 && p.Room.Cell.Y==0 && p.Source.Type=="remains:obj:player");
+            var entry=new TravelPoint {level=level,id=ship.Id,arrivalX=ship.Position.x,arrivalY=ship.Position.y};
+            TravelPoint station=null;
+            foreach(var pair in root.Checkpoints)
+            {
+                var cell=pair.Key.Room.Cell;
+                if(cell.X!=ship.Room.Cell.X || cell.Y!=ship.Room.Cell.Y || !pair.Value.hiddenCheckpoint)continue;
+                if(station!=null)throw new InvalidOperationException($"На палубе {ship.Id} две станции {station.id} и {pair.Value.id}.");
+                station=pair.Value;
+            }
+            return new ThunderDeck(entry,station??throw new InvalidOperationException($"Нет скрытой станции у входа {ship.Id}."));
+        }
         public static FactoryPlacedObject Require(PreparedFactory factory,IReadOnlyList<FactoryPlacedObject> objects)
         {
             FactoryPlacedObject result=null;
             foreach(var placement in objects)
             {
                 var cell=placement.Room.Cell;
-                if(cell.X!=0 || cell.Y!=0 || !cell.Start || placement.Source.Type!="remains:obj:player") continue;
-                if(result!=null) throw new InvalidOperationException($"Завод {factory.Level}: несколько точек игрока в стартовой комнате 0,0: {result.Id}, {placement.Id}.");
+                if(!cell.Start || placement.Source.Type!="remains:obj:player")continue;
+                if(WorldFactories.BaseRegion(factory.Level) is "mane" or "encl" or "pi" or "pi_atk" ||
+                    WorldFactories.IsRepeatedUnderground(factory.Level))
+                {
+                    if(cell.RolePoint!=placement.Source.Id)continue;
+                }
+                else if(!WorldFactories.IsCampaignMap(factory.Level) && (cell.X!=0 || cell.Y!=0))continue;
+                if(result!=null) throw new InvalidOperationException($"Завод {factory.Level}: несколько точек игрока в стартовой комнате {cell.X},{cell.Y}: {result.Id}, {placement.Id}.");
                 result=placement;
             }
-            return result??throw new InvalidOperationException($"Завод {factory.Level}: нет исходной точки игрока в стартовой комнате 0,0.");
+            return result??throw new InvalidOperationException($"Завод {factory.Level}: нет исходной точки игрока в стартовой комнате.");
         }
         // Ventilation doors can sit over a gap at the edge of a one-way platform.
         // Search within interaction reach, sweeping horizontally to avoid crossing walls.
@@ -48,8 +83,8 @@ namespace Remains.Content
             }
             // Some vents open into a vertical shaft. Keep the player at the vent so that
             // gravity and the actual hatch decide the descent, including a hatch closed in co-op.
-            if(door.Source.Type=="remains:obj:indoor3" && door.Room.Template.Objects.Exists(o=>
-                o.Type=="remains:obj:hatch2" && o.X==door.Source.X && o.Y==door.Source.Y-1))
+            if(door.Source.Type=="remains:obj:indoor3" && (WorldFactories.IsCampaignMap(WorldFactories.ParentLevel(room.id)) ||
+                door.Room.Template.Objects.Exists(o=>o.Type=="remains:obj:hatch2" && o.X==door.Source.X && o.Y==door.Source.Y-1)))
             {
                 var point=new TravelPoint {arrivalX=center.x,arrivalY=center.y,dropClearance=door.Source.Y*cell};
                 if(point.HasLanding(room,hull))

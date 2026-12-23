@@ -41,19 +41,24 @@ namespace Remains.Editor
                 if(trial.prizes.Contains(source.Id) && box.trialSealed==trial.unlocked)
                     throw new InvalidOperationException("Неверная блокировка "+box.id);
                 var authored=box.items.Where(i=>i.extensions?.ContainsKey("sourceImportant")==true).ToArray();
-                if(authored.Length!=source.Items.Count)
-                    throw new InvalidOperationException($"Испытание {trial.id}: вложений {authored.Length}/{source.Items.Count} в {box.id}.");
-                foreach(var item in source.Items)
+                // В w_encl три записи bcell по 24 объединяются в одну стопку.
+                var groups=source.Items.GroupBy(i=>(id:i["id"],important:i.ContainsKey("imp")?2:1)).ToArray();
+                if(authored.Length!=groups.Length)
+                    throw new InvalidOperationException($"Испытание {trial.id}: стопок {authored.Length}/{groups.Length} в {box.id}.");
+                foreach(var group in groups)
                 {
-                    string id=item["id"];
-                    var stack=authored.SingleOrDefault(i=>((string)i.extensions["sourceDefinition"]).EndsWith(":"+id,StringComparison.Ordinal));
-                    int quantity=item.TryGetValue("kol",out var value)?int.Parse(value,CultureInfo.InvariantCulture):1;
-                    if(stack==null || !ContainerAccess.VisibleTo(null,stack) || (int)stack.extensions["sourceImportant"]!=(item.ContainsKey("imp")?2:1))
+                    var parts=group.Key.id.Split('^');
+                    string id=parts[0];
+                    int grade=parts.Length==1?0:int.Parse(parts[1],CultureInfo.InvariantCulture);
+                    var stack=authored.SingleOrDefault(i=>(int)i.extensions["sourceGrade"]==grade && (int)i.extensions["sourceImportant"]==group.Key.important &&
+                        ((string)i.extensions["sourceDefinition"]).EndsWith(":"+id,StringComparison.Ordinal));
+                    int quantity=group.Sum(item=>item.TryGetValue("kol",out var value)?int.Parse(value,CultureInfo.InvariantCulture):1);
+                    if(stack==null || !ContainerAccess.VisibleTo(null,stack) || (int)stack.extensions["sourceImportant"]!=group.Key.important)
                         throw new InvalidOperationException($"Испытание {trial.id}: нет общего вложения {box.id}/{id}.");
                     // For a weapon kol encodes condition, not the number of copies.
                     if((string)stack.extensions["sourceDefinition"]=="weapon:"+id)
                     {
-                        if(stack.count!=1 || quantity==2 && (double)stack.extensions["sourceConditionFraction"]!=1)
+                        if(group.Count()!=1 || stack.count!=1 || quantity==2 && (double)stack.extensions["sourceConditionFraction"]!=1)
                             throw new InvalidOperationException("Неверное состояние предмета "+stack.id);
                     }
                     else if(stack.count!=quantity)throw new InvalidOperationException("Неверное количество "+stack.id);
@@ -135,6 +140,7 @@ namespace Remains.Editor
                         throw new InvalidOperationException("Потеря или повтор награды "+item);
                     claimed++;
                 }
+                if(trial.id=="talisman")ZambeziChecks.Talisman(restored,first);
                 if(claimed!=claims.Count)throw new InvalidOperationException("Потеря резервов "+trial.id);
                 restored=StateJson.Copy(restored);
                 RoomContentInstaller.Apply(restored,RoomContentBatch.Read(room,level));

@@ -45,6 +45,7 @@ namespace Remains.Gameplay
             var actor=session.LocalActor;
             if(actor==null) return;
             if(session.Pause.IsPaused(actor.level)) return;
+            if(RatForm.Active(actor))held=false;
             var rules=session.Rules.Telekinesis;
             bool publish=poseCadence.TryAdvance(Time.unscaledTimeAsDouble);
             if(held && !wasHeld)

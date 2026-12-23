@@ -30,6 +30,7 @@ namespace Remains.Editor
         {
             assertions=0;
             CheckInstallation(Fixture(),Batch());
+            CheckLargeLists();
 
             var world=Fixture();var batch=Batch();string before=StateJson.ToJson(world);
             // Mechanisms are last: preceding valid doors, seeded loot and NPCs must
@@ -80,6 +81,42 @@ namespace Remains.Editor
             Reject(()=>RoomContentInstaller.Apply(world,Batch()),"Переполнение ревизии принято.");
             Require(before==StateJson.ToJson(world),"Переполнение оставило частичную публикацию.");
             return assertions;
+        }
+
+        private static void CheckLargeLists()
+        {
+            var world=Fixture();
+            for(int i=world.actors.Count;i<97;i++)
+            {
+                var npc=Npc("page-"+i);
+                npc.extensions=new Dictionary<string,JToken>{{"mod:номер",new JObject {
+                    ["индекс"]=i,["вес"]=1.2345678901234567890123456789m,["описание"]="Отсек "+i+"\\\"\u0002"
+                }}};
+                world.actors.Add(npc);
+                world.containers.Add(Container("case-"+i));
+            }
+            world.lamps.Add(null);
+            var expected=StateJson.ToJson(StateJson.Copy(world));
+            var plan=RoomContentPublication.Capture(world);
+            var staged=plan.Staged;
+            Require(StateJson.ToJson(staged)==expected,"Копия большого мира расходится с полной сериализацией.");
+            InstallExpected(staged,Batch());
+            staged.actors[32].extensions["mod:номер"]["вес"]=1.2345678901234567890123456788m;
+            Reject(plan.Prepare,"Изменение точного числа во второй части списка.");
+            Require(StateJson.ToJson(world)==expected,"Запись мода попала из подготовленного мира в живой.");
+
+            plan=RoomContentPublication.Capture(world);
+            staged=plan.Staged;
+            InstallExpected(staged,Batch());
+            staged.containers[world.containers.Count-1].x+=1;
+            Reject(plan.Prepare,"Изменение старого контейнера в последней части списка.");
+
+            var original=world.actors[96];
+            var installed=StateJson.Copy(world);
+            InstallExpected(installed,Batch());
+            Prepared(world).Publish(world);
+            Require(ReferenceEquals(original,world.actors[96]) && StateJson.ToJson(world)==StateJson.ToJson(installed),
+                "Повтор после отказа изменил данные, порядок или ссылки большого мира.");
         }
 
         private static void CheckInstallation(WorldState world,RoomContentBatch batch)

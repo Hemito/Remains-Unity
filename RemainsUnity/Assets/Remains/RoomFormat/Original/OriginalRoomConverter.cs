@@ -180,6 +180,21 @@ namespace Remains.RoomFormat.Original
 
     public sealed class OriginalRoomConverter
     {
+        // In Graphic Update two counter-moving platforms share the Flash uid.
+        // Control is by allid=2. Retain the first uid and name the upper platform separately.
+        private static void ResolvePairedPlatforms(RoomFile room)
+        {
+            if (room.Template != "remains:art:room_6_1") return;
+            var pair = room.Objects.Where(o => o.Id == "plat2").ToArray();
+            if (pair.Length != 2 || !pair.All(o => o.Type == "remains:obj:platform2" &&
+                o.Params.TryGetValue("allid", out var group) && group == "2") ||
+                !pair.Any(o => o.Code == "BkdmERPUmFS9gzjS")) return;
+            var second = pair.SingleOrDefault(o => o.Code == "EA4d9HS3SMdYd2Dk");
+            if (second == null) return;
+            second.Id = "plat2_upper";
+            Console.WriteLine($"Комната {room.Template}, группа 2. Повторный plat2 получил ID {second.Id}.");
+        }
+
         private readonly OriginalForms forms;
         private readonly OriginalFormMap map;
         public readonly ConversionReport Report = new ConversionReport();
@@ -203,6 +218,7 @@ namespace Remains.RoomFormat.Original
                 try
                 {
                     var room = ConvertRoom(fileName, land, child);
+                    ResolvePairedPlatforms(room);
                     var errors = RoomValidator.Validate(room, room.Template);
                     Report.ValidationErrors.AddRange(errors);
                     Report.UnresolvedLinks += RoomValidator.UnresolvedLinks(room).Count;

@@ -45,7 +45,7 @@ namespace Remains.Content
                         source.Require("weapon:"+id);
                         output=OriginalWeaponIds.Runtime(id,0);
                     }
-                    else if(!WeaponCatalog.IsGrenade(output)) continue;
+                    else if(output!=HubTrade.PulseBomb && !WeaponCatalog.IsGrenade(output)) continue;
                     else source.Require(output);
                 }
                 else if((string)xml.Attribute("cat")=="weapon")
@@ -65,8 +65,8 @@ namespace Remains.Content
                 else
                 {
                     var target=XElement.Parse(source.Require(output).rawXml);
-                    // Проклятия и сюжетный сценарий в хабе пока не подключены.
-                    if(work=="lab" && id is "potion_purif" or "rollup") continue;
+                    // Сценарий smokeRollup в хабе пока не подключён.
+                    if(work=="lab" && id=="rollup") continue;
                     implant=(string)target.Attribute("tip")=="impl";
                     unique=(int?)target.Attribute("one")>0;
                 }

@@ -23,8 +23,27 @@ namespace Remains.Editor
     {
         private static readonly int[] TurretGuns={1,2,3};
         private static readonly int[] WallGuns={1,2,3,4,5,6,7};
-        static int[] GunsFor(string id)=>id=="turret2"?WallGuns:TurretGuns;
+        // UnitTurret("arm", ..., tr=7) in Falls Springs uses the armored body and turret7.
+        private static readonly int[] ArmoredGuns={1,2,3,5,6,7};
+        private static readonly int[] CeilingGuns={1,2,3,5};
+        static int[] GunsFor(string id)=>id switch {"turret0"=>CeilingGuns,"turret2"=>WallGuns,"turret3"=>ArmoredGuns,"turret5"=>new[]{10},_=>TurretGuns};
         private const int LampOff=1,LampWatching=2,LampNoticed=3,LampAttacking=4,LampSearching=5;
+
+        public static void ImportWorkshopTurret()
+        {
+            ExportedContentAuthoring.AppendMissingUnits();
+            FirearmAuthoring.ImportWorkshopGun();
+            AppendCreatures((rows,resources,owned,entries,rules,gaps)=>
+            {
+                var types=new List<string>();
+                var template=new CreatureSources.TemplateObject {className=CreatureSources.TurretClass,objectId="bossturret",units=new[]{"turret5"}};
+                string error=Turrets(template,rows,resources,ContentPackage.Directory,owned,entries,types);
+                if(error!=null)throw new InvalidDataException("bossturret: "+error);
+                rules.RemoveAll(r=>r.objectId==template.objectId);
+                rules.Add(new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray()});
+                gaps.RemoveAll(g=>g.sourceId is "bossturret" or "turret5");
+            });
+        }
 
         // A narrow check of the delivered atlas and source mount, independent of unrelated creature AI tests.
         public static void VerifyTurretFramesBatch()
@@ -74,7 +93,7 @@ namespace Remains.Editor
             {
                 case "turret0": settings.patrolAngles=new[]{-30f,-150f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
                 case "turret1": settings.patrolAngles=new[]{15f,165f};settings.watchTurnDegreesPerSecond=.1f*PerFrame;break;
-                case "turret2": settings.patrolAngles=new[]{-45f,-135f,135f,45f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
+                case "turret2": case "turret5": settings.patrolAngles=new[]{-45f,-135f,135f,45f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
                 case "turret3": settings.patrolAngles=new[]{15f,-15f};settings.watchTurnDegreesPerSecond=.01f*PerFrame;settings.fixedFacing=true;break;
                 default: throw new InvalidDataException("Наблюдение турели не описано: "+unitId);
             }
@@ -179,7 +198,7 @@ namespace Remains.Editor
             for(int column=0;column<lampFrames;column++) {Draw(basePicture,Vector2.zero,column);Draw(lamps[column],lampOffset,column);}
 
             string folder=ArtFolder+"/"+unitId;Directory.CreateDirectory(folder);
-            string texturePath=folder+"/sheet.png";Guard(texturePath,unitId+"-"+TurretGuns[0],owned);
+            string texturePath=folder+"/sheet.png";Guard(texturePath,unitId+"-"+GunsFor(unitId)[0],owned);
             var composed=new Texture2D(sheetWidth,cellY,TextureFormat.RGBA32,false);
             try {composed.SetPixels32(sheet);composed.Apply();File.WriteAllBytes(texturePath,composed.EncodeToPNG());}
             finally {UnityEngine.Object.DestroyImmediate(composed);}

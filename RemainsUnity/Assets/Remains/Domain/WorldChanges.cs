@@ -62,6 +62,13 @@ namespace Remains.Domain
         }
         public static bool IsMotionMarked(WorldState world,object part)=>world!=null && part!=null &&
             motion.TryGetValue(world,out var set) && set.Contains(part);
+        // The successor cannot get another pose sample from the previous host after this snapshot.
+        // Promote only pending samples. Ordinary recovery snapshots still spread NPC updates over ticks.
+        public static void PrepareHandoff(WorldState world)
+        {
+            if(world==null || !motion.TryGetValue(world,out var moved))return;
+            foreach(var part in moved)Mark(world,part);
+        }
         public static void UnmarkMotion(WorldState world,object part)
         {
             if(world!=null && part!=null && motion.TryGetValue(world,out var set)) set.Remove(part);

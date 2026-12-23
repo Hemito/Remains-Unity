@@ -78,9 +78,11 @@ namespace Remains.Domain
 
         private static bool HasUse(string id,CraftingCatalog recipes)
         {
-            if(HubTradeCatalog.HasUse(id) || id is "item:screwdriver" or "item:gel" || MineRules.PlacedWeapon(id)!=null || id is "item:pin" or "pin" || ItemUseDetails.IsCarried(id) ||
+            if(HubTradeCatalog.HasUse(id) || id is CampaignKeys.CellarItem or "item:screwdriver" or "item:gel" || MineRules.PlacedWeapon(id)!=null || id is "item:pin" or "pin" || ItemUseDetails.IsCarried(id) ||
                recipes.Find(id)!=null || recipes.IsIngredient(id) || ArmorProtectionCatalog.Current.IsRepairPart(id))
                 return true;
+            if(id.StartsWith("item:",StringComparison.Ordinal) && ExportedContentCatalog.Load().TryItem(id,out var entry)
+                && ItemUseDetails.MissionInfo(entry)!=null)return true;
             // A generic telekinetic grip is available even for unfinished items.
             var action=WeaponCatalog.Rules.ItemActions.Action(new ItemStack{definition=id,count=1});
             return !string.IsNullOrEmpty(action) && action!=StandardItemActions.Hold;

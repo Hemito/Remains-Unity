@@ -54,9 +54,23 @@ namespace Remains.Editor
                     if(onlyKey!=null && key!=onlyKey)continue;
                     if(!seen.Add(tableName+"/"+key))throw new InvalidDataException("Повтор собственного перевода: "+key);
                     var collection=LocalizationEditorSettings.GetStringTableCollection(tableName);
-                    if(((StringTable)collection?.GetTable("ru"))?.GetEntry(key)?.LocalizedValue!=russian)throw new InvalidDataException("Изменился русский исходник собственного перевода: "+key);
+                    var source=(StringTable)collection?.GetTable("ru");
+                    bool register=(bool?)entry["registerRussian"]==true;
+                    if(source==null || string.IsNullOrWhiteSpace(russian))
+                        throw new InvalidDataException("Нет русского исходника: "+tableName+"/"+key);
+                    // Дополнительные варианты уже существуют в украинском пакете 1.04.
+                    // При чистом импорте у этих общих ключей ещё нет русского текста.
+                    if(register && source.GetEntry(key)==null)
+                    {
+                        if(tableName!="Remains.Original" || !key.StartsWith("replic[0]/rep:",StringComparison.Ordinal) ||
+                            ((StringTable)collection.GetTable("uk"))?.GetEntry(key)==null)
+                            throw new InvalidDataException("Нет исходной украинской реплики: "+key);
+                        prepared.Add((source,key,russian,file));
+                    }
+                    else if(source.GetEntry(key)?.LocalizedValue!=russian)
+                        throw new InvalidDataException("Изменился русский исходник собственного перевода: "+key);
                     if(entry["translations"] is not JObject translations)throw new InvalidDataException("Нет переводов: "+key);
-                    if(onlyKey!=null && Locales.Any(code=>string.IsNullOrWhiteSpace((string)translations[code])))
+                    if((onlyKey!=null || register) && Locales.Any(code=>string.IsNullOrWhiteSpace((string)translations[code])))
                         throw new InvalidDataException("Неполный набор переводов: "+key);
                     foreach(var translation in translations.Properties())
                     {

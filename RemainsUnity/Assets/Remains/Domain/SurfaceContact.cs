@@ -30,9 +30,17 @@ namespace Remains.Domain
         }
         private static float? RectangleEntry(Vector2 start,Vector2 end,float left,float right,float bottom,float top)
         {
-            float enter=0,exit=1;var delta=end-start;
+            return ClipRectangle(start,end,left,right,bottom,top,out float enter,out _)?enter:null;
+        }
+        internal static bool Interval(RoomSurface s,Vector2 start,Vector2 end,out float enter,out float exit)
+            =>ClipRectangle(start,end,s.x,s.x+s.width,s.y,s.y+s.height,out enter,out exit);
+
+        static bool ClipRectangle(Vector2 start,Vector2 end,float left,float right,float bottom,float top,
+            out float enter,out float exit)
+        {
+            enter=0;exit=1;var delta=end-start;
             return Clip(start.x,delta.x,left,right,ref enter,ref exit) &&
-                Clip(start.y,delta.y,bottom,top,ref enter,ref exit)?enter:null;
+                Clip(start.y,delta.y,bottom,top,ref enter,ref exit);
         }
         private static bool Clip(float start,float delta,float min,float max,ref float enter,ref float exit)
         {

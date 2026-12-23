@@ -124,7 +124,8 @@ namespace Remains.Editor
             var entities=EntityAssetCatalog.Load();
             foreach(var (id,title) in new[]{("bigmed","Медицинский шкаф"),("ccup","Кухонный стол"),
                 ("weapcase","Оружейный ящик"),("tap","Мойка"),("fridge","Холодильник"),("tumba1","Тумбочка"),
-                ("tumba2","Железная тумбочка"),("bigexpl","Большой ящик с взрывчаткой")})
+                ("tumba2","Железная тумбочка"),("bigexpl","Большой ящик с взрывчаткой"),
+                ("enclchest","Сундук Анклава"),("basechest","Сундук базы"),("enclcase","Ящик Анклава")})
             {
                 var entry=catalog.definitions.Single(d=>d.id==id);
                 if(entry.physical==null)

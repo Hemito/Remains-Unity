@@ -12,9 +12,33 @@ namespace Remains.Editor
         public static void Run()=>Run(true);
         public static void Run(bool log)
         {
-            CheckMigration();CheckValidation();CheckOperations();CheckAtomicity();
+            CheckMigration();CheckValidation();CheckOperations();CheckAtomicity();CheckPairedPlatforms();
             if(log) Debug.Log("Механизмы: backup-before-migration, canonical IDs/links/version, ремонт отдельно от запуска, dedup, однократное прибытие, monotonic sequence, reload и точные unknown данные — PASS.");
         }
+        private static void CheckPairedPlatforms()
+        {
+            var world=World();
+            var actor=world.actors[0];
+            var button=world.mechanismButtons[0];
+            button.repairState=MechanismRepairStates.Ready;
+            var first=world.movingPlatforms[0];
+            var second=StateJson.Copy(first);
+            second.id+="-right";second.startX+=3;second.endX+=3;
+            world.movingPlatforms.Add(second);
+            var neighbour=StateJson.Copy(second);
+            neighbour.id+="-neighbour";neighbour.roomId+="-next";
+            world.movingPlatforms.Add(neighbour);
+            var operations=new MechanismOperations(world);
+            var type=Type();
+            second.removed=true;
+            Require(!operations.TryActivate(actor,button,first,type,10,button.revision,2,"mechanism:pair1").Changed &&
+                first.segment==null && !button.pressed,"Неполная группа платформ запустилась");
+            second.removed=false;
+            Require(operations.TryActivate(actor,button,first,type,11,button.revision,2,"mechanism:pair2").Changed &&
+                first.segment!=null && second.segment!=null && first.segment.startElapsedSeconds==second.segment.startElapsedSeconds &&
+                neighbour.segment==null,"Платформы одной группы не стартовали вместе или затронули соседнюю комнату");
+        }
+
         private static void CheckMigration()
         {
             var world=new WorldState {extensions=Unknown()};

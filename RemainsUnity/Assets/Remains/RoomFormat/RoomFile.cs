@@ -77,6 +77,26 @@ namespace Remains.RoomFormat
         public static readonly string[] Structural = { Ladder, Platform, Stairs };
 
         // Palette group of a layer (same name), or null for fixed-alphabet layers.
+        // Location fills rows from the top after decoding individual cells. A template's
+        // wlevel takes precedence over the water height of its floor (Land.create).
+        public static string[] WaterRows(RoomFile room, int? floorLevel = null)
+        {
+            room.Layers.TryGetValue(Water, out var rows);
+            if (room.Options.TryGetValue("wlevel", out var value))
+            {
+                if (!int.TryParse(value, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int first))
+                    throw new FormatException($"Комната {room.Template}, неверная высота воды wlevel={value}.");
+                floorLevel = first;
+            }
+            if (!floorLevel.HasValue || floorLevel.Value >= room.Height) return rows;
+            var filled = new string[room.Height];
+            string dry = new string(RoomFile.Empty, room.Width), wet = new string('~', room.Width);
+            for (int y = 0; y < filled.Length; y++)
+                filled[y] = y >= floorLevel.Value ? wet : rows == null ? dry : rows[y];
+            return filled;
+        }
+
         public static string GroupOf(string layer)
         {
             switch (layer)

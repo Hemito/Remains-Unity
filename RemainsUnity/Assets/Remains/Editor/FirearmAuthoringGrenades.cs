@@ -38,7 +38,7 @@ namespace Remains.Editor
             // Fire (tipdam 3, dop igni, pulses explkol) is splashed as burning droplets; other effects come later.
             bool fire=(string)root.Element("dop")?.Attribute("effect")=="igni" && (int)Num(character,"tipdam",0)==3;
             if(!fire && !ExtraGrenades.Contains(wid) && !CraftedGrenades.Contains(wid) && (character.Attribute("explkol")!=null || character.Attribute("expltip")!=null || root.Element("dop")!=null)) return "граната с эффектом";
-            if(!exported.TryItem(id,out _)) return "предмет "+id+" не импортирован";
+            if(wid is not ("drongr" or "mercgr" or "roboplagr") && !exported.TryItem(id,out _)) return "предмет "+id+" не импортирован";
             string Binding(string role)=>graphics.FirstOrDefault(b=>(string)b["role"]==role)?["resource"]?.ToString();
             string appearance=Binding("appearance-grade-0"),projectile=Binding("projectile-grade-0");
             if(appearance==null || projectile==null) return "нет вида или вида в полёте";
@@ -47,9 +47,11 @@ namespace Remains.Editor
             catch(InvalidDataException error) {return error.Message;}
 
             var definition=StateJson.Copy(baseGrenade);
+            if(wid is "drongr" or "mercgr" or "roboplagr")definition.wallBlockDamage=Num(character,"destroy");
             definition.id=id;definition.dropOnly=(string)root.Attribute("throwtip")=="2";definition.damageType=DamageTypes.FromOriginal((int)Num(character,"tipdam",4));
             definition.damage=Num(character,"damexpl");definition.range=Num(character,"expl")/PixelsPerMetre;
             definition.grenadeFuseSeconds=Num(character,"time",75)/FramesPerSecond;
+            if(wid=="roboplagr")definition.cooldown=Num(character,"rapid")/FramesPerSecond;
             if(wid is "acidgr" or "gasgr") definition.acidPulses=(int)Num(character,"explkol");
             if(wid=="cryogr") definition.freezeSeconds=1.5f;
             if(fire)

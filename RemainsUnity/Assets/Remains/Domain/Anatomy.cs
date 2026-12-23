@@ -127,7 +127,7 @@ namespace Remains.Domain
         public static bool TrySupportContacts(ActorState actor,out IReadOnlyList<Vector2> contacts)
         {
             contacts=null;
-            if(!supportContacts.TryGetValue(actor.anatomy,out var data) || !BedRest.HasFootSupport(ActorPose.Clip(actor))) return false;
+            if(RatForm.Active(actor) || !supportContacts.TryGetValue(actor.anatomy,out var data) || !BedRest.HasFootSupport(ActorPose.Clip(actor))) return false;
             contacts=data.Sample(ActorPose.Clip(actor),PonyMotionFrames.Sample(actor,actor.poseTime));
             return true;
         }
@@ -143,7 +143,8 @@ namespace Remains.Domain
         }
         public static MovementHull Movement(string id)=>definitions.TryGetValue(id,out var definition)?definition.movement:
             throw new InvalidOperationException($"Нет определения движения анатомии {id}.");
-        public static MovementHull Movement(ActorState actor)=>ActorPose.IsTacticallyProne(actor)?Prone(actor).hull:
+        public static MovementHull Movement(ActorState actor)=>PhoenixTarget.IsBird(actor)?PhoenixFlight.Hull:
+            RatForm.Active(actor)?RatForm.Hull:ActorPose.IsTacticallyProne(actor)?Prone(actor).hull:
             actor.crouched?Crouching(actor.anatomy):Movement(actor.anatomy);
         private static ProneProfile Prone(ActorState actor)=>definitions[actor.anatomy].atlasArtwork switch
         {
@@ -184,6 +185,13 @@ namespace Remains.Domain
         }
         private static bool TryRegion(ActorState actor,AnatomyDefinition definition,HitRegionDefinition region,out Vector2 center,out float radius,bool standing=false)
         {
+            if(RatForm.Active(actor))
+            {
+                radius=RatForm.Hull.height*.5f;
+                float dx=region.id=="head"?.13f:region.id=="legs"?-.13f:0;
+                center=actor.Position+new Vector2(dx*actor.facing,radius);
+                return true;
+            }
             center=default;radius=region.radius;
             var offset=new Vector2(region.x,region.y);
             string pose=standing?"idle":ActorPose.Clip(actor);
@@ -213,6 +221,7 @@ namespace Remains.Domain
 
         internal static float BlastDistance(ActorState actor,Vector2 point,Predicate<Vector2> reachable)
         {
+            if(ThunderFlight.Of(actor) is {} ship)return ship.Blast(actor,point,reachable);
             if(!definitions.TryGetValue(actor.anatomy,out var definition))
             {
                 Debug.LogWarning($"Отсутствует анатомия {actor.anatomy} у {actor.id}; расстояние до взрыва не определено.");
@@ -228,12 +237,15 @@ namespace Remains.Domain
         public static string Contact(ActorState actor,AttackEvent attack,out float fraction)
         {
             bool blast=Remains.Content.WeaponCatalog.IsExplosive(attack.weapon);
+            if(!blast && attack.hullSample!=0 && ThunderFlight.Of(actor) is {} ship)
+                return ship.Contact(actor,attack.Origin,attack.End,attack.radius,null,out fraction,attack.hullSample);
             return Contact(actor,attack.Origin,attack.End,attack.radius,out fraction,
                 blast?ExplosionRules.Radius(attack):null);
         }
 
         public static string Contact(ActorState actor,Vector2 start,Vector2 end,float radius,out float fraction,float? blastRange=null,bool standing=false)
         {
+            if(ThunderFlight.Of(actor) is {} ship)return ship.Contact(actor,start,end,radius,blastRange,out fraction);
             fraction=float.PositiveInfinity;
             string nearest=null;
             if(!definitions.TryGetValue(actor.anatomy,out var definition))

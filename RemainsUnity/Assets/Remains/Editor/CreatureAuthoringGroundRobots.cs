@@ -21,6 +21,7 @@ namespace Remains.Editor
         };
 
         public static void RunGroundRobots()=>RunRobots(null);
+        public static void RunGutsy()=>RunRobots("gutsy");
         public static void RunSentinels()=>RunRobots("sentinel");
         static void RunRobots(string only)
         {
@@ -51,7 +52,7 @@ namespace Remains.Editor
                 .AllAssets().Select(a=>a.Id).ToHashSet(StringComparer.Ordinal);
             Add("protect",3,"protect","protect1");
             Add("eqd",2.5f,"eqd");
-            Add("gutsy",2,"gutsy");
+            Add("gutsy",2,"gutsy","gutsy1");
             Add("sentinel",2,"sentinel");
 
             void Add(string key,float speed,params string[] units)
@@ -63,7 +64,7 @@ namespace Remains.Editor
                 {
                     var row=rows.Single(r=>(string)r["category"]=="unit" && (string)r["id"]==id);
                     var unit=XElement.Parse((string)row["rawXml"]);
-                    bool hovering=id=="gutsy";
+                    bool hovering=key=="gutsy";
                     var choices=unit.Elements("w").Where(w=>(int?)w.Attribute("f")!=1).Select(w=>new CreatureWeaponChoice
                     {
                         weapon=(string)w.Attribute("id"),difficulty=(int)Num(w,"dif",0),chance=Num(w,"ch",0),

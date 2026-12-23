@@ -18,6 +18,10 @@ namespace Remains.Domain
     public sealed class HazardState : Remains.Serialization.ExtensibleState
     {
         public FactoryEnemyScaleState factoryEnemy;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string[] targets;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public TrialGunState launcher;
         public string id,level,definition,side;
         public string author;      // the player who rearmed a trap (null for a level hazard)
         public float x,y;          // bottom centre on its support
@@ -30,6 +34,9 @@ namespace Remains.Domain
     public static class HazardRules
     {
         public const string Trap="trap",Charge="charge",Chime="chime";
+        public const string Wire="wire",Plate="plate",Gun="gun",Rack="rack";
+        public static bool Sensor(string kind)=>kind is Wire or Plate;
+        public static bool Device(string kind)=>Sensor(kind) || kind is Gun or Rack;
         // Original UnitTrap.control: the actors are checked every 5th frame at 30 fps.
         public const float TrapSensePeriod=5f/30;
         // Original Unit.activateTrap: 2 springs traps (players, most units); 1 (small creatures) and 0 do not.
@@ -44,12 +51,13 @@ namespace Remains.Domain
                 hazard.side!=MineRules.LevelSide && hazard.side!=MineRules.PlayerSide || hazard.side==MineRules.PlayerSide && string.IsNullOrWhiteSpace(hazard.author) ||
                 !float.IsFinite(hazard.x) || !float.IsFinite(hazard.y) || !float.IsFinite(hazard.health) || hazard.health<=0)
                 throw new InvalidOperationException($"Некорректная ловушка: id={hazard?.id}, level={hazard?.level}, definition={hazard?.definition}, side={hazard?.side}, health={hazard?.health}.");
+            LinkedTraps.Validate(hazard);
         }
 
         // A level hazard as placed by the level: full health, open.
-        public static HazardState Create(string id,string level,HazardDefinition definition,Vector2 position)
+        public static HazardState Create(string id,string level,HazardDefinition definition,Vector2 position,string[] targets=null,TrialGunState launcher=null)
         {
-            var hazard=new HazardState {id=id,level=level,definition=definition.id,side=MineRules.LevelSide,x=position.x,y=position.y,health=definition.health};
+            var hazard=new HazardState {id=id,level=level,definition=definition.id,side=MineRules.LevelSide,x=position.x,y=position.y,health=definition.health,targets=targets,launcher=launcher};
             Validate(hazard);
             return hazard;
         }
@@ -69,10 +77,10 @@ namespace Remains.Domain
             hazard.side==MineRules.PlayerSide || MineRules.WithinDetectionRange(hazard.level,hazard.Position,viewer,profile.visibility);
 
         // The player's action on it: an open trap is disarmed (snaps), a closed one rearmed, a charge disarmed.
-        public static string Action(HazardState hazard,HazardDefinition profile)=>profile.kind==Trap && hazard.closed?"Взвести":"Обезвредить";
+        public static bool CanRearm(HazardState hazard,HazardDefinition profile)=>profile.kind==Trap && hazard.closed;
 
         public static (string skill,int rank) SkillRequirement(HazardState hazard,HazardDefinition profile)
-            => profile.kind==Trap ? ("repair",hazard.closed?3:1) : (profile.kind==Chime?"sneak":"explosives",ChargeDisarmRank(hazard));
+            => profile.kind==Trap ? ("repair",hazard.closed?3:1) : (profile.kind switch {Chime=>"sneak",Plate or Wire or Gun=>"repair",_=>"explosives"},ChargeDisarmRank(hazard));
 
         private static int ChargeDisarmRank(HazardState hazard)
         {
@@ -91,7 +99,7 @@ namespace Remains.Domain
 
         public static string DisarmRejection(HazardState hazard,ActorState actor,HazardDefinition profile,RoomLayout room=null)
         {
-            if(hazard==null || profile.kind==Chime && (hazard.closed || hazard.occupied)) return "Ловушка больше недоступна.";
+            if(hazard==null || (profile.kind==Chime || Sensor(profile.kind)) && (hazard.closed || hazard.occupied) || hazard.launcher?.pending>0) return "Ловушка больше недоступна.";
             if(actor==null || actor.down || !actor.connected || actor.health<=0) return "Действие недоступно: персонаж не может действовать.";
             if(actor.level!=hazard.level || !Visible(hazard,actor,profile)) return profile.title+": не видно.";
             if(Vector2.Distance(actor.Position,hazard.Position)>MineRules.DisarmRadius) return "Подойдите ближе: "+profile.title.ToLowerInvariant()+".";
@@ -152,7 +160,9 @@ namespace Remains.Domain
         {
             var centre=Center(charge,profile);
             return new AttackEvent {id=charge.id,attacker=charge.author??charge.id,level=charge.level,sourcePlayer=charge.side==MineRules.PlayerSide,
-                weapon=profile.blastWeapon,factoryEnemy=FactoryEnemyScaling.Capture(charge.factoryEnemy),originX=centre.x,originY=centre.y,endX=centre.x,endY=centre.y};
+                weapon=profile.kind==Rack?charge.launcher.profile:profile.blastWeapon,
+                progressionDamageMultiplier=profile.kind==Rack?LinkedTraps.Remaining(charge)*(1+.05f*(charge.factoryEnemy?.enemyLevel??0)):null,
+                factoryEnemy=FactoryEnemyScaling.Capture(charge.factoryEnemy),originX=centre.x,originY=centre.y,endX=centre.x,endY=centre.y};
         }
         // Whether an explosion reaches the hazard: its body within the blast weapon's range of the blast centre.
         public static bool InBlast(HazardState hazard,HazardDefinition profile,AttackEvent blast)=>

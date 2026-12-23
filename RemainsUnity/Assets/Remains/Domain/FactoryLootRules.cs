@@ -16,7 +16,7 @@ namespace Remains.Domain
     public static class FactoryLootRules
     {
         public static void Generate(string category,double locationDifficulty,int biome,double prize,
-            Func<double> random,Func<FactoryLootRequest,bool> emit,Action<string> unsupported,Action<string> encounter=null)
+            Func<double> random,Func<FactoryLootRequest,bool> emit,Action<string> unsupported,Action<string> encounter=null,Predicate<string> upgraded=null,string roomItems=null,string region=null)
         {
             if(random==null||emit==null||unsupported==null)throw new ArgumentNullException();
             double d=Math.Min(locationDifficulty,20);
@@ -38,7 +38,7 @@ namespace Remains.Domain
             }
             switch(category)
             {
-                case "":case "empty":return;
+                case "":case "empty":case "*":return; // * keeps the authored items only.
                 case "ammo":Add(.7,"a");Add(.25,"a");Add(.15,"a");break;
                 case "metal":if(!Add(.5,"item","money",(int)(U()*30*(d*.15+1)+5)))Add(1,"a");break;
                 case "bomb":for(int i=0;i<3;i++)Add(1,"e","dinamit");break;
@@ -83,9 +83,13 @@ namespace Remains.Domain
                     Add(.2,"compa","kombu_comp");Add(.2,"compa","antirad_comp");Add(.2,"compa","antihim_comp");break;
                 case "bloat":Creature("bloat0");break;
                 case "book":
-                    if(!Add(.3,"book"))Add(1,"item","lbook");Gem(.1);Add(.25,"scheme");Add(.3,"co");break;
+                    if(!Add(.3,"book"))Add(1,"item","lbook");Gem(.1);Add(.25,"scheme");Add(.3,"co");
+                    if(roomItems=="bibl")Add(.5,"item","book_cm");
+                    break;
                 case "term":case "info":
-                    if(!Add(.25,"item","disc"))Add(1,"item","data");Add(.5,"compm");break;
+                    if(region=="minst")Add(1,"item","datast");
+                    else if(!Add(.25,"item","disc"))Add(1,"item","data");
+                    Add(.5,"compm");break;
                 case "cryo":
                     {int n=N(3,1);for(int i=0;i<n;i++)Add(1,"item","pcryo");}Add(.5,"item","gel");break;
                 case "chest":
@@ -99,6 +103,12 @@ namespace Remains.Domain
                     Add(1,"item","bit",(int)(U()*(prize+10)*8+2+4*d));Add(.1+prize/300,"scheme");
                     Add(.25,"pot","potMP");Add(.1,"pot","potHP");if(!Add(.4,"med","potm2"))Add(.3,"med","potm3");
                     if(emitted==0)Gem(1);break;
+                case "specweap":
+                    // LootGen, bunker. The cache is shared, so check the party at initial placement.
+                    var missing=Array.FindAll(new[]{"lsword","antidrak","quick","mlau"},id=>upgraded?.Invoke(id)!=true);
+                    if(missing.Length==0)Add(1,"uniq");
+                    else Add(1,"weapon",missing[N(missing.Length)]+"^1");
+                    break;
                 case "specalc":Add(1,"spec","alc7");Gem(1);break;
                 case "speclp":Add(1,"spec","lp_item");Gem(1);break;
                 default:unsupported("Не поддержана исходная категория лута: "+category+".");break;

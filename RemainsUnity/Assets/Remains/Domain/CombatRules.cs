@@ -81,7 +81,42 @@ namespace Remains.Domain
 
     public sealed class DamageReceiver
     {
+        internal static float Incoming(IDamageRule rules,INaturalAttackDamageRule natural,AttackEvent attack,
+            string victim,ActorState actor,float? blastDistance,AmmoVariants variant)
+        {
+            bool naturalContact=NpcNaturalAttack.IsNatural(attack);
+            float amount=naturalContact?natural.Calculate(attack.naturalAttackType)*(1+attack.naturalAttackVariation):rules.Calculate(attack.weapon,attack.speed);
+            if(amount>0 || naturalContact || !WeaponCatalog.Contains(attack.weapon) || string.IsNullOrEmpty(WeaponCatalog.Get(attack.weapon).impactBlast))
+                amount+=attack.progressionFlatDamage??0f;
+            if(WeaponCatalog.IsExplosive(attack.weapon))
+            {
+                amount=ExplosionRules.Damage(amount,ExplosionRules.Radius(attack),
+                    blastDistance??Anatomy.BlastDistance(actor,attack.End),attack.id,victim);
+                if(attack.sourcePlayer && actor?.player==true && actor.progression!=null)
+                    amount*=ProgressionCatalog.Original.FriendlyExplosionDamageScale(actor.progression);
+            }
+            amount*=variant?.damage??1;
+            if(variant?.retained>0 && attack.precedingContacts>0)amount*=Mathf.Pow(variant.retained,attack.precedingContacts);
+            amount*=FactoryEnemyScaling.AttackFactor(attack);
+            amount*=attack.progressionDamageMultiplier??1;
+            if(float.IsNaN(amount) || float.IsInfinity(amount) || amount<0)
+                throw new System.InvalidOperationException($"Правило урона вернуло некорректное значение: actor={victim}, attack={attack.id}, damage={amount}.");
+            return amount;
+        }
+
+        internal static float Critical(AttackEvent attack,string victim,float amount)
+        {
+            if(attack.criticalHit is { } critical &&
+                EquippedArmorProtection.Roll("critical-hit-v1",attack.id,victim)<critical.chance)
+                amount*=critical.multiplier;
+            if(attack.sneakCriticalHit) amount*=2f;
+            return amount;
+        }
+
         public event System.Action<DamageResult> Applied;
+        internal System.Func<ActorState,bool> SceneProtection {get;set;}
+        public System.Func<string,bool> ReflectsDamage {get;set;}
+        internal GuardReaction GuardReaction {get;set;}
         public System.Func<string,double> LevelSeconds {get;set;}
         private readonly IDamageRule rules;
         private readonly IKnockdownRule knockdown;
@@ -97,7 +132,7 @@ namespace Remains.Domain
 
         internal bool Apply(ActorState actor,AttackEvent attack,bool contact,float? blastDistance)
         {
-            if (!AttackScope.Includes(attack,actor) || !contact || actor.health <= 0 || actor.resolvedAttacks.Contains(attack.id)) return false;
+            if (SceneProtection?.Invoke(actor)==true || NpcCreatureBehaviours.BossTurret(actor) || NecromancerCombat.Shadow(actor) || NecromancerCombat.Recovering(actor) || !AttackScope.Includes(attack,actor) || !contact || !ZombieRevival.Damageable(actor) || actor.resolvedAttacks.Contains(attack.id)) return false;
             // Cosmetic receipt keeps the body at contact time, even when applying
             // damage immediately replaces the living pose with knockdown.
             var bodyPosition=actor.BodyPosition;
@@ -106,7 +141,7 @@ namespace Remains.Domain
             bool naturalContact=NpcNaturalAttack.IsNatural(attack);
             if(naturalContact) NpcNaturalAttack.ValidateEvent(attack);
             if(naturalContact && actor.id!=attack.naturalAttackTarget) return false;
-            if(DashEvades(actor,attack,naturalContact)) return RecordMiss(actor,attack.id);
+            if((!naturalContact && !blastDistance.HasValue && DroneCombat.Evades(actor,attack)) || DashEvades(actor,attack,naturalContact)) return RecordMiss(actor,attack.id);
             string region=null;
             if(attack.projectileAccuracy.HasValue)
             {
@@ -121,38 +156,30 @@ namespace Remains.Domain
                 if(!ProjectileAccuracy.AllowsContact(attack,actor,fraction))
                     return RecordMiss(actor,attack.id);
             }
-            float amount=naturalContact?natural.Calculate(attack.naturalAttackType)*(1+attack.naturalAttackVariation):rules.Calculate(attack.weapon,attack.speed);
-            if(amount>0 || naturalContact || !WeaponCatalog.Contains(attack.weapon) || string.IsNullOrEmpty(WeaponCatalog.Get(attack.weapon).impactBlast))
-                amount+=attack.progressionFlatDamage??0f;
-            if(WeaponCatalog.IsExplosive(attack.weapon))
-            {
-                amount=ExplosionRules.Damage(amount,ExplosionRules.Radius(attack),
-                    blastDistance??Anatomy.BlastDistance(actor,attack.End),attack.id,actor.id);
-                if(attack.sourcePlayer && actor.player && actor.progression!=null)
-                    amount*=ProgressionCatalog.Original.FriendlyExplosionDamageScale(actor.progression);
-            }
+            if(!naturalContact && !blastDistance.HasValue && GuardReaction?.AvoidsDamage(actor,attack)==true)
+                return RecordMiss(actor,attack.id);
             var variant=AmmoVariants.Find(attack.ammoVariant);
-            amount*=variant?.damage??1;
-            if(variant?.retained>0 && attack.precedingContacts>0)amount*=Mathf.Pow(variant.retained,attack.precedingContacts);
-            amount*=FactoryEnemyScaling.AttackFactor(attack);
-            amount*=attack.progressionDamageMultiplier??1;
-            if(float.IsNaN(amount) || float.IsInfinity(amount) || amount<0)
-                throw new System.InvalidOperationException($"Правило урона вернуло некорректное значение: actor={actor.id}, attack={attack.id}, damage={amount}.");
+            float amount=Incoming(rules,natural,attack,actor.id,actor,blastDistance,variant);
             amount=protection is TypeHitProtectionRule typed
                 ?typed.ResolveAccepted(actor,attack,amount):protection.Resolve(actor,attack,amount);
-            if(attack.criticalHit is { } critical &&
-                EquippedArmorProtection.Roll("critical-hit-v1",attack.id,actor.id)<critical.chance)
-                amount*=critical.multiplier;
-            if(attack.sneakCriticalHit) amount*=2f;
+            amount=Critical(attack,actor.id,amount);
+            if(ThunderFlight.Of(actor) is {battery:{} guns} ship && guns.Hit(actor,ship,attack,amount,blastDistance))
+            {
+                actor.resolvedAttacks.Add(attack.id);
+                actor.revision++;
+                return true;
+            }
             if(attack.disintegrationChance is float chance && amount>0f && previousHealth<=amount*10f &&
                 DamageTypes.Of(attack) is (DamageTypes.Laser or DamageTypes.Plasma) &&
                 EquippedArmorProtection.Roll("disintegration-v1",attack.id,actor.id)<chance)
                 amount*=12f;
-            if(attack.weaponImpact is { } impact && amount>0f)
+            if(!actor.down && attack.weaponImpact is { } impact && amount>0f)
             {
                 impact.knockback*=variant?.knock??1;
                 ApplyWeaponImpact(actor,attack,impact,amount);
             }
+            if(actor.player && attack.weapon is AlicornCombat.Psy or AlicornCombat.BloodPsy)
+                PsychicEffects.Contact(actor,attack.id);
             if(!naturalContact && amount>0 && amount<actor.health && WeaponCatalog.Contains(attack.weapon))
             {
                 var effect=WeaponCatalog.Get(attack.weapon);
@@ -174,11 +201,16 @@ namespace Remains.Domain
                         FireRules.IgniteActor(actor,now,7,effect.damage);
                 }
             }
-            string type=actor.player && amount>0?DamageTypes.Of(attack):null;
-            if(type!=null && type!=DamageTypes.Explosion && !blastDistance.HasValue && !naturalContact)
+            string type=(actor.player || amount>=actor.health && ZombieRevival.Eligible(actor)) && amount>0?DamageTypes.Of(attack):null;
+            if(actor.player && type!=null && type!=DamageTypes.Explosion && !blastDistance.HasValue && !naturalContact)
                 region??=Anatomy.Contact(actor,attack.Origin,attack.End,attack.radius,out _);
             else region=null;
-            return ApplyAmount(actor,attack.id,amount,naturalContact:naturalContact,damageType:type,region:region);
+            bool accepted=ApplyAmount(actor,attack.id,amount,naturalContact:naturalContact,damageType:type,region:region);
+            if(accepted && !actor.player && !ZombieRevival.Damageable(actor))
+                actor.fatalCryoWeapon=attack.weapon is CryoTrial.Grenade or CryoTrial.Mine?attack.weapon:null;
+            if(accepted && !naturalContact && attack.sourcePlayer && amount>0 && ReflectsDamage?.Invoke(attack.attacker)==true)
+                actor.curseHit=new CurseEffects.Hit {id=attack.id,amount=Mathf.Min(previousHealth,amount)};
+            return accepted;
         }
 
         private static bool DashEvades(ActorState actor,AttackEvent attack,bool naturalContact)
@@ -207,9 +239,10 @@ namespace Remains.Domain
             var type=ActorTypes.Get(actor.actorType);
             if(impact.knockback>0f && type.bodyMassKg>0f && !NpcCreatureBehaviours.Immobile(type.behavior))
             {
+                BloatCombat.Release(actor);
                 float massFactor=Mathf.Min(3f,(.8f+.4f*(float)EquippedArmorProtection.Roll("weapon-impulse-v1",attack.id,actor.id))
                     *50f/type.bodyMassKg);
-                actor.Velocity+=(attack.End-attack.Origin).normalized*(impact.knockback*.6f*massFactor);
+                actor.Velocity+=(attack.End-attack.Origin).normalized*(impact.knockback*.6f*massFactor*CampaignSuit.Factor(actor,"knocked"));
                 actor.climbing=false;
             }
             if(impact.stunSeconds<=0f || actor.down || damage>=actor.health ||
@@ -225,8 +258,8 @@ namespace Remains.Domain
         public bool ApplyPhysical(ActorState actor,PropImpactContact contact)
         {
             PropImpactRules.Validate(contact);
-            if(actor==null || contact==null || actor.id!=contact.target || actor.level!=contact.source.level ||
-                actor.lifecycleSequence!=contact.lifecycle || actor.health<=0 || actor.resolvedAttacks.Contains(contact.id)) return false;
+            if(actor==null || SceneProtection?.Invoke(actor)==true || contact==null || actor.id!=contact.target || actor.level!=contact.source.level ||
+                actor.lifecycleSequence!=contact.lifecycle || !ZombieRevival.Damageable(actor) || actor.resolvedAttacks.Contains(contact.id)) return false;
             if(protection is not IPhysicalHitProtectionRule physical)
                 throw new System.InvalidOperationException("Правило защиты не поддерживает физический контакт Box: "+actor.id);
             float amount=protection switch
@@ -251,7 +284,7 @@ namespace Remains.Domain
         // applies as to any attack of that damage type.
         public bool ApplyContact(ActorState actor,string contactId,string damageType,float amount)
         {
-            if(actor==null || string.IsNullOrWhiteSpace(contactId) || actor.health<=0 || actor.resolvedAttacks.Contains(contactId)) return false;
+            if(actor==null || SceneProtection?.Invoke(actor)==true || NecromancerCombat.Recovering(actor) || string.IsNullOrWhiteSpace(contactId) || !ZombieRevival.Damageable(actor) || actor.resolvedAttacks.Contains(contactId)) return false;
             if(!float.IsFinite(amount) || amount<0)
                 throw new System.InvalidOperationException($"Некорректный урон контакта: actor={actor.id}, contact={contactId}, damage={amount}.");
             if(protection is not ITypedContactProtectionRule typed)
@@ -295,6 +328,8 @@ namespace Remains.Domain
             var bodyPosition=actor.BodyPosition;float previousHealth=actor.health;bool previouslyDown=actor.down;
             if(!float.IsFinite(amount) || amount<0)
                 throw new System.InvalidOperationException($"Правило защиты вернуло некорректный урон: actor={actor.id}, attack={attackId}, damage={amount}.");
+            if(NecromancerCombat.Recovering(actor) || NecromancerCombat.Shadow(actor) && damageType!=null)return false;
+            if(ZombieRevival.Pending(actor))return ZombieRevival.Finish(actor,amount,damageType,attackId);
             float remaining=Mathf.Max(0,previousHealth-amount);
             float restore=ActorTypes.Get(actor.actorType).restoreHealthAfterHit;
             bool exhausted=restore<=0 && damageType!=null && OrganHealth.Damage(actor,attackId,damageType,region,amount);
@@ -304,7 +339,15 @@ namespace Remains.Domain
             if(record) actor.resolvedAttacks.Add(attackId);
             actor.health=restore>0?restore:remaining;
             if(lost>0) actor.damageSequence++;
+            if(lost>0 && remaining>0 && actor.actorType=="bossnecr")
+                ((actor.creature??=new NpcCreatureState()).necromancer??=new NecromancerCombat()).Hurt(lost);
+            if(remaining==0 && !previouslyDown && CampaignBossLife.BeginSecondPhase(actor))enter=false;
             actor.down |= enter;
+            if(enter && actor.health==0 && !previouslyDown && !actor.player)
+            {
+                if(MachineDestruction.Applies(actor))MachineDestruction.Begin(actor);
+                else ZombieRevival.Fall(actor,amount-previousHealth,damageType,attackId);
+            }
             actor.revision++;
             if (actor.down)
             {
@@ -320,7 +363,7 @@ namespace Remains.Domain
             if(lost>0) Applied?.Invoke(new DamageResult {attack=attackId,actor=actor.id,level=actor.level,
                 generation=actor.generation,actorType=actor.actorType,lifecycleSequence=actor.lifecycleSequence,
                 damageSequence=actor.damageSequence,
-                confirmedNpcDeath=!actor.player && !previouslyDown && previousHealth>0 && actor.health==0 && actor.down,
+                confirmedNpcDeath=!actor.player && !previouslyDown && previousHealth>0 && actor.health==0 && actor.down && !ZombieRevival.Pending(actor),
                 naturalContact=naturalContact,amount=lost,x=bodyPosition.x,y=bodyPosition.y});
             return true;
         }

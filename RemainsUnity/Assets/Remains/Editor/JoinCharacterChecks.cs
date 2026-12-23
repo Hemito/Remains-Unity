@@ -14,11 +14,17 @@ namespace Remains.Editor
         {
             string json="{\"pad\":\""+new string('я',60000)+"\"}";   // ~120 KB UTF-8
             var join=new JoinMessage {character="c",characterUtf8=JoinCharacter.Encode(json)};
-            Require(join.characterUtf8.Length>65534 && JoinCharacter.Decode(join.characterUtf8)==json,"Профиль больше 64 КБ не проходит кодирование подключения.");
+            Require(System.Text.Encoding.UTF8.GetByteCount(json)>65534 && JoinCharacter.Decode(join.characterUtf8)==json,"Профиль больше 64 КБ не проходит кодирование подключения.");
             JoinCharacter.RequireFits(join,300000);
             bool rejected=false;
-            try {JoinCharacter.RequireFits(join,100000);} catch(InvalidOperationException) {rejected=true;}
+            try {JoinCharacter.RequireFits(join,join.characterUtf8.Length);} catch(InvalidOperationException) {rejected=true;}
             Require(rejected,"Слишком большой профиль не отклонён до отправки.");
+
+            Require(JoinCharacter.Decode(JoinCharacter.Encode(null))==null,"Потерян пустой выбор персонажа.");
+            bool overLimit=false;
+            try {JoinCharacter.Decode(new byte[]{1,255,255,255,127});}
+            catch(System.IO.InvalidDataException) {overLimit=true;}
+            Require(overLimit,"Допущено превышение размера при распаковке профиля.");
 
             // Repeated content changes add each earlier manifest once, without its per-asset list.
             ContentManifest saved=Manifest("a");var history=new List<ContentManifest> {Manifest("old"),Manifest("old")};

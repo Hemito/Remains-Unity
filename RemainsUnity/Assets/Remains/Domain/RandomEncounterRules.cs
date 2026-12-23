@@ -16,10 +16,12 @@ namespace Remains.Domain
             "enl1"=>Crawling,"enl2"=>Ordinary,"enf1"=>Flying,"enc1"=>Ceiling,"lov"=>Trap,_=>0
         };
 
-        // Enemy family of a location (tipEnemy): 0 monsters, 1 raiders, 2 robots, ... Only biome 0 (the plant) is ported.
+        // Enemy family of a location (tipEnemy): 0 monsters, 1 raiders, 2 robots, ... The Enclave has mixed patrols and rooms of hellhounds.
         public static int EnemyType(int biome,Func<double> random)
         {
-            if(biome!=0) throw new NotSupportedException("Случайные враги: перенесён только биом 0 (завод), запрошен "+biome+".");
+            if(biome==6)return random()>.3?9:10;
+            if(biome==11)return 11;
+            if(biome!=0)throw new NotSupportedException("Нет правил случайных врагов для биома "+biome+".");
             int type=-1;
             if(random()<.25) type=1;
             if(type<0) type=(int)Math.Floor(random()*3);
@@ -70,6 +72,9 @@ namespace Remains.Domain
             switch(kind)
             {
                 case Ordinary:
+                    if(enemyType==9)return random()<.1?"hellhound":random()<.07?"landturret":"encl";
+                    if(enemyType==10)return "hellhound";
+                    if(enemyType==11)return random()<.3?"hellhound":"encl";
                     if(enemyType==0) return "zombie";
                     if(enemyType==2)
                     {
@@ -112,13 +117,25 @@ namespace Remains.Domain
         // min(danger/20, 0.75), otherwise the weaker hmine (the one explicit template mines are).
         public static string MineVariant(double danger,Func<double> random)=>random()<Math.Min(danger/20,.75)?"mine":"hmine";
 
+        // Location.randomCid in an Enclave patrol room folds the fourth result into variant three.
+        public static string DroneVariant(int enemyType,Func<double> random)=>
+            "dron"+Math.Min(3,1+(int)(random()*(enemyType==9?4:2)));
+
         // Location.randomCid("raider"): the raider variant 1–2 below danger 2, 1–5 below 5, 1–9 from 5 on.
         public static int RaiderVariant(double danger,Func<double> random)=>
             (int)Math.Floor(random()*(danger>=5?9:danger>=2?5:2)+1);
         // Location.randomCid "zombie" for biome 0 (the factory): 0 below danger 2, 0–3 below 5, 0–4 from 5 (biome 1+ from
         // danger 8: 0–6; biome 5: 5–8 or 9).
-        public static int ZombieVariant(double danger,Func<double> random)=>
-            danger>=5?(int)Math.Floor(random()*5):danger>=2?(int)Math.Floor(random()*4):0;
+        public static int ZombieVariant(double danger,Func<double> random,int biome=0)
+        {
+            if(biome==5)
+            {
+                if(danger>=20 && random()<.1)return 9;
+                return 5+(int)(random()*4);
+            }
+            if(biome>=1 && danger>=8)return (int)(random()*7);
+            return danger>=5?(int)(random()*5):danger>=2?(int)(random()*4):0;
+        }
         // UnitZombie(dif): a digger with the chance min(dif / 20 + 0.25, 0.75) — buried where it is created on the ground.
         public static bool ZombieDigs(double danger,Func<double> random)=>random()<Math.Min(danger/20+.25,.75);
 

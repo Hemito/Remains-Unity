@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Mirror;
 using Remains.Persistence;
+using Remains.Domain;
 using Remains.Content;
 using UnityEngine;
 
@@ -22,6 +23,10 @@ namespace Remains.Networking
     {
         private readonly CoopSession session;
         private readonly Dictionary<int,JoinMessage> pending=new();
+        private readonly HashSet<int> ready=new();
+        public ReadyRoomMessage? ClientRoom {get;private set;}
+        private bool GroupReady=>NetworkServer.localConnection!=null &&
+            pending.ContainsKey(NetworkServer.localConnection.connectionId) && pending.Keys.All(ready.Contains);
         private readonly Dictionary<int,Dictionary<string,WorldSummary>> offers=new();
         private readonly Dictionary<string,RecoverySnapshot> clientCopies=new();
         private string initialHash,selected="",request,error="";
@@ -32,6 +37,7 @@ namespace Remains.Networking
         private SessionStartupIntent configuredStartup;
         private SessionStartupIntent startup=SessionStartupIntent.ChooseCopies();
         private bool startupRequested;
+        private string pendingHostStop;
         private string hostCharacterId;
         public SessionStartupMode StartupMode=>startup.Mode;
         public SessionStartupIntent Startup=>startup;
@@ -62,14 +68,16 @@ namespace Remains.Networking
         internal void CancelConfiguredStartup()=>configuredStartup=null;
         public void RegisterServer(bool wait)
         {
+            pendingHostStop=null;
             startup=configuredStartup??SessionStartupIntent.ChooseCopies();configuredStartup=null;startupRequested=false;
             hostCharacterId=startup.ChoosesCopies?null:session.CharacterId;
             if(!wait && !startup.ChoosesCopies) throw new InvalidOperationException("Явное намерение запуска требует проверки контента через лобби.");
-            pending.Clear();offers.Clear();selected="";error="";transfer=null;Waiting=wait;
+            pending.Clear();ready.Clear();offers.Clear();selected="";error="";transfer=null;Waiting=wait;
             contentPending=null;ContentDifferences.Clear();
             var initial=startup.Mode==SessionStartupMode.ContinueSelected?startup.Selected:
                 startup.Mode==SessionStartupMode.NewWorld?null:session.Saves.SelectedSnapshot();
             initialHash=initial?.Id;
+            session.RegisterServerHandler<LobbyReadyMessage>(MessageTiming.Server<LobbyReadyMessage>(ReceiveReady));
             session.RegisterServerHandler<SaveOfferMessage>(Remains.Networking.MessageTiming.Server<SaveOfferMessage>(ReceiveOffer));
             session.RegisterServerHandler<SaveChunkMessage>(Remains.Networking.MessageTiming.Server<SaveChunkMessage>(ReceiveChunk));
             session.RegisterServerHandler<SaveTransferErrorMessage>(Remains.Networking.MessageTiming.Server<SaveTransferErrorMessage>((connection,message)=>
@@ -80,7 +88,7 @@ namespace Remains.Networking
             ResetClient();
             NetworkClient.RegisterHandler<LobbyStateMessage>(Remains.Networking.MessageTiming.Client<LobbyStateMessage>(message=>
             {
-                ClientWaiting=message.waiting;ClientBusy=message.busy;ClientSelected=message.selected;
+                ClientRoom=null;ClientWaiting=message.waiting;ClientBusy=message.busy;ClientSelected=message.selected;
                 ClientChoosingCopies=message.choosingCopies;ClientContentPending=message.contentPending;
                 ClientError=message.error;ClientPlayers=message.players;Copies.Clear();
                 clientStateReceived=true;
@@ -95,13 +103,14 @@ namespace Remains.Networking
                     }
                 }
             }));
+            NetworkClient.RegisterHandler<ReadyRoomMessage>(MessageTiming.Client<ReadyRoomMessage>(message=>ClientRoom=message));
             NetworkClient.RegisterHandler<LobbyCopyMessage>(Remains.Networking.MessageTiming.Client<LobbyCopyMessage>(message=>Copies.Add(JsonUtility.FromJson<LobbyCopy>(message.json))));
             NetworkClient.RegisterHandler<LobbyStateEndMessage>(Remains.Networking.MessageTiming.Client<LobbyStateEndMessage>(_=>Changed?.Invoke()));
             NetworkClient.RegisterHandler<SaveRequestMessage>(Remains.Networking.MessageTiming.Client<SaveRequestMessage>(SendCopy));
         }
         public void ResetClient()
         {
-            configuredStartup=null;
+            configuredStartup=null;ClientRoom=null;
             outgoing=null;SentBytes=0;published=false;clientStateReceived=false;offerPublicationRequested=false;clientCopies.Clear();Copies.Clear();ClientWaiting=false;ClientBusy=false;
             ClientSelected="";ClientError="";ClientPlayers=0;ClientChoosingCopies=false;ClientContentPending=false;Changed?.Invoke();
         }
@@ -148,6 +157,17 @@ namespace Remains.Networking
             if(copies.Count>=256 && !copies.ContainsKey(summary.snapshot)) throw new InvalidDataException("Превышен размер списка продолжений клиента.");
             copies[summary.snapshot]=summary;
         }
+        public void SetReady(bool value)
+        {
+            if(ClientRoom.HasValue && !ClientBusy && NetworkClient.isConnected)
+                session.SendToServer(new LobbyReadyMessage {ready=value});
+        }
+        private void ReceiveReady(NetworkConnectionToClient connection,LobbyReadyMessage message)
+        {
+            int id=connection.connectionId;
+            if(!Waiting || !startup.ReadyRoom || Busy || !pending.ContainsKey(id)) return;
+            if(message.ready?ready.Add(id):ready.Remove(id)) Broadcast();
+        }
         public bool HoldJoin(NetworkConnectionToClient connection,JoinMessage join)
         {
             if(!Waiting) return false;
@@ -159,6 +179,14 @@ namespace Remains.Networking
             }
             if(pending.Any(peer=>peer.Key!=connection.connectionId && peer.Value.character==join.character))
             {session.Admission.RejectDuplicateCharacter(connection,join.character);return true;}
+            if(startup.ReadyRoom)
+            {
+                if(!CharacterName.IsProfileName(join.character))
+                {connection.Disconnect();return true;}
+                ready.Remove(connection.connectionId);
+                // New arrivals must also consent before a pending content confirmation can launch.
+                contentPending=null;ContentDifferences.Clear();error="";
+            }
             pending[connection.connectionId]=join;
             if(localHost && initialHash!=null) selected=connection.connectionId+":"+initialHash;
             if(startup.StartsOnJoin(localHost) && !startupRequested)
@@ -186,6 +214,7 @@ namespace Remains.Networking
         public void StartSelected()
         {
             if(!NetworkServer.active || !Waiting || Busy) return;
+            if(startup.ReadyRoom && !GroupReady) return;
             error="";
             if(!startup.ChoosesCopies) {startupRequested=true;Start(startup.Selected);return;}
             if(selected=="") {Start(null);return;}
@@ -255,7 +284,7 @@ namespace Remains.Networking
                 Fail("Не удалось загрузить выбранный мир: "+exception.Message);
                 return;
             }
-            transfer=null;Waiting=false;Broadcast();
+            transfer=null;Waiting=false;ready.Clear();Broadcast();
             var joins=pending.ToArray();pending.Clear();
             foreach(var peer in joins)
                 if(NetworkServer.connections.TryGetValue(peer.Key,out var connection)) session.AdmitLobbyPlayer(connection,peer.Value);
@@ -264,13 +293,13 @@ namespace Remains.Networking
         {
             if(!NetworkServer.active || !Waiting || contentPending==null) return;
             var snapshot=contentPending;contentPending=null;ContentDifferences.Clear();error="";
-            if(accept) Start(snapshot.Snapshot,snapshot);
-            else if(startup.ChoosesCopies) Broadcast();
+            if(accept && (!startup.ReadyRoom || GroupReady)) Start(snapshot.Snapshot,snapshot);
+            else if(startup.ChoosesCopies || startup.ReadyRoom) Broadcast();
             else CancelDirectStartup("Продолжение мира отменено. Исходная копия сохранена.");
         }
         public void Disconnected(int connection)
         {
-            pending.Remove(connection);offers.Remove(connection);
+            pending.Remove(connection);ready.Remove(connection);offers.Remove(connection);
             if(!Waiting) return;
             if(transfer!=null && source==connection) {Fail("Передача прервана: владелец сохранения отключился. Исходный мир не заменён.");return;}
             if(selected.StartsWith(connection+":",StringComparison.Ordinal)) error="Владелец выбранной копии отключился. Выберите другое продолжение.";
@@ -278,6 +307,14 @@ namespace Remains.Networking
         }
         public void Step()
         {
+            if(pendingHostStop!=null)
+            {
+                string reason=pendingHostStop;
+                pendingHostStop=null;
+                if(NetworkServer.active)session.StopHost();
+                session.ShowNotice(reason);
+                return;
+            }
             if(outgoing!=null && NetworkClient.isConnected)
             {
                 var data=new byte[Math.Min(SnapshotTransfer.ChunkSize,outgoing.Length-SentBytes)];
@@ -296,17 +333,25 @@ namespace Remains.Networking
         private void CancelDirectStartup(string reason)
         {
             Waiting=false;contentPending=null;ContentDifferences.Clear();Broadcast();pending.Clear();
-            if(NetworkServer.active) session.StopHost();
-            session.ShowNotice(reason);
+            // The local connection can report a failed startup during Mirror.Broadcast.
+            // Stopping there clears Mirror's connection list while it is being enumerated.
+            if(NetworkServer.active)pendingHostStop=reason;
+            else session.ShowNotice(reason);
         }
         private void Broadcast()
         {
             var copies=ServerCopies();
+            var members=Waiting && startup.ReadyRoom ? pending.Select(pair=>new LobbyMember {
+                connection=pair.Key,character=pair.Value.character,ready=ready.Contains(pair.Key),
+                host=pair.Key==NetworkServer.localConnection?.connectionId
+            }).OrderByDescending(member=>member.host).ThenBy(member=>member.connection).ToArray():null;
             foreach(int id in pending.Keys)
             {
                 if(!NetworkServer.connections.TryGetValue(id,out var connection)) continue;
                 connection.Send(new LobbyStateMessage {waiting=Waiting,choosingCopies=startup.ChoosesCopies,contentPending=contentPending!=null,
                     busy=Busy,selected=selected,error=error,players=pending.Count});
+                if(members!=null) connection.Send(new ReadyRoomMessage {members=members,self=id,
+                    worldId=startup.Selected?.WorldId,mode=startup.NewWorldMode});
                 foreach(var copy in copies) connection.Send(new LobbyCopyMessage {json=JsonUtility.ToJson(copy)});
                 connection.Send(new LobbyStateEndMessage());
             }

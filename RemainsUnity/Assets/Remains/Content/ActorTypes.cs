@@ -28,6 +28,9 @@ namespace Remains.Content
         }
         [Min(0),InspectorName("Поглощение урона от попадания")] public float hitProtection;
         [InspectorName("Восприятие (для боевого AI)")] public Remains.Domain.NpcPerceptionSettings perception;
+        [SerializeReference,InspectorName("Таран в полёте")]
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Remains.Domain.NaturalAttackDefinition ram;
         [SerializeReference,InspectorName("Естественная атака (пусто — оружейный AI)")] public Remains.Domain.NaturalAttackDefinition naturalAttack;
         [InspectorName("Поведение (семейство существа оригинала; пусто — ползун)")] public string behavior;
         [InspectorName("Движение существа (летуны, слизь)")] public Remains.Domain.CreatureMotionSettings motion;
@@ -65,6 +68,7 @@ namespace Remains.Content
         {
             Validate(definition);
             AtlasWeaponSockets.Prepare(definition);
+            if(definition.behavior==Remains.Domain.NpcCreatureBehaviours.Alicorn)AtlasAnimationData.Get(definition.artwork);
             if(!replace && definitions.ContainsKey(definition.id)) throw new InvalidOperationException($"Повтор типа актёра: {definition.id}.");
             definitions[definition.id]=definition;
         }
@@ -116,6 +120,9 @@ namespace Remains.Content
             if(definition.radiationAura!=null && definition.radiationAura.strength>0) definition.radiationAura.Validate(definition.id);
             if(!float.IsFinite(definition.radiationHit) || definition.radiationHit<0) throw new InvalidOperationException($"Тип {definition.id}: некорректная радиация удара.");
             if(!float.IsFinite(definition.deathBlastScale) || definition.deathBlastScale<0) throw new InvalidOperationException($"Тип {definition.id}: некорректный взрыв при гибели.");
+            if(Remains.Domain.FlyingRam.Applies(definition.behavior)!=(definition.ram!=null))
+                throw new InvalidOperationException($"Тип {definition.id}: проверьте параметры тарана для поведения {definition.behavior}.");
+            definition.ram?.Validate(definition.id);
             if(Remains.Domain.NpcCreatureBehaviours.FlyingGun(definition.behavior))
             {
                 if(!definition.combatAi || !definition.hasWeapon || !definition.atlasWeaponSocket || definition.naturalAttack!=null || definition.motion==null)

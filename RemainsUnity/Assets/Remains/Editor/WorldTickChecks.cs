@@ -178,8 +178,31 @@ namespace Remains.Editor
             Debug.Log("Шаблон восстановления PASS: порядок, экранирование, пять повреждённых шаблонов.");
         }
 
+        static void CheckReceivedTickParts()
+        {
+            var world=new WorldState();
+            world.actors.Add(new ActorState {id="npc:1",motionSentAt=18.744953302154194,character="a] \"actors\": [{ ⚙"});
+            world.actors.Add(new ActorState {id="npc:2",motionSentAt=.25});
+            string json=StateJson.ToJson(world);
+            var baseline=new RecoverySnapshot(json);
+            var receiver=new WorldTickReceiver();
+            receiver.ResetFromSnapshot(baseline,4);
+            var template=WorldTickLists.Template(world);
+            Require(receiver.Texts.Composition(template).Json==json,"Округление времени движения после полного снимка.");
+            var frozen=receiver.Texts.Composition(template);
+            world.actors[1].motionSentAt=8;
+            receiver.Texts.Apply(new WorldTick {lists={new WorldTickList {name="actors",
+                keys=new[]{"actors:npc:2"},texts=new[]{StateJson.ToJson(world.actors[1])}}}});
+            Require(frozen.Json==json && receiver.Texts.Composition(template).Json==StateJson.ToJson(world),
+                "При изменении соседа затронуты данные неподвижного NPC.");
+            Debug.Log("HandoffBaseline PASS, точный JSON неподвижных NPC при входе и после тика.");
+        }
+
         public static void Run()
         {
+            ActorJournalTickChecks.Run();
+            MechanismTickChecks.Run();
+            CheckReceivedTickParts();
             CheckRecoveryTemplate();
             CheckWallBlockRecovery();
             CheckWallBlockAuthoring();
@@ -458,10 +481,10 @@ namespace Remains.Editor
             var client=StateJson.FromJson<WorldState>(StateJson.ToJson(host));
             var composer=new WorldTickComposer();
             int passes=0,most=0;
-            WorldTick Flush(bool slow)
+            WorldTick Flush(bool slow,bool recovery=false)
             {
                 passes++;
-                var tick=composer.Next(host,part=>WorldChanges.IsMarked(host,part),slow,false,part=>WorldChanges.IsMotionMarked(host,part));
+                var tick=composer.Next(host,part=>WorldChanges.IsMarked(host,part),slow,recovery,part=>WorldChanges.IsMotionMarked(host,part));
                 if(slow) WorldChanges.ClearState(host); else foreach(var part in composer.Consumed) WorldChanges.Unmark(host,part);
                 foreach(var part in composer.MotionConsumed) WorldChanges.UnmarkMotion(host,part);
                 if(slow) WorldChanges.RetainMotion(host,host.actors);
@@ -493,6 +516,35 @@ namespace Remains.Editor
             var slowTick=Flush(true);
             Require(slowTick!=null && slowTick.lists.Exists(l=>l.name=="actors" && Array.IndexOf(l.keys,"actors:m3")>=0),"Медленный тик не отправил изменённое состояние актёра.");
             Require(StateJson.ToJson(client)==StateJson.ToJson(host) && !WorldChanges.IsMotionMarked(host,hit),"Состояние и поза актёра не дошли медленным тиком.");
+            // A forced recovery must not reuse a moving player's previous text, including
+            // when the actor list changes order or the next pose publication isn't due yet.
+            var player=host.actors[2];player.player=player.connected=true;
+            WorldChanges.Mark(host,player);Flush(true);
+            for(int i=0;i<4;i++)
+            {
+                player.x+=2;player.vx=-3;player.poseTime+=.02f;
+                if(i%2==0)WorldChanges.MarkMotion(host,player);
+                if(i>=2)host.actors.Reverse();
+                Flush(true,true);
+                Require(StateJson.ToJson(client)==StateJson.ToJson(host) && !WorldChanges.IsMotionMarked(host,player),
+                    $"В копии устарела поза подключённого игрока, шаг {i}.");
+            }
+            for(int round=0;round<2;round++)
+            {
+                foreach(var actor in host.actors)
+                {
+                    if(actor.player)continue;
+                    actor.x+=4;
+                    actor.motionSequence++;
+                    WorldChanges.MarkMotion(host,actor);
+                }
+                if(round==1)host.actors.Reverse();
+                WorldChanges.PrepareHandoff(host);
+                Flush(true,true);
+                Require(StateJson.ToJson(client)==StateJson.ToJson(host),"В финальной копии потеряны перемещения NPC.");
+                foreach(var actor in host.actors)Require(!WorldChanges.IsMotionMarked(host,actor),"Осталось движение при передаче "+actor.id);
+            }
+            UnityEngine.Debug.Log("HandoffMotion PASS, 39 NPC, финальный такт до очереди и с перестановкой списка.");
             return most;
         }
         // Cost on the seed104 factory world: a tick with a typical change set versus a snapshot composition.

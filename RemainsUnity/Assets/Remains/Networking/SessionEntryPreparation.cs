@@ -150,7 +150,7 @@ namespace Remains.Networking
                 var saved=world.actors.Find(actor=>actor.character==value.Join.character);
                 if(saved?.connected==true) {pending.Remove(connection.connectionId);session.Admission.RejectDuplicateCharacter(connection,value.Join.character);return;}
                 string actorId=saved?.id??"player:"+value.Join.character;
-                string level=saved?.level??"hub";
+                string level=saved?.level??CampaignState.EntryLevel(world);
                 if(!ticket.Context.Matches(world,actorId,level))
                 {
                     // Reuse the pending reservation and replace only its view/token.

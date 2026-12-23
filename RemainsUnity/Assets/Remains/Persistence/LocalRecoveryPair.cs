@@ -140,6 +140,7 @@ namespace Remains.Persistence
             writeCharacter(intent.characterJson);FlushFile(CharacterPath(store));
             if(intent.publishWorld.Value)
             {
+                store.GuestProfileFlushedProbe?.Invoke(validated.snapshot);
                 store.SaveRecovery(validated.snapshot);
                 FlushFile(Archive(store,validated.snapshot));
                 FlushFile(Path.Combine(store.WorldDirectoryPath,"Worlds",intent.worldId+".json"));

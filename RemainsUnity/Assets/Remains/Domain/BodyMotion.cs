@@ -46,6 +46,11 @@ namespace Remains.Domain
 
     public static class BodyMotion
     {
+        // Open sky has no solid floor. A body is anchored at the centre of its feet.
+        public static Vector2 Confine(Rect bounds,MovementHull body,Vector2 feet)=>
+            new Vector2(Mathf.Clamp(feet.x,bounds.xMin+body.width*.5f,bounds.xMax-body.width*.5f),
+                Mathf.Clamp(feet.y,bounds.yMin,bounds.yMax-body.height));
+
         // All sweeps use the middle of the bottom edge. The caller owns its hull and anchor.
         public static BodySweep Sweep(RoomLayout room,MovementHull hull,Vector2 feet,Vector2 delta,
             bool ignoreOneWay,bool bodyTops,float tolerance=.0001f,float? droppedSurface=null,bool keepFlatPath=false)

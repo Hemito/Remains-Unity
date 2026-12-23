@@ -42,7 +42,7 @@ namespace Remains.Editor
                 var view=window.PersonalContents;
                 Action<string> select=id=>{if(!WeaponInventory.Select(actor,id,out var reason)) throw new InvalidOperationException(reason);};
                 var itemActions=new ItemShortcutActions(session,select);
-                var panel=new PersonalInventoryPanel(view,session,id=>id switch {"pistol"=>"10-мм пистолет","spear"=>"Копьё","crowbar"=>"Лом","grenade"=>"Граната",_=>"Аптечка"},()=>0,
+                var panel=new PersonalInventoryPanel(view,session,id=>id switch {"pistol"=>"10-мм пистолет","spear"=>"Копьё","crowbar"=>"Лом","grenade"=>"Граната","heal"=>"Аптечка",_=>ItemTextCatalog.Load().Name(id,"WeaponInventoryUiChecks")},()=>0,
                     _=>throw new InvalidOperationException("UI экземпляра вызвал старый выбор определения."),new InventoryArtwork(),select,itemActions:()=>itemActions);
                 panel.Refresh(null);view.Rows[1].onClick.Invoke();
                 Require(view.Rows[1].colors.normalColor!=view.Rows[0].colors.normalColor,"Выбранная строка не отличается от соседней");
@@ -52,7 +52,17 @@ namespace Remains.Editor
                 Require(view.WeaponDetail.text.Contains($"Урон без движения: {session.Rules.Damage.Calculate(b.definition,0):0.##}") &&
                     view.WeaponDetail.text.Contains($"Интервал атак: {WeaponCatalog.Get(b.definition).cooldown:0.##} с"),
                     "Описание не показывает характеристики текущего оружия");
-                view.Use.onClick.Invoke();Require(actor.equippedWeaponItem==b.id,"Выбран первый пистолет вместо второго");
+                var pointer=new PointerEventData(null){button=PointerEventData.InputButton.Left};
+                void Click(int row,int count)
+                {
+                    pointer.clickCount=count;
+                    ExecuteEvents.Execute(view.Rows[row].gameObject,pointer,ExecuteEvents.pointerClickHandler);
+                }
+                Click(1,1);Require(actor.equippedWeaponItem==null,"Один щелчок взял оружие");
+                Click(1,2);Require(actor.equippedWeaponItem==b.id,"Двойной щелчок не взял второй пистолет");
+                Click(1,3);Require(actor.equippedWeaponItem==b.id,"Третий щелчок убрал оружие");
+                Require(view.Weapons[0].image.sprite==null && view.Weapons[1].GetComponentsInChildren<Image>().Length>
+                    view.Weapons[0].GetComponentsInChildren<Image>().Length,"Нет разделителя быстрых ячеек");
                 view.Weapons[0].onClick.Invoke();Require(WeaponInventory.Shortcut(actor,"1")?.id==b.id,"Назначение не сохранило instance ID");
                 view.Rows[2].onClick.Invoke();view.Weapons[11].onClick.Invoke();
                 Require(ItemShortcuts.Get(actor,"=")?.definition=="heal" && actor.equippedWeaponItem==b.id,"Назначение аптечки не сохранило экземпляр или сменило оружие");
@@ -130,6 +140,7 @@ namespace Remains.Editor
                 actor.down=false;actor.health=100;panel.Refresh(null);
                 if(render)
                 {
+                    panel.Gauge.SetReading(.63f,1.2f);
                     camera=new GameObject("Камера окна").AddComponent<Camera>();camera.transform.SetParent(root.transform);camera.transform.position=new Vector3(0,0,-10);camera.backgroundColor=new Color(.06f,.07f,.08f);
                     target=new RenderTexture(1920,1080,24);target.Create();camera.targetTexture=target;canvas.worldCamera=camera;canvas.planeDistance=1;
                     image=new Texture2D(1920,1080,TextureFormat.RGBA32,false);
@@ -147,9 +158,30 @@ namespace Remains.Editor
                             var label=button.GetComponentInChildren<Text>();
                             Require(label.preferredWidth<=label.rectTransform.rect.width+.1f,"Обрезается подпись быстрой клавиши: "+label.text);
                         }
-                        Require(view.WeaponDetail.preferredHeight<=view.WeaponDetail.rectTransform.rect.height+.1f,"Описание оружия обрезается");
+                        var detail=view.WeaponDetail;
+                        if(detail.isActiveAndEnabled)
+                        {
+                            using var generator=new TextGenerator();
+                            var settings=detail.GetGenerationSettings(detail.rectTransform.rect.size);
+                            Require(generator.Populate(detail.text,settings) && generator.characterCountVisible>=detail.text.TrimEnd().Length,
+                                $"Описание оружия обрезается, строка {row}, видно {generator.characterCountVisible} из {detail.text.Length}: {detail.text}");
+                        }
                         string suffix=row==1?"":"-"+actor.inventory[row].definition;
                         SaveFrame("weapon-inventory-ui"+suffix);
+                        if(row==1)
+                        {
+                            var dial=panel.Gauge;
+                            var pos=RectTransformUtility.WorldToScreenPoint(camera,dial.transform.position);
+                            int gold=0,cyan=0;
+                            for(int x=0;x<60;x++)
+                            for(int y=-48;y<=48;y++)
+                            {
+                                var pixel=image.GetPixel(Mathf.RoundToInt(pos.x)+x,Mathf.RoundToInt(pos.y)+y);
+                                if(pixel.r>.82f && pixel.g>.45f && pixel.b<.5f)gold++;
+                                if(pixel.r<.6f && pixel.g>.72f && pixel.b>.65f)cyan++;
+                            }
+                            Require(gold>8 && cyan>8,$"Не видны обе стрелки дозиметра, центр {pos}, жёлтая {gold}, бирюзовая {cyan}, отсечение {dial.canvasRenderer.cull}.");
+                        }
                     }
                     view.Categories[(int)InventoryCategory.Armor].onClick.Invoke();SaveFrame("inventory-armor");
                     for(int i=0;i<20;i++) actor.inventory.Add(new ItemStack {id="scroll-render-"+i,definition="heal",count=i+1});

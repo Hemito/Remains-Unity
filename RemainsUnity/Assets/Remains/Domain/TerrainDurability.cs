@@ -56,7 +56,7 @@ namespace Remains.Domain
             return surface.texture!=null && terrain.Material(x,y)?.Id==surface.texture?Key(room.id,x,y):null;
         }
 
-        public static bool Damage(WorldState world,RoomLayout room,string id,string attack,float damage)
+        public static bool Damage(WorldState world,RoomLayout room,string id,string attack,float damage,bool unarmoredOnly=false)
         {
             if(id==null || damage<=0 || !float.IsFinite(damage))return false;
             var block=world.wallBlocks.Find(b=>b.id==id && b.level==room.id);
@@ -70,6 +70,7 @@ namespace Remains.Domain
                 block.health=block.maxHealth=material.Hp;
                 block.damageThreshold=material.Threshold;
             }
+            if(unarmoredOnly && block.damageThreshold>0)return false;
             if(block.ApplyContact(attack,damage) is not (WallBlockDamageResult.Damaged or WallBlockDamageResult.Destroyed))return false;
             if(fresh)world.wallBlocks.Add(block);
             WorldChanges.Mark(world,block);

@@ -25,6 +25,10 @@ Shader "Remains/WorldLit"
             CGPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile_local _ REMAINS_SKY
+            #ifdef REMAINS_SKY
+            float4 _SkyBounds;
+            #endif
             #pragma multi_compile_local _ REMAINS_UPDATED
             #ifdef REMAINS_UPDATED
             sampler2D _UpdatedTex;
@@ -58,6 +62,9 @@ Shader "Remains/WorldLit"
                 float2 lightUV : TEXCOORD1;
                 float2 maskUV : TEXCOORD2;
                 float2 radianceUV : TEXCOORD3;
+                #ifdef REMAINS_SKY
+                float2 skyPosition : TEXCOORD4;
+                #endif
                 fixed4 color : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -69,6 +76,9 @@ Shader "Remains/WorldLit"
                 float4 local=UnityFlipSprite(input.vertex,_Flip);
                 output.vertex=UnityObjectToClipPos(local);
                 float2 world=mul(unity_ObjectToWorld,local).xy;
+                #ifdef REMAINS_SKY
+                output.skyPosition=world;
+                #endif
                 output.lightUV=RemainsWorldLightUV(world);
                 output.radianceUV=RemainsRadianceUV(world);
                 output.uv=input.texcoord;
@@ -78,6 +88,9 @@ Shader "Remains/WorldLit"
             }
             fixed4 Frag(lit_v2f input) : SV_Target
             {
+                #ifdef REMAINS_SKY
+                clip(float4(input.skyPosition-_SkyBounds.xy,_SkyBounds.zw-input.skyPosition));
+                #endif
                 #ifdef REMAINS_PUPIL
                 float3 localUV=float3(input.uv,1);
                 float2 pupilUV=float2(dot(_EyeU.xyz,localUV),dot(_EyeV.xyz,localUV));

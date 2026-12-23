@@ -18,21 +18,27 @@ namespace Remains.Content
             internal int[] thresholds;
             public int RankAt(double remaining)=>!Alcohol?1:
                 remaining>thresholds[2]?4:remaining>thresholds[1]?3:remaining>thresholds[0]?2:1;
-            public bool TimedOnly=>post==null && (food || chemical || id is "stealth" or "post_chance" or "antidote");
-            public bool Detoxable=>!food && id is not ("stealth" or "post_chance" or "antidote");
+            public bool PermanentCurse=>id=="curse";
+            public bool Purifiable=>PermanentCurse || Mental || Curse;
+            public bool Mental=>id is "disorient" or "horror" or "vote";
+            public bool Curse=>id is "stupor" or "weak" or "pinkcloud" or "relat" or "fetter" or "sacrifice" or "antil";
+            public bool TimedOnly=>post==null && (Curse || food || Mental || chemical || id is "stealth" or "post_chance" or "antidote");
+            public bool Detoxable=>!Purifiable && !food && id is not ("potion_rat" or "stealth" or "post_chance" or "antidote");
             // Защитные заклинания ещё не подключены. Для борща показываем только действующее сопротивление.
             public string InfoKey=>id=="potion_shadow"?"unity/items/shadow":$"eff:{(id=="f_borsch"?"f_vulner":id)}[0]/info[0]";
             public string[] cancels;
             internal string[][] descriptions;
-            public string FormatDescription(int rank,string description)
-                =>DescriptionVariables.Format(descriptions,rank,description);
+            // At stage four melee damage falls instead of rising. The original introduction only fits stages 1–3.
+            public string DescriptionKey(int rank)=>Alcohol && rank==4?"unity/items/drunk4":InfoKey;
+            public string FormatDescription(int rank,string description,Remains.Gameplay.KeyboardBindings keys)
+                =>DescriptionVariables.Format(descriptions,rank,DescriptionVariables.Controls(id,description,keys));
             public readonly Dictionary<string,float[]> modifiers=new();
         }
 
         private static StimulantCatalog original;
         public static StimulantCatalog Original=>original??=new StimulantCatalog();
         public readonly int detox,poisonCure;
-        public readonly int hydraHealing;
+        public readonly int hydraHealing,pinkDamage;
         public readonly float maximumThrowScale;
         private readonly Dictionary<string,int> drinks=new(StringComparer.Ordinal);
         public int AlcoholSeconds(string id)=>drinks.GetValueOrDefault(Canonical(id));
@@ -54,10 +60,12 @@ namespace Remains.Content
             foreach(var node in XElement.Parse(source.text).Elements("eff"))
             {
                 var effect=new Effect {id=(string)node.Attribute("id"),post=(string)node.Attribute("postbad"),
-                    seconds=(int)node.Attribute("t"),descriptions=DescriptionVariables.Read(node),
+                    seconds=(int?)node.Attribute("t")??0,descriptions=DescriptionVariables.Read(node),
                     food=(string)node.Attribute("tip")=="3",chemical=(string)node.Attribute("him")=="1",
                     cancels=node.Elements("del").Select(n=>(string)n.Attribute("id")).ToArray()};
-                if(effect.seconds<=0) throw new InvalidOperationException($"Неверная длительность {effect.id}.");
+                if(effect.PermanentCurse?node.Attribute("t")!=null:effect.seconds<=0) throw new InvalidOperationException($"Неверная длительность {effect.id}.");
+                if(!effect.PermanentCurse && ((string)node.Attribute("tip")=="4")!=effect.Purifiable)
+                    throw new InvalidOperationException("Не совпадает тип очищаемого эффекта "+effect.id);
                 if(effect.Alcohol)
                 {
                     effect.seconds=1000; // Unit.addEffect caps additive effects at 30000 ticks.
@@ -68,6 +76,11 @@ namespace Remains.Content
                        effect.thresholds[2]>=effect.seconds) throw new InvalidOperationException("Некорректные ступени опьянения.");
                     // У исходных textvar порядок 4, 1, 2, 3. Сопоставляем с фактическими v1…v4.
                     effect.descriptions=effect.descriptions.Skip(1).Append(effect.descriptions[0]).ToArray();
+                }
+                if(effect.id=="pinkcloud")
+                {
+                    pinkDamage=(int)node.Attribute("val");
+                    if(pinkDamage<=0) throw new InvalidOperationException("Неверный урон проклятия Розового Облака.");
                 }
                 if(effect.id=="hydra")
                 {
@@ -83,6 +96,7 @@ namespace Remains.Content
                     if(key=="metaMult" && (string)sk.Attribute("ref")=="mult") key="healingRateScale";
                     if(key=="dexter" && (string)sk.Attribute("ref")=="mult") key="dexterityScale";
                     if(key=="visiMult" && (string)sk.Attribute("ref")=="add") key="visibilityBonus";
+                    if(key=="spellsDamMult" && (string)sk.Attribute("ref")=="mult") key="spellDamageScale";
                     if(key=="meleeDamMult" && (string)sk.Attribute("ref")=="mult") key="meleeDamageScale";
                     float[] values=new float[effect.Alcohol?4:effect.post==null?3:2];
                     for(int i=1;i<=values.Length;i++)
@@ -116,7 +130,7 @@ namespace Remains.Content
             {
                 if(entry.category!="item" || entry.ItemType!="food" &&
                    entry.sourceId is not ("radx" or "potion_mage" or "potion_pink" or "potion_swim" or "potion_chance" or "stealth"
-                       or "potion_infra" or "potion_fly" or "potion_shadow" or "antidote")) continue;
+                       or "potion_infra" or "potion_fly" or "potion_shadow" or "potion_rat" or "antidote")) continue;
                 var item=XElement.Parse(entry.rawXml);
                 string effectId=entry.sourceId=="stealth"?"stealth":(string)item.Attribute("effect");
                 if(item.Attribute("alc")!=null)

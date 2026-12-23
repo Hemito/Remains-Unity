@@ -9,6 +9,7 @@ namespace Remains.Content
 {
     public sealed partial class FactorySecurity
     {
+        private readonly HashSet<string> codedButtons=new(StringComparer.Ordinal);
         private readonly Dictionary<string,string> terrainButtons=new(StringComparer.Ordinal);
         private readonly Dictionary<string,(string[] doors,(string key,int count)[] items)> dataTerminals=new();
 
@@ -20,11 +21,32 @@ namespace Remains.Content
                 placement.Source.Params.TryGetValue("allid",out group) && !string.IsNullOrWhiteSpace(group);
         }
 
+        // Unlike grouped locks the lower Stable terminal names one field in its own room.
+        internal static bool DirectFieldTerminal(FactoryPlacedObject placement)=>
+            placement.Source.Type=="remains:obj:term2" && placement.Room.Template.Template=="remains:prob:exit_stable1";
+
+        internal static FactoryPlacedObject DirectField(FactoryLevelRoot root,FactoryPlacedObject terminal)
+        {
+            var links=terminal.Source.Links;
+            if(links.Count!=1 || !links[0].TryGetValue("act",out var action) || action!="open" ||
+                !links[0].TryGetValue("targ",out var target))
+                throw new FormatException("Не задана команда открытия поля у терминала "+terminal.Id);
+            var field=root.Objects.SingleOrDefault(p=>p.Room==terminal.Room && p.Source.Id==target &&
+                p.Source.Type=="remains:obj:door4");
+            return field??throw new FormatException($"У терминала {terminal.Id} нет поля {target} в своей комнате.");
+        }
+
+        private string hydroponics;
+        internal static bool IsHydroponicsTerminal(FactoryLevelRoot root,FactoryPlacedObject placement)=>
+            root.Prepared.Trial?.id=="sttech" && placement.Source.Id=="sttechF1" && placement.Source.Type=="remains:obj:term3";
+
         private void IndexDataTerminal(FactoryLevelRoot root,FactoryPlacedObject placement,float cell)
         {
             var obj=placement.Source;
+            if(IsHydroponicsTerminal(root,placement))hydroponics=placement.Id;
             string[] doors=Array.Empty<string>();
-            if(obj.Params.TryGetValue("allact",out string action))
+            if(DirectFieldTerminal(placement))doors=new[]{DirectField(root,placement).Id};
+            else if(obj.Params.TryGetValue("allact",out string action))
             {
                 if(action!="open" || !obj.Params.TryGetValue("allid",out string group))
                     throw new FormatException("Неизвестная команда терминала "+placement.Id);
@@ -57,10 +79,13 @@ namespace Remains.Content
             if(kind==PanelKind.Data && !difficulty.HasValue && !OpensFields(placement,out _))
                 throw new FormatException($"Терминал данных {placement.Id}: отсутствует lock.");
             var bounds=new Rect(placement.Position.x-cell*.5f,placement.Position.y,cell,cell);
-            int alarm=Number("mine")??0;
+            int alarm=difficulty==0?0:Number("mine")??0;
             if(alarm>0 && Number("minetip")!=6)
                 throw new FormatException($"Терминал {placement.Id}: неизвестный тип защиты, ожидается minetip=6.");
-            var panel=new FactoryPanel(placement.Id,level,bounds,kind,difficulty,Number("locklevel")??0,Number("lockatt"),alarmLevel:alarm);
+            bool key=kind==PanelKind.Locks && placement.Id==CampaignKeys.EnclaveTerminal &&
+                parameters.TryGetValue("key",out var keyId) && keyId=="key_encl";
+            var panel=new FactoryPanel(placement.Id,level,bounds,kind,difficulty,Number("locklevel")??0,Number("lockatt"),
+                alarmLevel:alarm,enclaveKey:key);
             panels.Add(panel.id,panel);
             if(panel.Alarm!=null) panels.Add(panel.Alarm.id,panel.Alarm);
         }
@@ -68,23 +93,20 @@ namespace Remains.Content
         // Called for the first successful host operation only. The resolved panel is the shared receipt.
         public void ReadData(WorldState world,ActorState actor,string id)
         {
+            if(codedButtons.Contains(id))return; // Unlock only. Interact.actOsn requires a separate press when once=0.
             if(terrainButtons.TryGetValue(id,out string sourceId))
             {
                 terrain.Press(world,sourceId);
                 return;
             }
             var data=dataTerminals[id];
-            var doors=data.doors.Select(key=>world.doors.Single(d=>d.id==key && d.level==level)).ToArray();
-            foreach(var door in doors)
-            {
-                if(door.Destroyed || door.open || door.trialSealed)continue;
-                if(door.skillLock!=null)door.skillLock.unlocked=true;
-                door.open=true;
-                door.revision++;
-                WorldChanges.Mark(world,door);
-            }
+            if(id==hydroponics)Hydroponics.Read(world.campaign,level);
+            FactoryPanel.OpenFields(world,FactoryPanel.ResolveFields(world,level,data.doors));
             foreach(var item in data.items)
+            {
                 InventoryStacks.Add(actor,SharedInventory.Create(item.key,item.count));
+                CampaignOrders.ObserveData(world.campaign,item.key);
+            }
             if(data.items.Length>0)
             {
                 actor.revision++;

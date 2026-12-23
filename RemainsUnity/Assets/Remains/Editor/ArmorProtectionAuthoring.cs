@@ -47,7 +47,7 @@ namespace Remains.Editor
             var wardrobe=StateJson.FromJson<WardrobeManifest>(File.ReadAllText(Wardrobe));
             if(wardrobe?.items==null) throw new InvalidDataException("Нет подготовленных определений гардероба.");
             var profiles=new List<ProtectionEntry>();
-            foreach(var item in wardrobe.items.Where(item=>item.slot=="armor.body").OrderBy(item=>item.id,StringComparer.Ordinal))
+            foreach(var item in wardrobe.items.Where(item=>item.slot is "armor.body" or "armor.amulet").OrderBy(item=>item.id,StringComparer.Ordinal))
             {
                 if(!item.id.StartsWith("armor.",StringComparison.Ordinal) || !definitions.TryGetValue(item.id.Substring(6),out var armor))
                     throw new InvalidDataException("Нет исходной защиты надетого комплекта: definition="+item.id+".");
@@ -59,8 +59,9 @@ namespace Remains.Editor
                 var resistance=new Dictionary<string,float>(StringComparer.Ordinal);
                 foreach(var (attribute,type) in Resistances) resistance.Add(DamageTypes.FromOriginal(type),Read(update,attribute));
                 // Armor constructor applies this vulnerability to all body armor, including ordinary clothing.
-                if(Read(armor,"tip",1)!=1) throw new InvalidDataException("Гардероб содержит не нательную броню: "+item.id);
-                resistance.Add(DamageTypes.FromOriginal(19),-.5f);
+                bool amulet=item.slot=="armor.amulet";
+                if(Read(armor,"tip",1)!=(amulet?3:1))throw new InvalidDataException("Слот не соответствует типу брони "+item.id);
+                if(!amulet)resistance.Add(DamageTypes.FromOriginal(19),-.5f);
                 bool repairable=armor.Attribute("norep")==null && armor.Attribute("und")==null;
                 var profile=new ArmorProtectionProfile(ArmorProtectionCatalog.Key(item.id,grade),Read(update,"armor"),Read(update,"marmor"),Read(update,"qual"),
                     resistance,Read(update,"sneak"),Read(update,"radx"),Read(update,"dexter"),Read(armor,"crit"),

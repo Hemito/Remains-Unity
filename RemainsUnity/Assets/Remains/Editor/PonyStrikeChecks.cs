@@ -42,6 +42,20 @@ namespace Remains.Editor
         {
             Anatomy.Load();WeaponCatalog.Load();
             CheckKickWallBlocks();
+            Remains.Presentation.ShotArtwork.Prepare();
+            bool warning=false;
+            void Observe(string text,string trace,LogType type)
+            {
+                if(type==LogType.Warning && text.StartsWith("Нет графики выстрела",StringComparison.Ordinal))warning=true;
+            }
+            Application.logMessageReceived+=Observe;
+            try
+            {
+                Require(!Remains.Presentation.ShotArtwork.TryGet(PonyStrikeRules.Punch,out _) &&
+                    !Remains.Presentation.ShotArtwork.TryGet(PonyStrikeRules.Kick,out _) && !warning,
+                    "Для контактного удара запрошена графика выстрела");
+            }
+            finally{Application.logMessageReceived-=Observe;}
             var punch=WeaponCatalog.Get(PonyStrikeRules.Punch);var kick=WeaponCatalog.Get(PonyStrikeRules.Kick);
             Require(WeaponCatalog.IsStrike(punch.id) && WeaponCatalog.IsStrike(kick.id) && !WeaponCatalog.IsMelee(punch.id) &&
                 Mathf.Approximately(punch.damage,25) && Mathf.Approximately(kick.damage,50) && punch.damageType==DamageTypes.Physical &&

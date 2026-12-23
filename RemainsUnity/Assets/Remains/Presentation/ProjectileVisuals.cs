@@ -123,6 +123,8 @@ namespace Remains.Presentation
             // Recovery resumes a canonical flight, not a fresh muzzle departure.
             if(join!=null && joinFlightGeneration!=flight.state.generation) {join=null;MuzzlePoseState="flight-recovered";}
             if(beamMuzzle!=null && beamGeneration!=flight.state.generation) beamMuzzle=null;
+            if(path.Course!=null)
+                transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(path.Direction.y,path.Direction.x)*Mathf.Rad2Deg);
             if(artwork.animatedFlight)
             {
                 // All frames belong to the moving sprite. Contact has its own effect.

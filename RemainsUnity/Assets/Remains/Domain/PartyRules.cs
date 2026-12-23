@@ -22,6 +22,7 @@ namespace Remains.Domain
             for(int i=0;i<players.Length;i++)
             {
                 var actor=players[i];var recovery=recoveries[i];
+                CampaignSuit.Transfer(actor,recovery.level);
                 actor.health=recovery.health;actor.down=false;PropImpactCooldown.Clear(actor);actor.level=recovery.level;
                 OrganHealth.RestoreAfterDefeat(actor);
                 actor.Position=recovery.position;actor.Velocity=UnityEngine.Vector2.zero;ActorPose.Select(actor,"idle");

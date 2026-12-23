@@ -19,9 +19,24 @@ namespace Remains.Persistence
         public string skeleton;           // the world without its part lists (null: unchanged)
         public string recovery;           // a recovery point: the world template (part lists as markers) of this tick
         public List<WorldTickList> lists=new();
+        internal WorldTick CopyEnvelope()
+        {
+            var copy=(WorldTick)MemberwiseClone();
+            copy.lists=new List<WorldTickList>(lists);
+            return copy;
+        }
     }
     [Serializable] public sealed class WorldTickList
     {
+        // Immutable previous part texts are only needed while encoding this tick.
+        internal Dictionary<string,string> journalBases;
+        internal WorldTickList CopyTexts()
+        {
+            var copy=(WorldTickList)MemberwiseClone();
+            copy.texts=(string[])texts.Clone();
+            copy.journalBases=null;
+            return copy;
+        }
         public string name;
         public string[] keys,texts;        // changed or added parts
         public string[] removed;           // keys gone from the list
@@ -185,7 +200,7 @@ namespace Remains.Persistence
                     if(WorldTickLists.Names[index]!="actors" || motionMarked==null || fresh) continue;
                     entry=RefreshMotion(list,memory[index],marked,motionMarked,ref changed);
                 }
-                else entry=Diff(WorldTickLists.Names[index],list,memory[index],fresh,marked,motionMarked,slow,ref changed);
+                else entry=Diff(WorldTickLists.Names[index],list,memory[index],fresh,marked,motionMarked,slow,force && slow,ref changed);
                 if(entry!=null) tick.lists.Add(entry);
             }
             // The skeleton travels whole; a fast tick sends it only when more than the per-frame fields changed, and
@@ -233,6 +248,11 @@ namespace Remains.Persistence
             if(warnedUnmarked.Add(key.Substring(0,key.IndexOf(':'))+"."+field))
                 UnityEngine.Debug.LogWarning($"Непомеченное изменение части мира (аудит тиков): {key}, поле {field} — нет WorldChanges.Mark в месте изменения; часть отправлена.");
         }
+        private static void RememberJournals(ref Dictionary<string,string> bases,object item,string key,string text)
+        {
+            if(item is ActorState actor && (actor.resolvedAttacks?.Count??0)+(actor.resolvedExplosions?.Count??0)>=16)
+                (bases??=new Dictionary<string,string>(StringComparer.Ordinal))[key]=text;
+        }
         // Fast tick: the motion-slot actors of an unchanged actor list. Marked, revised or replaced actors wait for the
         // slow tick, which serializes them whole (their state keeps the timing it had).
         private WorldTickList RefreshMotion(System.Collections.IList list,ListMemory before,Func<object,bool> marked,Func<object,bool> motionMarked,ref int changed)
@@ -240,6 +260,7 @@ namespace Remains.Persistence
             int count=list.Count;
             if(before.Objects.Length!=count || before.Revisions.Length!=count || before.Hashes.Length!=count) return null;
             for(int i=0;i<count;i++) if(!ReferenceEquals(before.Objects[i],list[i])) return null;
+            Dictionary<string,string> bases=null;
             string[] texts=null;List<string> changedKeys=null,changedTexts=null;
             for(int i=0;i<count;i++)
             {
@@ -248,15 +269,16 @@ namespace Remains.Persistence
                 MotionConsumed.Add(item);
                 string text=StateJson.ToJson(item);
                 if(text==before.Texts[i]) continue;
+                RememberJournals(ref bases,item,before.Keys[i],before.Texts[i]);
                 texts??=(string[])before.Texts.Clone();   // a returned composition may still hold the previous array
                 texts[i]=text;
                 (changedKeys??=new List<string>()).Add(before.Keys[i]);(changedTexts??=new List<string>()).Add(text);
             }
             if(texts==null) return null;
             before.Texts=texts;changed+=changedKeys.Count;
-            return new WorldTickList {name="actors",keys=changedKeys.ToArray(),texts=changedTexts.ToArray()};
+            return new WorldTickList {name="actors",journalBases=bases,keys=changedKeys.ToArray(),texts=changedTexts.ToArray()};
         }
-        private WorldTickList Diff(string name,System.Collections.IList list,ListMemory before,bool fresh,Func<object,bool> marked,Func<object,bool> motionMarked,bool slow,ref int changed)
+        private WorldTickList Diff(string name,System.Collections.IList list,ListMemory before,bool fresh,Func<object,bool> marked,Func<object,bool> motionMarked,bool slow,bool recovery,ref int changed)
         {
             int count=list.Count;
             bool always=SnapshotPartCache.AlwaysSerialized(name);
@@ -278,7 +300,7 @@ namespace Remains.Persistence
             var revisions=actors?(aligned?before.Revisions:new long[count]):null;
             // Flights: serialized while flying and once more when they finish (the landing state), then no longer.
             var finished=always?(aligned?before.Finished:new bool[count]):null;
-            Dictionary<string,string> previousText=null;
+            Dictionary<string,string> previousText=null,bases=null;
             Dictionary<object,int> previousIndex=null;
             // Appends keep every old position. Copy the cached prefix once without building
             // lookup tables. Pending changes in it still go through the ordinary aligned path.
@@ -303,6 +325,10 @@ namespace Remains.Persistence
             for(int i=0;i<count;i++)
             {
                 var item=list[i];
+                // On a recovery tick capture each connected player at the current authoritative pose.
+                // Waiting for its motion slot can leave several consecutive saves with the same old
+                // position. The most recent simulation step may also precede the next pose message.
+                bool capturePlayer=recovery && actors && item is ActorState {player:true,connected:true};
                 long revision=actors?((ActorState)item)?.revision??0:0;
                 bool ended=always && item is ProjectileState done && done.finished;
                 if(retained && i<prefix)
@@ -316,13 +342,14 @@ namespace Remains.Persistence
                     if(always && ended!=before.Finished[i]) Change(ref finished,before.Finished,i,ended);
                     // A motion-only change waits for its slot; its stale text is not an unmarked change.
                     bool moved=actors && item!=null && motionMarked!=null && motionMarked(item);
-                    bool refresh=moved && InSlot(hashes[i]);
-                    bool audited=!isMarked && !revised && !flying && !moved && Audited(slowList,hashes[i],slow);
+                    bool refresh=capturePlayer || moved && InSlot(hashes[i]);
+                    bool audited=!capturePlayer && !isMarked && !revised && !flying && !moved && Audited(slowList,hashes[i],slow);
                     if(!flying && !revised && !isMarked && !audited && !refresh) continue;
                     if(moved) MotionConsumed.Add(item);
                     string text=item==null?"null":StateJson.ToJson(item);
                     if(text==texts[i]) continue;
                     if(audited) ReportUnmarked(keys[i],texts[i],text);
+                    if(actors)RememberJournals(ref bases,item,keys[i],texts[i]);
                     Change(ref texts,before.Texts,i,text);
                     (changedKeys??=new List<string>()).Add(keys[i]);
                     (changedTexts??=new List<string>()).Add(text);
@@ -338,13 +365,17 @@ namespace Remains.Persistence
                 bool known=previousIndex!=null && item!=null && previousIndex.TryGetValue(item,out at);
                 bool flyingItem=always && !(finished[i] && known && before.Finished.Length>at && before.Finished[at]);
                 bool movedItem=actors && item!=null && motionMarked!=null && motionMarked(item);
-                if(known && !flyingItem && !markedItem && !(movedItem && InSlot(hashes[i])) &&
+                if(known && !capturePlayer && !flyingItem && !markedItem && !(movedItem && InSlot(hashes[i])) &&
                     (!actors || before.Revisions.Length>at && before.Revisions[at]==revisions[i]) && before.Keys[at]==keys[i])
                 {texts[i]=before.Texts[at];continue;}
                 if(movedItem) MotionConsumed.Add(item);
                 texts[i]=item==null?"null":StateJson.ToJson(item);
                 if(fresh) continue;
-                if(previousText!=null && previousText.TryGetValue(keys[i],out var was) && was==texts[i]) continue;
+                if(previousText!=null && previousText.TryGetValue(keys[i],out var was))
+                {
+                    if(was==texts[i])continue;
+                    if(actors)RememberJournals(ref bases,item,keys[i],was);
+                }
                 (changedKeys??=new List<string>()).Add(keys[i]);
                 (changedTexts??=new List<string>()).Add(texts[i]);
             }
@@ -362,7 +393,7 @@ namespace Remains.Persistence
             before.Objects=objects;before.Keys=keys;before.Hashes=hashes;before.Texts=texts;if(actors) before.Revisions=revisions;if(always) before.Finished=finished;
             changed+=changedKeys?.Count??0;
             if(fresh || changedKeys==null && removed==null && order==null) return null;
-            return new WorldTickList {name=name,keys=changedKeys?.ToArray()??Array.Empty<string>(),
+            return new WorldTickList {name=name,journalBases=bases,keys=changedKeys?.ToArray()??Array.Empty<string>(),
                 texts=changedTexts?.ToArray()??Array.Empty<string>(),removed=removed,order=order,appended=appended?count-prefix:0};
         }
 
@@ -384,16 +415,18 @@ namespace Remains.Persistence
         // the next recovery point, then copy only the affected text arrays, never the published keys.
         private readonly SnapshotPartCache.PartSet[] published=new SnapshotPartCache.PartSet[WorldTickLists.Names.Length];
         private readonly HashSet<int>[] changed=new HashSet<int>[WorldTickLists.Names.Length];
+        private static readonly int ActorList=Array.IndexOf(WorldTickLists.Names,"actors");
+        internal string ActorText(string key)=>texts[ActorList].TryGetValue(key,out var part)?part.text:null;
         internal bool Locate(int index,string key,out int position)
         {
             bool found=texts[index].TryGetValue(key,out var part);
             position=part.position;
             return found;
         }
-        public WorldTickTexts(WorldState world)
+        public WorldTickTexts(WorldState world):this(SnapshotPartCache.Split(world).Lists) {}
+        internal WorldTickTexts(SnapshotPartCache.PartSet[] baseline)
         {
-            var split=SnapshotPartCache.Split(world);
-            foreach(var set in split.Lists)
+            foreach(var set in baseline)
             {
                 int index=Array.IndexOf(WorldTickLists.Names,set.Name);
                 published[index]=set;
@@ -510,6 +543,9 @@ namespace Remains.Persistence
                         throw new System.IO.InvalidDataException("Тик двери: состояние не соответствует ключу "+entry.keys[i]);
                     if(type==typeof(ActorState) && (items[i] is not ActorState actor || entry.keys[i]!="actors:"+actor.id))
                         throw new System.IO.InvalidDataException("Тик: персонаж не соответствует ключу "+entry.keys[i]);
+                    if(type==typeof(MechanismButtonState) && (items[i] is not MechanismButtonState button ||
+                        string.IsNullOrWhiteSpace(button.id) || entry.keys[i]!="mechanismButtons:"+button.id))
+                        throw new System.IO.InvalidDataException("Тик: кнопка механизма не соответствует ключу "+entry.keys[i]);
                     if(type==typeof(PaintPage))
                     {
                         if(items[i] is not PaintPage page || entry.keys[i]!="paintPages:"+page.id ||

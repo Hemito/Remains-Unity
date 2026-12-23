@@ -12,10 +12,11 @@ namespace Remains.Domain
         public readonly CraftingStation station;
         public readonly ContainerState terminalBox;
         public readonly FactoryPanel panel;
+        public readonly double holdSeconds;
         public InteractionTarget(CraftingStation point)
-        {panel=null;terminalBox=null;kind=InteractionKind.Craft;station=point;id=point.id;bounds=point.Bounds;}
+        {holdSeconds=0;panel=null;terminalBox=null;kind=InteractionKind.Craft;station=point;id=point.id;bounds=point.Bounds;}
         public InteractionTarget(InteractionKind kind,string id) :this(kind,id,default) { }
-        public InteractionTarget(InteractionKind kind,string id,Rect bounds,ContainerState terminalBox=null,FactoryPanel panel=null) {this.panel=panel;this.terminalBox=terminalBox;this.kind=kind;this.id=id;this.bounds=bounds;station=null;}
+        public InteractionTarget(InteractionKind kind,string id,Rect bounds,ContainerState terminalBox=null,FactoryPanel panel=null,double holdSeconds=0) {this.holdSeconds=holdSeconds;this.panel=panel;this.terminalBox=terminalBox;this.kind=kind;this.id=id;this.bounds=bounds;station=null;}
     }
     public static class InteractionSelection
     {
@@ -32,7 +33,7 @@ namespace Remains.Domain
             float distance=nearest==null?float.PositiveInfinity:Vector2.Distance(actor.Position,nearest.Position);
             foreach(var door in world.doors)
             {
-                if(!door.CanInteract || rules.DoorAccess.Rejection(actor,door)!=null) continue;
+                if(!door.CanUse(actor) || rules.DoorAccess.Rejection(actor,door)!=null) continue;
                 float next=door.DistanceTo(actor.Position);
                 if(next>distance || next==distance && (result.kind!=InteractionKind.Door ||
                     StringComparer.Ordinal.Compare(door.id,result.id)>=0)) continue;
@@ -43,7 +44,7 @@ namespace Remains.Domain
                 if(!point.Interactable(world,actor,room))continue;
                 float next=point.Distance(actor);
                 if(next>distance || next==distance && StringComparer.Ordinal.Compare(point.id,result.id)>=0) continue;
-                distance=next;result=new(point.OpensMap?InteractionKind.Map:InteractionKind.Exit,point.id);
+                distance=next;result=new(point.OpensMap?InteractionKind.Map:InteractionKind.Exit,point.id,point.Bounds,holdSeconds:point.holdSeconds);
             }
             return result;
         }
@@ -77,21 +78,20 @@ namespace Remains.Domain
                 ConsiderSource(InventorySource.FromBody(other));
             }
             foreach(var door in doors?.Candidates(world,actor.level,cursor)??world.doors)
-                if(door.level==actor.level && door.CanInteract && door.InteractionBounds.Contains(cursor) && rules.DoorAccess.Rejection(actor,door)==null)
+                if(door.level==actor.level && door.CanUse(actor) && door.InteractionBounds.Contains(cursor) && rules.DoorAccess.Rejection(actor,door)==null)
                 {
-                    if(door.alarmLevel<=0 || door.open) Consider(InteractionKind.Door,door.id,door.InteractionBounds);
+                    if(door.alarmLevel<=0 || door.open) Consider(InteractionKind.Door,door.id,door.InteractionBounds,holdSeconds:DoorRequestRules.HoldSeconds(world,door));
                     else ConsiderPanel(new FactoryPanel(door),door.InteractionBounds);
                 }
             if(travelPoints!=null) foreach(var point in travelPoints)
-                if(point.Bounds.Contains(cursor) && point.Interactable(world,actor,room)) Consider(point.OpensMap?InteractionKind.Map:InteractionKind.Exit,point.id,point.Bounds);
+                if(point.Bounds.Contains(cursor) && point.Interactable(world,actor,room)) Consider(point.OpensMap?InteractionKind.Map:InteractionKind.Exit,point.id,point.Bounds,holdSeconds:point.holdSeconds);
             if(mechanismPoints!=null) foreach(var point in mechanismPoints)
-                if(!point.Bounds.Contains(cursor))continue;
-                else if(point.Panel!=null)
-                {
-                    ConsiderPanel(point.Panel,point.Bounds);
-                }
-                else if(MechanismButtonAccess.Rejection(actor,point.Button,point.Radius)==null)
-                    Consider(InteractionKind.Mechanism,point.Button.id,point.Bounds);
+            {
+                if(!point.TrySample(out var buttonBounds,out var elapsed) || !buttonBounds.Contains(cursor))continue;
+                if(point.Panel!=null)ConsiderPanel(point.Panel.ForWorld(world),buttonBounds);
+                else if(point.Button?.trial?.Locked(world,point.Button)!=true && MechanismButtonAccess.Rejection(actor,point.Button,point.Radius,elapsed)==null)
+                    Consider(InteractionKind.Mechanism,point.Button.id,buttonBounds);
+            }
             foreach(var mine in world.mines)
             {
                 if(mine.level!=actor.level || mine.triggered) continue;
@@ -139,7 +139,7 @@ namespace Remains.Domain
             {
                 if(panel.Available(world,actor,room)) Consider(InteractionKind.Panel,panel.id,bounds,info,panel);
             }
-            void Consider(InteractionKind kind,string id,Rect bounds,ContainerState info=null,FactoryPanel panel=null)
+            void Consider(InteractionKind kind,string id,Rect bounds,ContainerState info=null,FactoryPanel panel=null,double holdSeconds=0)
             {
                 // Access radius and pointer hit are independent requirements. A nearby
                 // object never becomes a target while the pointer is outside its bounds.
@@ -147,7 +147,7 @@ namespace Remains.Domain
                 float center=(cursor-bounds.center).sqrMagnitude;
                 if(center>centerDistance || center==centerDistance &&
                     ((int)kind>(int)selected.kind || kind==selected.kind && StringComparer.Ordinal.Compare(id,selected.id)>=0)) return;
-                centerDistance=center;selected=new InteractionTarget(kind,id,bounds,info,panel);
+                centerDistance=center;selected=new InteractionTarget(kind,id,bounds,info,panel,holdSeconds);
             }
         }
     }

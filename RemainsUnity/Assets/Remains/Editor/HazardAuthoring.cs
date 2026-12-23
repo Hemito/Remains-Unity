@@ -107,10 +107,45 @@ namespace Remains.Editor
             var asset=AssetDatabase.LoadAssetAtPath<HazardCatalog>(CatalogPath);
             bool created=asset==null;if(created) asset=ScriptableObject.CreateInstance<HazardCatalog>();
             asset.Configure(definitions.ToArray());
+            AppendDevices(asset,exported);
             if(created) AssetDatabase.CreateAsset(asset,CatalogPath);
             EditorUtility.SetDirty(asset);AssetDatabase.SaveAssets();
             WriteAudio(audio);
             Debug.Log($"Ловушки завода: описаний {definitions.Count}.");
+        }
+
+        public static void InstallDevices()
+        {
+            var asset=AssetDatabase.LoadAssetAtPath<HazardCatalog>(CatalogPath);
+            AppendDevices(asset,ExportedContentCatalog.Load());
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssetIfDirty(asset);
+        }
+
+        static void AppendDevices(HazardCatalog asset,ExportedContentCatalog exported)
+        {
+            var definitions=asset.Definitions.Where(d=>!HazardRules.Device(d.kind)).ToList();
+            foreach(var (id,kind,obj) in new[]{("trigplate",HazardRules.Plate,"trplate"),("trigridge",HazardRules.Wire,"trridge"),
+                ("damgren",HazardRules.Rack,"damgren"),("damshot",HazardRules.Gun,"damshot")})
+            {
+                var item=exported.Require("unit:"+id);
+                var unit=XElement.Parse(item.rawXml);
+                var body=unit.Element("phis");
+                var comb=unit.Element("comb");
+                var definition=new HazardDefinition {id=id,kind=kind,title=unit.Element("n").Value,objects=new[]{obj},
+                    width=Num(body,"sX")/PixelsPerMetre,height=Num(body,"sY")/PixelsPerMetre,health=Num(comb,"hp"),
+                    skin=Num(comb,"skin",0),visibility=OriginalVisibility/PixelsPerMetre,
+                    snapSound=item.sounds.SingleOrDefault(b=>b.role=="act")?.resourceId,
+                    artwork=item.graphics.Single(b=>b.role=="appearance").resourceId};
+                definition.Validate();
+                var frames=exported.Resource(definition.artwork).frames;
+                if(frames.Length!=(HazardRules.Sensor(kind)?3:1) || frames.Any(f=>exported.FrameSprite(f)==null))
+                    throw new InvalidDataException("Нет кадров устройства "+id);
+                if(definition.snapSound!=null && exported.Resource(definition.snapSound).sounds.Single()==null)
+                    throw new InvalidDataException("Нет звука устройства "+id);
+                definitions.Add(definition);
+            }
+            asset.Configure(definitions.ToArray());
         }
 
         // The generated weapons' entries replace their previous ones in the combat sound catalog.

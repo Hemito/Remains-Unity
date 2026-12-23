@@ -12,6 +12,8 @@ namespace Remains.Content
         public Remains.Presentation.WeaponView Presentation=>presentation;
         [SerializeField,InspectorName("Анимация выстрела (необязательно)")] private WeaponShotClip shotAnimation;
         public WeaponShotClip ShotAnimation=>shotAnimation;
+        // A spell has no physical weapon at rest. Its first casting frame identifies it in the inventory.
+        public WeaponShotClip SpellIconSource=>definition.CastFromHorn?shotAnimation:null;
         [SerializeField,Min(0),InspectorName("Множитель света дульной вспышки")] private float muzzleFlashGain=1;
         public float MuzzleFlashGain=>muzzleFlashGain;
         [SerializeField,InspectorName("Анимация перезарядки (необязательно)")] private WeaponReloadClip reloadAnimation;
@@ -55,8 +57,8 @@ namespace Remains.Content
             {
                 try
                 {
-                    if(string.IsNullOrEmpty(definition.ammo) || definition.reloadSeconds<=0)
-                        throw new System.InvalidOperationException($"Оружие {definition.id}: анимация перезарядки задана без боеприпаса/положительного времени.");
+                    if(!definition.UsesMagazine || definition.rechargeSeconds>0 || definition.reloadSeconds<=0)
+                        throw new System.InvalidOperationException($"Оружие {definition.id}: анимация перезарядки задана без магазина с ручной перезарядкой или без времени перезарядки.");
                     reloadAnimation.ValidateAgainst(presentation==null?(CatalogSpriteReference)null:presentation.RestReference);
                 }
                 catch(System.InvalidOperationException error) {Debug.LogWarning(error.Message,this);}

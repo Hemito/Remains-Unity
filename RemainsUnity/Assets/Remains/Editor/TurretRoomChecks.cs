@@ -63,18 +63,28 @@ namespace Remains.Editor
             Require(!NpcTurret.Alarm(Create("turret3-1"),armored,shooter.Position),"бронированная не отвечает на удар");
             Debug.Log("Турель в комнате: PASS — игрок с обеих сторон, выстрелы попадают и ранят, шум и удар разворачивают, бронированная не отвечает.");
         }
+        internal static void CheckGarrison(string actorType)
+        {
+            var (shots,hits,damage)=Fight(actorType,Room(),-1);
+            Require(shots>0 && hits>0 && damage>0,$"{actorType}, выстрелов {shots}, попаданий {hits}, урон {damage}.");
+            Debug.Log($"TurretGarrison PASS {actorType}, выстрелов {shots}, попаданий {hits}, урон {damage}.");
+        }
         // The order of NpcController.Step, without a session.
         private static (int shots,int contacts,float lost) Fight(string actorType,RoomLayout room,int side)
         {
             var actor=Create(actorType);var type=ActorTypes.Get(actorType);var player=Player(side*4);
+            if(type.turret.fixedFacing) {actor.facing=side;actor.y=0;actor.weaponAngle=side<0?180:0;}
             var perception=new NpcPerception(type.perception);var subjects=new List<ActorState> {player};
             var timing=new GuardWeaponTiming();var random=new System.Random(5);
+            var receiver=new DamageReceiver(new PrototypeDamageRule(),protection:new TypeHitProtectionRule(body=>DamageTargetContact.InRoom(body,room)));
             float sense=0,lost=0;int shots=0,contacts=0;
             for(int frame=0;frame<30*14;frame++)
             {
-                sense+=Dt;if(sense>=.1f) {perception.Step(actor,actor.perception,subjects,(a,b)=>RoomVisibility.Clear(room,a,b),sense);sense=0;}
-                var target=actor.target==player.id || actor.attackTarget==player.id?player:null;
-                bool visible=target!=null && RoomVisibility.Clear(room,WeaponPose.RangedAnchor(actor),target.BodyPosition+Vector2.up*.55f);
+                bool absolute=NpcCreatureBehaviours.AbsoluteSight(actor);
+                sense+=Dt;if(!absolute && sense>=.1f) {perception.Step(actor,actor.perception,subjects,(a,b)=>RoomVisibility.Clear(room,a,b),sense);sense=0;}
+                var target=absolute?DroneCombat.Closest(actor,room,subjects):
+                    actor.target==player.id || actor.attackTarget==player.id?player:null;
+                bool visible=target!=null && NpcAttackRules.SeesTarget(actor,target,room,WeaponPose.RangedAnchor(actor),.55f);
                 actor.attackCooldown=Mathf.Max(0,actor.attackCooldown-Dt);
                 if(actor.attackBusy)
                 {
@@ -86,7 +96,7 @@ namespace Remains.Editor
                     var body=StateJson.Copy(player);
                     if(Anatomy.Contact(body,shot)==null) continue;
                     contacts++;
-                    if(new DamageReceiver(new PrototypeDamageRule()).Apply(body,shot,true)) lost=player.health-body.health;
+                    if(receiver.Apply(body,shot,true)) lost=player.health-body.health;
                     continue;
                 }
                 bool fire=NpcTurret.Step(actor,type,target,visible,actor.perception.hasKnownPosition?actor.perception.KnownPosition:(Vector2?)null,room,Dt,random);

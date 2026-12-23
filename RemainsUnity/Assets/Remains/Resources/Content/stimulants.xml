@@ -317,6 +317,21 @@
     <sk id="potShad" v1="1" />
     <del id="stealth" />
   </eff>
+  <eff id="potion_rat" tip="2" t="30" him="1">
+    <sk id="atkPoss" v1="0" />
+    <sk id="visiMult" ref="mult" v1="0.1" />
+    <sk id="noiseRun" ref="mult" v1="0" />
+    <sk id="allDamMult" ref="mult" v1="0" />
+    <sk id="maxTeleMassa" ref="mult" v1="0" />
+    <sk id="activateTrap" ref="mult" v1="0" />
+    <sk id="runSpeedMult" v1="1" />
+    <sk id="jumpdy" v1="11" />
+    <sk id="isDJ" v1="0" />
+    <sk id="levitOn" v1="0" />
+    <sk id="allVulnerMult" ref="mult" v1="6" />
+    <del id="stealth" />
+    <del id="potion_shadow" />
+  </eff>
   <eff id="drunk" tip="2" t="120" val="3" him="1" add="1" lvl1="150" lvl2="350" lvl3="800">
     <sk id="tormoz" ref="mult" v1="0.9" v2="0.8" v3="0.6" v4="0.2" />
     <sk id="precMultCont" ref="mult" v1="0.9" v2="0.8" v3="0.5" v4="0.2" />
@@ -330,5 +345,46 @@
     <textvar s1="+5%" s2="+10%" s3="-10%" s4="-10%" s5="+20%" />
     <textvar s1="+10%" s2="+20%" s3="-20%" s4="-20%" s5="+50%" />
     <textvar s1="+15%" s2="+50%" s3="-50%" s4="-40%" s5="+100%" />
+  </eff>
+  <eff id="disorient" tip="4" t="15">
+    <sk id="zaput" v0="0" v1="1" />
+  </eff>
+  <eff id="horror" tip="4" t="15">
+    <sk id="runForever" ref="add" v1="1" />
+    <sk id="mazilAdd" ref="add" v1="25" />
+  </eff>
+  <eff id="vote" tip="4" t="8">
+    <sk id="attackForever" ref="add" v1="1" />
+    <sk id="autoAttack" v0="0" v1="1" />
+  </eff>
+  <eff id="stupor" tip="4" t="9">
+    <sk id="tormoz" ref="mult" v1="0.25" />
+    <sk id="runSpeedMult" ref="mult" v1="0.5" />
+    <sk id="jumpdy" ref="add" v1="-3" />
+    <sk id="stamRes" ref="mult" v1="0" />
+  </eff>
+  <eff id="weak" tip="4" t="15">
+    <sk id="precMultCont" ref="mult" v1="0.5" />
+    <sk id="meleeDamMult" ref="mult" v1="0.7" />
+    <sk id="spellsDamMult" ref="mult" v1="0.7" />
+    <sk id="throwForce" ref="mult" v1="0.8" />
+  </eff>
+  <eff id="pinkcloud" tip="4" t="15" val="20">
+			</eff>
+  <eff id="relat" tip="4" t="10">
+    <sk id="relat" v1="0.2" />
+    <textvar s1="20%" />
+  </eff>
+  <eff id="fetter" tip="4" t="7">
+    <sk id="isFetter" v1="130" />
+  </eff>
+  <eff id="sacrifice" tip="4" t="10">
+    <textvar s1="50%" />
+  </eff>
+  <eff id="antil" tip="4" t="20">
+    <sk id="healMult" ref="mult" v1="0" />
+  </eff>
+  <eff id="curse" tip="0">
+    <sk id="healMult" ref="mult" v1="0" />
   </eff>
 </stimulants>

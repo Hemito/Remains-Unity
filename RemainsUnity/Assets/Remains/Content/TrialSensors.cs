@@ -36,11 +36,31 @@ namespace Remains.Content
             throw new FormatException($"У лазера {sensor.Id} нет потолочной опоры над ({x},{y}) в {room.Template}.");
         }
 
+        internal static SpectreState Spectre(FactoryLevelRoot root)
+        {
+            var commands=root.Prepared.Trial.commands;
+            var show=commands.Single(c=>c.action=="show");
+            var point=root.Objects.Single(p=>p.Source.Id==show.target && p.Source.Type=="remains:obj:spectre");
+            if(commands.Length!=12 || commands.Any(c=>c.@event!="close") ||
+                commands[0].ticks!=3 || commands[1].action!="control off" || commands[2]!=show ||
+                commands[3].action!="dam" || commands[4].action!="turn" || commands[4].value!="-1" ||
+                commands[9].action!="turn" || commands[9].value!="1" || commands[10].action!="eff" ||
+                commands[10].value!="horror" || commands[10].option!="3" || commands[11].action!="control on")
+                throw new FormatException("Неизвестный сценарий призрака "+point.Id);
+            for(int i=0;i<4;i++)
+                if(commands[5+i].action!="dial" || commands[5+i].value!=SpectreState.Dialogue || commands[5+i].group!=i.ToString())
+                    throw new FormatException("Неверный диалог призрака "+point.Id);
+            return new SpectreState {x=point.Position.x,y=point.Position.y,facing=point.Room.Cell.Mirror?-1:1};
+        }
+
         internal static void Bind(FactoryLevelRoot root,WorldState world,TrialControls controls)
         {
             if(root.Prepared.Trial==null)return;
             string level=root.Prepared.Level;
             TrialPlateLayout.Bind(root,world,controls);
+            if(root.Prepared.Trial.id==HiddenSafe.Trial)controls.BindSpectre(level,root.Prepared.Terrain.Collapse(world,level));
+            if(root.Prepared.Trial.id==AwaySafe.Trial)AwayAlarm.Bind(root,world,controls);
+            if(root.Prepared.Trial.id==GriffonSupport.Trial)controls.BindSupport(level,new GriffonSupport(root,world.seed).Step);
             foreach(var point in root.Objects)
             {
                 var source=point.Source;

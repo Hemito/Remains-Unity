@@ -1,0 +1,6058 @@
+{
+  "version": 2,
+  "suit": {
+    "ableFly": 1.0,
+    "maxhp": 5.0,
+    "healMult": 2.5,
+    "allSpeedMult": 1.8,
+    "knocked": 0.1,
+    "allDamMult": 5.0,
+    "allPrecMult": 2.0,
+    "meleeR": 1.5,
+    "runForever": -1.0,
+    "shitArmor": 30.0,
+    "recManaMin": 2.0,
+    "allDManaMult": 0.75,
+    "pipEmpVulner": 0.0
+  },
+  "cast": {
+    "calam": "Calam",
+    "calam2": "Calam",
+    "calam3": "Calam",
+    "calam4": "Calam",
+    "calam5": "Calam",
+    "calam6": "CalamEncl",
+    "velvet": "Velvet",
+    "steel": "Steel",
+    "steel2": "Steel",
+    "steel3": "Steel",
+    "mainframe": "Mainframe",
+    "mainframe2": "Mainframe",
+    "comm": "Comm",
+    "askari": "Askari",
+    "askari2": "Askari",
+    "askari3": "Askari",
+    "askari4": "Askari",
+    "observer": "SpriteBot",
+    "observer2": "SpriteBot",
+    "mentor": "Mentor",
+    "sc1": "Sc1",
+    "sc2": "Sc2",
+    "sc3": "Sc3",
+    "sc4": "Sc4",
+    "mentor2": "Mentor2",
+    "sc12": "Sc1",
+    "sc22": "Sc2",
+    "sc32": "Sc3",
+    "sc42": "Sc4",
+    "vendor_bar": "VendorBar",
+    "vendor_armor": "VendorArmor",
+    "vendor_weapon": "VendorWeapon",
+    "vendor_expl": "VendorExpl",
+    "vendor_medic": "Doctor",
+    "vendor_mech": "VendorMech",
+    "vendor_mage": "VendorMage",
+    "vendor_cook": "VendorCook",
+    "vendor_zebr": "VendorZebr",
+    "vendor_sr": "VendorSR",
+    "vendor_maps": "VendorMaps",
+    "vendor_random": "Vendor",
+    "autodoc": "Autodoc",
+    "patient": "Patient",
+    "zeb1": "Zeb1",
+    "zeb2": "Zeb2",
+    "zeb3": "Zeb3",
+    "zeb4": "Zeb4",
+    "askari_s": "Askari",
+    "velvet_s": "Velvet",
+    "calam_end": "Calam",
+    "velvet_end": "Velvet",
+    "observer_end": "SpriteBot",
+    "steel_end": "Steel",
+    "askari_end": "Askari"
+  },
+  "phoenixPerches": [
+    "remains:obj:ammobox",
+    "remains:obj:basechest",
+    "remains:obj:bed",
+    "remains:obj:bigbox",
+    "remains:obj:bigbox2",
+    "remains:obj:bigexpl",
+    "remains:obj:bigmed",
+    "remains:obj:box",
+    "remains:obj:case",
+    "remains:obj:ccup",
+    "remains:obj:chest",
+    "remains:obj:couch",
+    "remains:obj:cup",
+    "remains:obj:detonator",
+    "remains:obj:enclcase",
+    "remains:obj:enclchest",
+    "remains:obj:explbox",
+    "remains:obj:filecab",
+    "remains:obj:fridge",
+    "remains:obj:himlab",
+    "remains:obj:instr1",
+    "remains:obj:longtable",
+    "remains:obj:mcrate1",
+    "remains:obj:mcrate2",
+    "remains:obj:mcrate3",
+    "remains:obj:mcrate4",
+    "remains:obj:mcrate5",
+    "remains:obj:radbarrel",
+    "remains:obj:radbigbarrel",
+    "remains:obj:reactor",
+    "remains:obj:safe",
+    "remains:obj:stove",
+    "remains:obj:table",
+    "remains:obj:table1",
+    "remains:obj:table2",
+    "remains:obj:table3",
+    "remains:obj:table4",
+    "remains:obj:tap",
+    "remains:obj:trash",
+    "remains:obj:tumba1",
+    "remains:obj:tumba2",
+    "remains:obj:weapbox",
+    "remains:obj:weapcase",
+    "remains:obj:woodbox",
+    "remains:obj:work"
+  ],
+  "quests": {
+    "toExit": {
+      "xp": 5000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyContact": {
+      "xp": 1000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyFind": {
+      "xp": 10000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyMain": {
+      "xp": 10000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": "key_sewer"
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyStable": {
+      "xp": 25000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyMeet": {
+      "xp": 25000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyMane": {
+      "xp": 50000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyCanter": {
+      "xp": 50000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyHome": {
+      "xp": 100000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 6,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyRanger": {
+      "xp": 100000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 8,
+          "hidden": true,
+          "optional": true,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 6,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 7,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyHelpCamp": {
+      "xp": 50000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyHelpCovert": {
+      "xp": 50000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 6,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": "secret_doc"
+        },
+        {
+          "number": 7,
+          "hidden": true,
+          "optional": false,
+          "result": true,
+          "collect": null
+        },
+        {
+          "number": 8,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyEncl": {
+      "xp": 100000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyStorm": {
+      "xp": 100000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "storyFbattle": {
+      "xp": 100000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 5,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ]
+    },
+    "collectHS": {
+      "xp": 1000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "col1",
+          "count": 20,
+          "consume": true
+        }
+      ],
+      "side": true,
+      "bonusPoints": 1
+    },
+    "tamePhoenix": {
+      "xp": 10000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tame_ph",
+          "count": 5
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "rewards": [
+        {
+          "key": "item:whistle",
+          "count": 1
+        }
+      ]
+    },
+    "freeCaptive": {
+      "xp": 10000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "capt_raiders",
+          "count": 12
+        }
+      ],
+      "side": true,
+      "reputation": 5,
+      "bonusPoints": 1
+    },
+    "patientHeal": {
+      "xp": 20000,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": "vaccine",
+          "count": 1
+        },
+        {
+          "number": 3,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 4,
+          "hidden": true,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [
+        {
+          "key": "item:stat_fl",
+          "count": 1
+        }
+      ],
+      "report": "velvet",
+      "end": "dialPatient6"
+    },
+    "findProArmor": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "pro_armor",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "item:metal_comp",
+          "count": 5
+        },
+        {
+          "key": "item:skin_comp",
+          "count": 5
+        }
+      ],
+      "report": "vendor_armor",
+      "end": "vendor_armor_quest2",
+      "begin": "vendor_armor_quest1",
+      "collection": true,
+      "land": null
+    },
+    "killMadfox": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2000
+        },
+        {
+          "key": "armor.amul_bul",
+          "count": 1
+        }
+      ],
+      "report": "vendor_armor",
+      "end": null,
+      "hunt": "lair",
+      "victim": "raidersF1",
+      "targetCount": 1,
+      "deposits": [],
+      "land": null,
+      "begin": null
+    },
+    "collectPaintsA": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_red",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_green",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_blue",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_yellow",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_white",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 6,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:intel_comp",
+          "count": 3
+        },
+        {
+          "key": "item:money",
+          "count": 500
+        }
+      ],
+      "report": "vendor_armor",
+      "end": null,
+      "deposits": [
+        {
+          "key": "item:p_black",
+          "count": 1
+        }
+      ],
+      "collection": true,
+      "land": null
+    },
+    "collectPaintsB": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_gray",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_purple",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_orange",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_brown",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_lblue",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 6,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_khaki",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 7,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_dgreen",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 8,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:battle_comp",
+          "count": 3
+        },
+        {
+          "key": "item:money",
+          "count": 500
+        }
+      ],
+      "report": "vendor_armor",
+      "end": null,
+      "landLevel": 12,
+      "requiredQuest": "collectPaintsA",
+      "collection": true,
+      "land": "random_stable"
+    },
+    "collectPaintsC": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_cyan",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_pink",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_burgundy",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_crimson",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_lime",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 6,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_fire",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 7,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "p_beige",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 8,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:magus_comp",
+          "count": 3
+        },
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "armor.amul_fang",
+          "count": 1
+        }
+      ],
+      "report": "vendor_armor",
+      "end": null,
+      "landLevel": 15,
+      "requiredQuest": "collectPaintsB",
+      "collection": true,
+      "land": "random_mane"
+    },
+    "collectPowerArmor": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "power_comp",
+          "count": 20,
+          "consume": true
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [],
+      "report": "vendor_armor",
+      "end": "vendor_armor_quest4"
+    },
+    "killBloats": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "bloatF1",
+          "count": 5
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:p127",
+          "count": 80
+        },
+        {
+          "key": "item:p12",
+          "count": 32
+        },
+        {
+          "key": "item:p308",
+          "count": 18
+        },
+        {
+          "key": "item:money",
+          "count": 1000
+        }
+      ],
+      "report": "vendor_weapon",
+      "end": null,
+      "hunt": "bloat_breeding",
+      "victim": null,
+      "targetCount": 5,
+      "deposits": [],
+      "land": null,
+      "begin": null
+    },
+    "collectFcrystal": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "fcrystal",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:energ_6",
+          "count": 200
+        },
+        {
+          "key": "item:crystal_6",
+          "count": 400
+        },
+        {
+          "key": "item:money",
+          "count": 1000
+        }
+      ],
+      "report": "vendor_weapon",
+      "end": null,
+      "landLevel": 12,
+      "collection": true,
+      "land": "random_stable"
+    },
+    "killLucerne": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2500
+        },
+        {
+          "key": "weapon:pp127mm",
+          "grade": 1,
+          "count": 1,
+          "worn": true
+        }
+      ],
+      "report": "vendor_weapon",
+      "end": null,
+      "landLevel": 10,
+      "hunt": "pit",
+      "victim": "pitU4",
+      "targetCount": 1,
+      "deposits": [],
+      "land": "raiders",
+      "begin": null
+    },
+    "retPistol": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "wquest1",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [
+        {
+          "key": "weapon:psc",
+          "grade": 1,
+          "count": 1
+        },
+        {
+          "key": "item:p50mg",
+          "count": 50
+        }
+      ],
+      "report": "vendor_weapon",
+      "end": "vendor_weapon_quest2"
+    },
+    "collectBlaster": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "blaster",
+          "count": 1,
+          "consume": false,
+          "weapon": true
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [
+        {
+          "key": "item:bcell",
+          "count": 70
+        }
+      ],
+      "report": "vendor_weapon",
+      "end": "vendor_weapon_quest3",
+      "landLevel": 15,
+      "collection": true,
+      "land": "random_mane"
+    },
+    "repairAutoDoc": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:gel",
+          "count": 5000
+        }
+      ],
+      "report": "vendor_medic",
+      "end": "vendor_medic_quest2",
+      "begin": "vendor_medic_quest1",
+      "parts": [
+        {
+          "collect": "glue",
+          "count": 3,
+          "consume": true
+        },
+        {
+          "collect": "tape",
+          "count": 3,
+          "consume": true
+        },
+        {
+          "collect": "tubing",
+          "count": 2,
+          "consume": true
+        },
+        {
+          "collect": "pbatt",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "collect": "motor",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "collect": "spring",
+          "count": 2,
+          "consume": true
+        },
+        {
+          "collect": "condens",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "collect": "chip",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "collect": "elcomp",
+          "count": 10,
+          "consume": true
+        },
+        {
+          "collect": "uscan",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "collect": "tlaser",
+          "count": 1,
+          "consume": true
+        }
+      ]
+    },
+    "collectFishfat": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "fishfat",
+          "count": 20,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 500
+        },
+        {
+          "key": "item:pot3",
+          "count": 1
+        },
+        {
+          "key": "item:radx",
+          "count": 1
+        },
+        {
+          "key": "item:antiradin",
+          "count": 1
+        }
+      ],
+      "report": "vendor_medic",
+      "end": null,
+      "landLevel": 10,
+      "collection": true,
+      "land": "raiders"
+    },
+    "collectTmed": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tmed",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2500
+        }
+      ],
+      "report": "vendor_medic",
+      "end": null,
+      "landLevel": 12,
+      "collection": true,
+      "land": "random_stable"
+    },
+    "collectRecipes": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "s_ultradash",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "s_stampede",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "s_pmint",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2500
+        },
+        {
+          "key": "item:detoxin",
+          "count": 3
+        }
+      ],
+      "report": "vendor_medic",
+      "end": null,
+      "collection": true,
+      "land": null
+    },
+    "collectNitro": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "acid",
+          "count": 100,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "glycerol",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "item:grenade",
+          "count": 6
+        },
+        {
+          "key": "item:gasgr",
+          "count": 3
+        },
+        {
+          "key": "item:fgren",
+          "count": 3
+        },
+        {
+          "key": "item:plagr",
+          "count": 3
+        }
+      ],
+      "report": "vendor_expl",
+      "end": null,
+      "collection": true,
+      "land": null
+    },
+    "killAnthills": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "antF1",
+          "count": 5
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1500
+        }
+      ],
+      "report": "vendor_expl",
+      "end": null,
+      "hunt": "ant_breeding",
+      "victim": null,
+      "targetCount": 5,
+      "deposits": [
+        {
+          "key": "item:dinamit",
+          "count": 10
+        }
+      ],
+      "land": null,
+      "begin": "vendor_expl_quest1"
+    },
+    "testCryo": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": true,
+          "result": false,
+          "collect": "pcryo",
+          "count": 100
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "cryogr",
+          "count": 1
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "cryomine",
+          "count": 1
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "kill_cryogr",
+          "count": 5
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "kill_cryomine",
+          "count": 5
+        },
+        {
+          "number": 6,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "report": "vendor_expl",
+      "begin": "vendor_expl_quest2",
+      "end": "vendor_expl_quest3",
+      "deposits": [
+        {
+          "key": "item:s_cryogr",
+          "count": 1
+        },
+        {
+          "key": "item:s_cryomine",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2000
+        },
+        {
+          "key": "item:x37",
+          "count": 4
+        }
+      ],
+      "land": "random_stable",
+      "landLevel": 12,
+      "skill": "explosives",
+      "skillPoints": 9
+    },
+    "collectSpgren": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "s_spgren",
+          "count": 1,
+          "consume": false,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:s_balemine",
+          "count": 1
+        }
+      ],
+      "report": "vendor_expl",
+      "end": null,
+      "landLevel": 15,
+      "skill": "explosives",
+      "skillPoints": 14,
+      "collection": true,
+      "land": "random_mane"
+    },
+    "collectSmoke": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "rollup",
+          "count": 1,
+          "consume": true,
+          "pay": 500,
+          "concealed": true
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tabak",
+          "count": 1,
+          "consume": true,
+          "pay": 250,
+          "concealed": true
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "bong",
+          "count": 1,
+          "consume": true,
+          "pay": 500,
+          "concealed": true
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tpipe",
+          "count": 1,
+          "consume": true,
+          "pay": 750,
+          "concealed": true
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "cigars",
+          "count": 1,
+          "consume": true,
+          "pay": 1000,
+          "concealed": true
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "armor.amul_expl",
+          "count": 1
+        }
+      ],
+      "report": "vendor_expl",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectGems": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "gem1",
+          "count": 10,
+          "consume": true,
+          "pay": 70,
+          "concealed": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "gem2",
+          "count": 10,
+          "consume": true,
+          "pay": 130,
+          "concealed": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "gem3",
+          "count": 10,
+          "consume": true,
+          "pay": 200,
+          "concealed": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "super_emerald",
+          "count": 1,
+          "consume": true,
+          "pay": 0,
+          "concealed": false
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "super_sapphire",
+          "count": 1,
+          "consume": true,
+          "pay": 0,
+          "concealed": false
+        },
+        {
+          "number": 6,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "super_ruby",
+          "count": 1,
+          "consume": true,
+          "pay": 0,
+          "concealed": false
+        },
+        {
+          "number": 7,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "armor.amul_fire",
+          "count": 1
+        }
+      ],
+      "report": "vendor_mage",
+      "end": null,
+      "landLevel": 12,
+      "collection": true,
+      "delivery": true,
+      "land": "random_stable",
+      "begin": null
+    },
+    "collectBooks": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "lbook",
+          "count": 50,
+          "consume": true,
+          "pay": 150,
+          "concealed": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "book_cm",
+          "count": 5,
+          "consume": true,
+          "pay": 500,
+          "concealed": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:book_alicorn",
+          "count": 1
+        }
+      ],
+      "report": "vendor_mage",
+      "end": "vendor_mage_quest2",
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": "vendor_mage_quest1"
+    },
+    "collectDust": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "mdust",
+          "count": 10,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "firecrystal",
+          "count": 3,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:s_potion_elements",
+          "count": 1
+        }
+      ],
+      "report": "vendor_mage",
+      "end": null,
+      "landLevel": 15,
+      "collection": true,
+      "land": "random_mane"
+    },
+    "collectMolefat": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "molefat",
+          "count": 25,
+          "consume": true,
+          "pay": 100,
+          "concealed": false
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [],
+      "report": "vendor_mech",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectTools": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tool_calipers",
+          "count": 1,
+          "consume": true,
+          "pay": 750,
+          "concealed": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tool_boltcutter",
+          "count": 1,
+          "consume": true,
+          "pay": 750,
+          "concealed": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tool_oscilloscope",
+          "count": 1,
+          "consume": true,
+          "pay": 1500,
+          "concealed": false
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:reboot",
+          "count": 3
+        },
+        {
+          "key": "item:runa",
+          "count": 3
+        }
+      ],
+      "report": "vendor_mech",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": "vendor_mech_quest1"
+    },
+    "collectFans": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "fan",
+          "count": 10,
+          "consume": true,
+          "pay": 20,
+          "concealed": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "lamp",
+          "count": 10,
+          "consume": true,
+          "pay": 30,
+          "concealed": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "kofe",
+          "count": 10,
+          "consume": true,
+          "pay": 50,
+          "concealed": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:strickle",
+          "count": 1
+        }
+      ],
+      "report": "vendor_mech",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectScrew": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "box_screw",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "box_nut",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "item:rep",
+          "count": 3
+        }
+      ],
+      "report": "vendor_mech",
+      "end": null,
+      "collection": true,
+      "land": null
+    },
+    "collectData": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": true,
+          "result": false,
+          "collect": "bdpass",
+          "count": 1,
+          "consume": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": true,
+          "result": false,
+          "collect": "mod_hacker",
+          "count": 1,
+          "consume": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "data_eqd",
+          "count": 1,
+          "consume": true
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2000
+        },
+        {
+          "key": "armor.amul_phis",
+          "count": 1
+        }
+      ],
+      "report": "vendor_mech",
+      "end": "vendor_mech_quest3",
+      "landLevel": 12,
+      "skill": "science",
+      "skillPoints": 9,
+      "collection": true,
+      "visit": "data",
+      "land": "random_stable",
+      "begin": "vendor_mech_quest2",
+      "deposits": [
+        {
+          "key": "item:s_mod_hacker",
+          "count": 1
+        }
+      ]
+    },
+    "collectCol2": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "col2",
+          "count": 12,
+          "consume": true,
+          "pay": 200,
+          "concealed": false
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "item:repair",
+          "count": 1
+        }
+      ],
+      "report": "vendor_mech",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectCanter": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "pinkslime",
+          "count": 14,
+          "consume": true,
+          "pay": 10,
+          "concealed": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "dsoul",
+          "count": 4,
+          "consume": true,
+          "pay": 40,
+          "concealed": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "whorn",
+          "count": 2,
+          "consume": true,
+          "pay": 100,
+          "concealed": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:s_potion_dexter",
+          "count": 1
+        }
+      ],
+      "report": "vendor_zebr",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectTalisman": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "wtal",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:s_potion_chance",
+          "count": 1
+        },
+        {
+          "key": "armor.amul_dark",
+          "count": 1
+        }
+      ],
+      "report": "vendor_zebr",
+      "end": null,
+      "collection": true,
+      "land": null
+    },
+    "hydroPon": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "item:p50mg_1",
+          "count": 40
+        },
+        {
+          "key": "item:gren40_8",
+          "count": 20
+        },
+        {
+          "key": "item:crystal_6",
+          "count": 120
+        }
+      ],
+      "report": "vendor_sr",
+      "end": "dialCanter8"
+    },
+    "collectDatast": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "datast",
+          "count": 8,
+          "consume": true,
+          "pay": 500,
+          "concealed": false
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "armor.amul_energ",
+          "count": 1
+        }
+      ],
+      "report": "vendor_sr",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectMotiv": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "motiv",
+          "count": 10,
+          "consume": true,
+          "pay": 300,
+          "concealed": false
+        }
+      ],
+      "side": true,
+      "reputation": 1,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 1000
+        },
+        {
+          "key": "item:impgr",
+          "count": 10
+        }
+      ],
+      "report": "vendor_sr",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": null
+    },
+    "collectBbatt": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "bbatt",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [
+        {
+          "key": "item:money",
+          "count": 2500
+        },
+        {
+          "key": "item:energ_6",
+          "count": 250
+        },
+        {
+          "key": "item:p308_2",
+          "count": 40
+        }
+      ],
+      "report": "vendor_sr",
+      "end": null,
+      "landLevel": 24,
+      "collection": true,
+      "land": "bunker"
+    },
+    "collectTech": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tech1",
+          "count": 1,
+          "consume": true,
+          "pay": 1000,
+          "concealed": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tech2",
+          "count": 1,
+          "consume": true,
+          "pay": 1500,
+          "concealed": false
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tech3",
+          "count": 1,
+          "consume": true,
+          "pay": 2000,
+          "concealed": false
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tech4",
+          "count": 1,
+          "consume": true,
+          "pay": 2500,
+          "concealed": false
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "tech5",
+          "count": 1,
+          "consume": true,
+          "pay": 3000,
+          "concealed": false
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [
+        {
+          "key": "weapon:bel",
+          "grade": 1,
+          "count": 1,
+          "worn": true
+        }
+      ],
+      "report": "vendor_sr",
+      "end": null,
+      "landLevel": 24,
+      "collection": true,
+      "delivery": true,
+      "land": "bunker",
+      "begin": null
+    },
+    "enclArmor": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "enclarmor",
+          "count": 1,
+          "consume": true,
+          "weapon": false
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": null
+        }
+      ],
+      "side": true,
+      "reputation": 2,
+      "rewards": [],
+      "report": "vendor_sr",
+      "end": "vendor_sr_quest2",
+      "landLevel": 24,
+      "begin": "vendor_sr_quest1",
+      "collection": true,
+      "land": "bunker"
+    },
+    "collectAlc": {
+      "xp": 0,
+      "steps": [
+        {
+          "number": 1,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc1",
+          "count": 1,
+          "consume": true,
+          "pay": 250,
+          "concealed": true
+        },
+        {
+          "number": 2,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc2",
+          "count": 1,
+          "consume": true,
+          "pay": 500,
+          "concealed": true
+        },
+        {
+          "number": 3,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc3",
+          "count": 1,
+          "consume": true,
+          "pay": 750,
+          "concealed": true
+        },
+        {
+          "number": 4,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc4",
+          "count": 1,
+          "consume": true,
+          "pay": 1000,
+          "concealed": true
+        },
+        {
+          "number": 5,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc5",
+          "count": 1,
+          "consume": true,
+          "pay": 1250,
+          "concealed": true
+        },
+        {
+          "number": 6,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc6",
+          "count": 1,
+          "consume": true,
+          "pay": 1500,
+          "concealed": true
+        },
+        {
+          "number": 7,
+          "hidden": false,
+          "optional": false,
+          "result": false,
+          "collect": "alc7",
+          "count": 1,
+          "consume": true,
+          "pay": 2000,
+          "concealed": true
+        }
+      ],
+      "side": true,
+      "reputation": 3,
+      "rewards": [
+        {
+          "key": "armor.socks",
+          "count": 1
+        }
+      ],
+      "report": "vendor_bar",
+      "end": null,
+      "collection": true,
+      "delivery": true,
+      "land": null,
+      "begin": "vendor_bar_quest1"
+    }
+  },
+  "conversations": {
+    "helpControl": {
+      "title": true,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "helpGl1": {
+      "title": true,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "helpGl2": {
+      "title": true,
+      "speakers": [
+        ""
+      ]
+    },
+    "begDial": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp1",
+        "lp1"
+      ]
+    },
+    "begDialCP": {
+      "title": true,
+      "speakers": [
+        "pip",
+        "pip",
+        "pip",
+        "mtn",
+        "mtn",
+        "mtn",
+        "mtn"
+      ]
+    },
+    "begDialInvent": {
+      "title": true,
+      "speakers": [
+        "term",
+        "term",
+        "term",
+        "term"
+      ]
+    },
+    "begDialLevit": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp3",
+        "lp4"
+      ]
+    },
+    "begDialExit": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "lp1",
+        "lp1",
+        "pip",
+        "pip"
+      ]
+    },
+    "begDialWater": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp2"
+      ]
+    },
+    "begDialPodkradun": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp2",
+        "lp4"
+      ]
+    },
+    "begDialTurret": {
+      "title": true,
+      "speakers": [
+        "term",
+        "term",
+        "term",
+        "term"
+      ]
+    },
+    "begDialBloat": {
+      "title": true,
+      "speakers": [
+        "term",
+        "term",
+        "term"
+      ]
+    },
+    "begDialBloat2": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp3"
+      ]
+    },
+    "begDialExpl": {
+      "title": false,
+      "speakers": [
+        "lp3",
+        "lp3",
+        "lp3",
+        "lp3"
+      ]
+    },
+    "storyDial1": {
+      "title": true,
+      "speakers": [
+        "",
+        "pip",
+        "lp2",
+        "pip",
+        "",
+        "pip",
+        "pip",
+        "",
+        "pip",
+        "",
+        "lp2",
+        "lp5",
+        "lp3",
+        "lp1"
+      ]
+    },
+    "surfDialFirst": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp2",
+        "lp2"
+      ]
+    },
+    "surfDialNora": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp2"
+      ]
+    },
+    "surfDialSome": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "lp5",
+        "lp1"
+      ]
+    },
+    "surfDialHello": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "raider",
+        "raider"
+      ]
+    },
+    "surfDialKill": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp5"
+      ]
+    },
+    "dialCalam1": {
+      "title": true,
+      "speakers": [
+        "raider2",
+        "lp5",
+        "raider2",
+        "raider2",
+        "calam"
+      ]
+    },
+    "dialCalam2": {
+      "title": true,
+      "speakers": [
+        "calam",
+        "lp2",
+        "calam",
+        "calam",
+        "lp4",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp4",
+        "calam"
+      ]
+    },
+    "plantNextLevel": {
+      "title": false,
+      "speakers": [
+        "term",
+        "lp3",
+        "lp3",
+        "lp3",
+        "lp3"
+      ]
+    },
+    "plantNio": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "term"
+      ]
+    },
+    "nioDial1": {
+      "title": false,
+      "speakers": [
+        "lp1"
+      ]
+    },
+    "mainframeOff": {
+      "title": false,
+      "speakers": [
+        "main"
+      ]
+    },
+    "storyDial2": {
+      "title": true,
+      "speakers": [
+        "",
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+        "lp4",
+        "",
+        "main",
+        "lp2",
+        "main",
+        "lp2",
+        "main",
+        "lp2",
+        "main",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "lp4",
+        "main",
+        "main",
+        "lp2",
+        "main",
+        "lp5",
+        "lp1",
+        "lp3",
+        "lp1"
+      ]
+    },
+    "velvetDial1": {
+      "title": true,
+      "speakers": [
+        "lp3",
+        "lp3",
+        "main",
+        "lp3",
+        "lp3",
+        "main",
+        "lp5",
+        "lp3",
+        "main",
+        "lp3",
+        "main",
+        "lp3",
+        "lp3"
+      ]
+    },
+    "velvetDial2": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "calam",
+        "lp4",
+        "calam",
+        "lp2",
+        "calam",
+        "calam",
+        "lp2",
+        "calam"
+      ]
+    },
+    "velvetDial3": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "vd",
+        "lp2",
+        "vd",
+        "vd",
+        "vd",
+        "vd",
+        "vd",
+        "lp2",
+        "vd",
+        "lp3",
+        "vd",
+        "lp2",
+        "lp3",
+        "vd",
+        "vd"
+      ]
+    },
+    "surfDialStop": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "velvetDial4": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp3"
+      ]
+    },
+    "velvetDial5": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "lp2",
+        "lp3"
+      ]
+    },
+    "velvetDial6": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "lp3",
+        "lp3"
+      ]
+    },
+    "velvetDial7": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "hh",
+        "hh",
+        "lp2",
+        "hh",
+        "lp1",
+        "hh",
+        "lp3"
+      ]
+    },
+    "sewerNextLevel": {
+      "title": false,
+      "speakers": [
+        "term"
+      ]
+    },
+    "surfDialCaptive": {
+      "title": true,
+      "speakers": [
+        "capt",
+        "lp2",
+        "lp2",
+        "capt",
+        "lp5",
+        "capt",
+        "lp5",
+        "lp3",
+        "capt",
+        "lp5",
+        "lp2",
+        "capt",
+        "lp2",
+        "lp5"
+      ]
+    },
+    "surfDialHello2": {
+      "title": true,
+      "speakers": [
+        "slaver1",
+        "lp5",
+        "slaver1"
+      ]
+    },
+    "surfDialHello3": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "slaver2",
+        "slaver2",
+        "lp5",
+        "slaver2",
+        "lp5",
+        "slaver2"
+      ]
+    },
+    "slNote1": {
+      "title": true,
+      "speakers": [
+        ""
+      ]
+    },
+    "surfDialSewer": {
+      "title": false,
+      "speakers": [
+        "lp5",
+        "lp5"
+      ]
+    },
+    "surfDialNote": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp2",
+        "lp5"
+      ]
+    },
+    "surfDialStop2": {
+      "title": false,
+      "speakers": [
+        "capt2",
+        "lp2",
+        "capt2",
+        "lp5"
+      ]
+    },
+    "surfDialStable": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "stableNextLevel": {
+      "title": false,
+      "speakers": [
+        "term",
+        "lp3"
+      ]
+    },
+    "stableNextLevel2": {
+      "title": false,
+      "speakers": [
+        "lp3",
+        "term"
+      ]
+    },
+    "stableDialSlavers": {
+      "title": true,
+      "speakers": [
+        "slaver3",
+        "slaver1",
+        "slaver3",
+        "slaver1",
+        "slaver3",
+        "slaver1",
+        "slaver3",
+        "lp2",
+        "lp2",
+        "lp2"
+      ]
+    },
+    "stableDialNote2": {
+      "title": true,
+      "speakers": [
+        "lp5",
+        "lp2",
+        "lp3",
+        "lp5",
+        "lp4"
+      ]
+    },
+    "slNote2": {
+      "title": true,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "coreDialOpen": {
+      "title": true,
+      "speakers": [
+        "term",
+        "term",
+        "term"
+      ]
+    },
+    "stableDialKogit": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp4",
+        "lp1"
+      ]
+    },
+    "storyDial3": {
+      "title": true,
+      "speakers": [
+        "lp3",
+        "main",
+        "lp4",
+        "main",
+        "lp3",
+        "main",
+        "",
+        "main",
+        "lp4",
+        "main",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "lp2",
+        "main",
+        "main",
+        "main",
+        "lp4",
+        "main",
+        "main",
+        "main",
+        "lp2",
+        "main",
+        "lp2"
+      ]
+    },
+    "meetDial1": {
+      "title": true,
+      "speakers": [
+        "ran1",
+        "lp2",
+        "ran1",
+        "lp2",
+        "ran1",
+        "lp2",
+        "ran2",
+        "ran2",
+        "ran1",
+        "ran2",
+        "ran2",
+        "lp5",
+        "ran2",
+        "ran2",
+        "ran1",
+        "ran2",
+        "lp5",
+        "ran2"
+      ]
+    },
+    "mercNote1": {
+      "title": true,
+      "speakers": [
+        ""
+      ]
+    },
+    "maneNextLevel": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "",
+        "lp1",
+        "lp2",
+        "lp1",
+        "lp1",
+        "lp2",
+        "lp5",
+        "lp3"
+      ]
+    },
+    "maneMtn": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "term"
+      ]
+    },
+    "meetDial2": {
+      "title": true,
+      "speakers": [
+        "lp3",
+        "lp3",
+        "lp3",
+        "lp5",
+        "lp1"
+      ]
+    },
+    "rblDialM": {
+      "title": false,
+      "speakers": [
+        "lp1"
+      ]
+    },
+    "rblDialHi": {
+      "title": false,
+      "speakers": [
+        "term",
+        "term"
+      ]
+    },
+    "rblDialMed": {
+      "title": true,
+      "speakers": [
+        "term",
+        "term"
+      ]
+    },
+    "rblDialWorkbench": {
+      "title": true,
+      "speakers": [
+        "term",
+        "term"
+      ]
+    },
+    "rblDialTrain": {
+      "title": false,
+      "speakers": [
+        "term",
+        "term"
+      ]
+    },
+    "rblDialBoss": {
+      "title": false,
+      "speakers": [
+        "term"
+      ]
+    },
+    "vendor_bar_hi": {
+      "title": true,
+      "speakers": [
+        "vb",
+        "lp4",
+        "vb",
+        "vb",
+        "vb",
+        "lp4",
+        "lp3"
+      ]
+    },
+    "vendor_bar_task": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vb",
+        "lp4",
+        "vb"
+      ]
+    },
+    "dialCalam3": {
+      "title": false,
+      "speakers": [
+        "calam",
+        "lp4",
+        "calam",
+        "lp4",
+        "calam",
+        "lp4",
+        "calam"
+      ]
+    },
+    "vendor_bar_stable": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "vb",
+        "lp1",
+        "vb",
+        "vb",
+        "lp2",
+        "vb",
+        "lp2",
+        "vb",
+        "",
+        "calam"
+      ]
+    },
+    "dialCalam4": {
+      "title": true,
+      "speakers": [
+        "calam",
+        "lp5",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp2",
+        "calam",
+        "calam",
+        "lp4",
+        "calam"
+      ]
+    },
+    "vendor_bar_mane": {
+      "title": true,
+      "speakers": [
+        "calam",
+        "lp2",
+        "vb",
+        "calam",
+        "vb",
+        "vb",
+        "lp4",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "vb",
+        "lp2",
+        "vb",
+        "calam",
+        "lp1",
+        "vb",
+        "calam",
+        "calam",
+        "lp3",
+        "calam",
+        "calam",
+        "vb",
+        "vb",
+        "vb",
+        "calam",
+        "calam",
+        "calam",
+        "lp1",
+        "vb",
+        "calam",
+        "calam"
+      ]
+    },
+    "dialCalam5": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "lp1",
+        "calam",
+        "calam",
+        "calam",
+        "calam",
+        "calam",
+        "calam",
+        "lp1",
+        "lp5",
+        "calam",
+        "calam",
+        "lp2",
+        "calam",
+        "lp1"
+      ]
+    },
+    "dialAlicorn1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "al1",
+        "lp5",
+        "al1",
+        "lp2",
+        "al1",
+        "al2",
+        "al3",
+        "al1",
+        "al2"
+      ]
+    },
+    "dialAlicorn2": {
+      "title": true,
+      "speakers": [
+        "bm",
+        "lp5",
+        "bm",
+        "bm",
+        "bm",
+        "lp2",
+        "bm",
+        "lp3",
+        "bm",
+        "bm"
+      ]
+    },
+    "maneDialAmul": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp1",
+        "lp3",
+        "lp5",
+        "lp1",
+        "lp1"
+      ]
+    },
+    "dialCanter1": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "calam",
+        "lp4",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp2",
+        "calam",
+        "calam",
+        "calam",
+        "lp4",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp2",
+        "calam"
+      ]
+    },
+    "dialZebra1": {
+      "title": true,
+      "speakers": [
+        "lp5",
+        "ze1",
+        "lp1",
+        "ze2",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "ze2",
+        "lp2",
+        "ze2",
+        "lp1",
+        "ze1",
+        "lp1"
+      ]
+    },
+    "dialZebra2": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "ze1",
+        "lp4",
+        "ze1",
+        "lp4"
+      ]
+    },
+    "dialVelvet1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp2",
+        "vel",
+        "lp5",
+        "vel",
+        "vel",
+        "lp5",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "lp4"
+      ]
+    },
+    "dialVelvet2": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "vel",
+        "lp1",
+        "vel",
+        "vel",
+        "lp1",
+        "vel",
+        "vel",
+        "vel",
+        "lp1",
+        "vel"
+      ]
+    },
+    "dialVelvet3": {
+      "title": false,
+      "speakers": [
+        "vel",
+        "phoenix",
+        "vel"
+      ]
+    },
+    "dialCanter2": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "zetr",
+        "lp1",
+        "zetr",
+        "lp1",
+        "zetr",
+        "zetr",
+        "zetr",
+        "zetr",
+        "zetr",
+        "zetr",
+        "zetr",
+        "lp2",
+        "zetr",
+        "lp2",
+        "zetr",
+        "lp1",
+        "zetr",
+        "lp4"
+      ]
+    },
+    "dialPatient1": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "vel",
+        "lp1",
+        "vel"
+      ]
+    },
+    "dialPatient2": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "dialPatient3": {
+      "title": false,
+      "speakers": [
+        "",
+        "lp1",
+        "vel",
+        "lp3",
+        "vel",
+        "lp4",
+        "vel"
+      ]
+    },
+    "dialPatient4": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "vd",
+        "lp1",
+        "vd",
+        "lp1",
+        "vd",
+        "lp1",
+        "vd",
+        "vd",
+        "lp2",
+        "vd",
+        "lp2"
+      ]
+    },
+    "dialPatient5": {
+      "title": false,
+      "speakers": [
+        "",
+        "lp4",
+        "lp4"
+      ]
+    },
+    "dialPatient6": {
+      "title": false,
+      "speakers": [
+        "vel",
+        "lp2",
+        "vel",
+        "lp4",
+        "vel",
+        "vel"
+      ]
+    },
+    "dialPatient7": {
+      "title": false,
+      "speakers": [
+        "lp4"
+      ]
+    },
+    "dialPatient8": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "dialPatient9": {
+      "title": false,
+      "speakers": [
+        "zira",
+        "lp4",
+        "zira",
+        "lp4",
+        "zira",
+        "lp4",
+        "zira",
+        "zira",
+        "lp2",
+        "zira",
+        "zira",
+        "lp1",
+        "zira"
+      ]
+    },
+    "dialCanter3": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        ""
+      ]
+    },
+    "dialCanter4": {
+      "title": true,
+      "speakers": [
+        "lp5",
+        "lp5",
+        "lp3"
+      ]
+    },
+    "dialCanter5": {
+      "title": true,
+      "speakers": [
+        "sh",
+        "lp2",
+        "sh",
+        "lp1",
+        "ran2",
+        "sh",
+        "lp2",
+        "ran2",
+        "lp5",
+        "sh",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "sh",
+        "lp1",
+        "sh",
+        "lp4",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1"
+      ]
+    },
+    "dialCanter6": {
+      "title": true,
+      "speakers": [
+        "lp3",
+        "sh",
+        "sh",
+        "sh",
+        "sh",
+        "sh",
+        "lp4"
+      ]
+    },
+    "dialCanter7": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "term",
+        "lp2",
+        "lp1",
+        "lp1",
+        "lp1",
+        "lp5",
+        "lp1"
+      ]
+    },
+    "dialCanter8": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "vr",
+        "vr",
+        "lp2",
+        "vr",
+        "vr",
+        "vr",
+        "lp4"
+      ]
+    },
+    "canterNextLevel": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "term"
+      ]
+    },
+    "dialMinst1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "mch",
+        "lp2",
+        "mch",
+        "mch",
+        "lp1",
+        "mch",
+        "lp5",
+        "mch",
+        "lp1",
+        "mch",
+        "lp1",
+        "mch",
+        "lp5",
+        "mch",
+        "mch",
+        "mch"
+      ]
+    },
+    "dialMinst2": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "lp2",
+        "lp5",
+        "lp1",
+        "lp3"
+      ]
+    },
+    "dialMinst3": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "lp2",
+        "lp3",
+        "main",
+        "lp2",
+        "main",
+        "lp1",
+        "main",
+        "lp2",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "lp1",
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+        "lp2",
+        "lp2",
+        "lp5"
+      ]
+    },
+    "dialRanger1": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "sh",
+        "lp1",
+        "pip",
+        "pip",
+        "pip",
+        "lp5",
+        "sh",
+        "lp1",
+        "sh",
+        "lp5",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp2",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp2",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "sh",
+        "sh",
+        "lp1"
+      ]
+    },
+    "dialReadyToGo": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "sh",
+        "lp2",
+        "sh"
+      ]
+    },
+    "dialRanger2": {
+      "title": true,
+      "speakers": [
+        "ran1",
+        "sh",
+        "ran1",
+        "sh",
+        "ran1"
+      ]
+    },
+    "dialRanger3": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "sh",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1"
+      ]
+    },
+    "dialRanger4": {
+      "title": true,
+      "speakers": [
+        "cs",
+        "lp5",
+        "cs",
+        "cs",
+        "lp1",
+        "cs",
+        "lp5"
+      ]
+    },
+    "dialRanger5": {
+      "title": true,
+      "speakers": [
+        "sh",
+        "lp1",
+        "sh",
+        "lp2",
+        "sh",
+        "sh",
+        "sh",
+        "sh",
+        "sh",
+        "lp5",
+        "sh",
+        "lp4",
+        "sh",
+        "lp1",
+        "sh"
+      ]
+    },
+    "dialRanger6": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp3",
+        "sh",
+        "sh"
+      ]
+    },
+    "dialRanger7": {
+      "title": true,
+      "speakers": [
+        "calam",
+        "lp1",
+        "vb",
+        "lp1",
+        "calam",
+        "vb",
+        "calam",
+        "vb",
+        "lp2",
+        "vb",
+        "calam",
+        "vb",
+        "lp1"
+      ]
+    },
+    "dialRanger8": {
+      "title": false,
+      "speakers": [
+        "va",
+        "lp1",
+        "va",
+        "lp1",
+        "va",
+        "lp1",
+        "va",
+        "lp1",
+        "va",
+        "lp1",
+        "va"
+      ]
+    },
+    "dialRanger9": {
+      "title": true,
+      "speakers": [
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1"
+      ]
+    },
+    "askariDial": {
+      "title": false,
+      "speakers": [
+        "ze1"
+      ]
+    },
+    "askariDial2": {
+      "title": false,
+      "speakers": [
+        "ze1"
+      ]
+    },
+    "vendor_armor_help1": {
+      "title": true,
+      "speakers": [
+        "va",
+        "lp1",
+        "va",
+        "va",
+        "lp3",
+        "va",
+        "va",
+        "lp1",
+        "va"
+      ]
+    },
+    "vendor_armor_help2": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "va",
+        "lp1",
+        "va",
+        "lp2",
+        "va",
+        "lp1",
+        "va"
+      ]
+    },
+    "dialHelpCovert1": {
+      "title": false,
+      "speakers": [
+        "ze1",
+        "lp1"
+      ]
+    },
+    "dialSoviet": {
+      "title": true,
+      "speakers": [
+        "ze1",
+        "lp1",
+        "zeb2",
+        "lp1",
+        "zeb1",
+        "zeb3",
+        "zeb2",
+        "lp1",
+        "ze1",
+        "zeb4",
+        "zeb1",
+        "zeb4",
+        "ze1",
+        "lp3",
+        "zeb2",
+        "zeb3",
+        "lp2",
+        "ze1",
+        "zeb2",
+        "lp1",
+        "zeb4",
+        "lp4",
+        "ze1"
+      ]
+    },
+    "dialHelpCovert2": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp3",
+        "sh",
+        "sh",
+        "lp1",
+        "sh"
+      ]
+    },
+    "dialHelpCovert3": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "ze1",
+        "ze1",
+        "ze1",
+        "ze1",
+        "ze1"
+      ]
+    },
+    "dialHelpCovert4": {
+      "title": true,
+      "speakers": [
+        "wat",
+        "lp2",
+        "wat",
+        "lp1",
+        "wat",
+        "lp1",
+        "vel",
+        "lp1",
+        "wat",
+        "wat",
+        "lp2",
+        "wat",
+        "vel",
+        "vel",
+        "lp3",
+        "vel",
+        "lp5",
+        "vel",
+        "wat",
+        "lp3",
+        "wat",
+        "wat",
+        "lp1",
+        "vel",
+        "wat",
+        "wat",
+        "lp1",
+        "wat",
+        "wat",
+        "wat",
+        "vel",
+        "lp1",
+        "wat",
+        "vel",
+        "lp2",
+        "wat",
+        "vel",
+        "lp1",
+        "vel",
+        "wat"
+      ]
+    },
+    "dialHelpCamp1": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "lp3",
+        "",
+        "lp5"
+      ]
+    },
+    "dialHelpCamp2": {
+      "title": true,
+      "speakers": [
+        "lp5",
+        "lp1",
+        "lp4"
+      ]
+    },
+    "dialHelpCamp3": {
+      "title": false,
+      "speakers": [
+        "lp3",
+        "lp4",
+        "lp3"
+      ]
+    },
+    "dialHelpCamp4": {
+      "title": false,
+      "speakers": [
+        "term",
+        "term",
+        "term",
+        "term"
+      ]
+    },
+    "dialVelvet4": {
+      "title": true,
+      "speakers": [
+        "vel",
+        "lp2",
+        "vel",
+        "lp3",
+        "vel",
+        "lp1",
+        "vel",
+        "lp2",
+        "vel",
+        "lp1",
+        "vel",
+        "vel"
+      ]
+    },
+    "dialWat1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "wat",
+        "lp3",
+        "wat",
+        "lp1",
+        "wat",
+        "lp2",
+        "wat",
+        "lp1",
+        "wat"
+      ]
+    },
+    "dialEncl1": {
+      "title": true,
+      "speakers": [
+        "enc1",
+        "enc2",
+        "lp2",
+        "enc2"
+      ]
+    },
+    "dialEncl2": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp5"
+      ]
+    },
+    "dialEncl3": {
+      "title": false,
+      "speakers": [
+        "lp5"
+      ]
+    },
+    "dialEncl4": {
+      "title": true,
+      "speakers": [
+        "lp5",
+        "com",
+        "lp5",
+        "com",
+        "lp5",
+        "com",
+        "lp5",
+        "com",
+        "lp2",
+        "com",
+        "lp1",
+        "com",
+        "lp1",
+        "com",
+        "lp1",
+        "com",
+        "lp2",
+        "com",
+        "lp5",
+        "com",
+        "lp2",
+        "com",
+        "lp2"
+      ]
+    },
+    "dialEncl5": {
+      "title": false,
+      "speakers": [
+        "lp5"
+      ]
+    },
+    "dialEncl6": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "wat",
+        "vel",
+        "wat",
+        "vel",
+        "wat",
+        "lp1",
+        "vel",
+        "wat",
+        "vel",
+        "lp1",
+        "vel"
+      ]
+    },
+    "dialVelvet5": {
+      "title": false,
+      "speakers": [
+        "vel",
+        "lp1",
+        "vel",
+        "vel"
+      ]
+    },
+    "dialVelvet6": {
+      "title": false,
+      "speakers": [
+        "vel",
+        "lp2",
+        "vel"
+      ]
+    },
+    "dialWat2": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "wat",
+        "lp2",
+        "lp3",
+        "lp3",
+        "wat",
+        "lp2",
+        "wat",
+        "lp2",
+        "vel",
+        "",
+        "wat",
+        "wat",
+        "vel",
+        "lp2",
+        "wat",
+        "vel",
+        "wat",
+        "vel",
+        "wat",
+        "lp2",
+        "wat"
+      ]
+    },
+    "dialWat3": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "vel",
+        "lp1"
+      ]
+    },
+    "dialMen1": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "lp1",
+        "lp5",
+        "men",
+        "lp1",
+        "men"
+      ]
+    },
+    "dialMen2": {
+      "title": false,
+      "speakers": [
+        "men",
+        "lp1",
+        "men",
+        "lp2",
+        "men",
+        "lp2",
+        "men",
+        "lp5",
+        "men",
+        "lp1",
+        "lp1",
+        "men",
+        "men",
+        "lp1",
+        "men",
+        "lp1",
+        "men",
+        "lp5",
+        "men",
+        "men",
+        "lp1",
+        "men"
+      ]
+    },
+    "dialMen3": {
+      "title": false,
+      "speakers": [
+        "men",
+        "lp1",
+        "men",
+        "lp1",
+        "men"
+      ]
+    },
+    "dialSc1": {
+      "title": false,
+      "speakers": [
+        "sc1",
+        "lp4",
+        "sc1",
+        "lp4",
+        "sc1",
+        "lp1",
+        "sc1",
+        "lp2",
+        "sc1",
+        "lp3",
+        "sc1",
+        "sc1",
+        "sc1",
+        "lp1",
+        "sc1",
+        "lp1"
+      ]
+    },
+    "dialSc2": {
+      "title": false,
+      "speakers": [
+        "sc2",
+        "lp4",
+        "sc2",
+        "lp2",
+        "sc2",
+        "sc2",
+        "lp2",
+        "sc2",
+        "lp3",
+        "sc2",
+        "lp1"
+      ]
+    },
+    "dialSc3": {
+      "title": false,
+      "speakers": [
+        "sc3",
+        "lp1",
+        "sc3",
+        "lp1",
+        "sc3",
+        "lp1",
+        "sc3",
+        "sc3",
+        "lp4",
+        "sc3",
+        "lp1"
+      ]
+    },
+    "dialSc4": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp2",
+        "sc4",
+        "sc4",
+        "lp1"
+      ]
+    },
+    "dialStorm1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "calam",
+        "vel",
+        "calam",
+        "lp2",
+        "vel",
+        "calam",
+        "lp1",
+        "calam",
+        "vel",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam",
+        "lp4",
+        "lp1",
+        "calam",
+        "calam",
+        "vel",
+        "lp1",
+        "vel",
+        "lp2",
+        "vel",
+        "lp2",
+        "vel",
+        "calam",
+        "calam",
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "vel"
+      ]
+    },
+    "dialStorm2": {
+      "title": true,
+      "speakers": [
+        "sh",
+        "vr",
+        "wat",
+        "sh",
+        "sh",
+        "vr",
+        "sh",
+        "wat",
+        "sh",
+        "vr",
+        "ze1",
+        "vr",
+        "calam",
+        "vr",
+        "sh",
+        "ze1",
+        "vr",
+        "sh",
+        "ze1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "calam",
+        "sh"
+      ]
+    },
+    "dialNoReturn": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "dialStorm3": {
+      "title": false,
+      "speakers": [
+        "lp3",
+        "lp4",
+        "lp2"
+      ]
+    },
+    "dialStorm4": {
+      "title": false,
+      "speakers": [
+        "calam",
+        "lp2",
+        "calam",
+        "lp2",
+        "calam"
+      ]
+    },
+    "dialStorm5": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "ze1",
+        "sh",
+        "calam",
+        "lp4",
+        "sh",
+        "calam",
+        "sh",
+        "ze1",
+        "lp4",
+        "lp4"
+      ]
+    },
+    "dialStorm6": {
+      "title": true,
+      "speakers": [
+        "wat",
+        "lp2",
+        "wat",
+        "sh",
+        "lp5",
+        "wat"
+      ]
+    },
+    "dialFin1": {
+      "title": false,
+      "speakers": [
+        "sc3"
+      ]
+    },
+    "dialFin2": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "sc3",
+        "sc3",
+        "lp5",
+        "lp2",
+        "sc3",
+        "lp5",
+        "sc3"
+      ]
+    },
+    "dialFin3": {
+      "title": false,
+      "speakers": [
+        "men2",
+        "lp5",
+        "men2",
+        "lp1",
+        "men2",
+        "men2",
+        "men2",
+        "men2",
+        "lp1",
+        "lp5"
+      ]
+    },
+    "dialFin4": {
+      "title": false,
+      "speakers": [
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp5",
+        "sc2",
+        "sc1",
+        "lp5",
+        "sc4",
+        "lp2",
+        "sc4"
+      ]
+    },
+    "dialFin5": {
+      "title": false,
+      "speakers": [
+        "sc1",
+        "sc2",
+        "sc4",
+        "lp2",
+        "sc4",
+        "sc2",
+        "sc1",
+        "lp5",
+        "sc1",
+        "sc4",
+        "sc2"
+      ]
+    },
+    "alicornArmor": {
+      "title": true,
+      "speakers": [
+        ""
+      ]
+    },
+    "dialFB1": {
+      "title": false,
+      "speakers": [
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh"
+      ]
+    },
+    "dialFB2": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "ze1",
+        "lp1",
+        "ze1"
+      ]
+    },
+    "dialFB3": {
+      "title": true,
+      "speakers": [
+        "calam",
+        "lp4",
+        "lp2",
+        "calam",
+        "lp1",
+        "calam",
+        "lp5",
+        "calam",
+        "lp2",
+        "calam",
+        "calam",
+        "lp5",
+        "calam",
+        "lp1",
+        "calam"
+      ]
+    },
+    "dialFC1": {
+      "title": false,
+      "speakers": [
+        "sh"
+      ]
+    },
+    "dialFC2": {
+      "title": false,
+      "speakers": [
+        "ze1"
+      ]
+    },
+    "dialFB4": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "calam",
+        "calam",
+        "lp1",
+        "calam",
+        "lp4"
+      ]
+    },
+    "dialFB5": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "dialFB6": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "dialFB7": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "lp2",
+        "lp5",
+        "lp5",
+        "lp2",
+        "lp2",
+        "lp5",
+        "lp5",
+        "lp5",
+        "lp2",
+        "lp2",
+        "lp2",
+        "lp1"
+      ]
+    },
+    "dialFB8": {
+      "title": false,
+      "speakers": [
+        "calam",
+        "lp4",
+        "calam",
+        "calam"
+      ]
+    },
+    "dialFB9": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp2",
+        "calam",
+        "lp2",
+        "calam",
+        "lp1",
+        "calam",
+        "lp1",
+        "calam"
+      ]
+    },
+    "dialEnd0": {
+      "title": true,
+      "speakers": [
+        "wat",
+        "sc4",
+        "vel",
+        "ze1",
+        "sh",
+        "calam",
+        "wat",
+        "sc4",
+        "",
+        "lp1",
+        "wat",
+        "vel",
+        "sc4",
+        "sh",
+        "lp1",
+        "calam",
+        "wat",
+        "ze1",
+        "wat",
+        "lp1",
+        "vel"
+      ]
+    },
+    "dialEnd_calam": {
+      "title": false,
+      "speakers": [
+        "calam",
+        "lp1",
+        "calam",
+        "lp3",
+        "calam",
+        "lp1",
+        "calam",
+        "lp4",
+        "calam",
+        "lp4"
+      ]
+    },
+    "dialEnd_velvet": {
+      "title": false,
+      "speakers": [
+        "vel",
+        "lp1",
+        "vel",
+        "lp1",
+        "lp1",
+        "vel",
+        "vel",
+        "lp1"
+      ]
+    },
+    "dialEnd_wat": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "wat",
+        "lp2",
+        "wat",
+        "lp2",
+        "wat",
+        "lp1",
+        "wat",
+        "wat",
+        "lp1",
+        "wat",
+        "wat",
+        "lp4",
+        "wat",
+        "lp4"
+      ]
+    },
+    "dialEnd_steel": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh",
+        "lp1",
+        "sh"
+      ]
+    },
+    "dialEnd_askari": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "ze1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp1",
+        "ze1",
+        "lp4"
+      ]
+    },
+    "dialEnd_sc4": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1",
+        "sc4",
+        "lp1"
+      ]
+    },
+    "dialEnd_sc1": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "sc1",
+        "lp1",
+        "sc1",
+        "lp1",
+        "sc1",
+        "sc1"
+      ]
+    },
+    "dialEnd_sc2": {
+      "title": false,
+      "speakers": [
+        "sc2",
+        "lp1",
+        "sc2",
+        "lp1",
+        "sc2",
+        "sc2",
+        "lp1",
+        "sc2",
+        "lp1",
+        "lp4",
+        "sc2"
+      ]
+    },
+    "dialEnd_sc3": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "sc3",
+        "lp1",
+        "sc3",
+        "lp1",
+        "sc3",
+        "lp2",
+        "sc3",
+        "lp1"
+      ]
+    },
+    "dialEnd_vendor_bar": {
+      "title": false,
+      "speakers": [
+        "vb",
+        "lp4",
+        "vb",
+        "lp4",
+        "vb",
+        "lp1",
+        "vb"
+      ]
+    },
+    "dialEnd_vendor_zebr": {
+      "title": false,
+      "speakers": [
+        "zetr",
+        "lp1",
+        "zetr",
+        "lp2",
+        "zetr",
+        "lp1",
+        "zetr",
+        "lp1",
+        "zetr",
+        "lp2",
+        "zetr",
+        "lp1",
+        "zetr",
+        "lp1"
+      ]
+    },
+    "dialEnd_vendor_mage": {
+      "title": false,
+      "speakers": [
+        "vs",
+        "lp2",
+        "vs",
+        "lp1",
+        "vs",
+        "lp1",
+        "vs",
+        "lp3"
+      ]
+    },
+    "dialEnd_vendor_armor": {
+      "title": false,
+      "speakers": [
+        "va",
+        "lp1",
+        "va",
+        "lp1"
+      ]
+    },
+    "dial_endgame": {
+      "title": false,
+      "speakers": [
+        "",
+        ""
+      ]
+    },
+    "vendor_armor_hi": {
+      "title": false,
+      "speakers": [
+        "va",
+        "lp2",
+        "va",
+        "lp3",
+        "va",
+        "va",
+        "va"
+      ]
+    },
+    "vendor_armor_new1": {
+      "title": false,
+      "speakers": [
+        "va",
+        "lp2",
+        "va",
+        "lp3",
+        "va"
+      ]
+    },
+    "vendor_armor_chitin": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "va",
+        "lp3",
+        "va"
+      ]
+    },
+    "vendor_expl_chitin2": {
+      "title": false,
+      "speakers": [
+        "va",
+        "lp2",
+        "va"
+      ]
+    },
+    "vendor_armor_new2": {
+      "title": false,
+      "speakers": [
+        "va",
+        "lp4",
+        "va",
+        "lp2",
+        "va",
+        "va",
+        "lp3",
+        "va"
+      ]
+    },
+    "vendor_expl_hi": {
+      "title": false,
+      "speakers": [
+        "ve",
+        "lp3",
+        "ve",
+        "ve",
+        "ve",
+        "lp2",
+        "ve"
+      ]
+    },
+    "vendor_expl_new1": {
+      "title": false,
+      "speakers": [
+        "ve",
+        "lp3",
+        "ve",
+        "lp2",
+        "ve",
+        "ve",
+        "ve"
+      ]
+    },
+    "vendor_expl_new2": {
+      "title": false,
+      "speakers": [
+        "ve",
+        "ve",
+        "lp2",
+        "ve",
+        "ve"
+      ]
+    },
+    "vendor_expl_sapper": {
+      "title": false,
+      "speakers": [
+        "ve"
+      ]
+    },
+    "vendor_weap_hi": {
+      "title": false,
+      "speakers": [
+        "vw",
+        "lp4",
+        "vw",
+        "vw",
+        "lp2",
+        "vw",
+        "vw",
+        "vw"
+      ]
+    },
+    "vendor_weap_new1": {
+      "title": false,
+      "speakers": [
+        "vw"
+      ]
+    },
+    "vendor_medic_hi": {
+      "title": false,
+      "speakers": [
+        "vd",
+        "lp4",
+        "vd",
+        "lp1",
+        "vd",
+        "vd",
+        "lp2",
+        "vd",
+        "vd",
+        "vd",
+        "",
+        "vd",
+        "lp2",
+        "vd",
+        "vd"
+      ]
+    },
+    "vendor_medic_new1": {
+      "title": false,
+      "speakers": [
+        "vd",
+        "lp2",
+        "vd",
+        "lp1",
+        "vd",
+        "lp2",
+        "vd"
+      ]
+    },
+    "vendor_mech_hi": {
+      "title": false,
+      "speakers": [
+        "vm",
+        "lp4",
+        "vm",
+        "vm",
+        "lp2",
+        "vm",
+        "vm",
+        "vm"
+      ]
+    },
+    "vendor_mech_autodoc_rep": {
+      "title": false,
+      "speakers": [
+        "vm"
+      ]
+    },
+    "vendor_mage_hi": {
+      "title": false,
+      "speakers": [
+        "vs",
+        "lp4",
+        "vs",
+        "lp4",
+        "vs",
+        "lp2",
+        "vs",
+        "lp4",
+        "vs",
+        "lp4",
+        "vs"
+      ]
+    },
+    "vendor_cook_hi": {
+      "title": false,
+      "speakers": [
+        "vc",
+        "lp4",
+        "vc",
+        "lp4",
+        "vc",
+        "lp2",
+        "vc",
+        "lp1",
+        "vc",
+        "lp4"
+      ]
+    },
+    "vendor_sr_hi": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "vr",
+        "lp2",
+        "vr",
+        "vr",
+        "vr",
+        "lp1",
+        "vr",
+        "lp2",
+        "vr",
+        "vr"
+      ]
+    },
+    "vendor_sr_bunker": {
+      "title": true,
+      "speakers": [
+        "vr",
+        "vr",
+        "vr",
+        "lp1",
+        "vr",
+        "vr",
+        "lp1",
+        "vr",
+        "lp1"
+      ]
+    },
+    "vendor_sr_power_armor": {
+      "title": false,
+      "speakers": [
+        "vr"
+      ]
+    },
+    "vendor_maps_key": {
+      "title": true,
+      "speakers": [
+        "vf",
+        "lp2",
+        "vf",
+        "vf",
+        "lp2",
+        "vf",
+        "lp2",
+        "vf",
+        "lp2",
+        "vf",
+        "lp5",
+        "vf",
+        "lp5",
+        "vf"
+      ]
+    },
+    "probAwayDial1": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "probBarahloDial": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "spectre",
+        "lp2",
+        ""
+      ]
+    },
+    "dialTamePhoenix": {
+      "title": true,
+      "speakers": [
+        "phoenix",
+        "lp4",
+        "phoenix",
+        "lp2",
+        "phoenix",
+        "lp4",
+        "phoenix"
+      ]
+    },
+    "dialTakeWhistle": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "phoenix",
+        "",
+        ""
+      ]
+    },
+    "dialSmoke": {
+      "title": false,
+      "speakers": [
+        "lp3",
+        "lp3",
+        "lp2",
+        "lp2",
+        "lp4",
+        "lp6",
+        "lp6",
+        "lp6",
+        "lp6",
+        "lp2",
+        "lp2"
+      ]
+    },
+    "rblAutoDocR1": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "lp2",
+        "lp3",
+        "lp4",
+        "lp3"
+      ]
+    },
+    "rblAutoDocR2": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "lp3",
+        "lp2",
+        "lp3",
+        "lp2",
+        ""
+      ]
+    },
+    "rblAutoDocR3": {
+      "title": false,
+      "speakers": [
+        "lp2"
+      ]
+    },
+    "rblAutoDocR4": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "lp2",
+        "lp4"
+      ]
+    },
+    "rblAutoDocR5": {
+      "title": false,
+      "speakers": [
+        "lp4",
+        "lp4",
+        "lp4"
+      ]
+    },
+    "vendor_armor_quest1": {
+      "title": true,
+      "speakers": [
+        "va",
+        "lp1",
+        "va",
+        "lp1",
+        "va"
+      ]
+    },
+    "vendor_armor_quest2": {
+      "title": false,
+      "speakers": [
+        "lp1",
+        "va",
+        "va",
+        "lp2",
+        "va"
+      ]
+    },
+    "vendor_armor_quest3": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "va",
+        "va",
+        "lp2",
+        "va",
+        "lp1",
+        "va",
+        "lp3",
+        "va",
+        "lp4",
+        "va"
+      ]
+    },
+    "vendor_armor_expl": {
+      "title": true,
+      "speakers": [
+        "va",
+        "lp4",
+        "va"
+      ]
+    },
+    "vendor_armor_quest4": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "va",
+        "lp1",
+        "va",
+        "lp2",
+        "va"
+      ]
+    },
+    "vendor_armor_power": {
+      "title": true,
+      "speakers": [
+        "va",
+        "lp4",
+        "va"
+      ]
+    },
+    "vendor_armor_paint": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "va",
+        "lp4",
+        "va",
+        "lp4",
+        "va",
+        "lp2",
+        "va"
+      ]
+    },
+    "vendor_weapon_quest1": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "vw",
+        "vw",
+        "vw",
+        "lp2",
+        "vw",
+        "lp2",
+        "vw"
+      ]
+    },
+    "vendor_weapon_quest2": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vw",
+        "lp4",
+        "vw",
+        "lp4",
+        "vw"
+      ]
+    },
+    "vendor_weapon_quest3": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vw",
+        "vw",
+        "lp4",
+        "lp3",
+        "vw",
+        "lp4",
+        "vw"
+      ]
+    },
+    "vendor_expl_quest1": {
+      "title": true,
+      "speakers": [
+        "ve",
+        "lp1",
+        "ve",
+        "lp2",
+        "ve",
+        "lp2",
+        "ve",
+        "ve"
+      ]
+    },
+    "vendor_expl_quest2": {
+      "title": true,
+      "speakers": [
+        "ve",
+        "lp1",
+        "ve",
+        "lp2",
+        "ve",
+        "ve",
+        "lp2",
+        "ve"
+      ]
+    },
+    "vendor_expl_quest3": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "ve"
+      ]
+    },
+    "vendor_medic_quest1": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vd",
+        "lp1",
+        "vd",
+        "vd",
+        "lp3",
+        "vd",
+        "lp2",
+        "vd",
+        "lp4"
+      ]
+    },
+    "vendor_medic_quest2": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vd",
+        "vd",
+        "lp3",
+        "vd",
+        "lp2",
+        "vd"
+      ]
+    },
+    "vendor_mech_quest1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "vm",
+        "lp2",
+        "vm",
+        "lp2",
+        "vm",
+        "vm",
+        "lp2",
+        "vm",
+        "lp1",
+        "vm",
+        "lp3",
+        "vm"
+      ]
+    },
+    "vendor_mech_quest2": {
+      "title": true,
+      "speakers": [
+        "vm",
+        "lp2",
+        "vm",
+        "lp1",
+        "vm",
+        "lp1",
+        "vm",
+        "lp2",
+        "vm",
+        "vm",
+        "lp3",
+        "vm",
+        "lp1",
+        "vm",
+        "lp4",
+        "vm"
+      ]
+    },
+    "vendor_mech_quest3": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "vm",
+        "lp4",
+        "vm"
+      ]
+    },
+    "vendor_mage_quest1": {
+      "title": true,
+      "speakers": [
+        "lp2",
+        "vs",
+        "vs",
+        "lp4",
+        "vs",
+        "vs"
+      ]
+    },
+    "vendor_mage_quest2": {
+      "title": false,
+      "speakers": [
+        "vs"
+      ]
+    },
+    "vendor_bar_quest1": {
+      "title": true,
+      "speakers": [
+        "vb",
+        "lp2",
+        "vb",
+        "lp3",
+        "vb",
+        "lp2"
+      ]
+    },
+    "vendor_sr_quest1": {
+      "title": true,
+      "speakers": [
+        "lp1",
+        "vr",
+        "lp1",
+        "vr",
+        "lp1",
+        "vr",
+        "lp2",
+        "vr",
+        "vr",
+        "lp1",
+        "vr",
+        "lp2",
+        "vr",
+        "lp1",
+        "vr",
+        "vr",
+        "vr",
+        "vr"
+      ]
+    },
+    "vendor_sr_quest2": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vr",
+        "vr",
+        "vr",
+        "lp4",
+        "vr",
+        "lp1",
+        "vr",
+        "lp4",
+        "vr"
+      ]
+    },
+    "vendor_sr_quest3": {
+      "title": true,
+      "speakers": [
+        "lp4",
+        "vr",
+        "vr",
+        "lp1",
+        "vr",
+        "lp4",
+        "vr"
+      ]
+    },
+    "roomLP": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp1",
+        "lp1",
+        "lp1"
+      ]
+    },
+    "roomLPbook": {
+      "title": false,
+      "speakers": [
+        "",
+        ""
+      ]
+    },
+    "termTextBunker": {
+      "title": true,
+      "speakers": [
+        ""
+      ]
+    },
+    "diaryText": {
+      "title": true,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText1": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText2": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText3": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText4": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "termText5": {
+      "title": false,
+      "speakers": [
+        "term",
+        "lp2",
+        "lp2",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term"
+      ]
+    },
+    "termText7": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "termText8": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "termText9": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText10": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText11": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText12": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "termText13": {
+      "title": false,
+      "speakers": [
+        "lp2",
+        "lp1",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "term",
+        "lp1",
+        "lp1"
+      ]
+    },
+    "termText14": {
+      "title": false,
+      "speakers": [
+        "",
+        ""
+      ]
+    },
+    "termText15": {
+      "title": false,
+      "speakers": [
+        "",
+        ""
+      ]
+    },
+    "termText16": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText17": {
+      "title": false,
+      "speakers": [
+        "",
+        ""
+      ]
+    },
+    "termText18": {
+      "title": false,
+      "speakers": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "termText19": {
+      "title": false,
+      "speakers": [
+        "",
+        ""
+      ]
+    },
+    "termText20": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    },
+    "termText21": {
+      "title": false,
+      "speakers": [
+        ""
+      ]
+    }
+  }
+}

@@ -81,6 +81,16 @@ namespace Remains.Content
             }
             if(loaded.TryGetValue(id,out shape)) return true;
             if(id=="item:tlevit" && loaded.TryGetValue("tlevit",out shape))return true;
+            if(id==Remains.Domain.HubTrade.PulseBomb && loaded.TryGetValue(Remains.Domain.HubTrade.PulseArtwork,out shape))
+            {
+                Debug.LogWarning($"Нет собственной формы {id}, используется форма {Remains.Domain.HubTrade.PulseArtwork}.");
+                return true;
+            }
+            if(id is "item:potion_purif" or "potion_purif" && loaded.TryGetValue("item:potion_stim",out shape))
+            {
+                Debug.LogWarning($"Нет собственной формы {id}, используется форма значка категории item:potion_stim.");
+                return true;
+            }
             if(id=="item:detoxin" && loaded.TryGetValue("item:medx",out shape))
             {
                 Debug.LogWarning($"Нет собственной формы {id}, используется форма item:medx.");

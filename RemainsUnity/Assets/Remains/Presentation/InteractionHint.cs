@@ -25,7 +25,7 @@ namespace Remains.Presentation
         private ActorState actor;
         private readonly Func<Rect?> drawnActorBounds;
         private bool missingActorWarning;
-        private enum Content {None,Pickup,PickupPending,Body,FixedContainer,MassContainer,SecuredContainer,Revival,Travel,DoorOpen,DoorClosed,DoorLocked,DoorJammed,MechanismPending,MechanismReady,MechanismPress,MechanismRepair,MechanismProgress,MechanismUnavailable,Mine,MinePending,Hazard,Terminal,Panel,TrialHelp,Alarm,InstantRevival}
+        private enum Content {None,Pickup,PickupPending,Body,FixedContainer,MassContainer,SecuredContainer,Revival,Travel,DoorOpen,DoorClosed,DoorLocked,DoorJammed,DoorBlocked,MechanismPending,MechanismReady,MechanismPress,MechanismRepair,MechanismProgress,MechanismUnavailable,Mine,MinePending,Hazard,Terminal,Panel,Conversation,TrialHelp,Alarm,InstantRevival}
         private Content content;
         private float? displayedMass;
         private string displayedTitle;
@@ -59,12 +59,12 @@ namespace Remains.Presentation
             if(interactKey==key) return;
             interactKey=key;content=Content.None;
         }
-        public void InvalidateLanguage(){content=Content.None;displayedTitle=null;}
+        public void InvalidateLanguage(){content=Content.None;displayedTitle=null;hazardAction=null;}
         public void Refresh(ContainerState container,bool visible,ActorState localActor=null)
         {
             RefreshSource(container,visible,localActor);
         }
-        public void RefreshSource(InventorySource source,bool visible,ActorState localActor,bool pickupPending=false,ILootRule lootRule=null)
+        public void RefreshSource(InventorySource source,bool visible,ActorState localActor,bool pickupPending=false,ILootRule lootRule=null,WorldState world=null)
         {
             hasTarget=source!=null;allowed=visible;actor=localActor;
             if(!hasTarget || !allowed) UpdateOutline();
@@ -73,13 +73,15 @@ namespace Remains.Presentation
                 var mass=source.Mass;
                 string security=localActor==null?NearbyLootRule.SecurityRejection(source.LockLevel,source.MineLevel):
                     ContainerAccess.Rejection(localActor,source,lootRule);
-                if(source.HasSkillLock) security=source.LockJammed?NearbyLootRule.LockJammedText():$"{interactKey} · {NearbyLootRule.LockActionText()}";
+                if(source.HasSkillLock) security=source.LockJammed?NearbyLootRule.LockJammedText(source.HackAttemptsRemaining):$"{interactKey} · {NearbyLootRule.LockActionText()}";
                 var next=security!=null?Content.SecuredContainer:source.IsLooseItem?(pickupPending?Content.PickupPending:Content.Pickup):source.Body!=null?Content.Body:mass.HasValue?Content.MassContainer:Content.FixedContainer;
-                if(content!=next || next==Content.MassContainer && displayedMass!=mass || next==Content.SecuredContainer && displayedTitle!=security)
+                string identity=next==Content.Body?source.Body.id:security;
+                if(content!=next || next==Content.MassContainer && displayedMass!=mass || displayedTitle!=identity)
                 {
-                    content=next;displayedMass=mass;displayedTitle=security;
+                    content=next;displayedMass=mass;displayedTitle=identity;
+                    string prefix=next==Content.Body && NamedOpponent.Name(world,source.Body) is {} name?name+" · ":"";
                     SetText(security??(source.IsLooseItem?(pickupPending?Remains.Content.GameLocalization.UiText("source.InteractionHint.da9b272370b0c345", "Подбор выбранной вещи подтверждается…", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):Remains.Content.GameLocalization.Format("source.InteractionHint.36fbec6653bd2c71", $"{interactKey} · Подобрать предмет", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs")):
-                        source.Body!=null?Remains.Content.GameLocalization.Format("source.InteractionHint.945e2c328e173d46", $"{interactKey} · Обыскать тело", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):mass.HasValue?Remains.Content.GameLocalization.Format("source.InteractionHint.d47a57acf5b27684", $"{interactKey} · Контейнер · {mass:0.#} кг", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):Remains.Content.GameLocalization.Format("source.InteractionHint.2b0024641f631fe5", $"{interactKey} · Контейнер · Закреплён", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs")),security!=null?Color.yellow:normalColor);
+                        source.Body!=null?prefix+Remains.Content.GameLocalization.Format("source.InteractionHint.945e2c328e173d46", $"{interactKey} · Обыскать тело", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):mass.HasValue?Remains.Content.GameLocalization.Format("source.InteractionHint.d47a57acf5b27684", $"{interactKey} · Контейнер · {mass:0.#} кг", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):Remains.Content.GameLocalization.Format("source.InteractionHint.2b0024641f631fe5", $"{interactKey} · Контейнер · Закреплён", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs")),security!=null?Color.yellow:normalColor);
                 }
                 var bounds=source.Bounds;targetTop=new Vector2(bounds.center.x,bounds.yMax+.25f);
             }
@@ -87,7 +89,7 @@ namespace Remains.Presentation
         public void Highlight(InteractionTarget target,bool visible)
         {
             highlightedTarget=target;
-            highlightVisible=visible && (target.panel?.kind==PanelKind.Lift || target.kind is InteractionKind.Container or InteractionKind.Pickup or InteractionKind.Door or InteractionKind.Map or InteractionKind.Exit or InteractionKind.Revival or InteractionKind.Mechanism or InteractionKind.Mine);
+            highlightVisible=visible && (target.panel?.kind is PanelKind.Lift or PanelKind.Checkpoint or PanelKind.Captive or PanelKind.RetreatingSafe || target.kind is InteractionKind.Container or InteractionKind.Pickup or InteractionKind.Door or InteractionKind.Map or InteractionKind.Exit or InteractionKind.Revival or InteractionKind.Mechanism or InteractionKind.Mine);
             UpdateOutline();
         }
         public void RefreshRevival(ActorState ally,bool visible,ActorState localActor)
@@ -109,51 +111,61 @@ namespace Remains.Presentation
                 targetTop=new Vector2(bounds.center.x,bounds.yMax+.25f);
             }
         }
-        public static string TravelTitle(TravelPoint point,bool completed)
+        public static string TravelTitle(TravelPoint point,bool completed,bool campaign=false)
         {
+            if(point.kind==TravelPointKind.Checkpoint)
+                return Remains.Content.GameLocalization.Text("gui:activate[0]/n[0]","активировать",nameof(InteractionHint));
             if(point.kind==TravelPointKind.Lift)return LiftView.Caption(point);
             if(point.trialId!=null)
             {
                 string name=Remains.Content.TrialInstructions.Title(point.trialId);
                 return completed?Remains.Content.TrialInstructions.Completed(name):name;
             }
-            if(point.kind==TravelPointKind.Exit || WorldFactories.IsExitRoom(point.destination))
+            if(point.kind==TravelPointKind.Exit || WorldFactories.IsExitRoom(point.destination) && !WorldFactories.IsExitRoom(point.level))
             {
-                string target=point.kind==TravelPointKind.Exit?point.destination:WorldFactories.NextRegion(point.level);
+                string target=point.kind==TravelPointKind.Exit?point.destination:WorldFactories.ExitDestination(point.destination,campaign);
                 if(WorldFactories.IsRegion(target))return WorldMapPanel.RegionName(target);
                 if(target=="hub")return Remains.Content.GameLocalization.UiText("source.PrototypeHud.70b8b44383ce58d2","Хаб",nameof(InteractionHint));
             }
             return Remains.Content.GameLocalization.TranslateRussian(point.title,"TravelPoint:"+point.id);
         }
 
-        public void Refresh(TravelPoint point,bool visible,ActorState localActor,WorldState world=null)
+        public void Refresh(TravelPoint point,bool visible,ActorState localActor,WorldState world=null,double progress=0)
         {
             hasTarget=point!=null;allowed=visible;actor=localActor;
             if(!hasTarget || !allowed) UpdateOutline();
             if(point!=null)
             {
                 bool completed=point.trialId!=null && TravelPoint.FinishOpen(world,point.destination);
-                if(content!=Content.Travel || displayedPoint!=point || displayedComplete!=completed)
+                int percent=point.holdSeconds>0?(int)Math.Floor(progress*100):-1;
+                if(content!=Content.Travel || displayedPoint!=point || displayedComplete!=completed || displayedPercent!=percent)
                 {
                     content=Content.Travel;displayedPoint=point;displayedComplete=completed;
-                    SetText($"{interactKey} · {TravelTitle(point,completed)}",normalColor);
+                    displayedPercent=percent;
+                    string title=TravelTitle(point,completed,world?.campaign!=null);
+                    SetText(percent<0?$"{interactKey} · {title}":Remains.Content.GameLocalization.Format("travel.hold",
+                        $"{interactKey} (удерживать) · {title} {percent}%",nameof(InteractionHint)),normalColor);
                 }
                 targetTop=new Vector2(point.x+point.width*.5f,point.y+point.height+.25f);
             }
         }
-        public void Refresh(DoorState door,bool visible,ActorState localActor)
+        public void Refresh(DoorState door,bool visible,ActorState localActor,double duration=0,double progress=0)
         {
             hasTarget=door!=null;allowed=visible;actor=localActor;
             if(!hasTarget || !allowed) UpdateOutline();
             if(door!=null)
             {
-                var next=door.LockJammed?Content.DoorJammed:door.Locked?Content.DoorLocked:door.open?Content.DoorOpen:Content.DoorClosed;
-                if(next is Content.DoorLocked or Content.DoorJammed && content!=next)
+                var next=door.LockJammed?(door.skillLock.hackAttemptsRemaining==0?Content.DoorBlocked:Content.DoorJammed):door.Locked?Content.DoorLocked:door.open?Content.DoorOpen:Content.DoorClosed;
+                int percent=duration>0?(int)Math.Floor(progress*100):-1;
+                if(content!=next || displayedPercent!=percent)
                 {
                     content=next;
-                    SetText(door.LockJammed?NearbyLootRule.LockJammedText():$"{interactKey} · {NearbyLootRule.LockActionText()}",Color.yellow);
+                    displayedPercent=percent;
+                    string title=door.Locked?NearbyLootRule.LockActionText():door.open?Remains.Content.GameLocalization.UiText("source.InteractionHint.bd261b1ef70cfeeb", "Закрыть дверь", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):Remains.Content.GameLocalization.UiText("source.InteractionHint.cf1625995f4753e0", "Открыть дверь", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs");
+                    SetText(door.LockJammed?NearbyLootRule.LockJammedText(door.skillLock.hackAttemptsRemaining):percent<0?$"{interactKey} · {title}":
+                        Remains.Content.GameLocalization.Format("travel.hold",
+                            $"{interactKey} (удерживать) · {title} {percent}%",nameof(InteractionHint)),Color.yellow);
                 }
-                if(content!=next) {content=next;SetText($"{interactKey} · {(door.open?Remains.Content.GameLocalization.UiText("source.InteractionHint.bd261b1ef70cfeeb", "Закрыть дверь", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):Remains.Content.GameLocalization.UiText("source.InteractionHint.cf1625995f4753e0", "Открыть дверь", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"))}",Color.yellow);}
                 targetTop=new Vector2(door.x+door.width*.5f,door.y+door.height+.25f);
             }
         }
@@ -180,7 +192,7 @@ namespace Remains.Presentation
                 targetTop=new Vector2(bounds.center.x,bounds.yMax+.25f);
             }
         }
-        private FactoryPanel displayedLift;
+        private FactoryPanel displayedTerminal;
         public void RefreshPanel(FactoryPanel panel,bool visible,ActorState localActor,double progress)
         {
             hasTarget=panel!=null;allowed=visible;actor=localActor;
@@ -192,23 +204,34 @@ namespace Remains.Presentation
                 bool lift=panel.kind==PanelKind.Lift;
                 bool canHack=!lift || LiftAccess.CanHack(localActor,panel.level);
                 if(!canHack)percent=-1;
-                if(content!=Content.Terminal || displayedPercent!=percent || displayedLift!=(lift?panel:null))
+                if(content!=Content.Terminal || displayedPercent!=percent || displayedTerminal!=panel)
                 {
                     content=Content.Terminal;displayedPercent=percent;
-                    displayedLift=lift?panel:null;
-                    var action=canHack?Remains.Content.GameLocalization.Format("panel.hold",
+                    displayedTerminal=panel;
+                    var action=panel.kind==PanelKind.Phoenix?
+                        $"{interactKey} · {CampaignText.Read("gui:tame[0]/n[0]")} {percent}%":
+                        panel.kind==PanelKind.Pulse || panel.Dialogue==FactoryPanel.CoreReport?Remains.Content.GameLocalization.Format("story.readCore",
+                        $"{interactKey} (удерживать) · Отключить поля {percent}%",nameof(InteractionHint)):
+                        panel.Dialogue==CampaignSearch.CampInspection?Remains.Content.GameLocalization.Ui("unity/campaign/inspectCamp",interactKey,percent):
+                        panel.kind==PanelKind.Conversation?Remains.Content.GameLocalization.Format("story.inspect",
+                        $"{interactKey} (удерживать) · Осмотреть обломки {percent}%",nameof(InteractionHint)):
+                        canHack?Remains.Content.GameLocalization.Format("panel.hold",
                         $"{interactKey} (удерживать) · Взлом {percent}%",nameof(InteractionHint)):
                         Remains.Content.GameLocalization.Format("lift.need",$"Нужна карта или Наука {LiftAccess.Rank(panel.level)}",nameof(InteractionHint));
+                    if(panel.kind==PanelKind.Pulse)
+                        action+="\n"+Remains.Content.GameLocalization.Text("gui:required[0]/n[0]","Требуется",nameof(InteractionHint))+
+                            " · "+Remains.Content.ItemTextCatalog.Load().Name(HubTrade.PulseBomb,nameof(InteractionHint));
                     SetText((lift?"№ "+panel.LiftNumber+" · ":"")+action,Color.yellow);
                 }
                 targetTop=new Vector2(panel.area.center.x,panel.area.yMax+.25f);
                 return;
             }
-            var next=panel.kind==PanelKind.Alarm?Content.Alarm:panel.kind==PanelKind.TrialHelp?Content.TrialHelp:Content.Panel;
+            var next=panel.kind==PanelKind.Conversation?Content.Conversation:panel.kind==PanelKind.Alarm?Content.Alarm:panel.kind==PanelKind.TrialHelp?Content.TrialHelp:Content.Panel;
             if(content!=next)
             {
                 content=next;
-                string action=next==Content.Alarm?
+                string action=next==Content.Conversation?
+                    Remains.Content.GameLocalization.Text("gui:dial[0]/n[0]","говорить",nameof(InteractionHint)):next==Content.Alarm?
                     FactoryPanel.SignalText():next==Content.TrialHelp?
                     Remains.Content.GameLocalization.Text("gui:help[0]/n[0]","Показать подсказку",nameof(InteractionHint)):
                     Remains.Content.GameLocalization.Text("gui:use[0]/n[0]","Использовать",nameof(InteractionHint));
@@ -225,8 +248,24 @@ namespace Remains.Presentation
             if(content!=next) {content=next;SetText(pending?Remains.Content.GameLocalization.UiText("source.InteractionHint.c47942fd4ba124db", "Обезвреживание подтверждается…", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"):Remains.Content.GameLocalization.Format("source.InteractionHint.7c767c84daf2aac4", $"{interactKey} · Обезвредить мину", "RemainsUnity/Assets/Remains/Presentation/InteractionHint.cs"),Color.yellow);}
             targetTop=new Vector2(bounds.center.x,bounds.yMax+.25f);
         }
-        // A trap or charge: its action and name ("Обезвредить капкан", "Взвести капкан"); null when it is gone.
-        public void RefreshHazard(string action,Rect bounds,bool visible,ActorState localActor,bool pending)=>RefreshAction(action,bounds,visible,localActor,pending);
+        private string hazardDefinition,hazardAction;
+        private bool hazardClosed;
+        private static string HazardLabel(HazardState hazard,Remains.Content.HazardDefinition profile)
+        {
+            var verb=HazardRules.CanRearm(hazard,profile)?Remains.Content.GameLocalization.Original("gui:rearm[0]/n[0]"):
+                Remains.Content.GameLocalization.Original("gui:disarm[0]/n[0]");
+            return verb+" · "+Remains.Content.GameLocalization.Text($"unit:{profile.id}[0]/n[0]",profile.title,nameof(InteractionHint));
+        }
+        public void RefreshHazard(HazardState hazard,Rect bounds,bool visible,ActorState localActor,bool pending)
+        {
+            if(hazard!=null && (hazardAction==null || hazardDefinition!=hazard.definition || hazardClosed!=hazard.closed))
+            {
+                hazardAction=HazardLabel(hazard,HazardRules.Profile(hazard));
+                hazardDefinition=hazard.definition;
+                hazardClosed=hazard.closed;
+            }
+            RefreshAction(hazard==null?null:hazardAction,bounds,visible,localActor,pending);
+        }
         // An action over a box (a trap's disarm, lying on a bed): "E · action" above it.
         public void RefreshAction(string action,Rect bounds,bool visible,ActorState localActor,bool pending)
         {
@@ -263,7 +302,7 @@ namespace Remains.Presentation
             {
                 Rect bounds;
                 // A swinging limb changes the artwork bounds even when standing still at a door.
-                if(content is Content.DoorOpen or Content.DoorClosed or Content.DoorJammed or Content.DoorLocked)
+                if(content is Content.DoorOpen or Content.DoorClosed or Content.DoorJammed or Content.DoorBlocked or Content.DoorLocked)
                     bounds=InventorySource.BodyBounds(actor);
                 else if(drawnActorBounds!=null)
                 {

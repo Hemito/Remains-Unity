@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Remains.Content;
 using Remains.Serialization;
 
@@ -9,6 +10,8 @@ namespace Remains.Domain
     {
         public string profile;
         public int fired,pending;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public int direction;
         public double nextAt;
     }
 
@@ -24,9 +27,16 @@ namespace Remains.Domain
         TrialGunState state;
 
         public TrialPlateGun(string level,TrialProgress progress,TrialEmitter emitter,int rank)
+            :this(level,progress.guns?.GetValueOrDefault(emitter.id),emitter,rank)
         {
-            this.level=level;this.progress=progress;this.emitter=emitter;
-            progress.guns?.TryGetValue(emitter.id,out state);
+            this.progress=progress;
+        }
+
+        internal int Capacity=>capacity;
+        internal TrialPlateGun(string level,TrialGunState saved,TrialEmitter emitter,int rank)
+        {
+            this.level=level;this.emitter=emitter;
+            state=saved;
             weapon=WeaponCatalog.Get(emitter.profile);
             capacity=weapon.magazineSize==1?3:weapon.magazineSize;
             burst=ProgressionCatalog.Original.TrapBurst(emitter.profile);

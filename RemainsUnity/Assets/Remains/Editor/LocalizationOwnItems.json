@@ -968,32 +968,34 @@
     {
       "table": "Remains.Items",
       "key": "batt/description",
-      "russian": "Боеприпасы лазерного пистолета. Перезарядка — R.",
+      "russian": "Боеприпасы лазерного пистолета.",
       "translations": {
-        "en": "Laser pistol ammunition. Reload — R.",
-        "uk": "Боєприпаси лазерного пістолета. Перезаряджання — R.",
-        "zh-Hans": "激光手枪弹药。装填 — R。",
-        "zh-Hant": "雷射手槍彈藥。裝填 — R。",
-        "pl": "Amunicja do pistoletu laserowego. Przeładowanie — R.",
-        "de": "Munition für die Laserpistole. Nachladen — R.",
-        "es": "Munición para pistola láser. Recargar — R.",
-        "ja": "レーザーピストル用の弾薬。リロード — R。"
-      }
+        "en": "Laser pistol ammunition.",
+        "uk": "Боєприпаси лазерного пістолета.",
+        "zh-Hans": "激光手枪弹药。",
+        "zh-Hant": "雷射手槍彈藥。",
+        "pl": "Amunicja do pistoletu laserowego.",
+        "de": "Munition für die Laserpistole.",
+        "es": "Munición para pistola láser.",
+        "ja": "レーザーピストル用の弾薬。"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.Items",
       "key": "batt/name",
       "russian": "Энергобатареи",
       "translations": {
-        "en": "Energy cells",
+        "en": "Energy batteries",
         "uk": "Енергобатареї",
         "zh-Hans": "能量电池",
         "zh-Hant": "能量電池",
-        "pl": "Ogniwa energetyczne",
-        "de": "Energiezellen",
-        "es": "Células de energía",
-        "ja": "エネルギーセル"
-      }
+        "pl": "Baterie energetyczne",
+        "de": "Energiebatterien",
+        "es": "Baterías de energía",
+        "ja": "エネルギーバッテリー"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.Items",
@@ -2603,17 +2605,18 @@
     {
       "table": "Remains.Items",
       "key": "energy/description",
-      "russian": "Энергетическое оружие. Боеприпасы: энергобатареи. Перезарядка — R.",
+      "russian": "Энергетическое оружие. Боеприпасы: энергобатареи.",
       "translations": {
-        "en": "Energy weapon. Ammunition: energy cells. Reload — R.",
-        "uk": "Енергетична зброя. Боєприпаси: енергобатареї. Перезаряджання — R.",
-        "zh-Hans": "能量武器。弹药：能量电池。装填 — R。",
-        "zh-Hant": "能量武器。彈藥：能量電池。裝填 — R。",
-        "pl": "Broń energetyczna. Amunicja: ogniwa energetyczne. Przeładowanie — R.",
-        "de": "Energiewaffe. Munition: Energiezellen. Nachladen — R.",
-        "es": "Arma de energía. Munición: células de energía. Recargar — R.",
-        "ja": "エネルギー武器。弾薬：エネルギーセル。リロード — R。"
-      }
+        "en": "Energy weapon. Ammunition: energy cells.",
+        "uk": "Енергетична зброя. Боєприпаси: енергобатареї.",
+        "zh-Hans": "能量武器。弹药：能量电池。",
+        "zh-Hant": "能量武器。彈藥：能量電池。",
+        "pl": "Broń energetyczna. Amunicja: ogniwa energetyczne.",
+        "de": "Energiewaffe. Munition: Energiezellen.",
+        "es": "Arma de energía. Munición: células de energía.",
+        "ja": "エネルギー武器。弾薬：エネルギーセル。"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.Items",
@@ -3234,6 +3237,7 @@
       "table": "Remains.Items",
       "key": "grenade/name",
       "russian": "Граната",
+      "replaceExisting": true,
       "translations": {
         "en": "Grenade",
         "uk": "Граната",
@@ -12503,17 +12507,18 @@
     {
       "table": "Remains.Items",
       "key": "p10/description",
-      "russian": "Боеприпасы 10-мм пистолета. Перезарядка — R.",
+      "russian": "Боеприпасы 10-мм пистолета.",
       "translations": {
-        "en": "10 mm pistol ammunition. Reload — R.",
-        "uk": "Боєприпаси 10-мм пістолета. Перезаряджання — R.",
-        "zh-Hans": "10毫米手枪弹药。装填 — R。",
-        "zh-Hant": "10毫米手槍彈藥。裝填 — R。",
-        "pl": "Amunicja do pistoletu 10 mm. Przeładowanie — R.",
-        "de": "Munition für die 10-mm-Pistole. Nachladen — R.",
-        "es": "Munición para pistola de 10 mm. Recargar — R.",
-        "ja": "10mmピストル用の弾薬。リロード — R。"
-      }
+        "en": "10 mm pistol ammunition.",
+        "uk": "Боєприпаси 10-мм пістолета.",
+        "zh-Hans": "10毫米手枪弹药。",
+        "zh-Hant": "10毫米手槍彈藥。",
+        "pl": "Amunicja do pistoletu 10 mm.",
+        "de": "Munition für die 10-mm-Pistole.",
+        "es": "Munición para pistola de 10 mm.",
+        "ja": "10mmピストル用の弾薬。"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.Items",
@@ -12526,9 +12531,10 @@
         "zh-Hant": "10毫米子彈",
         "pl": "Naboje 10 mm",
         "de": "10-mm-Patronen",
-        "es": "Munición de 10 mm",
+        "es": "Cartuchos de 10 mm",
         "ja": "10mm弾"
-      }
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.Items",
@@ -13523,17 +13529,18 @@
     {
       "table": "Remains.Items",
       "key": "pistol/description",
-      "russian": "Огнестрельное оружие. Боеприпасы: 10-мм патроны. Перезарядка — R.",
+      "russian": "Огнестрельное оружие. Боеприпасы: 10-мм патроны.",
       "translations": {
-        "en": "Firearm. Ammunition: 10 mm rounds. Reload — R.",
-        "uk": "Вогнепальна зброя. Боєприпаси: 10-мм набої. Перезаряджання — R.",
-        "zh-Hans": "火器。弹药：10毫米子弹。装填 — R。",
-        "zh-Hant": "火器。彈藥：10毫米子彈。裝填 — R。",
-        "pl": "Broń palna. Amunicja: naboje 10 mm. Przeładowanie — R.",
-        "de": "Schusswaffe. Munition: 10-mm-Patronen. Nachladen — R.",
-        "es": "Arma de fuego. Munición: cartuchos de 10 mm. Recargar — R.",
-        "ja": "銃器。弾薬：10mm弾。リロード — R。"
-      }
+        "en": "Firearm. Ammunition: 10 mm rounds.",
+        "uk": "Вогнепальна зброя. Боєприпаси: 10-мм набої.",
+        "zh-Hans": "火器。弹药：10毫米子弹。",
+        "zh-Hant": "火器。彈藥：10毫米子彈。",
+        "pl": "Broń palna. Amunicja: naboje 10 mm.",
+        "de": "Schusswaffe. Munition: 10-mm-Patronen.",
+        "es": "Arma de fuego. Munición: cartuchos de 10 mm.",
+        "ja": "銃器。弾薬：10mm弾。"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.Items",

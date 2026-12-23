@@ -33,7 +33,7 @@ namespace Remains.Domain
         public static int Yield(ActorState actor,ItemStack item)
         {
             if(actor.progression==null || item?.weaponState==null || item.count!=1 ||
-                item.id==actor.equippedWeaponItem || actor.heldItemId==item.id ||
+                CampaignArmory.Issued(item.id) || item.id==actor.equippedWeaponItem || actor.heldItemId==item.id ||
                 InventoryAvailability.Count(actor,item)!=1 || BaseModel(item.definition)==null) return 0;
             return Math.Clamp((int)Math.Floor(Condition(item)*Price+1e-8),0,Price);
         }

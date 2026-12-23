@@ -60,8 +60,8 @@ namespace Remains.RoomFormat
                     else if (lightsOn < 0 && d.DecorFrameOff > 0) frame = d.DecorFrameOff;
                     else frame = random.Next(count) + 1;
                 }
-                if (Param(placement.Params, "fr") is double fr) frame = (int)fr;
-                if (Param(placement.Params, "lon") is double lon)
+                if (DecorParameter(placement.Params, "fr") is double fr) frame = (int)fr;
+                if (DecorParameter(placement.Params, "lon") is double lon)
                 {
                     if (lon > 1 && d.DecorFrameOn > 0) frame = d.DecorFrameOn;
                     if (lon < 1 && d.DecorFrameOff > 0) frame = d.DecorFrameOff;
@@ -69,7 +69,7 @@ namespace Remains.RoomFormat
                 if (frame < 1 || frame > count) { issues.Add($"{room.Template}: декор {d.Id} кадр {frame} вне 1..{count} — взят кадр 1."); frame = 1; }
 
                 double x = placement.X * cell, y = (placement.Y + 1) * cell, flip = 1;
-                double? w = Param(placement.Params, "w"), h = Param(placement.Params, "h");
+                double? w = DecorParameter(placement.Params, "w"), h = DecorParameter(placement.Params, "h");
                 double width = (w ?? (d.DecorWidth > 0 ? d.DecorWidth : 1)) * cell;
                 bool randomFlip = d.Mirror == 2 && random.NextDouble() < 0.5;
                 if (mirror)
@@ -83,7 +83,7 @@ namespace Remains.RoomFormat
                 {
                     Kind = RoomSpriteKind.Decor, Index = i, Definition = d, Frame = frame,
                     ArtId = TileManifest.DecorFrameId(d.Art, frame), EraseArtId = manifest.Art.ContainsKey(erase) ? erase : null,
-                    X = x, Y = y, ScaleX = flip * (w ?? 1), ScaleY = h ?? 1, Alpha = Param(placement.Params, "a") ?? d.Alpha,
+                    X = x, Y = y, ScaleX = flip * (w ?? 1), ScaleY = h ?? 1, Alpha = DecorParameter(placement.Params, "a") ?? d.Alpha,
                 });
             }
             for (int i = 0; i < room.Objects.Count; i++)
@@ -130,7 +130,7 @@ namespace Remains.RoomFormat
             return new Random((int)hash);
         }
 
-        private static double? Param(IReadOnlyDictionary<string, string> parameters, string key)
+        public static double? DecorParameter(IReadOnlyDictionary<string, string> parameters, string key)
             => parameters != null && parameters.TryGetValue(key, out string v) && v.Length > 0 ? double.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture) : (double?)null;
     }
 }

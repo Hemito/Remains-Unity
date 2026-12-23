@@ -333,7 +333,7 @@ namespace Remains.Presentation
                 var actor=PresentationActor?.Invoke(canonicalActor)??canonicalActor;
                 if(!ActorPresence.IsPresent(actor) || ActorSessionRules.IsPassive(actor) || actor.level!=shownLevel)
                 {view.SetVisible(false);continue;}
-                if(string.IsNullOrEmpty(actor.weapon) || HeldItemSelection.HasSelection(actor) || Remains.Content.WeaponCatalog.IsGrenade(actor.weapon) && !actor.heldItemPoseValid) {view.SetVisible(false);continue;}
+                if(RatForm.Active(actor) || string.IsNullOrEmpty(actor.weapon) || HeldItemSelection.HasSelection(actor) || Remains.Content.WeaponCatalog.IsGrenade(actor.weapon) && !actor.heldItemPoseValid) {view.SetVisible(false);continue;}
                 if(!sprites.TryGetValue(actor.weapon,out var sprite))
                 { if(missingGraphics.Add(actor.id+":"+actor.weapon)) Debug.LogWarning($"Отсутствует графика оружия {actor.weapon} у {actor.id}.",this);view.SetVisible(false);continue; }
                 if(view.Id!=actor.weapon)
@@ -343,9 +343,10 @@ namespace Remains.Presentation
                     view.SetVisible(false);continue;
                 }
                 view.SetVisible(true);
-                sprite=shotAnimation.Select(actor,sprite);
-                sprite=reloadAnimation.Select(actor,sprite);
-                view.SetFrame(sprite);
+                var artKey=view.RestKey;
+                sprite=shotAnimation.Select(actor,sprite,ref artKey);
+                sprite=reloadAnimation.Select(actor,sprite,ref artKey);
+                view.SetFrame(sprite,artKey);
                 var direction=WeaponPose.Direction(actor);
                 var pose=WeaponPose.SampleRanged(actor);
                 // A melee weapon in the hooves lies along its reach; a levitated one (WClub) hangs at its held point with the

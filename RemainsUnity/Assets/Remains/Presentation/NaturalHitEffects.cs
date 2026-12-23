@@ -10,6 +10,7 @@ namespace Remains.Presentation
     {
         private const int Count=7;
         private SceneryHitEffects scenery;
+        internal int Metal(string level,Vector2 point,int count)=>scenery?.Metal(level,point,count)??0;
         internal void BindContacts(CombatController combat,SimulationGeometry geometry,DoorVisuals doors,InteractionVisuals objects)
         {
             if(material!=null) scenery=new SceneryHitEffects(transform,session,orders,material,combat,geometry,doors,objects);

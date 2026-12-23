@@ -8,10 +8,7 @@ using UnityEngine;
 
 namespace Remains.Content
 {
-    // All factory doors and hatches. Original locks (explicit or randomized) and unsupported door parameters are
-    // ignored for now by the user's decision (2026-10-14: no lock mechanic yet, doors must work); every such door
-    // is listed in a warning. They are added by the doors-v3 content step, so saved worlds gain them and keep the
-    // states of doors they already have. The further kinds of the original (user 2026-11-06) come with doors-v4.
+    // Keep legacy patch membership even when the corresponding mechanics are restored.
     [Serializable] public sealed class FactoryDoorKind
     {
         [InspectorName("Тип исходного объекта")] public string type;
@@ -27,6 +24,7 @@ namespace Remains.Content
         [SerializeField,InspectorName("Напольный люк")] private DoorView hatch;
         [SerializeField,InspectorName("Прочие двери и преграды")] private FactoryDoorKind[] kinds=Array.Empty<FactoryDoorKind>();
         private bool installed;
+        internal readonly Dictionary<string,FactoryPlacedObject> DoorRacks=new(StringComparer.Ordinal);
         internal readonly Dictionary<string,string> SafeDoors=new(StringComparer.Ordinal);
         public int Installed {get;private set;}
         public void Configure(DoorView wooden,DoorView metallic,DoorView big,DoorView floorHatch)
@@ -63,10 +61,23 @@ namespace Remains.Content
                     throw new InvalidOperationException("Адаптер дверей: неполное описание вида двери: "+kind?.type);
             var accepted=new List<(FactoryPlacedObject source,DoorView prefab,bool open,DoorSkillLock skillLock)>();
             var waiting=new List<string>();   // Driven by a mechanism that is not connected: closed for good, they would wall rooms off.
+            var directFields=root.Objects.Where(FactorySecurity.DirectFieldTerminal)
+                .ToDictionary(p=>FactorySecurity.DirectField(root,p));
             var fieldControllers=root.Objects.Where(p=>root.Prepared.Trial==null && FactorySecurity.OpensFields(p,out _))
                 .ToDictionary(p=>(p.Room,p.Source.Params["allid"]));
+            var unlockControllers=root.Objects.Where(p=>root.Prepared.Trial==null && CampaignBarriers.UnlockTerminal(p))
+                .ToDictionary(p=>(p.Room,p.Source.Params["allid"]));
+            var barriers=new HashSet<FactoryPlacedObject>();
+            var implicitBarriers=new HashSet<FactoryPlacedObject>();
+            var workshopFields=new HashSet<FactoryPlacedObject>();
+            var hackedRooms=root.Objects.Where(p=>world!=null && CampaignBarriers.RoomLockTerminal(p) &&
+                FactorySecurity.Disabled(world,p.Id)).Select(p=>p.Room).ToHashSet();
+            var coreFields=new HashSet<FactoryPlacedObject>();
+            var droneFields=DroneEncounter.Fields(root,out _);
+            var enclaveFields=new HashSet<FactoryPlacedObject>();
+            var switches=new HashSet<FactoryPlacedObject>();
             var controlledFields=new HashSet<FactoryPlacedObject>();
-            var relaxed=new HashSet<FactoryPlacedObject>();   // accepted only because locks/parameters are ignored (doors-v3)
+            var relaxed=new HashSet<FactoryPlacedObject>();   // doors-v3
             foreach(var placement in root.Objects)
             {
                 var obj=placement.Source;
@@ -74,12 +85,35 @@ namespace Remains.Content
                 var prefab=kind?.prefab??obj.Type switch {"remains:obj:door1"=>wood,"remains:obj:door2"=>metal,"remains:obj:door3"=>large,"remains:obj:hatch1"=>hatch,_=>null};
                 if(prefab==null) continue;
                 FactoryPlacedObject controller=null;
-                if(obj.Type=="remains:obj:door4" && root.Prepared.Trial==null)
+                bool direct=directFields.TryGetValue(placement,out var terminal);
+                bool armored=CampaignBarriers.Armored(placement);
+                bool localField=root.Prepared.Trial==null && CampaignBarriers.LocalField(placement);
+                if(root.Prepared.Trial==null && obj.Type=="remains:obj:door4" && obj.Params.TryGetValue("allid",out var unlockGroup) &&
+                    unlockControllers.TryGetValue((placement.Room,unlockGroup),out controller))localField=true;
+                bool droneField=droneFields.Contains(placement);
+                bool cogitatorField=root.Prepared.Level=="core" && obj.Id=="coreD5" && obj.Type=="remains:obj:door4";
+                bool coreField=root.Prepared.Level=="core" && obj.Type=="remains:obj:door4" &&
+                    obj.Id is "coreD1" or "coreD2" or "coreD3" or "coreD4";
+                bool defaultField=!direct && root.Prepared.Trial==null && !coreField && !droneField && !cogitatorField &&
+                    CampaignBarriers.DefaultField(placement);
+                bool commandDoor=CampaignBarriers.CommandPostDoor(placement);
+                if(defaultField || commandDoor)implicitBarriers.Add(placement);
+                else if(armored || localField)barriers.Add(placement);
+                if(coreField)coreFields.Add(placement);
+                if(direct)controller=terminal;
+                else if(WorkshopSignals.Field(placement))workshopFields.Add(placement);
+                else if(obj.Type=="remains:obj:door4" && root.Prepared.Trial==null && !cogitatorField && !coreField && !droneField && !localField && !defaultField)
                 {
-                    if(!obj.Params.TryGetValue("allid",out var fieldGroup) ||
-                        !fieldControllers.TryGetValue((placement.Room,fieldGroup),out controller))continue;
-                    controlledFields.Add(placement);
+                    if(!obj.Params.TryGetValue("allid",out var fieldGroup))continue;
+                    if(!fieldControllers.TryGetValue((placement.Room,fieldGroup),out controller) &&
+                        !FactoryMechanismAdapter.ResearchField(placement) && !FactoryMechanismAdapter.ButtonField(placement))continue;
+                    if(controller==null && FactoryMechanismAdapter.SwitchField(placement))switches.Add(placement);
+                    else controlledFields.Add(placement);
                 }
+                bool enclave=EnclaveFieldControl.Field(placement);
+                if(enclave && !FactoryMechanismAdapter.Driven(placement,root.Objects))
+                    throw new FormatException("Не найдена кнопка барьера "+placement.Id);
+                if(enclave)enclaveFields.Add(placement);
                 bool safeOpened=false,safeDoor=false;
                 if(obj.Type=="remains:obj:platform1" && root.Prepared.Trial==null && obj.Params.TryGetValue("allid",out var group))
                 {
@@ -98,16 +132,54 @@ namespace Remains.Content
                         safeOpened=saved?.appearance?.opened==true;
                     }
                 }
-                if(kind!=null && controller==null && !safeDoor && root.Prepared.Trial==null && obj.Params.ContainsKey("allid") && !FactoryMechanismAdapter.Driven(placement,root.Objects)) {waiting.Add($"{placement.Id} ({obj.Type}, {placement.Room.Template.Template})");continue;}
+                bool ward=AlicornFields.IsField(placement);
+                bool hangar=EnclaveBattle.Hangar(root.Prepared.Level) && EnclaveEncounter.Cover(placement);
+                if(kind!=null && !commandDoor && !hangar && !ward && !droneField && controller==null && !safeDoor && !FactoryMechanismAdapter.ArtilleryField(placement) && root.Prepared.Trial==null && obj.Params.ContainsKey("allid") && !FactoryMechanismAdapter.Driven(placement,root.Objects)) {waiting.Add($"{placement.Id} ({obj.Type}, {placement.Room.Template.Template})");continue;}
                 string reason=null;
-                var skillLock=ExplicitLock(placement,prefab,controller!=null);
-                if(controller!=null && skillLock==null)
+                bool campaignGate=obj.Type=="remains:obj:door3" && obj.Params.ContainsKey("allid") &&
+                    root.Prepared.Level is "core" or "mtn" or "minst";
+                bool switchOnly=TrialDoorRules.SignalHatch(obj) ||
+                    campaignGate && obj.Params.TryGetValue("locktip",out var lockType) && lockType=="0";
+                bool priorUnlock=controller!=null && world!=null && FactorySecurity.Disabled(world,controller.Id);
+                bool trialDoor=root.Prepared.Trial!=null && TrialDoorRules.Supported(obj);
+                bool roomHacked=(defaultField || commandDoor || trialDoor && TrialDoorRules.Hackable(obj)) &&
+                    hackedRooms.Contains(placement.Room);
+                var skillLock=defaultField?CampaignBarriers.DefaultFieldLock(placement,root.Prepared.Level,world)
+                    :armored?CampaignBarriers.ArmoredLock(placement,root.Prepared.Level,world)
+                    :localField?CampaignBarriers.FieldLock(placement,priorUnlock)
+                    :campaignGate && !switchOnly
+                    ?new DoorSkillLock {kind=LockSkillRules.Mechanical,difficulty=3,lockHealth=16}
+                    :coreField || FactoryMechanismAdapter.ResearchField(placement) || enclave && !EnclaveFieldControl.RemoteOnly(placement)
+                    ?new DoorSkillLock {kind=LockSkillRules.Panel,difficulty=3,lockHealth=10}
+                    :trialDoor?TrialDoorRules.Roll(placement,root.Prepared.Level,world)
+                    :ExplicitLock(placement,prefab,controller!=null,root.Prepared.Trial!=null);
+                if(roomHacked && skillLock!=null)skillLock.unlocked=true;
+                if(!direct && controller!=null && skillLock==null)
                     throw new FormatException($"Не задан замок поля {placement.Id} терминала {controller.Id}.");
-                if(obj.Type=="remains:obj:window2" && obj.Params.Keys.All(key=>key=="indestruct" && root.Prepared.Trial!=null))
-                    reason=null; // No lock or interaction. TrialSwitchLayout owns indestructibility.
+                if(direct || workshopFields.Contains(placement) || armored || defaultField || hangar || ward || droneField || switchOnly || FactoryMechanismAdapter.ArtilleryField(placement) || FactoryMechanismAdapter.ButtonField(placement) || cogitatorField || obj.Params.TryGetValue("key",out var keyId) && CampaignKeys.Door(root.Prepared.Level,keyId))
+                {
+                    relaxed.Add(placement); // RoomContentBatch installs the key restriction from the same marker.
+                }
+                else if(trialDoor)
+                {
+                    if(!obj.Params.TryGetValue("lock",out var original) || original!="0" ||
+                        obj.Params.Keys.Any(k=>k is not ("lock" or "open" or "autoclose" or "time" or "light")))
+                        relaxed.Add(placement);
+                }
+                else if(TrialDoorRules.Passive(obj.Type) && obj.Params.Count==0 && obj.Links.Count==0 && obj.Items.Count==0 && obj.Extra==null)
+                    reason=null;
+                else if(root.Prepared.Trial!=null && obj.Params.TryGetValue("key",out var missingKey))
+                    reason="Не подключён ключ испытания "+missingKey;
                 else if(!safeDoor && skillLock==null && (!obj.Params.TryGetValue("lock",out var value) || value!="0"))
                     reason="Исходный замок (в том числе случайный замок типа) ещё не поддержан";
-                else if(skillLock==null && (obj.Items.Count!=0 || obj.Links.Count!=0 || obj.Extra!=null || obj.Params.Keys.Any(key=>key!="lock" && key!="open" && !(safeDoor && key=="allid"))))
+                else if(skillLock==null && obj.Items.Count==0 && obj.Links.Count==0 && obj.Params.Keys.All(key=>key=="lock" || key=="open") &&
+                    FactoryHazardLinks.DoorRack(root,placement,out var rack))
+                {
+                    relaxed.Add(placement); // Keep the original doors-v3 membership.
+                    DoorRacks.Add(placement.Id,rack);
+                }
+                else if(skillLock==null && (obj.Items.Count!=0 || obj.Links.Count!=0 || obj.Extra!=null || obj.Params.Keys.Any(key=>key!="lock" && key!="open" &&
+                    !(root.Prepared.Trial!=null && FactorySecurity.TimedDoor(obj.Type) && key is "time" or "autoclose") && !(key=="light" && obj.Params[key]=="1") && !(safeDoor && key=="allid"))))
                     reason="Параметры, содержимое или связи двери ещё не поддержаны";
                 if(skillLock!=null) relaxed.Add(placement); // The installation patch still owns the same door IDs.
                 if(reason!=null)
@@ -122,7 +194,7 @@ namespace Remains.Content
                 if(prefab.Definition.CapabilityVersion!=1 || prefab.Definition.Id!=obj.Type.Substring("remains:obj:".Length))
                     throw new InvalidOperationException("Адаптер дверей: префаб не соответствует типу "+obj.Type);
                 // Interact.as treats presence of @open as the initial open instruction.
-                bool fieldOpened=controller!=null && world!=null && FactorySecurity.Disabled(world,controller.Id);
+                bool fieldOpened=priorUnlock && !localField || defaultField && roomHacked;
                 accepted.Add((placement,prefab,fieldOpened || safeOpened || obj.Params.ContainsKey("open"),skillLock));
             }
             // The same door twice in one cell of the source data: keep the first ID in ordinal order (DoorDuplicates).
@@ -146,7 +218,14 @@ namespace Remains.Content
                     var authoring=GeneratedRoomComponent.Add<RoomDoorAuthoring>(view.gameObject);
                     authoring.Configure(localId,entry.open,kind?.surface??(entry.prefab==wood || entry.prefab==hatch?"door:wood":"floor"));
                     authoring.ConfigureSkillLock(entry.skillLock);
-                    if(world!=null && !entry.open && entry.prefab.Definition.Interactive)
+                    if((root.Prepared.Trial!=null || TrialDoorRules.SignalHatch(entry.source.Source)) &&
+                        TrialDoorRules.SignalOnly(entry.source.Source) &&
+                        !(TrialDoorRules.Hackable(entry.source.Source) && hackedRooms.Contains(entry.source.Room)))
+                        authoring.RequireSignal();
+                    if(CampaignBarriers.Armored(entry.source))authoring.ConfigureCloseDelay(TrialSwitchLayout.Delay(entry.source.Source));
+                    if(world!=null && !entry.open && !directFields.ContainsKey(entry.source) && entry.prefab.Definition.Interactive && !workshopFields.Contains(entry.source) &&
+                        !(CampaignBarriers.Armored(entry.source) && CampaignBarriers.Home(root.Prepared.Level)) &&
+                        !(implicitBarriers.Contains(entry.source) && hackedRooms.Contains(entry.source.Room)))
                         authoring.ConfigureAlarm(AlarmLevel(entry.source,world,
                             root.GetComponent<FactoryContainerAdapter>().Difficulty(root.Prepared.Level,entry.source.Room.Cell.Floor)));
                 }
@@ -160,7 +239,7 @@ namespace Remains.Content
                 var hatches=accepted.Where(entry=>entry.prefab==hatch && !relaxed.Contains(entry.source)).Select(entry=>LocalId(entry.source)).ToArray();
                 var unlocked=accepted.Where(entry=>relaxed.Contains(entry.source) && Kind(entry.source.Source.Type)==null).Select(entry=>LocalId(entry.source)).ToArray();
                 var windows=accepted.Where(entry=>entry.source.Source.Type=="remains:obj:window2").Select(entry=>LocalId(entry.source)).ToArray();
-                var further=accepted.Where(entry=>Kind(entry.source.Source.Type)!=null && entry.source.Source.Type!="remains:obj:window2")
+                var further=accepted.Where(entry=>Kind(entry.source.Source.Type)!=null && entry.source.Source.Type is not ("remains:obj:window2" or "remains:obj:hgrate") && !barriers.Contains(entry.source) && !implicitBarriers.Contains(entry.source) && !workshopFields.Contains(entry.source) && !droneFields.Contains(entry.source) && !enclaveFields.Contains(entry.source) && !coreFields.Contains(entry.source) && !switches.Contains(entry.source) && !AlicornFields.IsField(entry.source))
                     .Select(entry=>LocalId(entry.source)).ToArray();
                 void InstallKinds(string patch,ContentExpansion expansion=null)
                 {
@@ -168,6 +247,57 @@ namespace Remains.Content
                     {
                         expansion=ContentExpansionRules.Append(patch,expansion,windows);
                         patch="base:factory-generated:doors-v7";
+                    }
+                    if(coreFields.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,accepted.Where(e=>coreFields.Contains(e.source))
+                            .Select(e=>LocalId(e.source)).ToArray());
+                        patch="base:factory-generated:doors-v8";
+                    }
+                    var added=accepted.Where(e=>switches.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(added.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,added);
+                        patch="base:factory-generated:doors-v9";
+                    }
+                    var wards=accepted.Where(e=>AlicornFields.IsField(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(wards.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,wards);
+                        patch="base:factory-generated:doors-v10";
+                    }
+                    if(droneFields.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,droneFields.Select(LocalId).ToArray());
+                        patch="base:factory-generated:doors-v11";
+                    }
+                    if(enclaveFields.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,enclaveFields.Select(LocalId).ToArray());
+                        patch="base:factory-generated:doors-v12";
+                    }
+                    var newBarriers=accepted.Where(e=>barriers.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(newBarriers.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,newBarriers);
+                        patch="base:factory-generated:doors-v13";
+                    }
+                    var addedFields=accepted.Where(e=>implicitBarriers.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(addedFields.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,addedFields);
+                        patch="base:factory-generated:doors-v14";
+                    }
+                    var grates=accepted.Where(e=>e.source.Source.Type=="remains:obj:hgrate").Select(e=>LocalId(e.source)).ToArray();
+                    if(grates.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,grates);
+                        patch="base:factory-generated:doors-v15";
+                    }
+                    if(workshopFields.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,workshopFields.Select(LocalId).ToArray());
+                        patch="base:factory-generated:doors-v16";
                     }
                     content.Configure(patch);
                     if(expansion!=null)content.ConfigureExpansion(expansion);
@@ -219,11 +349,16 @@ namespace Remains.Content
                 Debug.LogWarning($"Завод {root.Prepared.Physics.id}: преграды с группой механизма не поставлены, пока механизм не подключён; {waiting.Count}. ID: {string.Join("; ",waiting)}",this);
         }
 
-        private static DoorSkillLock ExplicitLock(FactoryPlacedObject placement,DoorView prefab,bool controlledField)
+        private static DoorSkillLock ExplicitLock(FactoryPlacedObject placement,DoorView prefab,bool controlledField,bool trial)
         {
             var source=placement.Source;
-            if(prefab.Definition?.Interactive!=true || source.Links.Count!=0 || source.Extra!=null || source.Items.Count!=0 ||
-                source.Params.Keys.Any(key=>!(controlledField && key=="allid") && key is not ("lock" or "locktip" or "locklevel" or "lockhp" or "open" or "mine" or "minetip")) ||
+            bool hintsOnly=placement.Room.Template.Template.StartsWith("remains:begin:",StringComparison.Ordinal) &&
+                source.Links.All(link=>link.TryGetValue("act",out var action) && action=="off" &&
+                    link.TryGetValue("targ",out var target) && TrialSwitchLayout.IsHint(placement,target));
+            if(prefab.Definition?.Interactive!=true || source.Links.Count!=0 && !hintsOnly || source.Extra!=null || source.Items.Count!=0 ||
+                source.Params.Keys.Any(key=>!(controlledField && key=="allid") &&
+                    !(trial && (key=="noruna" || key=="indestruct" && source.Params[key]=="1")) &&
+                    key is not ("lock" or "locktip" or "locklevel" or "lockhp" or "open" or "mine" or "minetip")) ||
                 !source.Params.TryGetValue("lock",out string raw) ||
                 !int.TryParse(raw,NumberStyles.None,CultureInfo.InvariantCulture,out int difficulty) || difficulty<=0 || difficulty>=100)
                 return null;
@@ -241,7 +376,8 @@ namespace Remains.Content
                    !float.IsFinite(value) || value<=0) return null;
                 health=value;
             }
-            return new DoorSkillLock {kind=kind,difficulty=difficulty,masterRank=rank,lockHealth=health};
+            return new DoorSkillLock {kind=kind,difficulty=difficulty,masterRank=rank,lockHealth=health,
+                blocksRune=source.Params.ContainsKey("noruna")};
         }
     }
 }

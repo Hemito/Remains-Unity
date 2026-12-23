@@ -10,8 +10,8 @@ namespace Remains.Networking
     public struct ProjectileLaunchMessage : NetworkMessage {public string json;}
     public struct ProjectileRejectedMessage : NetworkMessage {public string id,reason;public Remains.Content.WeaponRequirementFailure weaponRequirement;}
     public struct ProjectileProgressMessage : NetworkMessage
-    {public string id;public int generation;public uint sequence;public float traveled;public bool finished;}
-    public sealed class SessionProjectiles
+    {public string id;public int generation;public uint sequence;public float traveled;public uint phoenixSample;public float phoenixAt;public bool finished;public ushort[] bearings;}
+    public sealed partial class SessionProjectiles
     {
         private readonly CoopSession session;
         private readonly HashSet<string> pending=new(),localEffects=new();
@@ -44,7 +44,7 @@ namespace Remains.Networking
             NetworkClient.RegisterHandler<ProjectileProgressMessage>(Remains.Networking.MessageTiming.Client<ProjectileProgressMessage>(message=>
         {
             var flight=session.World?.projectiles.Find(p=>p.launch.id==message.id);
-            if(flight!=null) ProjectileLifecycle.AcceptProgress(flight,flight.owner,message.generation,message.sequence,message.traveled,message.finished);
+            if(flight!=null) ProjectileLifecycle.AcceptProgress(flight,flight.owner,message.generation,message.sequence,message.traveled,message.finished,message.bearings);
         }));
         }
         public void SuppressLocalEcho(string id)=>localEffects.Add(id);
@@ -151,7 +151,8 @@ namespace Remains.Networking
             var flight=session.ServerWorld?.projectiles.Find(p=>p.launch.id==message.id);
             float previous=flight?.traveled??0;
             if(actor==null || flight==null || session.Pause.IsServerPaused(flight.launch.level) ||
-                !ProjectileLifecycle.AcceptProgress(flight,actor.owner,message.generation,message.sequence,message.traveled,message.finished)) return;
+                !ProjectileLifecycle.AcceptProgress(flight,actor.owner,message.generation,message.sequence,message.traveled,message.finished,message.bearings)) return;
+            if(message.phoenixSample!=0)session.AcceptPhoenixContact(flight,message.phoenixSample,message.phoenixAt,previous);
             session.BroadcastState(message);
             if(session.Mechanisms.Trials?.HasTargets(flight.launch.level)==true && flight.traveled>previous)
             {
@@ -168,11 +169,19 @@ namespace Remains.Networking
             if(string.IsNullOrEmpty(effect)) return;
             // AcceptProgress принимает завершение ровно один раз, включая смену владельца.
             var point=flight.Path().Position;
-            session.DeathBlasts.Detonate(new AttackEvent {id="impact:"+launch.id,weapon=effect,
+            var blast=new AttackEvent {id="impact:"+launch.id,weapon=effect,
                 level=launch.level,attacker=launch.attacker,sourcePlayer=launch.sourcePlayer,
                 friendlyFireDecision=launch.friendlyFireDecision,sourceOwner=launch.sourceOwner,
                 ammoVariant=launch.ammoVariant,progressionDamageMultiplier=launch.progressionDamageMultiplier,
-                originX=point.x,originY=point.y,endX=point.x,endY=point.y},projectile:true);
+                originX=point.x,originY=point.y,endX=point.x,endY=point.y};
+            if(EnclaveWing.Rocket(launch.attacker,launch.weapon))
+                blast.progressionDamageMultiplier=(launch.progressionDamageMultiplier??1)*.6f;
+            if(GasPulse.Handles(effect))
+            {
+                blast.factoryEnemy=launch.factoryEnemy;
+                StartCloud(blast);
+            }
+            else session.DeathBlasts.Detonate(blast,projectile:true);
         }
         // Drops finished flights past the retention, with their launch key: while the flight exists Launch already refuses
         // the same attack, and no other code reads projectile keys, so the journal no longer grows by one entry per shot.
@@ -188,10 +197,10 @@ namespace Remains.Networking
                 world.projectiles.Remove(flight);world.completedTransactions.Remove("projectile:"+flight.launch.id);finishedAt.Remove(flight.launch.id);
             }
         }
-        public void Publish(ProjectileState state,float traveled,bool finished)
+        public void Publish(ProjectileState state,float traveled,bool finished,ushort[] bearings=null,uint phoenixSample=0,float phoenixAt=0)
         {
             state.sequence++;
-            session.SendToServer(new ProjectileProgressMessage {id=state.launch.id,generation=state.generation,sequence=state.sequence,traveled=traveled,finished=finished});
+            session.SendToServer(new ProjectileProgressMessage {id=state.launch.id,generation=state.generation,sequence=state.sequence,traveled=traveled,finished=finished,bearings=bearings,phoenixSample=phoenixSample,phoenixAt=phoenixAt});
         }
     }
 }

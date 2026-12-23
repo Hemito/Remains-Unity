@@ -15,14 +15,16 @@ namespace Remains.Presentation
         private readonly MechanismVisuals mechanisms;
         private readonly MineVisuals mines;
         private readonly HazardVisuals hazards;
+        private readonly Func<string,SpriteRenderer> findCaptive;
         private InteractionKind lastKind;
         private string lastId,bodyActorId;
         private Renderer lastRenderer;
         private SortingGroup lastGroup;
         private ActorVisual lastBody;
         private WorldOutlineSource lastSource;
-        public InteractionOutlineSources(ActorVisualLayers actors,Func<string,ActorVisual> findBody,InteractionVisuals items,DoorVisuals doors,TravelPointVisuals travel,MechanismVisuals mechanisms,MineVisuals mines,HazardVisuals hazards)
+        public InteractionOutlineSources(ActorVisualLayers actors,Func<string,ActorVisual> findBody,InteractionVisuals items,DoorVisuals doors,TravelPointVisuals travel,MechanismVisuals mechanisms,MineVisuals mines,HazardVisuals hazards,Func<string,SpriteRenderer> findCaptive)
         {
+            this.findCaptive=findCaptive??throw new ArgumentNullException(nameof(findCaptive));
             this.findBody=findBody??throw new ArgumentNullException(nameof(findBody));
             this.actors=actors??throw new ArgumentNullException(nameof(actors));this.items=items??throw new ArgumentNullException(nameof(items));
             this.doors=doors??throw new ArgumentNullException(nameof(doors));this.travel=travel??throw new ArgumentNullException(nameof(travel));
@@ -51,7 +53,9 @@ namespace Remains.Presentation
                 InteractionKind.Container or InteractionKind.Pickup=>items.FindContainer(target.id)?.Artwork,
                 InteractionKind.Door=>doors.Find(target.id)?.Artwork,
                 InteractionKind.Map or InteractionKind.Exit=>travel.Find(target.id),
-                InteractionKind.Panel when target.panel?.kind==PanelKind.Lift=>travel.Find(target.id),
+                InteractionKind.Panel when target.panel?.kind==PanelKind.RetreatingSafe=>items.FindContainer(target.id)?.Artwork,
+                InteractionKind.Panel when target.panel?.kind==PanelKind.Captive=>findCaptive(target.id),
+                InteractionKind.Panel when target.panel?.kind is PanelKind.Lift or PanelKind.Checkpoint=>travel.Find(target.id),
                 InteractionKind.Mechanism=>mechanisms.FindButtonRenderer(target.id),
                 InteractionKind.Mine=>mines.Find(target.id),
                 InteractionKind.Hazard=>hazards.Find(target.id),

@@ -1,4 +1,5 @@
 using System;
+using Remains.Content;
 using Remains.Gameplay;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,7 +10,7 @@ namespace Remains.Presentation
 {
     public sealed class ControlSettingsPanel
     {
-        private static string Instructions=>Remains.Content.GameLocalization.UiText("ui.controls.instructions", "Выберите действие и нажмите клавишу. Esc отменяет выбор и закрывает окно.", "ControlSettingsPanel");
+        private static string Instructions=>GameLocalization.Ui("ui.controls.instructions");
         private readonly InputPreferences preferences;
         private readonly GameObject root;
         private readonly Text[] labels=new Text[KeyboardBindings.Count];
@@ -42,15 +43,16 @@ namespace Remains.Presentation
             var panel=ui.Panel(backdrop,"Клавиатура",Vector2.zero,new Vector2(1234,582)).GetComponent<RectTransform>();
             panel.anchorMin=panel.anchorMax=panel.pivot=new Vector2(.5f,.5f);
             panel.GetComponent<Image>().color=new Color(.04f,.08f,.07f,1);
-            var title=ui.Label(panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.a4bba03c40fd1c0a", "Управление", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(24,-16),new Vector2(780,32));title.fontSize=25;
-            ui.Label(panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.108079294c4651e9", "ДЕЙСТВИЯ", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(24,-54),new Vector2(364,25)).fontSize=16;
-            ui.Label(panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.0ee0b9ea7d6f9e68", "БЫСТРЫЕ ЯЧЕЙКИ", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(428,-54),new Vector2(364,25)).fontSize=16;
-            ui.Label(panel,()=>Remains.Content.GameLocalization.Text("key:keyPip[0]/n[0]","ПипБак",nameof(ControlSettingsPanel)),
+            var title=ui.Label(panel,()=>GameLocalization.Ui("source.ControlSettingsPanel.a4bba03c40fd1c0a"),new Vector2(24,-16),new Vector2(780,32));title.fontSize=25;
+            ui.Label(panel,()=>GameLocalization.Ui("source.ControlSettingsPanel.108079294c4651e9"),new Vector2(24,-54),new Vector2(364,25)).fontSize=16;
+            ui.Label(panel,()=>GameLocalization.Ui("source.ControlSettingsPanel.0ee0b9ea7d6f9e68"),new Vector2(428,-54),new Vector2(364,25)).fontSize=16;
+            ui.Label(panel,()=>GameLocalization.Original("key:keyPip[0]/n[0]"),
                 new Vector2(832,-54),new Vector2(364,25)).fontSize=16;
             int actions=0,slots=0,extra=0;
             for(int i=0;i<KeyboardBindings.Count;i++)
             {
                 var action=(PlayerBinding)i;
+                if(!KeyboardBindings.Available(action))continue;
                 bool shortcut=KeyboardBindings.IsShortcut(action);
                 bool additional=action>=PlayerBinding.PipItems;
                 int row=additional?extra++:shortcut?slots++:actions++;
@@ -82,13 +84,13 @@ namespace Remains.Presentation
             var shortcutHint=ui.Label(panel,"Alt + Enter",new Vector2(428,-466),new Vector2(380,24));
             shortcutHint.alignment=TextAnchor.MiddleCenter;shortcutHint.fontSize=15;
             status=ui.Label(panel,()=>Instructions,new Vector2(24,-498),new Vector2(1188,33));status.fontSize=15;
-            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.5d74e9a8efa53246", "Стандартные", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(24,-537),new Vector2(187,35),Reset).name="Reset";
-            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.8fbe9b75cbdfbfa6", "Отмена", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(846,-537),new Vector2(173,35),Cancel);
-            CreateButton(ui,panel,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.b4d30cae52894cf0", "Сохранить", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"),new Vector2(1036,-537),new Vector2(174,35),Save).name="Save";
+            CreateButton(ui,panel,()=>GameLocalization.Ui("source.ControlSettingsPanel.5d74e9a8efa53246"),new Vector2(24,-537),new Vector2(187,35),Reset).name="Reset";
+            CreateButton(ui,panel,()=>GameLocalization.Ui("source.ControlSettingsPanel.8fbe9b75cbdfbfa6"),new Vector2(846,-537),new Vector2(173,35),Cancel);
+            CreateButton(ui,panel,()=>GameLocalization.Ui("source.ControlSettingsPanel.b4d30cae52894cf0"),new Vector2(1036,-537),new Vector2(174,35),Save).name="Save";
             LocalizedUiText.BindTree(root.transform);root.SetActive(false);
         }
 
-        private string ZoomCaption()=>Remains.Content.GameLocalization.Text("key:keyZoom[0]/n[0]","Масштаб",nameof(ControlSettingsPanel))+"  "+draftZoom+"%";
+        private string ZoomCaption()=>GameLocalization.Original("key:keyZoom[0]/n[0]")+"  "+draftZoom+"%";
         private void ChangeZoom(int step)
         {
             capturing=null;RefreshLabels();LocalizedUiText.Bind(status,()=>Instructions);
@@ -103,7 +105,7 @@ namespace Remains.Presentation
         }
 
         private string FullscreenCaption()=>(draftFullscreen?"[X]  ":"[  ]  ")+
-            Remains.Content.GameLocalization.Text("key:keyFull[0]/n[0]","Полноэкранный режим",nameof(ControlSettingsPanel));
+            GameLocalization.Original("key:keyFull[0]/n[0]");
         private void ToggleFullscreen()
         {
             capturing=null;RefreshLabels();LocalizedUiText.Bind(status,()=>Instructions);
@@ -153,21 +155,21 @@ namespace Remains.Presentation
                 if(!key.wasPressedThisFrame) continue;
                 var assignment=KeyboardBindings.Optional(action) && key.keyCode==Key.Delete?Key.None:key.keyCode;
                 if(!draft.TryAssign(action,assignment,out var updated,out string error))
-                {LocalizedUiText.Bind(status,()=>error+Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.485ab2ffe6f87969", " Выберите другую клавишу.", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"));return;}
-                draft=updated;capturing=null;LocalizedUiText.Bind(status,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.95102525e58a9edf", "Назначение изменено. Нажмите «Сохранить», чтобы применить.", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"));RefreshLabels();return;
+                {LocalizedUiText.Bind(status,()=>error+GameLocalization.Ui("source.ControlSettingsPanel.485ab2ffe6f87969"));return;}
+                draft=updated;capturing=null;LocalizedUiText.Bind(status,()=>GameLocalization.Ui("source.ControlSettingsPanel.95102525e58a9edf"));RefreshLabels();return;
             }
         }
         private void Capture(PlayerBinding action)
         {
             capturing=action;captureFrame=Time.frameCount;
-            LocalizedUiText.Bind(status,()=>action==PlayerBinding.Menu?Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.5675a25e402f68fc", "Нажмите новую клавишу меню. Esc можно назначить снова.", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"):
-                Remains.Content.GameLocalization.Format("source.ControlSettingsPanel.18de6d0b1e7a3ee8", $"Нажмите клавишу для «{KeyboardBindings.ActionName(action)}». Esc отменяет выбор.", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"));
+            LocalizedUiText.Bind(status,()=>action==PlayerBinding.Menu?GameLocalization.Ui("source.ControlSettingsPanel.5675a25e402f68fc"):
+                GameLocalization.Ui("source.ControlSettingsPanel.18de6d0b1e7a3ee8",KeyboardBindings.ActionName(action)));
             RefreshLabels();EventSystem.current?.SetSelectedGameObject(null);
         }
         private void Reset()
         {
             if(zoom!=null)ShowZoom(CameraZoom.DefaultPercent);
-            draft=KeyboardBindings.Defaults;capturing=null;LocalizedUiText.Bind(status,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.7b81584ca738cb47", "Стандартные клавиши восстановлены. Нажмите «Сохранить», чтобы применить.", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"));RefreshLabels();
+            draft=KeyboardBindings.Defaults;capturing=null;LocalizedUiText.Bind(status,()=>GameLocalization.Ui("source.ControlSettingsPanel.7b81584ca738cb47"));RefreshLabels();
         }
         private void Save()
         {
@@ -179,15 +181,19 @@ namespace Remains.Presentation
                 if(draftFullscreen!=observedFullscreen)setFullscreen(draftFullscreen);
                 Cancel();
             }
-            catch(Exception failure) {LocalizedUiText.Bind(status,()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.3421a68104d9cd2f", "Не удалось сохранить настройки. ", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs")+failure.Message);Debug.LogError(status.text);}
+            catch(Exception failure)
+            {
+                LocalizedUiText.Bind(status,()=>GameLocalization.Ui("source.ControlSettingsPanel.3421a68104d9cd2f").TrimEnd());
+                Debug.LogError($"Не удалось сохранить настройки управления. {failure}");
+            }
         }
-        private string KeyCaption(PlayerBinding action)=>capturing==action?Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.b1f3d2eb39eee51d", "Нажмите…", "RemainsUnity/Assets/Remains/Presentation/ControlSettingsPanel.cs"):draft.Label(action);
+        private string KeyCaption(PlayerBinding action)=>capturing==action?GameLocalization.Ui("source.ControlSettingsPanel.b1f3d2eb39eee51d"):draft.Label(action);
         private void RefreshLabels()
         {
             for(int i=0;i<labels.Length;i++)
             {
                 var action=(PlayerBinding)i;
-                labels[i].text=KeyCaption(action);
+                if(KeyboardBindings.Available(action))labels[i].text=KeyCaption(action);
             }
         }
         private static Button CreateButton(HudElements ui,Transform parent,Func<string> text,Vector2 position,Vector2 size,Action action)
@@ -221,10 +227,10 @@ namespace Remains.Presentation
                 child.offsetMin=new Vector2(5,2);child.offsetMax=new Vector2(-5,-2);
                 LocalizedUiText.BindTree(button.transform);
             }
-            Entry(audio.name,()=>Remains.Content.GameLocalization.UiText("ui.controls.audio","Звук",nameof(ControlSettingsPanel)),null);
-            Entry("Настройки управления",()=>Remains.Content.GameLocalization.UiText("ui.controls.title","Управление",nameof(ControlSettingsPanel)),open);
+            Entry(audio.name,()=>GameLocalization.Ui("ui.controls.audio"),null);
+            Entry("Настройки управления",()=>GameLocalization.Ui("ui.controls.title"),open);
             if(graphics!=null)Entry("Настройки графики",GraphicsSettingsPanel.Title,graphics);
-            if(language!=null)Entry("Настройки языка",()=>Remains.Content.GameLocalization.UiText("source.ControlSettingsPanel.5bd57038dbadd651","Язык",nameof(ControlSettingsPanel)),language);
+            if(language!=null)Entry("Настройки языка",()=>GameLocalization.Ui("source.ControlSettingsPanel.5bd57038dbadd651"),language);
         }
     }
 }

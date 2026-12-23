@@ -16,15 +16,17 @@ namespace Remains.Editor
         // A player without the Development flag (no dev console or profiler hooks): the build that is packaged for other machines.
         public static void BuildRelease()
             =>BuildTo("Builds/Release/Remains.exe",development:false);
-        public static void BuildTo(string outputPath,bool development=true,bool runContractChecks=true)
+        internal static void PrepareTextures()
         {
+            var rewardIcons=InventoryIconRegistration.ReadManifest(AmuletAuthoring.Manifest).resources
+                .Select(icon=>"Assets/Remains/Resources/"+icon.resource+".png").ToHashSet(StringComparer.Ordinal);
             foreach(string guid in AssetDatabase.FindAssets("t:Texture2D",new[]{"Assets/Remains/Resources/Original/Pony","Assets/Remains/Resources/Original/Room","Assets/Remains/Resources/Original/Shots","Assets/Remains/Resources/Original/Menu","Assets/Remains/Resources/Original/Hud","Assets/Remains/Resources/Original/Inventory","Assets/Remains/Resources/Original/Training","Assets/Remains/Resources/Original/Props","Assets/Remains/Resources/Original/Raider"}))
             {
                 var importer=(TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
                 // Room27 has an explicit native/mixed export contract; its installer and checks own every import setting.
                 if(importer.assetPath.Contains("/Original/Room/Factory27R60/") ||
                     importer.assetPath.Contains("/Original/Room/ContinuationObjects/")) continue;
-                if(importer.assetPath.Contains("/Original/Room/Factory53/") || importer.assetPath.Contains("/Original/Room/Factory40/"))
+                if(rewardIcons.Contains(importer.assetPath) || importer.assetPath.Contains("/Original/Room/Factory53/") || importer.assetPath.Contains("/Original/Room/Factory40/"))
                 {
                     // Preserve the reviewed module's transparent RGB pixels; its canvas registration is explicit.
                     if(importer.alphaIsTransparency) {importer.alphaIsTransparency=false;importer.SaveAndReimport();}
@@ -55,6 +57,10 @@ namespace Remains.Editor
                 if(importer.assetPath.Contains("/Original/Raider/") || importer.assetPath.Contains("/Original/Shots/")) importer.maxTextureSize=4096;
                 importer.SaveAndReimport();
             }
+        }
+        public static void BuildTo(string outputPath,bool development=true,bool runContractChecks=true)
+        {
+            PrepareTextures();
             // The contract checks compare resources with their research sources (Tools/Research), which only the full
             // working repository has; the public game copy builds without them, with a warning.
             if(!runContractChecks)Debug.LogWarning("Сборка: общие ContractChecks явно пропущены. Проверки конкретного этапа выполняет вызывающий инструмент; это не новый PASS общего набора.");

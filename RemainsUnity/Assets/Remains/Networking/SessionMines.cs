@@ -283,7 +283,7 @@ namespace Remains.Networking
             {connection.Send(new MineDisarmReply {mine=mine.id});return;}
             if(mine.side==MineRules.LevelSide)
             {
-                int difficulty=mine.disarmDifficulty??MineRules.RollDisarmDifficulty(mine.factoryEnemy?.enemyLevel??0,chance.NextDouble());
+                int difficulty=mine.disarmDifficulty??MineRules.RollDisarmDifficulty(mine,chance.NextDouble());
                 int ability=ProgressionCatalog.Original.MineDisarmRating(actor.progression);
                 var outcome=MineRules.ResolveDisarm(difficulty,ability,chance.NextDouble(),chance.NextDouble());
                 if(outcome!=MineRules.DisarmOutcome.Success)
@@ -381,13 +381,10 @@ namespace Remains.Networking
                 // A level mine senses players only (MineRules.Senses): ask the players, not every NPC of the level.
                 var candidates=mine.side==MineRules.LevelSide?connected.AllPlayers:world.actors;
                 for(int i=0;i<candidates.Count;i++)
-                    if(MineRules.Senses(mine,candidates[i],profile))
+                    if(MineRules.SenseContact(world,mine,candidates[i],profile))
                     {
-                        bool grace=MineRules.RecordLightStepGrace(mine,candidates[i]);
-                        if(!grace) MineRules.Trigger(mine,profile);
-                        WorldChanges.Mark(world,mine);
                         triggered=true;
-                        if(!grace) break;
+                        if(mine.triggered)break;
                     }
             }
             foreach(var mine in exploding)

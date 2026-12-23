@@ -185,6 +185,91 @@ namespace Remains.Editor
             finally {FactoryContentSources.Clear();}
         }
 
+        public static void CheckCampaign(WorldState world,MineLayout layout,FactoryLevelRoot root)
+        {
+            string level=layout.level;
+            // The military base shuffles its rooms. Resolve the authored IDs against this world's layout.
+            string[] sources=level=="mbase"?new[]{"wvp5tFmLWrSn05ZL"}:new[]{
+                "bx6ITSmCGiOunlqU","fNpJLP5xZ6f14wCJ","gq9kRxYbPiBz2KQa","pAkdlNSD7PzDuU0t",
+                "Tyfh78drASFakVGx","7jrXjTVIdOR30X6f","obewgug20gI34y1q","RXWkfuKGnm7Fk0xI","ceAo2SgN4Wo1iso0"};
+            var points=sources.Select(source=>root.Objects.Single(p=>p.Source.Id==source)).ToArray();
+            var expected=points.Select(p=>p.Id).ToArray();
+            string previous=level+":"+(level=="mbase"?FactoryMineAdapter.Patch:FactoryMineAdapter.PatchV1);
+            Require(layout.patch==level+":"+FactoryMineAdapter.TypedPatch && layout.expansion.previousPatch==previous,
+                "Версия расстановки "+level);
+            // Old world with all previous mines removed. Updating must add only the omitted template IDs.
+            var old=new WorldState {seed=world.seed,worldId="cleared-"+level};
+            old.contentPatches.Add(previous);
+            var batch=new RoomContentBatch {mines=layout};
+            Require(RoomContentInstaller.Apply(old,batch) && old.mines.Count==expected.Length,"Повтор старых мин "+level);
+            for(int i=0;i<expected.Length;i++)
+            {
+                string id=expected[i],weapon=level=="mbase"?"mine":i<7?"zebmine":"balemine";
+                var installed=world.mines.Single(m=>m.id==id);
+                var added=old.mines.Single(m=>m.id==id);
+                Require(installed.definition==weapon && added.definition==weapon && installed.Position==added.Position && added.Position==points[i].Position &&
+                    added.factoryEnemy!=null && installed.factoryEnemy!=null && added.side==MineRules.LevelSide,"Установка "+id);
+                MineRules.Profile(added);
+                var item=ExportedContentCatalog.Load().CreateFormalItem("weapon:"+weapon,0,1);
+                Require(MineRules.PlacedWeapon(item.definition)==weapon,"Повторная установка из инвентаря "+weapon);
+            }
+            if(level=="hql")CheckChain(old,expected[0],expected[7]);
+            old.mines.RemoveAt(0);
+            var copy=StateJson.Copy(old);
+            Require(!RoomContentInstaller.Apply(copy,batch) && copy.mines.Count==expected.Length-1,"Возврат снятой мины "+level);
+            Debug.Log($"Мины кампании {level} PASS, добавлено {expected.Length}, после снятия и загрузки {copy.mines.Count}.");
+        }
+
+        static void CheckChain(WorldState world,string chainId,string fireId)
+        {
+            var chain=world.mines.Single(m=>m.id==chainId);
+            var fire=world.mines.Single(m=>m.id==fireId);
+            foreach(var mine in new[]{chain,fire})
+                Require(MineRules.RollDisarmDifficulty(mine,0)==5 && MineRules.RollDisarmDifficulty(mine,.5)==6 &&
+                    MineRules.RollDisarmDifficulty(mine,.999)==7,"Сложность "+mine.id);
+            var player=new ActorState {id="visitor",player=true,connected=true,level=chain.level,health=100,
+                actorType="pony",anatomy="pony",Position=chain.Position+Vector2.right*3.61f};
+            var profile=MineRules.Profile(chain);
+            Require(!MineRules.Visible(chain,player,profile),"Дальняя видимость цепи");
+            player.x-=.02f;
+            Require(MineRules.Visible(chain,player,profile),"Ближняя видимость цепи");
+            player.Position=fire.Position;
+            world.actors.Add(player);
+            Require(MineRules.SenseContact(world,fire,player,MineRules.Profile(fire)) && fire.triggered &&
+                !CurseEffects.Fettered(player),"Огненная мина привязала игрока");
+            player.Position=chain.Position+Vector2.right*.1f;
+            var recovered=StateJson.Copy(chain);
+            recovered.side=MineRules.PlayerSide;recovered.author=player.id;
+            Require(!MineRules.SenseContact(world,recovered,player,profile) && MineRules.RollDisarmDifficulty(recovered,0)==1,
+                "Снятая мина сохранила свойства ловушки");
+            var remote=StateJson.Copy(chain);
+            Require(MineRules.Trigger(remote,profile) && !MineRules.SenseContact(world,remote,player,profile) &&
+                !CurseEffects.Fettered(player),"Повторное срабатывание от близости");
+            var npc=new ActorState {id="npc",actorType="tarakan",health=100,level=chain.level,Position=chain.Position};
+            Require(MineRules.SenseContact(world,recovered,npc,profile) && recovered.triggered &&
+                !CurseEffects.Fettered(player),"Снятая мина не сработала против NPC");
+            player.progression=new CharacterProgression {perks={["lightstep"]=1}};
+            for(int i=1;i<=10;i++)
+                Require(MineRules.SenseContact(world,chain,player,profile) && chain.lightStepDetections==i &&
+                    !chain.triggered && !CurseEffects.Fettered(player),"Преждевременная цепь на шаге "+i);
+            WorldChanges.Track(world);
+            var composer=new WorldTickComposer();
+            composer.Next(world,part=>WorldChanges.IsMarked(world,part));
+            var guest=StateJson.Copy(world);
+            WorldChanges.Clear(world);
+            var before=player.revision;
+            Require(MineRules.SenseContact(world,chain,player,profile) && chain.triggered && player.revision==before+1 &&
+                !MineRules.SenseContact(world,chain,player,profile),"Цепь должна сработать один раз");
+            world.revision++;
+            var tick=composer.Next(world,part=>WorldChanges.IsMarked(world,part));
+            Require(tick.lists.Sum(list=>list.keys?.Length??0)==2,"При срабатывании должны передаваться только мина и игрок");
+            WorldTickApplier.Apply(guest,WorldTickApplier.Parse(guest,tick),ValidatedStateCopy.Copy);
+            Require(StateJson.ToJson(guest)==StateJson.ToJson(world),"Цепь у гостя отличается от состояния хоста");
+            var effect=guest.actors.Single().progression.stimulants.effects.Single(e=>e.id=="fetter");
+            Require(effect.seconds==10 && effect.tether.level==chain.level && effect.tether.x==chain.x && effect.tether.y==chain.y,
+                "Привязка на десять секунд в точке мины");
+        }
+
         private static void CheckRules()
         {
             var world=new WorldState {worldId="mine-rules"};

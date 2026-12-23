@@ -93,7 +93,8 @@ namespace Remains.Presentation
         public System.Func<ActorState,string,string> BedLabel=(actor,id)=>Remains.Content.GameLocalization.UiText("ui.bed.default", "кровать", "PrototypeHud");
         private DebugItemsPanel debugItems;
         public bool FogEnabled=>debugItems?.FogEnabled!=false;
-        public bool SketchMemory=>debugItems?.SketchMemory==true;
+        public MemoryAppearance MemoryStyle {get;}=new();
+        public bool SketchMemory=>MemoryStyle.IsSketch;
         private RoomLoadingView roomLoading;
         private Transform pauseMenuLayer;
         private bool roomPresentationPending;
@@ -104,9 +105,17 @@ namespace Remains.Presentation
         public ControlSettingsPanel ControlSettings {get;private set;}
         public LanguageSettingsPanel LanguageSettings {get;private set;}
         public GraphicsSettingsPanel GraphicsSettings {get;private set;}
-        private bool SettingsOpen=>AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || GraphicsSettings.IsOpen;
+        private bool SettingsOpen=>storyDialogue?.IsOpen==true || AudioSettings.IsOpen || ControlSettings.IsOpen || LanguageSettings.IsOpen || GraphicsSettings.IsOpen;
         public RectTransform MainMenuSoundRect=>mainMenu.SoundRect;
         public bool BlocksGameplayInput=>RoomPresentationPending || inventory.activeSelf || PauseMenu.IsOpen ||
+            session.World?.campaign?.post?.HoldsInput(session.LocalActor)==true ||
+            GraveOpening.Active(session.World?.campaign,session.LocalActor) is {tick:<GraveOpening.FirstLine} ||
+            MentorVisit.Active(session.World?.campaign,session.LocalActor) is {tick:MentorVisit.Interlude} ||
+            session.LocalActor is {down:false,health:>0} && session.World?.campaign?.council?.Includes(session.LocalActor)==true ||
+            session.World?.campaign?.boarding?.Includes(session.LocalActor)==true ||
+            session.World?.campaign?.departure?.Holds(session.LocalActor)==true ||
+            CampaignMeeting.Local(session.World?.campaign,session.LocalActor)!=null ||
+            session.LocalActor?.level=="begin" && session.World?.campaign?.lesson?.Holds(session.LocalActor.id)==true ||
             SettingsOpen || WorldMap.IsOpen || debugItems?.IsOpen==true;
         public bool InventoryOpen=>inventory.activeSelf;
         public bool BlocksPointerGameplay(Vector2 screenPosition)=>BlocksGameplayInput || containerPanel.PointerBlocked(screenPosition);
@@ -118,6 +127,8 @@ namespace Remains.Presentation
         private string statusLevel;
         private int statusPlayers=-1;
         private ActorFrameIndex actorIndex;
+        internal readonly CampaignBossMeter BossMeter=new();
+        internal Func<string,RoomLayout> VisibleRoom;
         private Text friendlyFireText,friendlyDecisionText;
         private bool? displayedFriendlyFire;
         private string displayedFriendlyDecision;
@@ -126,9 +137,16 @@ namespace Remains.Presentation
         private HudFeedbackView feedback;
         private GameObject quickActions;
         private readonly HudNotices notices=new();
+        private readonly TunnelLessonHints lessons=new();
+        internal TunnelOpeningView Opening {get; private set;}
+        internal MentorVisitView Mentor {get; private set;}
+        internal GraveOpeningView Grave {get; private set;}
+        private Image sceneFade;
         private PersonalInventoryPanel personalItems;
         internal QuickSelectionView QuickSelection {get;private set;}
-        internal void SetPipMap(Texture texture)=>personalItems?.Information.SetMap(texture);
+        internal void SetPipRadiation(float exposure,float ambient)=>personalItems?.Gauge.SetReading(exposure,ambient);
+        internal void SetPipMap(Texture texture,ExplorationField field=null,bool refreshed=false)=>
+            personalItems?.Information.SetMap(texture,field,refreshed);
         private ItemShortcutActions itemActions;
         public string PersonalSelectedItemId=>personalItems.SelectedItemId;
         public void ConfigureItemActions(ItemShortcutActions actions)
@@ -171,7 +189,7 @@ namespace Remains.Presentation
         public event Action<InventorySource> ContainerOpened;
         public event Action<string> JoinRequested;
 
-        public void Initialize(CoopSession value,AudioPreferences audioPreferences=null,Camera worldCamera=null,InputPreferences input=null,CameraZoom zoom=null,ActorFrameIndex actors=null)
+        public void Initialize(CoopSession value,AudioPreferences audioPreferences=null,Camera worldCamera=null,InputPreferences input=null,CameraZoom zoom=null,ActorFrameIndex actors=null,AreaMusic music=null)
         {
             actorIndex=actors;
             if(disposed) throw new ObjectDisposedException(nameof(PrototypeHud),"Завершённый HUD нельзя инициализировать повторно.");
@@ -208,24 +226,15 @@ namespace Remains.Presentation
             quickActions=sessionHud.gameObject;
             feedback=HudFeedbackView.Create(transform);message=feedback.Notice;revival=feedback.Revival;
             reloadBar=ActiveReloadBarView.Create(transform,worldCamera);
+            modePanel=new WorldModePanel(transform,elements,StartNewWorld);
             mainMenu=new MainMenuPanel(transform,
-                ()=>{if(SelectCharacter?.Invoke(character.text)==true) PrepareConnection(copy=>
-                {session.ConfigureHostStartup(copy==null?SessionStartupIntent.NewWorld():SessionStartupIntent.Continue(copy));HostRequested?.Invoke();},true);},
+                ()=>HostSelected(false),
                 ()=>{if(SelectCharacter?.Invoke(character.text)==true) PrepareConnection(_=>JoinRequested?.Invoke(address.text));},
-                ()=>ShowWorldPicker(0),()=>AudioSettings.Open(),()=>
-                {
-                    if(SelectCharacter?.Invoke(character.text)!=true) return;
-                    if(newGameOperation.Busy) return;
-                    session.BeginJoinSelection();
-                    var store=session.Saves;mainMenu.SetActionsBusy(true);selectedWorldPanel.SetPending(Remains.Content.GameLocalization.UiText("source.PrototypeHud.e314c97693889a30", "Подготовка нового мира…", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));ShowMessage(Remains.Content.GameLocalization.UiText("source.PrototypeHud.e314c97693889a30", "Подготовка нового мира…", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));
-                    newGameOperation.Run(_=>{store.RecoverPendingPair();new WorldLibrary(store).PrepareNewGame();return true;},_=>
-                    {mainMenu.SetActionsBusy(false);RefreshSelectedWorld();ShowMessage("");session.ConfigureHostStartup(SessionStartupIntent.NewWorld());HostRequested?.Invoke();},error=>
-                    {session.CancelJoinSelection();mainMenu.SetActionsBusy(false);RefreshSelectedWorld();ShowMessage(Remains.Content.GameLocalization.UiText("source.PrototypeHud.2e4fa696a06810bf", "Не удалось создать новую игру: ", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs")+error.Message);Debug.LogError(error);});
-                },ShowCharacterLibrary,()=>
+                ()=>ShowWorldPicker(0),()=>AudioSettings.Open(),modePanel.Open,ShowCharacterLibrary,()=>
                 {
                     if(SelectCharacter?.Invoke(character.text)!=true) return;
                     PrepareConnection(_=>{session.ConfigureHostStartup(SessionStartupIntent.ChooseCopies());HostRequested?.Invoke();});
-                },controls:ControlSettings.Open,language:LanguageSettings.Open,graphics:GraphicsSettings.Open);
+                },controls:ControlSettings.Open,language:LanguageSettings.Open,graphics:GraphicsSettings.Open,lobby:()=>HostSelected(true));
             lobby=mainMenu.Controls;selectedWorld=mainMenu.World;worldPickerButton=mainMenu.Worlds;hostButton=mainMenu.Host;
             selectedWorldPanel=mainMenu.Root.AddComponent<SelectedWorldPanel>();selectedWorldPanel.Initialize(selectedWorld,hostButton,()=>!newGameOperation.Busy && !session.CharacterSelectionLocked);
             newGameOperation=mainMenu.Root.AddComponent<BackgroundSaveOperation>();
@@ -242,17 +251,31 @@ namespace Remains.Presentation
                 ()=>$"actor={session.LocalActor?.id??"не назначен"}, type={session.LocalActor?.actorType??"не назначен"}");
             inventory.SetActive(false);
             personalItems=new PersonalInventoryPanel(inventoryView.PersonalContents,session,ItemName,()=>0,weapon=>EquipWeapon?.Invoke(weapon),inventoryArtwork,item=>EquipWeaponItem?.Invoke(item),inventoryAudio.Page,itemText,()=>itemActions);
+            Opening=new TunnelOpeningView(transform,elements);
+            Mentor=new MentorVisitView(transform,elements);
+            Grave=new GraveOpeningView(transform,elements);
+            sceneFade=elements.Panel(transform,"Затемнение сцены",Vector2.zero,Vector2.zero).GetComponent<Image>();
+            var fadeRect=sceneFade.rectTransform;
+            fadeRect.anchorMin=Vector2.zero;fadeRect.anchorMax=Vector2.one;
+            fadeRect.offsetMin=fadeRect.offsetMax=Vector2.zero;
+            sceneFade.raycastTarget=false;
+            sceneFade.gameObject.SetActive(false);
+            storyDialogue=new CampaignDialoguePanel(transform,elements,session,music);
+            personalItems.Information.OpenDialogue=storyDialogue.Open;
             combatHud.Observed+=personalItems.Information.Observe;
             QuickSelection=new QuickSelectionView(transform,elements,itemText);
             var pauseView=PauseMenuView.Create(transform);
             pauseMenuLayer=pauseView.transform;
-            friendlyFire=pauseView.FriendlyFire;friendlyFire.onClick.AddListener(()=>session.SetFriendlyFire(!session.World.friendlyFire));
+            friendlyFire=pauseView.FriendlyFire;friendlyFire.onClick.AddListener(()=>
+            {
+                if(Mirror.NetworkServer.active)session.SetFriendlyFire(!session.World.friendlyFire);
+                else {session.Handoff.Toggle();ShowHostConsent();}
+            });
             friendlyDecision=pauseView.FriendlyDecision;friendlyDecision.onClick.AddListener(()=>
                 session.SetFriendlyFireDecision(session.World.friendlyFireDecision==FriendlyFireDecision.Victim?FriendlyFireDecision.Attacker:FriendlyFireDecision.Victim));
             friendlyDecision.gameObject.SetActive(false);
             friendlyFireText=friendlyFire.GetComponentInChildren<Text>();friendlyDecisionText=friendlyDecision.GetComponentInChildren<Text>();
-            leave=pauseView.Leave;leave.onClick.AddListener(()=>
-            {if(Mirror.NetworkServer.active) session.StopHost();else session.StopClient();});
+            leave=pauseView.Leave;leave.onClick.AddListener(session.Handoff.Leave);
             friendlyFire.gameObject.SetActive(false);leave.gameObject.SetActive(false);
             WorldMap=new WorldMapPanel(transform,session);
             session.Changed += Refresh;
@@ -264,7 +287,7 @@ namespace Remains.Presentation
             PauseMenu=new PauseMenu(pauseView,session,()=>inventory.activeSelf || ContainerOpen,()=>AudioSettings.Open(),
                 ()=>WorldMap.IsOpen || debugItems?.IsOpen==true || LanguageSettings.IsOpen || GraphicsSettings.IsOpen,ControlSettings.Open,LanguageSettings.Open,GraphicsSettings.Open);
             GameLocalization.Changed+=RefreshLanguage;
-            debugItems=new DebugItemsPanel(DebugItemsView.Create(transform),session,inventoryArtwork,ItemName,()=>PauseMenu.PublishIntent());
+            debugItems=new DebugItemsPanel(DebugItemsView.Create(transform),session,inventoryArtwork,ItemName,()=>PauseMenu.PublishIntent(),MemoryStyle);
             WorldMap.StateChanged+=PauseMenu.PublishIntent;
             sessionHud.Inventory.onClick.AddListener(ToggleInventory);
             sessionHud.Menu.onClick.AddListener(ToggleMenu);
@@ -284,6 +307,8 @@ namespace Remains.Presentation
             containerHint.SetInteractKey(keys.Label(PlayerBinding.Interact));
             combatHud.SetBindings(keys);
             personalItems.SetBindings(keys);
+            personalItems.Information.Bindings=keys;
+            storyDialogue.Bindings=keys;
             PauseMenu.SetBindings(keys);
         }
 
@@ -319,6 +344,31 @@ namespace Remains.Presentation
             if(hideUncreatedSelection && !System.IO.File.Exists(System.IO.Path.Combine(library.ProfilePath(session.CharacterId),"character.json")))
                 character.text="";
         }
+        internal WorldModePanel Modes=>modePanel;
+        internal CampaignDialoguePanel Dialogue=>storyDialogue;
+        private WorldModePanel modePanel;
+        private CampaignDialoguePanel storyDialogue;
+        internal MainMenuPanel Menu=>mainMenu;
+        private void HostSelected(bool gather)
+        {
+            if(SelectCharacter?.Invoke(character.text)!=true) return;
+            PrepareConnection(copy=>
+            {
+                if(copy==null){session.CancelJoinSelection();modePanel.Open(gather);return;}
+                session.ConfigureHostStartup(SessionStartupIntent.Continue(copy,gather));
+                HostRequested?.Invoke();
+            },true);
+        }
+        private void StartNewWorld(WorldMode mode,bool gather)
+        {
+            if(SelectCharacter?.Invoke(character.text)!=true) return;
+            if(newGameOperation.Busy) return;
+            session.BeginJoinSelection();
+            var store=session.Saves;mainMenu.SetActionsBusy(true);selectedWorldPanel.SetPending(Remains.Content.GameLocalization.UiText("source.PrototypeHud.e314c97693889a30", "Подготовка нового мира…", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));ShowMessage(Remains.Content.GameLocalization.UiText("source.PrototypeHud.e314c97693889a30", "Подготовка нового мира…", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));
+            newGameOperation.Run(_=>{store.RecoverPendingPair();new WorldLibrary(store).PrepareNewGame();return true;},_=>
+            {mainMenu.SetActionsBusy(false);RefreshSelectedWorld();ShowMessage("");session.ConfigureHostStartup(SessionStartupIntent.NewWorld(mode,gather));HostRequested?.Invoke();},error=>
+            {session.CancelJoinSelection();mainMenu.SetActionsBusy(false);RefreshSelectedWorld();ShowMessage(Remains.Content.GameLocalization.UiText("source.PrototypeHud.2e4fa696a06810bf", "Не удалось создать новую игру: ", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs")+error.Message);Debug.LogError(error);});
+        }
         private void PrepareConnection(Action<RecoverySnapshot> start,bool readSelected=false)
         {
             if(newGameOperation.Busy || Mirror.NetworkClient.active || Mirror.NetworkServer.active) return;
@@ -346,6 +396,7 @@ namespace Remains.Presentation
 
         public void ToggleMenu()
         {
+            if(storyDialogue.IsOpen){storyDialogue.Escape();return;}
             if(GraphicsSettings.IsOpen) {GraphicsSettings.Close();return;}
             if(LanguageSettings.IsOpen) {LanguageSettings.Close();return;}
             if(ControlSettings.IsOpen) {ControlSettings.Cancel();return;}
@@ -414,6 +465,7 @@ namespace Remains.Presentation
             var actor = session.LocalActor;
             RefreshRoomLoading();
             mainMenu.Root.SetActive(actor==null);
+            storyDialogue?.Observe(actor!=null && !RoomPresentationPending && !InventoryOpen && !PauseMenu.IsOpen && !SettingsOpen && !WorldMap.IsOpen);
             if(actor==null) mainMenu.SetActionsBusy(newGameOperation.Busy || session.CharacterSelectionLocked);
             if(inventoryActorId!=actor?.id || actor!=null && (inventoryActorGeneration!=actor.generation || inventoryActorLifecycle!=actor.lifecycleSequence))
             {
@@ -421,20 +473,28 @@ namespace Remains.Presentation
                     Debug.Log($"Окна инвентаря закрыты при смене состояния персонажа: прежнее={inventoryActorId}:{inventoryActorGeneration}:{inventoryActorLifecycle}, текущее={actor?.id}:{actor?.generation}:{actor?.lifecycleSequence}, container={containerPanel.Source?.id}.");
                 inventoryActorId=actor?.id;inventoryActorGeneration=actor?.generation??0;inventoryActorLifecycle=actor?.lifecycleSequence??0;inventory.SetActive(false);containerPanel.Close();
             }
-            bool gameplayVisible=RefreshGameplayHud(actor);
+            RefreshGameplayHud(actor);
             if(!RoomPresentationPending && trialHud.Refresh(session.World,actor?.level,out var trialNotice))
             {
                 statusLevel=null;
                 if(trialNotice!=null || trialHud.Title==null)notices.ShowTrial(trialNotice,Time.unscaledTime);
             }
+            if(notices.NewDelivery(actor==null?null:session.World))
+                notices.Show(GameLocalization.Text("info:refill[0]/n[0]","Новые товары у торговцев",nameof(PrototypeHud)),Time.unscaledTime);
             LayoutNotice();
-            friendlyDecision.gameObject.SetActive(gameplayVisible && Mirror.NetworkServer.active);
+            // The pause panel owns its visibility. Combat widgets disappear while it is open.
+            friendlyDecision.gameObject.SetActive(actor!=null && Mirror.NetworkServer.active);
+            friendlyFire.gameObject.SetActive(actor!=null);
             if (actor == null)
             {statusLevel=null;statusPlayers=-1;containerHint.Refresh(null,false);lobby.SetActive(!session.Lobby.ClientWaiting);RefreshSelectedWorld(false);inventory.SetActive(false);friendlyFire.gameObject.SetActive(false);leave.gameObject.SetActive(false);status.text=Remains.Content.GameLocalization.UiText("source.PrototypeHud.6cc7f7410c83b39b", "Подключение не установлено", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs");return;}
             worldDescriptionDirty=true;
             lobby.SetActive(false);
-            leave.gameObject.SetActive(actor!=null);friendlyFire.gameObject.SetActive(gameplayVisible && Mirror.NetworkServer.active);
-            if(displayedFriendlyFire!=session.World.friendlyFire)
+            leave.gameObject.SetActive(actor!=null);
+            if(!Mirror.NetworkServer.active)
+            {
+                if(displayedFriendlyFire!=null || displayedConsent!=session.Handoff.Willing)ShowHostConsent();
+            }
+            else if(displayedFriendlyFire!=session.World.friendlyFire)
             {displayedFriendlyFire=session.World.friendlyFire;friendlyFireText.text=Remains.Content.GameLocalization.UiText("source.PrototypeHud.e87da19d2218986d", "Дружественный огонь: ", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs")+(session.World.friendlyFire?Remains.Content.GameLocalization.UiText("source.PrototypeHud.35cfe273a48c034a", "включён", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"):Remains.Content.GameLocalization.UiText("source.PrototypeHud.2d2d65e8e86a39f0", "выключен", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs"));}
             friendlyDecision.interactable=session.World.friendlyFire;
             if(displayedFriendlyDecision!=session.World.friendlyFireDecision)
@@ -447,6 +507,15 @@ namespace Remains.Presentation
             }
             containerPanel.Refresh();
             RefreshPersonalInventory();
+        }
+        private bool? displayedConsent;
+        private void ShowHostConsent()
+        {
+            displayedFriendlyFire=null;
+            displayedConsent=session.Handoff.Willing;
+            friendlyFireText.text=session.Handoff.Willing
+                ?GameLocalization.UiText("handoff.allow","Принять мир при выходе хоста — да",nameof(PrototypeHud))
+                :GameLocalization.UiText("handoff.deny","Принять мир при выходе хоста — нет",nameof(PrototypeHud));
         }
         private void RefreshAfterSessionStop()
         {
@@ -485,11 +554,11 @@ namespace Remains.Presentation
             bool show=actor!=null && !ContainerOpen && !BlocksGameplayInput;
             var interaction=actor==null?default:CurrentInteraction;
             if(interaction.kind is InteractionKind.Map or InteractionKind.Exit)
-                containerHint.Refresh(session.Travel.Find(interaction.id,actor.level),show,actor,session.World);
+                containerHint.Refresh(session.Travel.Find(interaction.id,actor.level),show,actor,session.World,MechanismProgress?.Invoke(interaction)??0);
             else if(interaction.kind==InteractionKind.Door)
             {
                 var selected=session.World.FindDoor(interaction.id);
-                containerHint.Refresh(selected,show,actor);
+                containerHint.Refresh(selected,show,actor,interaction.holdSeconds,MechanismProgress?.Invoke(interaction)??0);
             }
             else if(interaction.kind==InteractionKind.Revival)
                 containerHint.RefreshRevival(session.World.Find(interaction.id),show,actor);
@@ -505,35 +574,52 @@ namespace Remains.Presentation
             else if(interaction.kind==InteractionKind.Hazard)
             {
                 var hazard=session.World.hazards.Find(h=>h.id==interaction.id);
-                string action=null;
-                if(hazard!=null)
-                {
-                    var profile=HazardRules.Profile(hazard);
-                    action=profile.kind==HazardRules.Chime?
-                        Remains.Content.GameLocalization.Text("gui:disarm[0]/n[0]","обезвредить",nameof(PrototypeHud))+" · "+
-                        Remains.Content.GameLocalization.Text("unit:trigcans[0]/n[0]","Сигнализация из консервных банок",nameof(PrototypeHud)):
-                        HazardRules.Action(hazard,profile)+" "+profile.title.ToLowerInvariant();
-                }
-                containerHint.RefreshHazard(action,interaction.bounds,show,actor,session.Hazards.Pending);
+                containerHint.RefreshHazard(hazard,interaction.bounds,show,actor,session.Hazards.Pending);
             }
             else if(interaction.kind==InteractionKind.Craft)
                 containerHint.RefreshAction(interaction.station.Title,interaction.bounds,show,actor,false);
             else if(interaction.kind==InteractionKind.Bed)
                 containerHint.RefreshAction(Remains.Content.GameLocalization.UiText("source.PrototypeHud.6b25c9eb2bd785b0", "лечь на ", "RemainsUnity/Assets/Remains/Presentation/PrototypeHud.cs")+BedLabel(actor,interaction.id),interaction.bounds,show,actor,false);
             else containerHint.RefreshSource(interaction.kind is InteractionKind.Container or InteractionKind.Pickup?
-                InventorySource.Resolve(session.World,interaction.id):null,show,actor,PickupPending?.Invoke()==true,session.Rules.Loot);
+                InventorySource.Resolve(session.World,interaction.id):null,show,actor,PickupPending?.Invoke()==true,session.Rules.Loot,session.World);
             containerHint.Highlight(interaction,show);
         }
         // Readiness may change after Update, before the first ready camera frame.
         // Events and frame updates must publish the same complete personal/session HUD.
-        private bool RefreshGameplayHud(ActorState actor)
+        private void RefreshGameplayHud(ActorState actor)
         {
-            bool show=actor!=null && !RoomPresentationPending && !inventory.activeSelf && !PauseMenu.IsOpen && !WorldMap.IsOpen;
-            combatHud.Refresh(actor,show,ReloadRemaining?.Invoke(),session.Sats);
+            bool ready=actor!=null && !RoomPresentationPending && !inventory.activeSelf && !PauseMenu.IsOpen && !WorldMap.IsOpen;
+            Opening?.Refresh(session,ready && !SettingsOpen);
+            var visit=MentorVisit.Active(session.World?.campaign,actor);
+            Mentor?.Refresh(session,visit,ready && (!SettingsOpen || storyDialogue?.Current==MentorVisit.Second));
+            var grave=GraveOpening.Active(session.World?.campaign,actor);
+            Grave?.Refresh(session,grave,ready && (!SettingsOpen || storyDialogue?.Current==GraveOpening.Dialogue));
+            var council=session.World?.campaign?.council;
+            bool attending=council?.Includes(actor)==true && !actor.down && actor.health>0;
+            var boarding=session.World?.campaign?.boarding;
+            bool embarking=boarding?.Includes(actor)==true;
+            bool fading=ready && !SettingsOpen && (attending && council.phase!=CouncilVisit.Phase.Talking ||
+                embarking && boarding.phase==ThunderBoarding.Phase.Pulling);
+            if(fading && embarking)
+            {
+                float darkness=session.LevelTime.HasLocal(ThunderBoarding.Level)
+                    ?boarding.Darkness(session.LevelTime.ReadSceneTime(ThunderBoarding.Level)):0;
+                sceneFade.color=new Color(0,0,0,darkness);
+            }
+            else if(fading)
+            {
+                int tick=session.LevelTime.HasLocal(CouncilVisit.Level)?council.Tick(session.LevelTime.ReadSceneTime(CouncilVisit.Level)):0;
+                sceneFade.color=new Color(0,0,0,council.Darkness(tick));
+            }
+            if(sceneFade.gameObject.activeSelf!=fading)sceneFade.gameObject.SetActive(fading);
+            bool show=ready && !attending && !embarking && visit is not {tick:MentorVisit.Interlude} && grave is not {tick:<GraveOpening.FirstLine} &&
+                !TunnelOpening.Protected(session.World?.campaign,actor);
+            float boss=show && session.World?.campaign!=null
+                ?BossMeter.Fraction(actorIndex,actor,VisibleRoom?.Invoke(actor.level)):0;
+            combatHud.Refresh(actor,show,ReloadRemaining?.Invoke(),session.Sats,boss,session.World?.campaign?.phoenix,session.World);
             reloadBar.Refresh(ReloadClock?.Invoke(),show?LocalActorArtworkBounds:null,show && !actor.down);
             quickActions.SetActive(show);
             status.transform.parent.gameObject.SetActive(show);
-            return show;
         }
         private void Update()
         {
@@ -544,7 +630,8 @@ namespace Remains.Presentation
             {if(focused) ControlSettings.ReadKeyboard(keyboard);}
             else if(session.LocalActor==null && focused && inputPreferences.Current.Pressed(keyboard,PlayerBinding.Menu))
             {
-                if(Characters!=null || GraphicsSettings.IsOpen) ToggleMenu();
+                if(modePanel.IsOpen) modePanel.Close();
+                else if(Characters!=null || GraphicsSettings.IsOpen) ToggleMenu();
                 else if(LanguageSettings.IsOpen) LanguageSettings.Close();
                 else if(AudioSettings.IsOpen) AudioSettings.Cancel();
             }
@@ -552,6 +639,20 @@ namespace Remains.Presentation
                 inputPreferences.Current.Pressed(keyboard,PlayerBinding.Graphics)) EnvironmentGraphics.Toggle();
             if(debugItems!=null && debugItems.WatchWord(keyboard,PauseMenu.IsOpen && focused && !ControlSettings.ConsumesKeyboard && !LanguageSettings.IsOpen && !GraphicsSettings.IsOpen)) {PauseMenu.Toggle();debugItems.Open();}
             WorldMap.Tick();
+            string hint=lessons.Observe(session.World,session.LocalActor,!RoomPresentationPending && !InventoryOpen &&
+                !SettingsOpen && !PauseMenu.IsOpen && !WorldMap.IsOpen && !ContainerOpen && debugItems?.IsOpen!=true,out bool skills);
+            if((storyDialogue?.IsOpen==true || session.LocalActor?.level!="begin" || skills || InventoryOpen) &&
+                notices.DismissLesson(Time.unscaledTime))LayoutNotice();
+            if(skills)OpenPipPage(PipShortcut.Skills);
+            if(hint!=null)
+            {
+                var bindings=inputPreferences.Current;
+                string text=CampaignText.Read($"txt:{hint}[0]/n[0]");
+                notices.ShowLesson(hint==TunnelLessonHints.Walk
+                    ?TunnelLessonHints.WalkText(text,bindings.Label(PlayerBinding.Left),bindings.Label(PlayerBinding.Right))
+                    :TunnelLessonHints.Format(text,bindings.Label(PlayerBinding.Jump)),Time.unscaledTime);
+                LayoutNotice();
+            }
             if(InventoryOpen)personalItems?.RefreshEffects();
             RefreshInteractionHint();
             RefreshGameplayHud(session.LocalActor);
@@ -583,10 +684,10 @@ namespace Remains.Presentation
         private void RefreshLanguage()
         {
             if(disposed)return;
-            statusLevel=null;statusPlayers=-1;displayedFriendlyFire=null;displayedFriendlyDecision=null;
+            statusLevel=null;statusPlayers=-1;displayedConsent=displayedFriendlyFire=null;displayedFriendlyDecision=null;
             combatHud?.RefreshLanguage();
             selectedWorldPanel?.RefreshLanguage();containerHint?.InvalidateLanguage();
-            LocalizationFonts.ApplyTree(transform);LanguageSettings.RefreshFonts();RefreshBindingLabels();Refresh();WorldMap.Refresh();
+            LocalizationFonts.ApplyTree(transform);LanguageSettings.RefreshFonts();Opening?.Redraw();Mentor?.Redraw();Grave?.Redraw();storyDialogue?.Draw();RefreshBindingLabels();Refresh();WorldMap.Refresh();
         }
         private static void ApplyOriginalImage(Image image,string key,bool filled)
         {

@@ -1,5 +1,12 @@
 {
   "schema": 1,
+  "silentTypes": [
+    "scythe",
+    "bossalicorn",
+    "bossnecr",
+    "bossultra",
+    "bossdron"
+  ],
   "entries": [
     {
       "actorType": "raider",
@@ -217,14 +224,6 @@
       "sourceBank": "unit:spritebot",
       "clips": [
         "exported:sound_unit:57"
-      ],
-      "gain": 1
-    },
-    {
-      "actorType": "roller",
-      "sourceBank": "unit:roller",
-      "clips": [
-        "exported:sound_unit:56"
       ],
       "gain": 1
     },
@@ -1441,6 +1440,1557 @@
       "sourceBank": "unit:turret2",
       "clips": [
         "exported:sound_unit:57"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "alicorn1",
+      "sourceBank": "unit:alicorn1",
+      "clips": [
+        "exported:sound_unit:69",
+        "exported:sound_unit:68",
+        "exported:sound_unit:67"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "alicorn2",
+      "sourceBank": "unit:alicorn2",
+      "clips": [
+        "exported:sound_unit:69",
+        "exported:sound_unit:68",
+        "exported:sound_unit:67"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "alicorn3",
+      "sourceBank": "unit:alicorn3",
+      "clips": [
+        "exported:sound_unit:69",
+        "exported:sound_unit:68",
+        "exported:sound_unit:67"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger1-glau",
+      "sourceBank": "unit:ranger1",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger1-lmg",
+      "sourceBank": "unit:ranger1",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger1-minigun",
+      "sourceBank": "unit:ranger1",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger1-incin",
+      "sourceBank": "unit:ranger1",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger2-cflamer",
+      "sourceBank": "unit:ranger2",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger2-gatl",
+      "sourceBank": "unit:ranger2",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger2-gatp",
+      "sourceBank": "unit:ranger2",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger3-gatp",
+      "sourceBank": "unit:ranger3",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger3-hmg",
+      "sourceBank": "unit:ranger3",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger3-antidrak",
+      "sourceBank": "unit:ranger3",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "ranger3-lmg",
+      "sourceBank": "unit:ranger3",
+      "clips": [
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-p127mm",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-elsword",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-p308c",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-zsword",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-cknife",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-p10s",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra2-plamg",
+      "sourceBank": "unit:zebra2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra2-termo",
+      "sourceBank": "unit:zebra2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra2-sparkl",
+      "sourceBank": "unit:zebra2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra2-plar",
+      "sourceBank": "unit:zebra2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra2-lasr",
+      "sourceBank": "unit:zebra2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra2-plap",
+      "sourceBank": "unit:zebra2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra3-anti",
+      "sourceBank": "unit:zebra3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra3-grom",
+      "sourceBank": "unit:zebra3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra3-rail",
+      "sourceBank": "unit:zebra3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra3-lassn",
+      "sourceBank": "unit:zebra3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra3-sniper",
+      "sourceBank": "unit:zebra3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra4-lmg",
+      "sourceBank": "unit:zebra4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra4-pshot",
+      "sourceBank": "unit:zebra4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra4-zebr",
+      "sourceBank": "unit:zebra4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra5-lsword",
+      "sourceBank": "unit:zebra5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra5-sword",
+      "sourceBank": "unit:zebra5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra5-zsword",
+      "sourceBank": "unit:zebra5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra5-lmg",
+      "sourceBank": "unit:zebra5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra5-zebr",
+      "sourceBank": "unit:zebra5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl1-plar",
+      "sourceBank": "unit:encl1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl1-sparkl",
+      "sourceBank": "unit:encl1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl1-cryo",
+      "sourceBank": "unit:encl1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl1-prism",
+      "sourceBank": "unit:encl1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl2-nova",
+      "sourceBank": "unit:encl2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl2-plam",
+      "sourceBank": "unit:encl2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl2-lassn",
+      "sourceBank": "unit:encl2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl2-grom",
+      "sourceBank": "unit:encl2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl2-plamg",
+      "sourceBank": "unit:encl2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl3-plamg",
+      "sourceBank": "unit:encl3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl3-gatl",
+      "sourceBank": "unit:encl3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl3-termo",
+      "sourceBank": "unit:encl3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl3-grom",
+      "sourceBank": "unit:encl3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl3-nova",
+      "sourceBank": "unit:encl3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl4-gatl",
+      "sourceBank": "unit:encl4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl4-gatp",
+      "sourceBank": "unit:encl4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl4-rail",
+      "sourceBank": "unit:encl4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl4-grom",
+      "sourceBank": "unit:encl4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "encl4-quick",
+      "sourceBank": "unit:encl4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38",
+        "exported:sound_unit:24",
+        "exported:sound_unit:23",
+        "exported:sound_unit:22"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloat7",
+      "sourceBank": "unit:bloat7",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloat8",
+      "sourceBank": "unit:bloat8",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloat9",
+      "sourceBank": "unit:bloat9",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloat10",
+      "sourceBank": "unit:bloat10",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "roller",
+      "sourceBank": "unit:roller",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "roller2",
+      "sourceBank": "unit:roller2",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "slaver2-wquest1",
+      "sourceBank": "unit:slaver2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "fish1",
+      "sourceBank": "unit:fish1",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "fish2",
+      "sourceBank": "unit:fish2",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "fish3",
+      "sourceBank": "unit:fish3",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zombie7",
+      "sourceBank": "unit:zombie7",
+      "clips": [
+        "exported:sound_unit:3",
+        "exported:sound_unit:2",
+        "exported:sound_unit:1"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zombie8",
+      "sourceBank": "unit:zombie8",
+      "clips": [
+        "exported:sound_unit:3",
+        "exported:sound_unit:2",
+        "exported:sound_unit:1",
+        "exported:sound_unit:7",
+        "exported:sound_unit:6",
+        "exported:sound_unit:5"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zombie9",
+      "sourceBank": "unit:zombie9",
+      "clips": [
+        "exported:sound_unit:3",
+        "exported:sound_unit:2",
+        "exported:sound_unit:1"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloat5",
+      "sourceBank": "unit:bloat5",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloat6",
+      "sourceBank": "unit:bloat6",
+      "clips": [
+        "exported:sound_unit:64",
+        "exported:sound_unit:63",
+        "exported:sound_unit:62",
+        "exported:sound_unit:61"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "bloodwing2",
+      "sourceBank": "unit:bloodwing2",
+      "clips": [
+        "exported:sound_unit:66",
+        "exported:sound_unit:65"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "scorp3",
+      "sourceBank": "unit:scorp3",
+      "clips": [
+        "exported:sound_unit:26"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc1-psc",
+      "sourceBank": "unit:merc1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc1-p127mm",
+      "sourceBank": "unit:merc1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc1-p308c",
+      "sourceBank": "unit:merc1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc1-revo",
+      "sourceBank": "unit:merc1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-pshot",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-zebr",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-nova",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-plam",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-saf9",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-shotgun",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-carbine",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc2-prism",
+      "sourceBank": "unit:merc2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-cflamer",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-autor",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-gatp",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-quick",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-gatl",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-plamg",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-lmg",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-minigun",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc3-antidrak",
+      "sourceBank": "unit:merc3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc4-grom",
+      "sourceBank": "unit:merc4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc4-anti",
+      "sourceBank": "unit:merc4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc4-rail",
+      "sourceBank": "unit:merc4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc4-lassn",
+      "sourceBank": "unit:merc4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc4-sniper",
+      "sourceBank": "unit:merc4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc5-anti",
+      "sourceBank": "unit:merc5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc5-lmg",
+      "sourceBank": "unit:merc5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc5-hmg",
+      "sourceBank": "unit:merc5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc5-gatl",
+      "sourceBank": "unit:merc5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc5-gatp",
+      "sourceBank": "unit:merc5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "merc5-pshot",
+      "sourceBank": "unit:merc5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "dron1",
+      "sourceBank": "unit:dron1",
+      "clips": [
+        "exported:sound_unit:57"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "dron2",
+      "sourceBank": "unit:dron2",
+      "clips": [
+        "exported:sound_unit:57"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "dron3",
+      "sourceBank": "unit:dron3",
+      "clips": [
+        "exported:sound_unit:57"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "raider4-hunt",
+      "sourceBank": "unit:raider4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "slaver2-anti",
+      "sourceBank": "unit:slaver2",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "slaver5-hmg",
+      "sourceBank": "unit:slaver5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "slaver5-smg10",
+      "sourceBank": "unit:slaver5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "slaver5-minigun",
+      "sourceBank": "unit:slaver5",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "turret3-7",
+      "sourceBank": "unit:turret3",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "turret3-5",
+      "sourceBank": "unit:turret3",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "turret3-6",
+      "sourceBank": "unit:turret3",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "turret0-5",
+      "sourceBank": "unit:turret0",
+      "clips": [
+        "exported:sound_unit:57"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "gutsy1-roboplasma2",
+      "sourceBank": "unit:gutsy1",
+      "clips": [
+        "exported:sound_unit:58"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "turret5-10",
+      "sourceBank": "unit:turret5",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra1-unarmed",
+      "sourceBank": "unit:zebra1",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra4-unarmed",
+      "sourceBank": "unit:zebra4",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "zebra3-unarmed",
+      "sourceBank": "unit:zebra3",
+      "clips": [
+        "exported:sound_unit:43",
+        "exported:sound_unit:42",
+        "exported:sound_unit:41",
+        "exported:sound_unit:40",
+        "exported:sound_unit:39",
+        "exported:sound_unit:38"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "transmitter",
+      "sourceBank": "unit:transmitter",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "transmitter-wall",
+      "sourceBank": "unit:transmitter",
+      "clips": [
+        "exported:sound_unit:56"
+      ],
+      "gain": 1
+    },
+    {
+      "actorType": "transmitter-ceiling",
+      "sourceBank": "unit:transmitter",
+      "clips": [
+        "exported:sound_unit:56"
       ],
       "gain": 1
     }

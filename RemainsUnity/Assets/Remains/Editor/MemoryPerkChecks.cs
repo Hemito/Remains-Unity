@@ -60,6 +60,7 @@ namespace Remains.Editor
                 enemy.turretControl=TurretControl.Allied;
                 if(ExplorationMemory.LayerForActor(enemy)!=ExplorationMemory.DetailLayer)
                     throw new Exception("Память: союзная турель считается врагом.");
+                CheckAppearance();
                 CheckArtwork();
                 CheckCapture();
                 if(Environment.GetCommandLineArgs().Contains("-memorySketchPreview"))RenderSketchPreview();
@@ -67,6 +68,41 @@ namespace Remains.Editor
                 EditorApplication.Exit(0);
             }
             catch(Exception e){Debug.LogException(e);EditorApplication.Exit(1);}
+        }
+
+        public static void CheckAppearance()
+        {
+            var root=new GameObject("Проверка выбора стиля памяти",typeof(RectTransform));
+            try
+            {
+                var hud=root.AddComponent<PrototypeHud>();
+                var style=hud.MemoryStyle;
+                int changes=0;
+                style.Changed+=()=>changes++;
+                if(style.Id!=MemoryAppearance.Picture || hud.SketchMemory)
+                    throw new Exception("Контуры включились по умолчанию.");
+                style.Select(MemoryAppearance.Sketch);
+                style.Select(MemoryAppearance.Sketch);
+                if(!hud.SketchMemory || changes!=1)throw new Exception("Для выбора стиля потребовалось меню или повторная смена.");
+                try {style.Select("missing:style");throw new Exception("Принят неизвестный стиль памяти.");}
+                catch(ArgumentException failure) when(failure.ParamName=="id") {}
+                if(style.Id!=MemoryAppearance.Sketch || changes!=1 || new MemoryAppearance().IsSketch)
+                    throw new Exception("Ошибка выбора изменила стиль или состояние другого игрока.");
+                var view=DebugItemsView.Create(root.transform);
+                var catalog=ItemTextCatalog.Load();
+                var panel=new DebugItemsPanel(view,root.AddComponent<Remains.Networking.CoopSession>(),new InventoryArtwork(),
+                    id=>catalog.Name(id,nameof(MemoryPerkChecks)),()=>{},style);
+                panel.Open();
+                var toggle=view.Content.GetComponentsInChildren<DebugItemRow>(true).Single(row=>row.name=="ToggleMemorySketch");
+                toggle.Button.onClick.Invoke();
+                if(hud.SketchMemory || changes!=2)throw new Exception("Кнопка DEBUG не вернула обычный вид памяти.");
+                var before=toggle.Name.text;
+                style.Select(MemoryAppearance.Sketch);
+                if(toggle.Name.text==before || !panel.SketchMemory || changes!=3)throw new Exception("Меню не отразило внешний выбор стиля.");
+                panel.Close();
+                Debug.Log("MemoryAppearance PASS");
+            }
+            finally {Object.DestroyImmediate(root);}
         }
 
         static void CheckArtwork()
@@ -166,9 +202,11 @@ namespace Remains.Editor
             Color[] captured=null;
             bool captureFrame=false;
             stripes.Apply();
+            var style=new MemoryAppearance();
             Color Sample(int tier,bool show,bool ready=true,bool sketch=false,float centerY=0)
             {
-                var target=memory.Prepare(state,actor,tier,view,show?visible:hidden,new Rect(-10,-10,20,20),ready,profilePath:profile,sketchMemory:sketch);
+                style.Select(sketch?MemoryAppearance.Sketch:MemoryAppearance.Picture);
+                var target=memory.Prepare(state,actor,tier,view,show?visible:hidden,new Rect(-10,-10,20,20),ready,profilePath:profile,sketchMemory:style.IsSketch);
                 int scale=sketch?2:1;
                 if(target.width!=483*scale || target.height!=243*scale)
                     throw new Exception($"Память: для кадра 12×6 м с полями ожидалось {483*scale}×{243*scale}, получено {target.width}×{target.height}.");

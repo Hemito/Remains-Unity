@@ -19,12 +19,13 @@ namespace Remains.Presentation
             public AudioSource source;
             public string level;
             public Vector2 position;
-            public float remaining;
-            public bool paused;
+            public CombatVoiceTiming timing;
+            public bool tail;
             public float gain=1;
             public string fire;
             public ReloadSoundMessage? reload;
         }
+        private Voice phoenixBurst;
         private const int MaxFireVoices=8;
         private CoopSession session;
         private LooseItemPickup pickup;
@@ -37,7 +38,26 @@ namespace Remains.Presentation
         private readonly List<(FireAudioPoint Point,float Distance)> audibleFires=new();
         private readonly HashSet<string> fireIds=new(StringComparer.Ordinal);
         private FireVisuals fireVisuals;
-        private AudioClip fireCrackle;
+        private AudioClip fireCrackle,zombieRise,shieldCast,magicBlast;
+        private readonly Dictionary<string,float> lastShieldCooldown=new(StringComparer.Ordinal);
+        private void Wave(GuardBlastMessage cue)=>PlayContact(magicBlast,cue.level,cue.position,1);
+        internal void ObserveShield(ActorState actor,ActorState listener)
+        {
+            if(actor.shieldCooldown<=0){lastShieldCooldown.Remove(actor.id);return;}
+            lastShieldCooldown.TryGetValue(actor.id,out float previous);
+            lastShieldCooldown[actor.id]=actor.shieldCooldown;
+            if(actor.shieldHealth>0 && actor.shieldCooldown>previous && actor.level==listener.level &&
+                !session.Pause.IsPaused(actor.level)) PlayContact(shieldCast,actor.level,actor.Position,1);
+        }
+        private readonly Dictionary<string,int> heardRises=new(StringComparer.Ordinal);
+        internal void ObserveRevival(ActorState actor,ActorState listener)
+        {
+            if(actor.creature?.revival is not {ticks:<=25} state || listener.level!=actor.level ||
+                session.Pause.IsPaused(actor.level) ||
+                heardRises.TryGetValue(actor.id,out int sequence) && sequence==state.fallSequence)return;
+            heardRises[actor.id]=state.fallSequence;
+            PlayContact(zombieRise,actor.level,actor.Position,1);
+        }
         public VortexHum Vortex {get;private set;}
         public void ObserveVortex()=>Vortex??=new VortexHum(gameObject,mix);
         public void ApplyVortex(ActorState listener)=>Vortex.Apply(session.World,listener,view.transform.position.x,Volume,session.Pause.IsPaused(listener.level));
@@ -61,16 +81,42 @@ namespace Remains.Presentation
         public float BaseVolume=>mix.effectsVolume;
         public float Volume {get;set;}
         private bool offlineCapture;
+        private RadiationController radiation;
+        private AudioSource transmitter;
+        internal AudioSource TransmitterSource=>transmitter;
+        internal static AudioClip TransmitterClip()
+        {
+            var unit=ExportedContentCatalog.Load().Require("unit:"+Transmitter.Standing);
+            var run=Array.Find(unit.sounds,b=>b.role=="run")??
+                throw new InvalidOperationException("Передатчик. В "+unit.key+" отсутствует звук run.");
+            return AudioClipSource.Load(AudioClipSource.ExportedPrefix+run.resourceId);
+        }
+
+        private void UpdateTransmitter()
+        {
+            if(transmitter==null)return;
+            var listener=session.LocalActor;
+            float gain=session.World!=null && listener is {connected:true,down:false} &&
+                !session.Pause.IsPaused(listener.level)?radiation.TransmitterGain:0;
+            if(gain<=0)
+            {
+                if(transmitter.isPlaying)transmitter.Stop();
+                return;
+            }
+            transmitter.volume=Mathf.Clamp01(Volume)*gain;
+            if(!transmitter.isPlaying)transmitter.Play();
+        }
         // The caller must start AudioRenderer before enabling, and disable before stopping it.
         // Ordinary background checks retain their muted output.
         public void SetOfflineCapture(bool enabled)
         {
             offlineCapture=enabled;
             Vortex?.SetMuted(Application.isBatchMode && !enabled);
+            if(transmitter!=null)transmitter.mute=Application.isBatchMode && !enabled;
             foreach(var voice in voices)
                 if(voice.source!=null) voice.source.mute=Application.isBatchMode && !offlineCapture;
         }
-        public void Initialize(CoopSession session,WeaponReloadController reload,Camera camera)
+        public void Initialize(CoopSession session,WeaponReloadController reload,Camera camera,RadiationController radiation=null)
         {
             PrepareImpactSurfaces();
             this.session=session;this.reload=reload;
@@ -81,6 +127,15 @@ namespace Remains.Presentation
 
             if(camera.GetComponent<AudioListener>()==null) camera.gameObject.AddComponent<AudioListener>();
             session.ReloadAudio.Received+=RemoteReload;
+            if(radiation!=null)
+            {
+                this.radiation=radiation;
+                transmitter=gameObject.AddComponent<AudioSource>();
+                transmitter.playOnAwake=false;transmitter.loop=true;transmitter.spatialBlend=0;
+                transmitter.clip=TransmitterClip();transmitter.mute=Application.isBatchMode && !offlineCapture;
+            }
+            magicBlast=AudioClipSource.Load("Original/Audio/blast");
+            session.GuardBlastReceived+=Wave;
             session.AttackReceived+=Attack;reload.Started+=ReloadStarted;reload.Finished+=ReloadFinished;
         }
 #if UNITY_EDITOR
@@ -141,6 +196,8 @@ namespace Remains.Presentation
         public void ObserveFire(FireVisuals source)
         {
             if(fireVisuals!=null) throw new InvalidOperationException("Звук горения уже подключён.");
+            zombieRise=AudioClipSource.Load(ZombieRevival.Sound);
+            shieldCast=AudioClipSource.Load("Original/Audio/mshit");
             fireCrackle=FireLoopAudio.Create();
             fireVisuals=source??throw new ArgumentNullException(nameof(source));
             fireVisuals.AudioFrame+=UpdateFireVoices;
@@ -214,19 +271,56 @@ namespace Remains.Presentation
                 Attenuation(Vector2.Distance(position,session.LocalActor.BodyPosition))<=0) return false;
             return Play(clip,level,position,gain)!=null;
         }
-        private Voice Play(AudioClip clip,string level,Vector2 position,float gain=1,string fire=null)
+        internal int ReclaimedTails {get;private set;}
+        internal int RejectedVoices {get;private set;}
+        private AudioSource StartChannel(AudioClip clip,string level,double now,Vector2 listener)
         {
-            if(voices.Count>=64) {Debug.LogWarning($"Превышен лимит 64 звуков: clip={clip.name}, level={level}.",this);return null;}
-            var source=new GameObject("Звук "+clip.name).AddComponent<AudioSource>();source.transform.SetParent(transform,false);
-            source.playOnAwake=false;source.spatialBlend=0;source.clip=clip;
+            if(voices.Count<CombatVoiceTiming.Limit)
+            {
+                var created=new GameObject("Звук "+clip.name).AddComponent<AudioSource>();
+                created.transform.SetParent(transform,false);
+                created.playOnAwake=false;created.spatialBlend=0;
+                return created;
+            }
+            int index=-1;
+            double lowest=double.PositiveInfinity;
+            for(int i=0;i<voices.Count;i++)
+            {
+                var voice=voices[i];
+                double cost=voice.timing.Cost(now,voice.gain*Attenuation(Vector2.Distance(voice.position,listener)));
+                if(cost>=lowest)continue;
+                lowest=cost;index=i;
+                if(cost<0)break;
+            }
+            if(index<0)
+            {
+                RejectedVoices++;
+                Debug.LogWarning($"Превышен лимит {CombatVoiceTiming.Limit} звуков: clip={clip.name}, level={level}, нет завершённых записей или затихающих выстрелов.",this);
+                return null;
+            }
+            if(lowest>=0)ReclaimedTails++;
+            var source=DetachVoice(index);
+            source.name="Звук "+clip.name;
+            return source;
+        }
+        private Voice Play(AudioClip clip,string level,Vector2 position,float gain=1,string fire=null,bool shot=false)
+        {
+            double now=Time.unscaledTimeAsDouble;
+            var listener=session.LocalActor.BodyPosition;
+            var source=StartChannel(clip,level,now,listener);
+            if(source==null)return null;
+            source.priority=CombatVoiceTiming.NormalPriority;
+            source.clip=clip;
             source.loop=fire!=null;
             // Background verification must not make sound on the user's desktop.
             source.mute=Application.isBatchMode && !offlineCapture;
-            source.volume=Mathf.Clamp01(Volume)*gain*Attenuation(Vector2.Distance(position,session.LocalActor.BodyPosition));
+            source.volume=Mathf.Clamp01(Volume)*gain*Attenuation(Vector2.Distance(position,listener));
             source.panStereo=mix.Pan(position.x,view.transform.position.x);
-            var voice=new Voice {source=source,level=level,position=position,remaining=source.loop?float.PositiveInfinity:clip.length,gain=gain,fire=fire};voices.Add(voice);
+            var voice=new Voice {source=source,level=level,position=position,gain=gain,fire=fire,
+                timing=new CombatVoiceTiming(now,source.loop?double.PositiveInfinity:clip.length,shot,session.Pause.IsPaused(level))};
+            voices.Add(voice);
             source.Play();
-            if(session.Pause.IsPaused(level)) {source.Pause();voice.paused=true;}
+            if(voice.timing.Paused)source.Pause();
             return voice;
         }
         private void Attack(AttackEvent attack)
@@ -248,6 +342,8 @@ namespace Remains.Presentation
                     Debug.LogWarning($"Звук естественной атаки пока не настроен: type={attack.naturalAttackType}, actor={attack.attacker}, attack={attack.id}. Оружейный звук не подставляется; см. CRAWLER_SPEC.md.",this);
                 return;
             }
+            // These innate projectiles have only an impact sound in 1.04.
+            if(BloatCombat.IsShot(attack.weapon) || attack.weapon==ZombieBrain.Pink || GasPulse.Repeated(attack) || attack.weapon=="weapon:alipsy2:grade:0")return;
             if(attack.volley!=null) return;   // a volley sounds once, with its first pellet
             if(!sounds.TryGetValue(attack.weapon,out var entry))
             {if(missing.Add(attack.weapon)) Debug.LogWarning($"Нет звука атаки: weapon={attack.weapon}, attack={attack.id}.",this);return;}
@@ -257,7 +353,16 @@ namespace Remains.Presentation
             // Remember its ID first so a late duplicate cannot sound after approaching.
             if(Attenuation(Vector2.Distance(attack.Origin,session.LocalActor.BodyPosition))<=0) return;
             float gain=Mathf.Lerp(entry.minGain,entry.maxGain,(float)gainRandom.NextDouble());
-            if(Play(entry.audio,attack.level,attack.Origin,gain)==null) return;
+            // A flame burst uses one continuous recording, even at 15 projectiles per second.
+            bool phoenix=attack.weapon==PhoenixFlame.Weapon;
+            if(phoenix && phoenixBurst!=null && phoenixBurst.level==attack.level)
+            {
+                phoenixBurst.position=attack.Origin;
+                return;
+            }
+            var attackVoice=Play(entry.audio,attack.level,attack.Origin,gain,shot:entry.kind=="shot" && !phoenix);
+            if(attackVoice==null)return;
+            if(phoenix)phoenixBurst=attackVoice;
             if(entry.kind=="melee") MeleeSounds++;
             else if(entry.kind=="explosion") ExplosionSounds++;
             else if(attack.attacker==session.LocalActorId) LocalShots++;else RemoteShots++;
@@ -300,17 +405,25 @@ namespace Remains.Presentation
                 if(voices[i].reload is ReloadSoundMessage message && message.actor==actor && (token==null || message.token==token))
                     RemoveVoice(i);
         }
-        private void RemoveVoice(int index)
+        private void RemoveVoice(int index)=>Destroy(DetachVoice(index).gameObject);
+        private AudioSource DetachVoice(int index)
         {
-            var voice=voices[index];if(voice.fire!=null) fireVoices.Remove(voice.fire);
-            voice.source.Stop();Destroy(voice.source.gameObject);voices.RemoveAt(index);
+            var voice=voices[index];
+            if(voice==phoenixBurst)phoenixBurst=null;
+            if(voice.fire!=null) fireVoices.Remove(voice.fire);
+            voice.source.Stop();voices.RemoveAt(index);return voice.source;
         }
         private void Update()
         {
             using var frameSection=Remains.Diagnostics.FrameHitchLog.Section("GameplayAudio.Update");
+            UpdateTransmitter();
+            if(voices.Count==0)return;
+            double now=Time.unscaledTimeAsDouble;
+            var listener=session.LocalActor;
+            var ear=listener?.BodyPosition??default;
             for(int i=voices.Count-1;i>=0;i--)
             {
-                var voice=voices[i];var listener=session.LocalActor;
+                var voice=voices[i];
                 bool invalidReload=false;
                 if(voice.reload is ReloadSoundMessage message)
                 {
@@ -318,21 +431,30 @@ namespace Remains.Presentation
                     invalidReload=actor==null || actor.down || !actor.connected || !SessionReloadAudio.Matches(actor,message);
                     if(!invalidReload) voice.position=actor.BodyPosition;
                 }
-                if(listener==null || listener.level!=voice.level || voice.remaining<=0 || invalidReload)
+                if(listener==null || listener.level!=voice.level || voice.timing.Finished(now) || invalidReload)
                 {RemoveVoice(i);continue;}
                 bool pause=session.Pause.IsPaused(voice.level);
-                if(pause!=voice.paused) {if(pause) voice.source.Pause();else voice.source.UnPause();voice.paused=pause;}
-                if(!pause) voice.remaining-=Time.deltaTime;
-                voice.source.volume=Mathf.Clamp01(Volume)*voice.gain*Attenuation(Vector2.Distance(voice.position,listener.BodyPosition));
+                if(pause!=voice.timing.Paused)
+                {
+                    if(pause)voice.source.Pause();else voice.source.UnPause();
+                    voice.timing.Pause(now,pause);
+                }
+                if(!voice.tail && voice.timing.Tail(now))
+                {
+                    voice.tail=true;
+                    voice.source.priority=CombatVoiceTiming.TailPriority;
+                }
+                voice.source.volume=Mathf.Clamp01(Volume)*voice.gain*Attenuation(Vector2.Distance(voice.position,ear));
                 voice.source.panStereo=mix.Pan(voice.position.x,view.transform.position.x);
             }
         }
         private void OnDestroy()
         {
             Vortex?.Stop();
+            if(transmitter!=null)transmitter.Stop();
             if(fireVisuals!=null) fireVisuals.AudioFrame-=UpdateFireVoices;
             if(pickup!=null)pickup.Confirmed-=PickupConfirmed;
-            if(session!=null) {session.AttackReceived-=Attack;session.ReloadAudio.Received-=RemoteReload;}
+            if(session!=null) {session.GuardBlastReceived-=Wave;session.AttackReceived-=Attack;session.ReloadAudio.Received-=RemoteReload;}
             if(reload!=null) {reload.Started-=ReloadStarted;reload.Finished-=ReloadFinished;}
         }
     }

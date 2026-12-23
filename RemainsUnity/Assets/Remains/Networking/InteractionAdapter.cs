@@ -216,17 +216,20 @@ namespace Remains.Networking
                 unchecked((int)(message.sequence-grenade.sequence))<=0) return;
             if(grenade.holder!=null && (grenade.holder!=actor.id || actor.down || actor.level!=grenade.level || actor.mana<=0))
             {session.CommitWorld();return;}
-            if(message.detonate && session.Pause.Defer(grenade.level,()=>GrenadePose(connection,message))) return;
             if(!float.IsFinite(message.x) || !float.IsFinite(message.y) || !float.IsFinite(message.vx) || !float.IsFinite(message.vy) ||
                 !float.IsFinite(message.angle) || !float.IsFinite(message.angularVelocity) ||
                 !double.IsFinite(message.simulationRemainder) || message.simulationRemainder<0 || message.simulationRemainder>=GrenadeRules.SimulationStep ||
                 !float.IsFinite(message.remaining) || message.remaining<0 || message.remaining>grenade.remaining+.001f)
             {Debug.LogWarning($"Некорректное состояние гранаты: id={message.id}, generation={message.generation}, remaining={message.remaining}.");return;}
+            // A pose carries fuse time and may cross a contact sensor. Revalidate ownership
+            // and sequence on resume, just as for a late detonation.
+            if(session.Pause.IsServerPaused(grenade.level) &&
+                session.Pause.Defer(grenade.level,()=>GrenadePose(connection,message))) return;
             RoomLayout room=null;
             bool hostGrenadeContact=false;
             bool skySensor=WeaponCatalog.IsExplosive(grenade.weapon) &&
                 roomForLevel?.Invoke(grenade.level)?.IsOpenSkyAt(new Vector2(message.x,message.y))==true;
-            if((grenade.contactFuse || skySensor) && grenade.holder==null && !session.Pause.IsServerPaused(grenade.level))
+            if((grenade.contactFuse || skySensor) && grenade.holder==null)
             {
                 var end=new Vector2(message.x,message.y);
                 if(GrenadeRules.SensorContact(session.ServerWorld,grenade,end,skySensor) is float time)
@@ -270,7 +273,13 @@ namespace Remains.Networking
                 NetworkServer.SendToAll(AttackMessage.From(explosion.attack));
                 session.Hazards.Blast(explosion.attack,explosion.grenadeCover);
             }
-            else NetworkServer.SendToAll(message);
+            else
+            {
+                // In a shared world Apply already advanced the host's sequence. An echo would
+                // be discarded and leave its flight stale until the next unrelated reconcile.
+                if(session.SharedHostWorld) GrenadeUpdated?.Invoke(grenade);
+                session.BroadcastState(message);
+            }
         }
         public void SendGrenade(GrenadeState state,bool detonate,string[] enemyHits=null)
         {

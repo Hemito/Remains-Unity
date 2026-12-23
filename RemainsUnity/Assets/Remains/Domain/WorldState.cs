@@ -46,6 +46,8 @@ namespace Remains.Domain
     [Serializable]
     public sealed class ActorState : ExtensibleState
     {
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public NpcOrders orders;
         public FactoryEnemyScaleState factoryEnemy;
         public Remains.Content.ContentManifest weaponContent;
         public List<Remains.Content.ContentManifest> weaponContentHistory=new();
@@ -54,6 +56,8 @@ namespace Remains.Domain
         public CharacterAppearance appearance;
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public CharacterProgression progression;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string fatalCryoWeapon;
         [System.Runtime.Serialization.OnDeserialized]
         internal void BindInventory(System.Runtime.Serialization.StreamingContext context)=>CarriedItems.Bind(this);
         public OrganHealth organs;
@@ -102,11 +106,23 @@ namespace Remains.Domain
         public float dashCooldown;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public float teleportCooldown;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float shieldHealth;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float shieldCooldown;
         [NonSerialized] public bool spendingMovementMana;
         public double staminaCombatUntil;
         public string staminaCombatLevel;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public bool airJumpUsed;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool flightActive;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string psyHit;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public List<CurseEffects.Dose> curseDamage;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public CurseEffects.Hit curseHit;
         public int damageSequence;
         public List<string> resolvedExplosions = new();
         public List<string> resolvedAttacks = new();
@@ -200,7 +216,13 @@ namespace Remains.Domain
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public Dictionary<string,TrialProgress> trials;
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public CampaignState campaign;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Dictionary<string,int> opponentDefeats;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public Dictionary<string,Dictionary<string,TrialNest>> factoryNests;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Dictionary<string,Dictionary<string,GriffonOrdnance>> griffonOrdnance;
         public Dictionary<string,int> factoryLootLimits=new();
         public Remains.Content.ContentManifest weaponContent;
         public List<Remains.Content.ContentManifest> weaponContentHistory=new();
@@ -239,6 +261,8 @@ namespace Remains.Domain
         public List<FireState> fires = new();
         public List<ProjectileState> projectiles = new();
         public List<ExplosionState> explosions = new();
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public List<GasPulse> gasClouds;
         public List<MineState> mines = new();
         public List<HazardState> hazards = new();
         public List<WallBlockState> wallBlocks = new();
@@ -286,9 +310,14 @@ namespace Remains.Domain
             }
         }
 
+        [NonSerialized] private readonly IdSlots<PropState> propSlots=new(p=>p.id);
+        [NonSerialized] private readonly IdSlots<ContainerState> containerSlots=new(c=>c.id);
+        internal ContainerState FindContainer(string id)=>containerSlots.Find(containers,id);
+        internal PropState PerchSupport(string id,bool container)=>container?FindContainer(id):propSlots.Find(props,id);
         [NonSerialized] private readonly IdSlots<ActorState> actorSlots=new(a=>a.id);
         [NonSerialized] private readonly IdSlots<DoorState> doorSlots=new(d=>d.id);
         public ActorState Find(string id)=>actorSlots.Find(actors,id);
+        internal int ActorIndex(string id)=>actorSlots.Index(actors,id);
         public bool IsTargeted(ActorState actor)=>actors.Exists(enemy=>
             !enemy.player && !enemy.down && enemy.health>0 && enemy.level==actor.level && enemy.target==actor.id);
         public DoorState FindDoor(string id)=>doorSlots.Find(doors,id);
@@ -324,6 +353,9 @@ namespace Remains.Domain
         public string transaction;
         public string recipient;
         public string containerId;
+        // Only campaign clues need the location after the reservation has been backed up.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string clueLevel;
         public ItemStack item;
         public long preparedRevision;
     }
@@ -337,6 +369,9 @@ namespace Remains.Domain
         public float? curveFrom,curveTo;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public int precedingContacts;
+        // Zero uses the ordinary silhouette, negative skips the hull, positive selects a sample on the segment.
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float hullSample;
         public SatsTarget sats;
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public float? progressionDamageMultiplier;
@@ -373,6 +408,10 @@ namespace Remains.Domain
         // A pellet of a volley (WeaponDefinition.pellets): the ID of the volley's first shot. The shot's own effects
         // (sound, casing, recoil, firing frames) belong to that first shot only.
         public string volley;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string guidedTarget;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float fuseDistance;
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public string weaponItem;
         public float originY;

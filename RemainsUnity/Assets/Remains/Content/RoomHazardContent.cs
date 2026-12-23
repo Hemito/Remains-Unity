@@ -38,12 +38,17 @@ namespace Remains.Content
         [SerializeField,InspectorName("Устойчивый ID ловушки")] private string stableId;
         [SerializeField,InspectorName("Существо оригинала (HazardCatalog)")] private string definition;
         public void Configure(string id,string unit) {stableId=id;definition=unit;}
+        string[] targets;
+        string weapon;
+        int direction;
+        internal void Link(string[] ids,string profile,int turn) {targets=ids;weapon=profile;direction=turn;}
         public HazardState Read(RoomAuthoring room,string level)
         {
             var rect=RoomAuthoring.ReadRect(transform,room.transform);
             if(string.IsNullOrWhiteSpace(stableId) || string.IsNullOrWhiteSpace(definition))
                 throw new InvalidOperationException($"Ловушка {name}: нужны устойчивый ID и описание.");
-            return HazardRules.Create(level+":"+stableId,level,HazardCatalog.Get(definition),new Vector2(rect.x,rect.y));
+            return HazardRules.Create(level+":"+stableId,level,HazardCatalog.Get(definition),new Vector2(rect.x,rect.y),
+                targets,weapon==null?null:new TrialGunState {profile=weapon,direction=direction});
         }
     }
 
@@ -78,15 +83,19 @@ namespace Remains.Content
     public static class FactoryHazardAdapter
     {
         public const string PatchV1="base:factory-generated:hazards-v1",Patch="base:factory-generated:hazards-v2",PatchChimes="base:factory-generated:hazards-v3";
-        public static int Install(FactoryLevelRoot root,IReadOnlyList<FactoryRandomEncounters.Encounter> plan)
+        public const string PatchLinked="base:factory-generated:hazards-v4";
+        public const string PatchDoorRacks="base:factory-generated:hazards-v5";
+        public static int Install(FactoryLevelRoot root,IReadOnlyList<FactoryRandomEncounters.Encounter> plan,
+            IReadOnlyDictionary<string,FactoryPlacedObject> doorRacks)
         {
             if(root==null || root.Prepared==null) throw new InvalidOperationException("Ловушки завода: нужен подготовленный корень.");
             if(root.GetComponent<RoomHazardContent>()!=null) throw new InvalidOperationException("Ловушки завода: повторная установка запрещена.");
-            int count=0;var chimes=new List<string>();
+            var linked=FactoryHazardLinks.Install(root,doorRacks);
+            int count=linked.Count;var chimes=new List<string>();
             foreach(var placement in root.Objects.OrderBy(value=>value.Id,StringComparer.Ordinal))
             {
                 string type=placement.Source.Type;
-                if(!type.StartsWith(CreatureObjectPrefix,StringComparison.Ordinal)) continue;
+                if(!type.StartsWith(CreatureObjectPrefix,StringComparison.Ordinal) || linked.Contains(placement.Id)) continue;
                 var definition=HazardCatalog.ForObject(type.Substring(CreatureObjectPrefix.Length));
                 if(definition==null)
                 {
@@ -120,12 +129,23 @@ namespace Remains.Content
             }
             // A world of v1 gets only the random traps; without any, the layout is v1 as before.
             var content=GeneratedRoomComponent.Add<RoomHazardContent>(root.gameObject);
-            content.Configure(chimes.Count>0?PatchChimes:random.Count>0?Patch:PatchV1);
-            if(chimes.Count>0) content.ConfigureExpansion(new ContentExpansion {
-                previousPatch=Patch,additions=chimes.ToArray(),
-                earlierVersions=new[]{new ContentExpansionStep {previousPatch=PatchV1,additions=chimes.Concat(random).ToArray()}}
-            });
-            else if(random.Count>0) content.ConfigureExpansion(new ContentExpansion {previousPatch=PatchV1,additions=random.ToArray()});
+            string patch=PatchV1;
+            ContentExpansion expansion=null;
+            void Append(string next,string[] ids)
+            {
+                if(ids.Length==0)return;
+                expansion=ContentExpansionRules.Append(patch,expansion,ids);
+                patch=next;
+            }
+            Append(Patch,random.ToArray());
+            Append(PatchChimes,chimes.ToArray());
+            int prefix=root.Prepared.Level.Length+1;
+            // The door script was added after the pressure plates. A v4 save may have spent any of them.
+            var scripted=doorRacks.Values.Select(p=>p.Id).Distinct().OrderBy(id=>id,StringComparer.Ordinal).ToArray();
+            Append(PatchLinked,linked.Except(scripted).OrderBy(id=>id,StringComparer.Ordinal).Select(id=>id.Substring(prefix)).ToArray());
+            Append(PatchDoorRacks,scripted.Select(id=>id.Substring(prefix)).ToArray());
+            content.Configure(patch);
+            if(expansion!=null)content.ConfigureExpansion(expansion);
             Debug.Log($"Завод {root.Prepared.Physics.id}: случайных ловушек поставлено {random.Count}.");
             return count;
         }

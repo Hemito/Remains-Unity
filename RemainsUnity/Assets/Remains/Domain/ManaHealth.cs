@@ -44,11 +44,13 @@ namespace Remains.Domain
         {
             if(actor is not {player:true,down:false,health:>0} || seconds<=0 || !double.IsFinite(seconds)) return false;
             var p=actor.progression;
-            float limit=CarriedItems.Bonus(p,"manaMin");
-            if(limit<=0 || PlayerStamina.InCombat(actor,levelTime)) return false;
+            bool suit=CampaignSuit.Active(actor);
+            if(p==null)return false;
+            float limit=suit?Maximum(p):CarriedItems.Bonus(p,"manaMin");
+            if(limit<=0 || !suit && PlayerStamina.InCombat(actor,levelTime)) return false;
             double before=Maximum(p)*Fraction(p);
             if(before>=limit) return false;
-            double after=Math.Min(limit,before+RegenerationPerSecond*seconds);
+            double after=Math.Min(limit,before+(suit?.1f*30:RegenerationPerSecond)*seconds);
             // Advance continuously, but publish only displayed units and threshold transitions.
             return Set(p,after) && (Math.Floor(before)!=Math.Floor(after) || before==0 || after==limit ||
                 Math.Ceiling(before*4/Maximum(p))!=Math.Ceiling(after*4/Maximum(p)));

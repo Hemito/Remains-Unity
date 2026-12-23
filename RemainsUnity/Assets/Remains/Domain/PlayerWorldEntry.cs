@@ -66,6 +66,7 @@ namespace Remains.Domain
             foreach(var use in coordinated)
                 foreach(var debit in use.debits) WeaponInventory.ClearConsumedSelection(result,debit.item);
             result.id=saved.id;result.character=saved.character;result.player=true;
+            CampaignSuit.Transfer(result,saved.level);
             result.level=saved.level;result.x=saved.x;result.y=saved.y;result.facing=saved.facing;
             result.generation=saved.generation;result.lifecycleSequence=saved.lifecycleSequence;
             result.revision=Math.Max(saved.revision,result.revision);

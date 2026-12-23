@@ -91,7 +91,7 @@ namespace Remains.Presentation
             }
             foreach(var body in world.actors)
             {
-                if(!ActorHoldRules.Active(body)) continue;
+                if(!ActorHoldRules.Active(body) || ActorHoldRules.Enemy(body)) continue;
                 var holder=world.Find(body.hold.holder);
                 if(!ActiveHolder(holder) || !ActorPresence.IsPresent(body) || holder.level!=body.level ||
                     !actors.TryGetValue(holder.id,out var entry))

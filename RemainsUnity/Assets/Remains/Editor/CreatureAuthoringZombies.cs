@@ -16,11 +16,11 @@ namespace Remains.Editor
     // (unit zombie and its variant: phis, move speed/run/jump/accel, comb hp/damage/armor/raddamage, un ss/glow) on the
     // original raster sheet sprZombieN (BlitAnim rows: stay, trot, run, jump by vertical speed, die, dig, walk). The
     // glowing ghoul (ss 5) radiates (radioactiv 1 within 120 px, its flare 20 within 1200 px). Variants 5 and 6 are placed explicitly in trials and
-    // other biomes; the other super powers are stage 2.
+    // other biomes.
     public static partial class CreatureAuthoring
     {
         private const string ZombieClass="UnitZombie";
-        private static readonly int[] FactoryZombies={0,1,2,3,4,5,6};
+        private static readonly int[] FactoryZombies={0,1,2,3,4,5,6,7,8,9};
         // UnitZombie.jump stab: frame = (dy × 0.6 + 8) / 16 of 16, dy in px a frame down — vy 8 m/s up is the first frame.
         private static readonly MotionFramePoint[] ZombieJumpFrames={new() {velocity=-8,frame=15},new() {velocity=8,frame=0}};
 
@@ -30,10 +30,12 @@ namespace Remains.Editor
             try {RunZombies();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
-        public static void RunZombies()=>GenerateZombies(false);
-        public static void RunTrialZombies()=>GenerateZombies(true);
-        static void GenerateZombies(bool trialOnly)
+        public static void RunZombies()=>GenerateZombies(null);
+        public static void RunTrialZombies()=>GenerateZombies(id=>id is "zombie5" or "zombie6");
+        public static void RunCanterZombies()=>GenerateZombies(id=>id is "zombie7" or "zombie8" or "zombie9");
+        static void GenerateZombies(Predicate<string> replace)
         {
+            ExportedContentAuthoring.AppendMissingUnits();
             var catalog=JObject.Parse(File.ReadAllText(ContentPackage.Catalog));
             var rows=((JArray)catalog["definitions"]).OfType<JObject>().ToArray();
             var resources=((JArray)catalog["resources"]).OfType<JObject>().ToDictionary(r=>(string)r["id"],StringComparer.Ordinal);
@@ -42,13 +44,12 @@ namespace Remains.Editor
             var owned=new HashSet<string>(previous.Creatures.Select(c=>c.actorType),StringComparer.Ordinal);
             var template=CreatureSources.FactoryObjects(catalog).Single(o=>o.className==ZombieClass && o.problem==null);
             var made=new List<CreatureEntry>();
-            if(trialOnly)made.AddRange(previous.Creatures.Where(c=>c.family==NpcCreatureBehaviours.Zombie &&
-                c.sourceId!="zombie5" && c.sourceId!="zombie6"));
+            if(replace!=null)made.AddRange(previous.Creatures.Where(c=>c.family==NpcCreatureBehaviours.Zombie && !replace(c.sourceId)));
             var rule=Zombies(template,rows,resources,owned,made);
             var entries=previous.Creatures.Where(c=>c.family!=NpcCreatureBehaviours.Zombie).Concat(made).ToArray();
             var rules=previous.Objects.Where(r=>r.objectId!=template.objectId).Append(rule).ToArray();
             var gaps=previous.Gaps.Where(g=>g.sourceId!=template.objectId).ToArray();
-            if(trialOnly)made.RemoveAll(c=>c.sourceId!="zombie5" && c.sourceId!="zombie6");
+            if(replace!=null)made.RemoveAll(c=>!replace(c.sourceId));
             var generated=made.Select(e=>e.actorType).ToHashSet(StringComparer.Ordinal);
             WriteAnatomy(generated,owned,generated);
             WriteDeathAudio(made,owned,partial:true);
@@ -76,6 +77,62 @@ namespace Remains.Editor
                 variantRule=CreatureObjectRule.ZombieVariants,variants=variants.ToArray()};
         }
 
+        private static AtlasActorClip[] ZombieClips(string id,IEnumerable<XElement> rows)
+        {
+            var blits=rows.ToDictionary(b=>(string)b.Attribute("id"),StringComparer.Ordinal);
+            XElement Blit(string name)=>blits.TryGetValue(name,out var blit)?blit:throw new InvalidDataException($"Зомби {id}: нет анимации {name}.");
+            var jump=BlitClip("jump",Blit("jump"),false);jump.verticalFrames=ZombieJumpFrames;
+            var clips=new List<AtlasActorClip>{BlitClip("idle",Blit("stay"),false),BlitClip("walk",Blit("walk")),BlitClip("trot",Blit("trot")),BlitClip("run",Blit("run")),jump,
+                BlitClip("down",Blit("die"),false),BlitClip(ZombieBrain.EmergingMode,Blit("dig"),false)};
+            foreach(string name in new[]{"pre","super"})
+                if(blits.TryGetValue(name,out var action))clips.Add(BlitClip(name,action));
+            return clips.ToArray();
+        }
+
+        // Refresh the atlas and matching hit regions. Existing prefab references and spawn settings stay intact.
+        public static void RefreshZombieActions()
+        {
+            var anatomy=JObject.Parse(File.ReadAllText(AnatomyPath));
+            var actors=((JArray)anatomy["anatomies"]).OfType<JObject>().ToDictionary(r=>(string)r["id"]);
+            var definitions=((JArray)JObject.Parse(File.ReadAllText(ContentPackage.Catalog))["definitions"]).OfType<JObject>();
+            foreach(var row in definitions.Where(r=>(string)r["category"]=="unit" && ((string)r["id"]).StartsWith("zombie",StringComparison.Ordinal)))
+            {
+                string id=(string)row["id"];
+                if(id=="zombie")continue;
+                var sheet=((JArray)row["graphics"]).OfType<JObject>().Single(g=>(string)g["role"]=="animation-sheet");
+                var clips=ZombieClips(id,XElement.Parse("<m>"+(string)sheet["metadataXml"]+"</m>").Elements("blit"));
+                if(!clips.Any(c=>c.pose is "pre" or "super"))continue;
+                string path=ArtFolder+"/"+id+"/artwork.asset";
+                var atlas=AssetDatabase.LoadAssetAtPath<AtlasSpriteAsset>(path)??throw new InvalidDataException("Нет атласа "+path);
+                var art=atlas.CreateDefinition();
+                var old=art.clips.SelectMany(c=>atlas.Frames(c.pose)).ToArray();
+                art.clips=clips;
+                atlas.Configure(atlas.Texture,art);
+                AtlasSpriteAssetEditor.Rebuild(atlas);
+                EmpaluAtlas.Find(art)?.Verify(atlas);
+                if(!old.SequenceEqual(clips.SelectMany(c=>atlas.Frames(c.pose)).Take(old.Length)))
+                    throw new InvalidDataException("Изменились ссылки на кадры "+path);
+                var body=actors[id];
+                var movement=body["movement"];
+                var regenerated=Anatomy(id,art,(float)movement["width"],(float)movement["height"]);
+                var regions=(JArray)body["regions"];
+                foreach(var region in regenerated.regions)
+                {
+                    var poses=(JArray)regions.Single(r=>(string)r["id"]==region.id)["poses"];
+                    foreach(var pose in region.poses.Where(p=>p.pose is "pre" or "super"))
+                    {
+                        var replacement=JObject.Parse(Remains.Serialization.StateJson.ToJson(pose));
+                        var prior=poses.SingleOrDefault(p=>(string)p["pose"]==pose.pose);
+                        if(prior==null)poses.Add(replacement);
+                        else prior.Replace(replacement);
+                    }
+                }
+                Debug.Log($"ZombieAction PASS {id} {clips.Last().pose} × {clips.Last().count}");
+            }
+            File.WriteAllText(AnatomyPath,anatomy.ToString(Newtonsoft.Json.Formatting.Indented)+"\n");
+            AssetDatabase.ImportAsset(AnatomyPath,ImportAssetOptions.ForceUpdate);
+        }
+
         private static CreatureEntry GenerateZombie(Source source,HashSet<string> owned)
         {
             string id=source.id;string package=ContentPackage.Directory;
@@ -90,11 +147,7 @@ namespace Remains.Editor
             int cellX=(int)Num(source.vis,"sprX"),cellY=(int)Num(source.vis,"sprY",cellX);
             float dx=Num(source.vis,"sprDX",-1),dy=Num(source.vis,"sprDY",-1);
             if(dx<0) dx=cellX*.5f;if(dy<0) dy=cellY-10;
-            var blits=source.blits.ToDictionary(b=>(string)b.Attribute("id"),StringComparer.Ordinal);
-            XElement Blit(string name)=>blits.TryGetValue(name,out var blit)?blit:throw new InvalidDataException($"Зомби {id}: нет анимации {name}.");
-            var jump=BlitClip("jump",Blit("jump"),false);jump.verticalFrames=ZombieJumpFrames;
-            var clips=new[]{BlitClip("idle",Blit("stay"),false),BlitClip("walk",Blit("walk")),BlitClip("trot",Blit("trot")),BlitClip("run",Blit("run")),jump,
-                BlitClip("down",Blit("die"),false),BlitClip(ZombieBrain.EmergingMode,Blit("dig"),false)};
+            var clips=ZombieClips(id,source.blits);
             if(texture.width%cellX!=0 || texture.height%cellY!=0) throw new InvalidDataException($"Зомби {id}: лист {texture.width}×{texture.height} не делится на клетки {cellX}×{cellY}.");
             var art=new AtlasActorArtwork {resource=ArtFolder.Substring("Assets/Remains/Resources/".Length)+"/"+id+"/sheet",width=texture.width,height=texture.height,
                 cellWidth=cellX,cellHeight=cellY,pixelsPerUnit=PixelsPerMetre,pivotX=dx/cellX,pivotY=1-dy/cellY,facesLeft=false,clips=clips};
@@ -103,14 +156,28 @@ namespace Remains.Editor
             float tipdam=Num(comb,"tipdam",2);
             var raider=new RaiderSettings
             {
-                attacker=RaiderAttacker.Teeth,zombie=true,walkSpeed=Speed("speed"),zombieRun=Speed("run"),jumpSpeed=Speed("jump"),
+                attacker=RaiderAttacker.Teeth,zombie=true,resurrects=source.unit.Element("un")?.Attribute("res")!=null,walkSpeed=Speed("speed"),zombieRun=Speed("run"),jumpSpeed=Speed("jump"),
                 acceleration=Num(move,"accel",5)*FramesPerSecond/PixelsPerMetre,holdDistance=0,weaponInTeeth=false,stroll=true,climbsLadders=false,slowness=0,
-                attackReach=200/PixelsPerMetre,zombieSuper=super==5?5:0,
-                // setSuper 5: tPrepSuper 30, tSuper 45, tZlo 140.
-                angerFrames=super==5?140:120,prepareFrames=30,superFrames=super==5?45:75,
+                attackReach=(super==7?400:200)/PixelsPerMetre,zombieSuper=super,
+                // UnitZombie.setSuper: venom, acid, radiation and pink cloud.
+                angerFrames=super switch {1=>90,9=>75,3 or 4=>150,5=>140,6=>220,_=>120},prepareFrames=super switch {2 or 7=>10,6=>15,3 or 4 or 8=>18,_=>30},
+                superFrames=super switch {1 or 9=>20,3 or 4 or 8=>10,5 or 6=>45,2 or 7=>50,_=>75},
                 bodyHit=new NaturalAttackDefinition {damageType=DamageTypes.FromOriginal((int)tipdam),approachSpeed=Speed("speed"),beginDistance=width*.5f+.4f,verticalDistance=height+1f,
                     preparationSeconds=0,recoverySeconds=1,damage=damage,originX=0,originY=height*.5f,reach=width*.5f+.3f,radius=Mathf.Max(.1f,height*.4f)}
             };
+            // UnitZombie.dropLoot calls Unit.explosion with explKol=15, a cloud at the feet.
+            if(super==8)
+            {
+                var weapons=AssetDatabase.LoadAssetAtPath<WeaponAssetCatalog>(MineContentAuthoring.CatalogAsset)
+                    ??throw new InvalidOperationException("Нет каталога оружия для Розового Облака гуля.");
+                var serialized=new SerializedObject(weapons);
+                MineContentAuthoring.Store(new WeaponDefinition {id=GasPulse.DeathPink,damageType=DamageTypes.Pink,explosive=true,
+                    damage=damage*.4f,range=150/PixelsPerMetre,cooldown=1,holdingArea=new HoldingArea()},serialized.FindProperty("weapons"));
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(weapons);
+                HazardAuthoring.WriteAudio(new List<JObject> {new() {["weapon"]=GasPulse.DeathPink,["clip"]=AudioClipSource.ExportedPrefix+"sound:56",
+                    ["kind"]="explosion",["minGain"]=1,["maxGain"]=1}});
+            }
             var definition=new ActorTypeDefinition
             {
                 id=id,presentation="atlas",artwork=art.resource.Substring(0,art.resource.Length-"sheet".Length)+"artwork",
@@ -118,6 +185,8 @@ namespace Remains.Editor
                 // Unit vision and ear × 1000 px (defaults 1); an unalarmed zombie looks with 0.7 of it (not carried over).
                 perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=80/PixelsPerMetre,recognitionSeconds=.3f,memorySeconds=4,
                     hearingDistance=ear*1000/PixelsPerMetre,eyeHeight=height*.64f,targetHeight=.7f},
+                damageFactors=id is "zombie7" or "zombie8" or "zombie9"?DamageFactors(source.unit):null,
+                deathExplosion=super==8?GasPulse.DeathPink:null,
                 behavior=NpcCreatureBehaviours.Zombie,raider=raider,hitMaterial="flesh",hitProtection=armor,attackSounds=TouchSounds(tipdam),
                 activateTrap=(int)Num(source.unit.Element("param"),"acttrap",2),radiationHit=Num(comb,"raddamage",0),
                 // setSuper 5: radioactiv 1 within 120 px; the flare 20 within 1200 px.
@@ -143,9 +212,7 @@ namespace Remains.Editor
             pendingAnatomy[id]=Anatomy(id,art,width,height);
             sounds[id]=source.dieSounds;
             var notes=new List<string>{"этап 1: общее поведение, закопанные, удар корпусом"};
-            if(super==5) notes.Add("светящийся: радиация вокруг и вспышка; лечение других зомби вспышкой не перенесено");
-            else if(super>0) notes.Add($"суперсила ss {super} — этап 2");
-            if(source.unit.Element("un")?.Attribute("res")!=null) notes.Add("воскрешение (res) — этап 2");
+            if(super==5) notes.Add("светящийся: радиация вокруг и лечебная вспышка");
             return new CreatureEntry {sourceId=id,actorType=id,family=NpcCreatureBehaviours.Zombie,spawn=spawn,notes=notes.ToArray()};
         }
     }

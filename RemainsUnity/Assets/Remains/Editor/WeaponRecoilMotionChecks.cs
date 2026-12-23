@@ -59,6 +59,31 @@ namespace Remains.Editor
                 checks++;try {action();} catch(InvalidDataException) {return;} catch(InvalidOperationException) {return;} catch(ArgumentException) {return;}
                 throw new InvalidOperationException("Отдача: принят недопустимый случай — "+context);
             }
+            // Shared host can install an armed NPC after the initial pause revision has been published.
+            var tracked=new Fixture();
+            var sniper=new ActorState {id="sniper",actorType="zebra3-sniper",level="hql",owner="a",health=100,
+                weapon="weapon:sniper:grade:0",weaponRecoil=WeaponRecoilPose.Neutral(-1)};
+            tracked.world.actors.Add(sniper);
+            WorldChanges.Track(tracked.world);
+            tracked.Step(0);
+            Check(sniper.weaponRecoil.pauseRevision==7 && WorldChanges.IsOnlyMarked(tracked.world,sniper),
+                "нет точечного обновления отдачи при появлении снайпера в общем мире");
+            WorldChanges.Clear(tracked.world);
+            tracked.Step(0);
+            Check(!WorldChanges.IsMarked(tracked.world,sniper) && !WorldChanges.IsMarked(tracked.world,tracked.Actor),
+                "неизменная отдача повторно пометила актёров");
+            Check(tracked.Commit("marked"),"не принят выстрел общего мира");
+            var markedIndex=new ActorFrameIndex();
+            markedIndex.Reconcile(tracked.world);
+            tracked.motion.Step(tracked.world,"a",.02f,noPause,7,noBlock,markedIndex);
+            Check(WorldChanges.IsOnlyMarked(tracked.world,tracked.Actor),"изменение отдачи не попало в дельту");
+            WorldChanges.Clear(tracked.world);
+            Check(tracked.motion.Reject("marked",tracked.world,"a",7) && WorldChanges.IsOnlyMarked(tracked.world,tracked.Actor),
+                "откат выстрела не пометил обновлённую позу");
+            WorldChanges.Clear(tracked.world);
+            tracked.Step(0,8);
+            Check(WorldChanges.IsMarked(tracked.world,tracked.Actor) && WorldChanges.IsMarked(tracked.world,sniper),
+                "смена эпохи паузы не обновила позы");
             var standard=new SmoothWeaponRecoilRule();
             var fullStep=new Fixture();var indexedStep=new Fixture();var index=new ActorFrameIndex();
             index.Reconcile(indexedStep.world);

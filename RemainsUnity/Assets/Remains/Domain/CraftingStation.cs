@@ -9,7 +9,19 @@ namespace Remains.Domain
         public string id,kind,level;
         public float x,y,width,height;
         public Rect Bounds=>new(x-width*.5f,y,width,height);
-        public string Title=>Portable?Content.ItemTextCatalog.Load().Name("item:"+kind,nameof(CraftingStation)):TitleFor(kind);
+        public const string Zambezi="vendor_zebr",ZambeziLevel="covert";
+        public static string VendorLevel(string vendor)=>vendor switch
+        {
+            RangerOrders.Vendor=>RangerOrders.Level,
+            Zambezi=>ZambeziLevel,
+            CampRooms.Maps=>CampRooms.Bar,
+            _=>null
+        };
+        public bool RangerShop=>kind==RangerOrders.Vendor && CampaignShop;
+        internal bool OffersPage(TradePage page)=>!CampaignShop || page==TradePage.Buy ||
+            page==TradePage.Orders && kind!=CampRooms.Maps;
+        public bool CampaignShop=>level!=null && VendorLevel(kind)==level;
+        public string Title=>CampaignShop?Content.GameLocalization.Text("unit:"+kind+"[0]/n[0]",kind==CampRooms.Maps?"Дип Фанкен":RangerShop?"Амаранта":"Замбези",nameof(CraftingStation)):Portable?Content.ItemTextCatalog.Load().Name("item:"+kind,nameof(CraftingStation)):TitleFor(kind);
         public bool Portable=>PortableKind(kind)!=null;
         public bool CanRepair=>kind is "work" or "mworkbench";
         public const string PortablePrefix="portable:";
@@ -33,7 +45,8 @@ namespace Remains.Domain
             var kit=ForKit(stationId.Substring(PortablePrefix.Length),actor.level);
             return kit!=null && kit.id==stationId && kit.HasKit(actor) && !world.IsTargeted(actor)?kit:null;
         }
-        public static string TitleFor(string kind)=>Content.GameLocalization.Text("obj:"+kind+"[0]/n[0]",kind switch
+        public static string TitleFor(string kind)=>kind==AutoDoc.Machine?
+            Content.GameLocalization.UiText("items.autodoc","АвтоДок",nameof(CraftingStation)):Content.GameLocalization.Text("obj:"+kind+"[0]/n[0]",kind switch
         {
             "work"=>"Верстак","himlab"=>"Лабораторный стол","stove"=>"Плита",
             _=>throw new InvalidOperationException("Неизвестный тип станции "+kind)

@@ -19,14 +19,14 @@ namespace Remains.Editor
         {
             var keys=KeyboardBindings.Defaults;
             var expected=new[]{Key.I,Key.O,Key.K,Key.L,Key.M,Key.J,Key.LeftBracket,Key.RightBracket,Key.P,
-                Key.B,Key.Y,Key.Semicolon,Key.Quote,Key.Enter};
+                Key.B,Key.Y,Key.Semicolon,Key.Quote,Key.Enter,Key.LeftCtrl};
             for(int i=0;i<expected.Length;i++)
                 Require(keys.KeyFor((PlayerBinding)((int)PlayerBinding.PipItems+i))==expected[i],"клавиша "+expected[i]);
             WeaponCatalog.Load();Anatomy.Load();
             CheckItems();
             CheckWheel();
             CheckMovement();
-            Debug.Log("Быстрые действия PASS: клавиши, зелья, резерв, руна, перезагрузчик, оружие, патроны, шаг E.");
+            Debug.Log("Быстрые действия PASS: клавиши, зелья, резерв, руна, перезагрузчик, оружие, патроны, шаг Ctrl.");
         }
 
         private static ActorState Player()=>new(){id="quick-test",player=true,connected=true,health=100,
@@ -94,7 +94,7 @@ namespace Remains.Editor
                 for(int i=0;i<hz;i++)movement.Step(actor,Vector2.right,false,1f/hz,careful:true);
                 Require(Mathf.Abs(actor.vx-1.8f)<.001f,$"медленный шаг при {hz} Гц, vx={actor.vx}");
                 for(int i=0;i<hz;i++)movement.Step(actor,Vector2.right,false,1f/hz);
-                Require(actor.vx>1.8f,$"обычный шаг после отпускания E при {hz} Гц");
+                Require(actor.vx>1.8f,$"обычный шаг после отпускания Ctrl при {hz} Гц");
             }
         }
     }

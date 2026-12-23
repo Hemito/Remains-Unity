@@ -13,6 +13,13 @@ namespace Remains.Domain
             var weapon=WeaponCatalog.Get(blast.weapon);
             float damage=weapon.wallBlockDamage,radius=ExplosionRules.Radius(blast);
             if(!weapon.explosive || damage<=0 || radius<=0) return;
+            if(world.campaign?.training==true && room.id=="begin" && room.terrain!=null &&
+                blast.weapon==HazardCatalog.Get("damexpl1").blastWeapon)
+            {
+                // UnitDamager.setWeapon, tipDamager 3. Отдельная величина для плиток.
+                DamageTiles(world,room,blast,radius,1000);
+                return;
+            }
             var center = blast.End;
             var bounds = Rect.MinMaxRect(center.x - radius, center.y - radius, center.x + radius, center.y + radius);
             var hits = new Dictionary<string, float>(StringComparer.Ordinal);
@@ -41,6 +48,24 @@ namespace Remains.Domain
                 }
             }
             foreach(var hit in hits)TerrainDurability.Damage(world,room,hit.Key,blast.id,hit.Value);
+        }
+
+        // Bullet.explDestroy проверяет центр каждой клетки в круге. Соседняя
+        // плитка не экранирует остальные. Карта и прочность берутся из уровня.
+        static void DamageTiles(WorldState world,RoomLayout room,AttackEvent blast,float radius,float amount)
+        {
+            var terrain=room.terrain;
+            float cell=terrain.Cell;
+            var center=blast.End;
+            int right=Mathf.FloorToInt((center.x+radius)/cell);
+            int top=Mathf.FloorToInt((center.y+radius)/cell);
+            for(int y=Mathf.FloorToInt((center.y-radius)/cell);y<=top;y++)
+            for(int x=Mathf.FloorToInt((center.x-radius)/cell);x<=right;x++)
+            {
+                var delta=new Vector2((x+.5f)*cell,(y+.5f)*cell)-center;
+                if(delta.sqrMagnitude>=radius*radius || terrain.Material(x,y)==null)continue;
+                TerrainDurability.Damage(world,room,TerrainDurability.Key(room.id,x,y),blast.id,amount);
+            }
         }
 
         private static float AtDistance(float damage,float distance,float radius)

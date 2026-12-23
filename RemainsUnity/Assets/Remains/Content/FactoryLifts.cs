@@ -13,7 +13,7 @@ namespace Remains.Content
         public static void Place(FactoryLevelRoot root)
         {
             var level=root.Prepared.Level;
-            if(!WorldFactories.IsFactoryLevel(level) && level!=WorldFactories.Stable)return;
+            if(!WorldFactories.IsFactoryLevel(level) && WorldFactories.BaseRegion(level)!=WorldFactories.Stable)return;
             var grid=root.Prepared.Grid;
             var prefab=TrialDoors.Load(TrialDoors.Return);
             var size=(Vector2)prefab.GetComponent<SpriteRenderer>().sprite.bounds.size;

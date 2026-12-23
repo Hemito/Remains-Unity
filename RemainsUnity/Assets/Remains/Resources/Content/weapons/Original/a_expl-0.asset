@@ -30,7 +30,7 @@ MonoBehaviour:
     cooldown: 0.23333333
     manaCost: 0
     wallBlockDamage: 0
-    ammo: item:not
+    ammo:
     magazineSize: 10
     ammoPerShot: 1
     reloadSeconds: 3
@@ -107,7 +107,7 @@ MonoBehaviour:
     stopAtFirstActor: 1
     stopAtTerrain: 1
     pellets: 1
-    unlimitedReserve: 0
+    unlimitedReserve: 1
   presentation: {fileID: 6158258086275289781, guid: 6057ed18188312542803305e6e28185b, type: 3}
   shotAnimation: {fileID: 11400000, guid: 99a7a064c58191d468d252d7f798604f, type: 2}
   muzzleFlashGain: 1

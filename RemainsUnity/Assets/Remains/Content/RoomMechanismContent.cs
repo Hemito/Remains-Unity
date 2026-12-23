@@ -10,6 +10,7 @@ namespace Remains.Content
         public ContentExpansion expansion;
         public MovingPlatformDefinition[] platformDefinitions=Array.Empty<MovingPlatformDefinition>();
         public MechanismButtonDefinition[] buttonDefinitions=Array.Empty<MechanismButtonDefinition>();
+        public string[] automaticPlatforms=Array.Empty<string>();
         public MovingPlatformState[] movingPlatforms=Array.Empty<MovingPlatformState>();
         public MechanismButtonState[] mechanismButtons=Array.Empty<MechanismButtonState>();
     }
@@ -33,6 +34,7 @@ namespace Remains.Content
                 movingPlatforms=platforms.Select(p=>p.Read(room,level)).ToArray(),mechanismButtons=buttons.Select(b=>b.Read(room,level)).ToArray(),
                 platformDefinitions=platforms.Select(p=>p.Definition).Distinct().Select(p=>p.CreateDefinition()).ToArray(),
                 buttonDefinitions=buttons.Select(b=>b.Definition).Distinct().Select(b=>b.CreateDefinition()).ToArray()};
+            result.automaticPlatforms=result.movingPlatforms.Where((_,index)=>platforms[index].Automatic).Select(p=>p.id).ToArray();
             MechanismContentInstaller.ValidateLayout(result);return result;
         }
         private void OnValidate()

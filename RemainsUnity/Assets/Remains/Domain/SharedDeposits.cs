@@ -26,7 +26,8 @@ namespace Remains.Domain
     {
         private readonly NearbyLootRule access=new();
         public string AccessRejection(LootAccessContext context)=>access.AccessRejection(context);
-        public string Rejection(DepositContext context)=>context.looseTarget && context.purpose!=InventoryTransactions.TossPurpose?
+        public string Rejection(DepositContext context)=>CampaignArmory.Issued(context.itemId)?DepositNotice.Reserved:
+            context.looseTarget && context.purpose!=InventoryTransactions.TossPurpose?
             DepositNotice.Loose:null;
     }
 
@@ -50,6 +51,7 @@ namespace Remains.Domain
             var item=InventoryStacks.Find(source,itemId);
             reason=DepositNotice.Quantity;
             if(item==null || item.count<=0 || quantity<0 || quantity>item.count) return false;
+            if(CampaignArmory.Issued(item.id)) {reason=DepositNotice.Reserved;return false;}
             int amount=quantity==0?item.count:quantity;
             reason=rule.AccessRejection(new LootAccessContext(source,destination))??rule.Rejection(new DepositContext(source,destination,item,amount,purpose));
             if(reason!=null) return false;

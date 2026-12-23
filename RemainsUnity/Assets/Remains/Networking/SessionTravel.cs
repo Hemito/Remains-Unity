@@ -12,6 +12,7 @@ namespace Remains.Networking
     {
         public string id, source, destination,point,rune,liftStop;
         public int generation, lifecycle;
+        public double heldSeconds;
     }
     public struct TravelReply : NetworkMessage
     {
@@ -25,6 +26,7 @@ namespace Remains.Networking
         private readonly Dictionary<string, TravelReply> replies = new();
         private float deadline;
         private string pending;
+        private bool choosingCheckpoint;
         public bool Pending => pending != null;
         public event Action<TravelReply> Replied;
 
@@ -55,23 +57,23 @@ namespace Remains.Networking
         {
             if(level==null) return Array.Empty<TravelPoint>();
             var world=server?session.ServerWorld:session.World;
-            return RoomAuthoring.Load(level,world).TravelPoints(level);
+            return RoomAuthoring.Load(level,world).TravelPoints(level,world);
         }
         public TravelPoint Find(string id,string level,bool server=false)=>Array.Find(Points(level,server),p=>p.id==id);
-        public void RequestVia(string id)
+        public void RequestVia(string id,double heldSeconds=0)
         {
             var point=Find(id,session.LocalActor?.level);
-            if(point==null) {session.ShowNotice(TravelNotice.Localize(TravelNotice.Unavailable));return;}
+            if(point==null || !point.AcceptsDuration(heldSeconds)) {session.ShowNotice(TravelNotice.Localize(TravelNotice.Unavailable));return;}
             string reason=point.Rejection(session.LocalActor);
             if(reason!=null) {session.ShowNotice(TravelNotice.Localize(reason));return;}
-            Request(point.destination,id);
+            Request(point.destination,id,heldSeconds:heldSeconds);
         }
         public void RequestLift(TravelPoint lift,TravelPoint stop)
         {
             if(lift?.kind!=TravelPointKind.Lift || stop!=null && !LiftAccess.ValidStop(lift,stop))return;
             Request(stop?.level??"hub",lift.id,liftStop:stop?.id);
         }
-        private void Request(string destination,string pointId=null,string rune=null,string liftStop=null)
+        private void Request(string destination,string pointId=null,string rune=null,string liftStop=null,double heldSeconds=0)
         {
             if (Pending) return;
             var actor = session.LocalActor;
@@ -85,14 +87,16 @@ namespace Remains.Networking
             if (reason != null) { session.ShowNotice(TravelNotice.Localize(reason)); return; }
             if(pointId==null && rune==null && !session.DebugTravelAllowed)
             {session.ShowNotice(TravelNotice.Localize(actor.level=="hub"?TravelNotice.UseMap:TravelNotice.Exit));return;}
+            choosingCheckpoint=actor.level==destination && liftStop==null && pointId!=null &&
+                Find(pointId,actor.level)?.kind==TravelPointKind.Checkpoint;
             pending = Guid.NewGuid().ToString("N");
             deadline = Time.unscaledTime + 10;
             // Reliable ordering publishes pending health changes before the request.
             session.PublishActor(actor);
-            session.SendToServer(new TravelRequest { id = pending, source = actor.level, destination = destination,point=pointId,rune=rune,liftStop=liftStop,
+            session.SendToServer(new TravelRequest { id = pending, source = actor.level, destination = destination,point=pointId,rune=rune,liftStop=liftStop,heldSeconds=heldSeconds,
                 generation = actor.generation, lifecycle = actor.lifecycleSequence });
             Debug.Log($"Переход отправлен: request={pending}, actor={actor.id}, destination={destination}, time={Time.unscaledTime}.");
-            session.ShowNotice(GameLocalization.UiText("source.WorldMapPanel.8218d666da6be18a","\n\nОжидание подтверждения перехода…",nameof(SessionTravel)).TrimStart());
+            if(!choosingCheckpoint)session.ShowNotice(GameLocalization.UiText("source.WorldMapPanel.8218d666da6be18a","\n\nОжидание подтверждения перехода…",nameof(SessionTravel)).TrimStart());
         }
 
         public void Step()
@@ -115,6 +119,8 @@ namespace Remains.Networking
             string reason = TravelRules.Rejection(actor, request.source, request.destination, request.generation, request.lifecycle,session.Pause.IsServerPaused(request.destination),point,session.ServerWorld,request.rune);
             if(request.rune!=null && (!string.IsNullOrEmpty(request.point) || !Guid.TryParseExact(request.id,"N",out _)))
                 reason=TravelNotice.Unavailable;
+            if(point!=null && (!point.AcceptsDuration(request.heldSeconds) ||
+                point.holdSeconds>0 && session.Pause.IsServerPaused(request.source)))reason=TravelNotice.Unavailable;
             bool riding=point?.kind==TravelPointKind.Lift && request.destination==request.source;
             if(riding!=(request.liftStop!=null))reason=TravelNotice.Destination;
             if (string.IsNullOrEmpty(request.id)) reason = "Не задан идентификатор перехода.";
@@ -144,7 +150,26 @@ namespace Remains.Networking
                     if(reason==null)destination=room;
                 }
             }
-            if(reason==null && !riding) reason=PrepareDestination(actor,point,request.destination,out arrival,out destination,out content,out capabilities);
+            if(reason==null && point?.kind==TravelPointKind.Checkpoint)
+            {
+                bool selected=CampaignCheckpoints.Select(session.ServerWorld,actor,point,true);
+                if(selected)session.CommitCampaignArea();
+                replies[key]=new TravelReply {id=request.id,accepted=selected,reason=selected?null:TravelNotice.ForReply(TravelNotice.Unavailable)};
+                connection.Send(replies[key]);
+                return;
+            }
+            if(reason==null && !riding)
+            {
+                // Проверка доступа к региону уже пройдена. Слой выбирает только хост.
+                var region=ZebraEncounter.Destination(session.ServerWorld,point,request.destination);
+                var layer=CampaignCheckpoints.MapLayer(session.ServerWorld.campaign,actor,point,region);
+                if(layer!=request.destination && session.Pause.IsServerPaused(layer))reason=TravelNotice.Paused;
+                else
+                {
+                    request.destination=layer;
+                    reason=PrepareDestination(actor,point,layer,out arrival,out destination,out content,out capabilities,out _);
+                }
+            }
             var reply = new TravelReply { id = request.id, accepted = reason == null, reason = TravelNotice.ForReply(reason) };
             if(reply.accepted && riding)
             {
@@ -154,37 +179,18 @@ namespace Remains.Networking
             }
             else if (reply.accepted)
             {
-                LampContent.Install(session.ServerWorld,request.destination);
-                bool deferred=session.StartupRooms?.Deferred(request.destination)==true;
-                void Preserve()=>Debug.Log($"Сохранён исходный мир перед восстановлением {request.destination}: {session.Saves.PreserveRecoverySource()}");
-                using(TransitionTiming.Measure("travel.content-install",request.destination))
-                {
-                    if(deferred && RoomContentInstaller.NeedsInstall(session.ServerWorld,content))Preserve();
-                    RoomContentInstaller.Apply(session.ServerWorld,content);
-                }
-                // Rooms first visited after startup need the same explicit capability
-                // journal as loaded rooms. Preserve the saved source before migration;
-                // already damaged doors and recorded versions remain untouched.
-                using(TransitionTiming.Measure("travel.door-capabilities",request.destination))
-                    session.PrepareDoorCapabilities(capabilities,true);
-                session.ContainerStrikes.Prepare(session.ServerWorld,request.destination);
-                session.LevelTime.EnsureLevel(request.destination);
-                using(TransitionTiming.Measure("travel.mechanisms",request.destination))
-                    session.Mechanisms.ReconcileServer();
-                // Reuse this request's authored layout already validated for arrival.
-                // Content installation changes world entities, not the authored layout.
-                using(TransitionTiming.Measure("travel.apply-layout",request.destination))
-                    destination??=RoomLayout.Load(request.destination,session.ServerWorld);
-                if(deferred)
-                {
-                    using var restoreTiming=TransitionTiming.Measure("travel.restore",request.destination);
-                    session.PropImpacts.PrepareLevel(request.destination,destination);
-                    session.StartupRooms.Restore(session.ServerWorld,request.destination,destination,
-                        session.LevelTime.ReadServer(request.destination),content,Preserve);
-                }
+                destination=InstallDestination(request.destination,destination,content,capabilities);
                 using(TransitionTiming.Measure("travel.apply",request.destination))
                 {
-                    if(request.rune==null) TravelRules.Apply(actor,request.destination,destination,arrival);
+                    if(request.rune==null)
+                    {
+                        TravelRules.Apply(actor,request.destination,destination,arrival);
+                        BunkerVisits.Arrive(session.ServerWorld,request.destination);
+                        session.Mechanisms.Trials?.Supply?.Advance(session.ServerWorld.campaign,point);
+                        CampaignRoute.Arrive(session.ServerWorld,point);
+                        CampaignStorm.EnterFort(session.ServerWorld,actor);
+                        CampaignSuit.Equip(session.ServerWorld,actor);
+                    }
                     else if(!ReturnRune.TryReturn(session.ServerWorld,actor,request.rune,request.id,destination))
                     {
                         replies[key]=new TravelReply {id=request.id,reason=TravelNotice.Changed};
@@ -202,21 +208,88 @@ namespace Remains.Networking
             connection.Send(reply);
         }
 
-        private string PrepareDestination(ActorState actor,TravelPoint point,string level,out TravelPoint arrival,
-            out RoomLayout destination,out RoomContentBatch content,out DoorCapabilityLayout[] capabilities)
+        private RoomLayout InstallDestination(string level,RoomLayout destination,RoomContentBatch content,DoorCapabilityLayout[] capabilities)
         {
-            arrival=null;destination=null;content=null;capabilities=null;
+            LampContent.Install(session.ServerWorld,level);
+            bool deferred=session.StartupRooms?.Deferred(level)==true;
+            void Preserve()=>Debug.Log($"Сохранён исходный мир перед восстановлением {level}: {session.Saves.PreserveRecoverySource()}");
+            using(TransitionTiming.Measure("travel.content-install",level))
+            {
+                if(deferred && RoomContentInstaller.NeedsInstall(session.ServerWorld,content))Preserve();
+                RoomContentInstaller.Apply(session.ServerWorld,content);
+            }
+            // Rooms first visited after startup need the same explicit capability
+            // journal as loaded rooms. Preserve the saved source before migration;
+            // already damaged doors and recorded versions remain untouched.
+            using(TransitionTiming.Measure("travel.door-capabilities",level))
+                session.PrepareDoorCapabilities(capabilities,true);
+            session.ContainerStrikes.Prepare(session.ServerWorld,level);
+            session.LevelTime.EnsureLevel(level);
+            using(TransitionTiming.Measure("travel.mechanisms",level))
+                session.Mechanisms.ReconcileServer();
+            // Reuse this request's authored layout already validated for arrival.
+            // Content installation changes world entities, not the authored layout.
+            using(TransitionTiming.Measure("travel.apply-layout",level))
+                destination??=RoomLayout.Load(level,session.ServerWorld);
+            if(deferred)
+            {
+                using var restoreTiming=TransitionTiming.Measure("travel.restore",level);
+                session.PropImpacts.PrepareLevel(level,destination);
+                session.StartupRooms.Restore(session.ServerWorld,level,destination,
+                    session.LevelTime.ReadServer(level),content,Preserve);
+            }
+            return destination;
+        }
+
+        // A single commit publishes the completed line and all arrivals together.
+        internal bool FinishDeparture(ActorState actor,string dialogue)
+        {
+            var world=session.ServerWorld;
+            string source=actor?.level,level=CampaignRoute.Departure(dialogue);
+            if(level==null || !CampaignRoute.Accompanies(actor,source) ||
+                !CampaignRoute.CanDepart(world.campaign,source,dialogue))return false;
+            if(session.Pause.IsServerPauseRequested(source) || session.Pause.IsServerPaused(level))
+            {
+                Debug.LogWarning($"Переход {dialogue} из {source} в {level} отложен, мир {world.worldId}. {TravelNotice.Paused}");
+                return false;
+            }
+            var reason=PrepareDestination(actor,null,level,out var arrival,out var room,out var content,out var capabilities,out var preview,source);
+            if(reason!=null)
+            {
+                Debug.LogWarning($"Переход {dialogue} из {source} в {level} для {actor.id} отклонён, мир {world.worldId}. {reason}");
+                return false;
+            }
+            room=InstallDestination(level,room,content,capabilities);
+            if(!CampaignProgress.Finish(world.campaign,source,dialogue,CampaignCatalog.Load(),out _))
+                throw new InvalidOperationException($"Не завершён ожидающий диалог {dialogue} в {source}, мир {world.worldId}.");
+            // The target may be empty until the first arrival. Reuse the validated
+            // floor instead of querying the active level simulation before entry.
+            var floor=dialogue is CampaignFinal.LastLine or CampaignFinal.Ending?preview:null;
+            foreach(var member in session.ServerPlayers)
+            {
+                if(!CampaignRoute.Accompanies(member,source))continue;
+                TravelRules.Apply(member,level,room,arrival);
+                if(floor!=null)CharacterPlacement.Separate(world,member,floor,session.ServerPlayers,2,preferLeft:false,preview:false);
+                WorldChanges.Mark(world,member);
+            }
+            return true;
+        }
+
+        private string PrepareDestination(ActorState actor,TravelPoint point,string level,out TravelPoint arrival,
+            out RoomLayout destination,out RoomContentBatch content,out DoorCapabilityLayout[] capabilities,out RoomLayout preview,string partyFrom=null)
+        {
+            arrival=null;destination=null;content=null;capabilities=null;preview=null;
             var world=session.ServerWorld;
             int factories=world.factories.Count,rooms=world.rooms.Count;
             bool accepted=false;
             try
             {
-                string reason=CreateFactory(level);
+                string reason=CreateFactory(level,actor);
                 if(reason!=null)return reason;
                 FactoryContentSources.Prepare(world,level);
                 if(!string.IsNullOrEmpty(point?.arrivalPoint))
                 {
-                    arrival=Find(point.arrivalPoint,level,true);
+                    arrival=point.exitInPlace?point.LayerLanding():Find(point.arrivalPoint,level,true);
                     if((point.kind is TravelPointKind.Interior or TravelPointKind.TrialFinish) &&
                         !TravelRules.MatchesInterior(point,arrival))return TravelNotice.Destination;
                     if(arrival==null)
@@ -229,16 +302,27 @@ namespace Remains.Networking
                 {
                     var authoring=RoomAuthoring.Load(level,world);
                     content=RoomContentBatch.Read(authoring,level);
+                    arrival??=CampaignReturns.Arrival(world,actor,point,level,content.travelPoints);
                     capabilities=RoomDoorCapabilityContent.Read(authoring,level);
                 }
                 if((level=="hub" && point==null) || arrival!=null || FactoryContentSources.IsGenerated(world,level))
                 {
                     using var timingArrival=TransitionTiming.Measure("travel.arrival-layout",level);
                     destination=RoomLayout.Load(level,world);
-                    var preview=TravelLanding.Preview(world,level,destination,content);
+                    preview=TravelLanding.Preview(world,level,destination,content);
                     var hull=Anatomy.Movement(actor);
                     reason=TravelPoint.LandingRejection(preview,hull,arrival);
                     if(reason!=null)Debug.LogWarning($"Прибытие отклонено: уровень={level}, точка={arrival?.id}, позиция={arrival?.Arrival??new Vector2(preview.spawnX,preview.spawnY)}, причина={reason}");
+                    // Validate every hull inside the rollback scope of a newly created region.
+                    if(reason==null && partyFrom!=null)
+                        foreach(var member in session.ServerPlayers)
+                        {
+                            if(member==actor || !CampaignRoute.Accompanies(member,partyFrom))continue;
+                            reason=TravelPoint.LandingRejection(preview,Anatomy.Movement(member),arrival);
+                            if(reason==null)continue;
+                            Debug.LogWarning($"Нет места для {member.id} при переходе из {partyFrom} в {level}, мир {world.worldId}. {reason}");
+                            return reason;
+                        }
                 }
                 accepted=reason==null;
                 return reason;
@@ -256,7 +340,7 @@ namespace Remains.Networking
         }
 
         // A number nobody has visited: made here, once, and kept with the world from now on.
-        private string CreateFactory(string level)
+        private string CreateFactory(string level,ActorState actor)
         {
             var world=session.ServerWorld;
             if(!WorldFactories.RequiresCreation(world,level)) return null;
@@ -265,8 +349,8 @@ namespace Remains.Networking
             {
                 using(TransitionTiming.Measure("travel.factory-create",level))
                 {
-                    if(WorldFactories.IsRegion(level))FactoryPreparation.CreateRegion(world,level);
-                    else FactoryPreparation.Create(world,FactoryCatalogAsset.Load(),index);
+                    if(WorldFactories.IsRegion(level))FactoryPreparation.CreateRegion(world,level,world.campaign!=null?actor.progression.Level:1);
+                    else FactoryPreparation.Create(world,FactoryCatalogAsset.Load(),index,world.campaign!=null?actor.progression.Level:1);
                 }
                 Debug.Log($"Создан завод {level}: мир={world.worldId}, вид={WorldFactories.Find(world,level).profile}.");
                 return null;
@@ -283,7 +367,8 @@ namespace Remains.Networking
             Replied?.Invoke(reply);
             if (pending != reply.id) return;
             pending = null;
-            session.ShowNotice(TravelNotice.Localize(reply.accepted ? TravelNotice.Done : reply.reason));
+            if(!reply.accepted || !choosingCheckpoint)
+                session.ShowNotice(TravelNotice.Localize(reply.accepted ? TravelNotice.Done : reply.reason));
         }
     }
 }

@@ -12,6 +12,8 @@ namespace Remains.Domain
         public List<ItemStack> items=new();
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public bool trialSealed;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public AwaySafe retreat;
         public int lockLevel, mineLevel;
         public bool? signalTrap;
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
@@ -37,8 +39,8 @@ namespace Remains.Domain
     public static class ContainerAccess
     {
         private static readonly ILootRule defaults=new NearbyLootRule();
-        public static bool VisibleTo(ActorState actor,ItemStack item)
-            => (item.requiredLootItem==null || actor!=null &&
+        public static bool VisibleTo(ActorState actor,ItemStack item,InventorySource source=null)
+            => !NpcPost.Keeps(source?.Body,item) && !CampaignArmory.Issued(item.id) && (item.requiredLootItem==null || actor!=null &&
                 (actor.progression?.installedModules.Contains(item.requiredLootItem)==true ||
                     InventoryJournal.Count(actor,item.requiredLootItem)>0)) &&
                 (item.requiredLootPerk==null || actor?.progression!=null &&
@@ -54,7 +56,7 @@ namespace Remains.Domain
         {
             string reason=Rejection(actor,container,rule);
             if(reason!=null) return reason;
-            if(item==null || item.count<=0 || !VisibleTo(actor,item)) return "Этот предмет уже забрали.";
+            if(item==null || item.count<=0 || !VisibleTo(actor,item,container)) return "Этот предмет уже забрали.";
             if(quantity<0 || quantity>item.count) return "Указанное количество недоступно. Обновите выбор.";
             return (rule??defaults).ClaimRejection(new LootClaimContext(new LootAccessContext(actor,container),item,quantity));
         }

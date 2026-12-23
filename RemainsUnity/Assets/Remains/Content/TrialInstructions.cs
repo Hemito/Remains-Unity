@@ -18,6 +18,8 @@ namespace Remains.Content
             switch(trial.id)
             {
                 case "buttons1":case "buttons2":case "buttons4":case "ant_breeding":case "bloat_breeding":
+                case "buttons5":case "buttons6":case "buttons7":case "speed":case "grav":case "sphera":
+                case "zaput":case "electro":case "moln":
                     return $"map:{trial.id}[0]/info[0]";
                 case "radioactive":return "trial.goal.radiation";
             }
@@ -25,7 +27,7 @@ namespace Remains.Content
             if(first.kind=="unit")return trial.targets.Length==1?"trial.goal.boss":"trial.goal.unit";
             return first.type switch
             {
-                "remains:obj:chest"=>"trial.goal.chest",
+                "remains:obj:chest" or "remains:obj:enclchest"=>"trial.goal.chest",
                 "remains:obj:term3"=>"trial.goal.terminal",
                 "remains:obj:knop2"=>"trial.goal.buttons",
                 "remains:obj:safe" or "remains:obj:wallsafe"=>trial.targets.Length==1?"trial.goal.safe":"trial.goal.pair",

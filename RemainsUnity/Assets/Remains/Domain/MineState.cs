@@ -39,8 +39,18 @@ namespace Remains.Domain
     {
         public enum DisarmOutcome { Success, Retry, Trigger }
 
-        public static int RollDisarmDifficulty(int danger, double roll)
-            => Math.Min(7, (int)Math.Floor(1.5 + roll * (Math.Clamp(danger, 0, 7) + 1)));
+        // tr=5 and tr=6 are properties of level traps. Reusing the recovered weapon does not arm a chain.
+        static bool Chains(MineState mine)=>mine.side==LevelSide && mine.definition=="zebmine";
+
+        public static int RollDisarmDifficulty(MineState mine,double roll)
+        {
+            if(mine.side==LevelSide && mine.definition is "zebmine" or "balemine")
+                return 5+Math.Min(2,(int)(roll*3));
+            return RollDisarmDifficulty(mine.factoryEnemy?.enemyLevel??0,roll);
+        }
+
+        public static int RollDisarmDifficulty(int danger,double roll)
+            =>Math.Min(7,(int)Math.Floor(1.5+roll*(Math.Clamp(danger,0,5)+1)));
 
         public static DisarmOutcome ResolveDisarm(int difficulty, int ability, double triggerRoll, double retryRoll)
         {
@@ -140,7 +150,20 @@ namespace Remains.Domain
             return dx>-s && dx<s && dy<s && dy>-.4f*s;
         }
 
-        // Starts the countdown; true when this changed the mine.
+        // Only a proximity trigger binds its target. Shooting, failed disarm and telekinesis use Trigger directly.
+        public static bool SenseContact(WorldState world,MineState mine,ActorState actor,MineProfile profile)
+        {
+            if(mine.triggered || mine.holder!=null || !Senses(mine,actor,profile))return false;
+            if(!RecordLightStepGrace(mine,actor) && Trigger(mine,profile) && Chains(mine))
+            {
+                CurseEffects.Bind(actor,mine.Position);
+                actor.revision++;
+                WorldChanges.Mark(world,actor);
+            }
+            WorldChanges.Mark(world,mine);
+            return true;
+        }
+
         public static bool RemoteSelected(ActorState actor)
         {
             if(actor==null || actor.down || actor.health<=0 || Stimulants.AttackBlocked(actor))return false;
@@ -229,7 +252,7 @@ namespace Remains.Domain
             return new Rect(mine.x-width*.5f,mine.y,width,height);
         }
         public static bool Visible(MineState mine,ActorState viewer,MineProfile profile)=>
-            mine.triggered || mine.side==PlayerSide || mine.holder!=null || WithinDetectionRange(mine.level,mine.Position,viewer,profile.visibility);
+            mine.triggered || mine.side==PlayerSide || mine.holder!=null || WithinDetectionRange(mine.level,mine.Position,viewer,Chains(mine)?180f/50:profile.visibility);
         public static bool WithinDetectionRange(string level,Vector2 position,ActorState viewer,float radius)=>
             viewer!=null && viewer.level==level && Vector2.Distance(viewer.Position,position)<=
                 radius*(viewer.progression==null?1f:ProgressionCatalog.Original.TrapVisibilityMultiplier(viewer.progression));
@@ -255,9 +278,7 @@ namespace Remains.Domain
             var attack=Attack(mine,Profile(mine));
             var cover=room==null?null:GrenadeRules.CaptureCover(room,world,attack);
             world.mines.Remove(mine);
-            var explosion=ExplosionRules.Record(world,attack,enemyHits,true);
-            explosion.grenadeCover=cover;
-            return explosion;
+            return ExplosionRules.Record(world,attack,enemyHits,true,cover:cover);
         }
     }
 }

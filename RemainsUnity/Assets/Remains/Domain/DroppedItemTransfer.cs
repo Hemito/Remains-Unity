@@ -36,6 +36,7 @@ namespace Remains.Domain
                 Vector2.Distance(origin,actor.Position)>2 || InventoryTransactions.Contains(world,transaction)) return false;
             var item=InventoryStacks.Find(actor,itemId);
             if(item==null || quantity<0) return false;
+            if(CampaignArmory.Issued(item.id)) {reason=DepositNotice.Reserved;return false;}
             int available=InventoryAvailability.Count(actor,item),amount=quantity==0?available:quantity;
             if(amount<=0 || amount>available) return false;
             if(!HasPreparedShape(item.definition))

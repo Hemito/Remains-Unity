@@ -1,0 +1,145 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ccd87756f68648d428013d6b205d40a5, type: 3}
+  m_Name: bossdron
+  m_EditorClassIdentifier: 
+  definition:
+    id: bossdron
+    presentation: atlas
+    artwork: Original/Creatures/bossdron/artwork
+    combatAi: 1
+    hasWeapon: 0
+    bodyInventory: 0
+    alicorn: 0
+    atlasWeaponSocket: 0
+    canUseDoors: 0
+    bodyMassKg: 550
+    telekinesisMovable: 1
+    restoreHealthAfterHit: 0
+    damageFactors:
+    - type: emp
+      factor: 0.5
+    - type: fire
+      factor: 0.5
+    - type: cryo
+      factor: 0.5
+    - type: venom
+      factor: 0
+    - type: poison
+      factor: 0
+    - type: bleed
+      factor: 0
+    hitProtection: 10
+    perception:
+      weaponConeDegrees: 0
+      sightDistance: 20
+      closeDistance: 3.6
+      recognitionSeconds: 0.3
+      memorySeconds: 4
+      hearingDistance: 20
+      eyeHeight: 1.206
+      targetHeight: 0.25
+    naturalAttack:
+      rid: 7151861815116300288
+    behavior: drone
+    motion:
+      walkSpeed: 2.22
+      runSpeed: 4.44
+      acceleration: 45
+      dashRange: 8
+      dashChance: 0.4
+      jumpSpeed: 0
+    hitMaterial: metal
+    attackSounds:
+    - exported:sound:88
+    activateTrap: 2
+    turret:
+      patrolAngles: []
+      periodSeconds: 4
+      watchTurnDegreesPerSecond: 0
+      attackTurnDegreesPerSecond: 0
+      alertMinSeconds: 1
+      alertMaxSeconds: 1.3333334
+      searchSeconds: 10
+      fixedFacing: 0
+    raider:
+      attacker: 2
+      walkSpeed: 0
+      jumpSpeed: 0
+      acceleration: 0
+      holdDistance: 20
+      burstFrames: 0
+      swingHeight: 0
+      weaponInTeeth: 1
+      stroll: 1
+      climbsLadders: 1
+      slowness: 40
+      robot: 0
+      zombie: 0
+      zombieRun: 0
+      attackReach: 4
+      zombieSuper: 0
+      angerFrames: 120
+      prepareFrames: 30
+      superFrames: 75
+      bodyHit:
+        damageType: 
+        approachSpeed: 0
+        beginDistance: 0
+        verticalDistance: 0
+        preparationSeconds: 0
+        recoverySeconds: 0
+        damage: 0
+        bypassDodge: 0
+        originX: 0
+        originY: 0
+        reach: 0
+        radius: 0
+      pony:
+        shoot: 1
+        melee: 1
+        caution: 1
+        grenade: 1
+        throwError: 24
+        retreatHealth: 0.25
+        healHealth: 0.5
+        commitment: 0.1
+      robotRun: 0
+      hoverDescent: 0
+    deathBlastScale: 0
+    deathExplosion: 
+    radiationAura:
+      strength: 0
+      radius: 0
+      flareStrength: 0
+      flareRadius: 0
+    radiationHit: 0
+  presentationSource: 1
+  presentationPrefab: {fileID: 9080231643978414038, guid: 0c206055c299bb64088d54d4bb39b0a4, type: 3}
+  references:
+    version: 2
+    RefIds:
+    - rid: 7151861815116300288
+      type: {class: NaturalAttackDefinition, ns: Remains.Domain, asm: Assembly-CSharp}
+      data:
+        damageType: electric
+        approachSpeed: 2.22
+        beginDistance: 1.3
+        verticalDistance: 2.8
+        preparationSeconds: 0
+        recoverySeconds: 1
+        damage: 100
+        bypassDodge: 1
+        originX: 0
+        originY: 0.9
+        reach: 1.2
+        radius: 0.71999997

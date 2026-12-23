@@ -90,10 +90,14 @@ namespace Remains.Editor
             float hp=Num(comb,"hp"),armor=Num(comb,"armor",0),vision=Num(comb,"vision",1);
             float walk=Num(move,"speed")*FramesPerSecond/PixelsPerMetre;
 
+            bool gutsy=unitId is "gutsy" or "gutsy1";
             var raider=new RaiderSettings
             {
-                attacker=RaiderAttacker.Ranged,robot=true,hoverDescent=unitId=="gutsy",robotRun=walk*runMultiplier,walkSpeed=walk,jumpSpeed=Num(move,"jump",0)*FramesPerSecond/PixelsPerMetre*(unitId=="gutsy"?.25f:1),
+                attacker=RaiderAttacker.Ranged,robot=true,hoverDescent=gutsy,robotRun=walk*runMultiplier,walkSpeed=walk,jumpSpeed=Num(move,"jump",0)*FramesPerSecond/PixelsPerMetre*(gutsy?.25f:1),
                 acceleration=Num(move,"accel",5)*FramesPerSecond/PixelsPerMetre,holdDistance=1000/PixelsPerMetre,burstFrames=100,
+                bodyHit=gutsy?new NaturalAttackDefinition {damageType=DamageTypes.FromOriginal((int)Num(comb,"tipdam")),
+                    approachSpeed=walk,beginDistance=width*.5f+.4f,verticalDistance=height+1f,recoverySeconds=1,
+                    damage=Num(comb,"damage"),originY=height*.5f,reach=width*.5f+.3f,radius=height*.4f}:null,
                 weaponInTeeth=Num(comb,"krep",0)==1,stroll=true,climbsLadders=false,slowness=0
             };
             var result=new List<CreatureEntry>();

@@ -12,7 +12,17 @@ namespace Remains.Networking
         internal sealed class Pending
         {
             public NpcHitMessage message;
-            public string attack,level;
+            public string attack,level,attacker;
+            public bool melee;
+            private bool countered;
+            internal bool TakeBlast(ActorState guard)
+            {
+                if(countered || !melee || guard.actorType!="alicorn1" || guard.level!=level ||
+                    guard.creature?.alicorn is not {special:true,reacted:true} magic ||
+                    magic.blastContact!=attack || !guard.resolvedAttacks.Contains(attack))return false;
+                countered=true;
+                return true;
+            }
             private string sentOwner;
             private int sentGeneration;
             private double retryAt;
@@ -37,9 +47,15 @@ namespace Remains.Networking
                 message.generation=target.generation;resolve(target.owner)?.Send(message);return;
             }
             string key=message.target+":"+attack.id;
-            if(!pending.ContainsKey(key)) pending.Add(key,new Pending {message=message,attack=attack.id,level=attack.level});
+            if(!pending.ContainsKey(key)) pending.Add(key,new Pending {message=message,attack=attack.id,level=attack.level,
+                attacker=attack.attacker,melee=!NpcNaturalAttack.IsNatural(attack) && Remains.Content.WeaponCatalog.IsMelee(attack.weapon)});
             Flush();
         }
+        internal bool TakeBlast(ActorState guard,string attack)=>
+            pending.TryGetValue(guard.id+":"+attack,out var item) && item.TakeBlast(guard);
+        internal string Attacker(string target,string attack)=>
+            pending.TryGetValue(target+":"+attack,out var item)?item.attacker:null;
+
         public void Flush()
         {
             if(!NetworkServer.active || session.ServerWorld==null) return;
@@ -47,7 +63,7 @@ namespace Remains.Networking
             foreach(var pair in pending)
             {
                 var item=pair.Value;var target=session.ServerWorld.Find(item.message.target);
-                if(target==null || target.player || target.level!=item.level || target.health<=0 || target.resolvedAttacks.Contains(item.attack))
+                if(target==null || target.player || target.level!=item.level || !ZombieRevival.Damageable(target) || target.resolvedAttacks.Contains(item.attack))
                 {completed.Add(pair.Key);continue;}
                 if(session.Pause.IsPaused(target.level)) continue;
                 var recipient=resolve(target.owner);if(recipient==null) continue;

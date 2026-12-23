@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -168,4 +169,4 @@ namespace Remains.Content
         private static string Read(string file)=>new UTF8Encoding(false,true).GetString(File.ReadAllBytes(file)).TrimStart('\uFEFF');
     }
 }
-
+#endif

@@ -28,6 +28,11 @@ namespace Remains.Persistence
                 if(!reader.Read()) throw Invalid(path,"нет значения поля "+name);
                 switch(name)
                 {
+                    case "campaign":
+                        if(reader.TokenType!=JsonToken.StartObject && reader.TokenType!=JsonToken.Null)
+                            throw Invalid(path,"некорректный блок кампании");
+                        summary.campaign=reader.TokenType==JsonToken.StartObject;
+                        reader.Skip();break;
                     case "schema": schema=Integer<int>(reader,path,name);break;
                     case "worldId": summary.worldId=Text(reader,path,name);break;
                     case "branchId": summary.branchId=Text(reader,path,name);break;

@@ -42,6 +42,8 @@ namespace Remains.Content
         public static List<Encounter> Plan(FactoryLevelRoot root,List<RoomPlan> rooms=null)
         {
             if(root==null || root.Prepared==null) throw new InvalidOperationException("Случайные враги завода: нужен подготовленный корень.");
+            // All units in peaceful Stable Pi are friendly in Location.createUnit.
+            if(WorldFactories.ParentLevel(root.Prepared.Level)=="pi")return new List<Encounter>();
             var grid=root.Prepared.Grid;var layout=grid.Layout;var definitions=FactoryCatalogAsset.Load().Definitions;
             var points=new Dictionary<FactoryRoomPlacement,List<FactoryPlacedObject>[]>();
             foreach(var placement in root.Objects)
@@ -50,7 +52,12 @@ namespace Remains.Content
                 if(!type.StartsWith(ObjectPrefix,StringComparison.Ordinal)) continue;
                 int kind=RandomEncounterRules.Kind(type.Substring(ObjectPrefix.Length));
                 if(kind==0) continue;
-                if(placement.Source.Params.Count>0 || placement.Source.Items.Count>0 || placement.Source.Links.Count>0 || placement.Source.Extra!=null)
+                var attributes=placement.Source.Params;
+                bool facing=attributes.Count==1 && attributes.TryGetValue("turn",out var turn) && turn is "-1" or "1";
+                // Unit.as reads @turn only. The generator room uses the unused @left instead.
+                bool legacyLeft=type=="remains:obj:enl2" && attributes.Count==1 && attributes.TryGetValue("left",out var left) && left=="1";
+                if(legacyLeft)UnityEngine.Debug.LogWarning($"Точка {placement.Id} ({type}), left=1 без turn. Как в Unit.as, направление выбирается при создании противника.");
+                if(attributes.Count>0 && !facing && !legacyLeft || placement.Source.Items.Count>0 || placement.Source.Links.Count>0 || placement.Source.Extra!=null)
                     throw new InvalidOperationException("Случайные враги завода: точка с параметрами пока не поддержана: "+placement.Id);
                 if(!points.TryGetValue(placement.Room,out var byKind)) points.Add(placement.Room,byKind=Enumerable.Range(0,RandomEncounterRules.Kinds).Select(_=>new List<FactoryPlacedObject>()).ToArray());
                 byKind[kind].Add(placement);
@@ -58,16 +65,16 @@ namespace Remains.Content
             var result=new List<Encounter>();
             foreach(var room in grid.Rooms)
             {
-                if(room.Template.Width!=RoomWidth || room.Template.Height!=RoomHeight)
-                    throw new InvalidOperationException($"Случайные враги завода: комната {room.Template.Template} {room.Template.Width}×{room.Template.Height}, ожидалась {RoomWidth}×{RoomHeight}.");
                 var random=Random(layout,room.Cell);
                 double danger=FactoryEnemyScaling.Difficulty(root.Prepared.Level,room.Cell.Floor);
                 // On the room's own stream, so the main factory's plan stays what it always was.
-                int enemyType=root.Prepared.Profile.EnemyType(random.Unit);
+                int enemyType=layout.Land is "pi_atk" or "pis" or "thunder"?RandomEncounterRules.EnemyType(11,random.Unit):layout.Land=="encl"?RandomEncounterRules.EnemyType(6,random.Unit):root.Prepared.Profile.EnemyType(random.Unit);
                 var (counts,hidden)=RandomEncounterRules.Counts(danger,enemyType,random.Unit);
                 var plan=new RoomPlan {Room=room,EnemyType=enemyType,Hidden=hidden,Danger=danger,Counts=counts,Points=new int[RandomEncounterRules.Kinds]};
                 rooms?.Add(plan);
                 if(!points.TryGetValue(room,out var byKind)) continue;
+                if(room.Template.Width!=RoomWidth || room.Template.Height!=RoomHeight)
+                    throw new InvalidOperationException($"Случайные враги завода: комната {room.Template.Template} {room.Template.Width}×{room.Template.Height}, ожидалась {RoomWidth}×{RoomHeight}.");
                 var blocked=BlockedObjectCells(grid,room);
                 // Points are taken in a fixed order (template object order), so the plan does not depend on enumeration.
                 var free=byKind.Select(list=>list.Where(p=>!blocked.Contains(FlashCell(room,p,definitions))).OrderBy(p=>p.Index).ToList()).ToArray();
@@ -79,6 +86,12 @@ namespace Remains.Content
                         int pick=random.Range(free[kind].Count);var point=free[kind][pick];free[kind].RemoveAt(pick);
                         string unit=RandomEncounterRules.Unit(kind,enemyType,danger,(room.Cell.X+room.Cell.Y)%2,random.Unit);
                         if(kind==RandomEncounterRules.Crawling) unit=root.Prepared.Profile.Crawler(unit,enemyType,(room.Cell.X+room.Cell.Y)%2,random.Unit);
+                        // Draw the regular roll first so later markers retain their previous stream.
+                        if(layout.WaterEncounters && kind is RandomEncounterRules.Crawling or RandomEncounterRules.Flying or RandomEncounterRules.Ceiling)
+                        {
+                            var (x,row)=FlashCell(room,point,definitions);
+                            if(grid.Level.Layers[RoomLayers.Water][room.Row+row][room.Column+x]=='~')unit="fish";
+                        }
                         if(unit.Length>0) result.Add(new Encounter {Point=point,Unit=unit,Kind=kind,EnemyType=enemyType,Danger=danger});
                     }
                 }
@@ -92,6 +105,9 @@ namespace Remains.Content
             }
             foreach(var encounter in result)
                 if(encounter.Unit=="mine") encounter.Variant=RandomEncounterRules.MineVariant(encounter.Danger,Random(layout,"cid|"+encounter.LocalId).Unit);
+                else if(encounter.Unit=="fish") encounter.Variant=layout.Land=="canter"?"fish3":"fish"+(1+Random(layout,"cid|"+encounter.LocalId).Range(2));
+                else if(encounter.Unit=="roller") encounter.Variant=layout.Land=="encl"?"roller2":"roller";
+                else if(encounter.Unit=="dron") encounter.Variant=RandomEncounterRules.DroneVariant(encounter.EnemyType,Random(layout,"cid|"+encounter.LocalId).Unit);
             return result;
         }
 
@@ -99,7 +115,7 @@ namespace Remains.Content
         // from the rooms' plans.
         public static Func<double> VariantRandom(FactoryLevelRoot root,string localId)=>VariantRandom(root.Prepared.Grid.Layout,localId);
         public static Func<double> VariantRandom(FactoryLayout layout,string localId)=>Random(layout,"variant|"+localId).Unit;
-        private static LayoutRandom Random(FactoryLayout layout,FactoryCell cell)=>
+        internal static LayoutRandom Random(FactoryLayout layout,FactoryCell cell)=>
             Random(layout,cell.X.ToString(CultureInfo.InvariantCulture)+","+cell.Y.ToString(CultureInfo.InvariantCulture));
         private static LayoutRandom Random(FactoryLayout layout,string scope)
         {
@@ -112,7 +128,7 @@ namespace Remains.Content
         }
 
         // A point's cell in the original room coordinates of this placement (x in world orientation, row from the top).
-        private static (int x,int row) FlashCell(FactoryRoomPlacement room,FactoryPlacedObject point,RoomDefinitionCatalog definitions)
+        internal static (int x,int row) FlashCell(FactoryRoomPlacement room,FactoryPlacedObject point,RoomDefinitionCatalog definitions)
         {
             var definition=definitions.Require(point.Source.Type,"случайные враги завода");
             return (RoomSpriteLayout.ObjectCellX(room.Template,point.Source,definition,room.Cell.Mirror),room.Template.Height-1-point.Source.Y);

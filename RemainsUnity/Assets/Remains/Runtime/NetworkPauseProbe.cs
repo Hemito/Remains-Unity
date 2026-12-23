@@ -123,15 +123,26 @@ namespace Remains.Runtime
         private void InjectLateAttack()
         {
             // Fault fixture: deliver the same already-created shot twice while the level is paused.
-            // Uses the real relay and receiver, but intentionally bypasses new-shot input/ammo spending.
+            // Reconstruct the historical muzzle near the victim independently of the current
+            // shooter position. Both deliveries use the same weapon instance and launch id.
             var session=runtime.Session;var target=session.ServerWorld.Find("player:session-client-1");
-            var attack=new AttackEvent {id="pause-late-shot",attacker=session.LocalActorId,weapon="pistol",level="factory:0",
-                originX=target.x-1,originY=target.y+.7f,endX=target.x+1,endY=target.y+.7f};
-            var definition=Remains.Content.WeaponCatalog.Get(attack.weapon);
+            var actor=session.LocalActor.Copy();
+            var definition=Remains.Content.WeaponCatalog.Get(actor.weapon);
+            actor.weaponAngle=0;actor.weaponFlipY=false;
+            actor.weaponRecoil=WeaponRecoilPose.Neutral(session.Pause.Revision);
+            var offset=new Vector2(target.x-1,target.y+.7f)-WeaponPose.SampleRanged(actor).Muzzle;
+            actor.x+=offset.x;actor.y+=offset.y;
+            var pose=WeaponPose.SampleRanged(actor);
+            var attack=new AttackEvent {id="pause-late-shot",attacker=actor.id,weapon=actor.weapon,level=actor.level,
+                weaponItem=actor.equippedWeaponItem,rangedPose=pose.Capture(actor,session.ServerWorld.worldId),
+                originX=pose.Muzzle.x,originY=pose.Muzzle.y,endX=target.x+1,endY=target.y+.7f};
+            RangedShotPreparation.ValidateOwner(attack,actor,session.ServerWorld.worldId,definition,session.Rules.WeaponRecoil);
             ProjectileLaunch.Prepare(attack,definition,definition.projectileSpeed);
             var message=AttackMessage.From(attack);
             // Inject delivery, not a new firing command: normal Fire correctly rejects paused input.
-            NetworkClient.Send(message);NetworkClient.Send(message);
+            // Keep both deliveries in the same FIFO as the subsequent travel request,
+            // including when the release host handles its own messages without a round trip.
+            session.SendToServer(message);session.SendToServer(message);
         }
         private void Receive(PauseProbePhase message)
         {
@@ -205,13 +216,28 @@ namespace Remains.Runtime
             var session=runtime.Session;var original=session.LocalActor.Copy();
             session.StopClient();
             yield return new WaitForSecondsRealtime(1.5f);
-            session.StartClient();
-            while(session.LocalActor==null && !finished) yield return null;
+            // Sample the accepted body before the first post-admission movement command.
+            ActorState resumed=null;
+            void CaptureAdmission()
+            {
+                if(resumed==null && session.LocalActor is {connected:true} actor)resumed=actor.Copy();
+            }
+            session.Changed+=CaptureAdmission;
+            try
+            {
+                session.StartClient();
+                while(resumed==null && !finished)yield return null;
+            }
+            finally {session.Changed-=CaptureAdmission;}
             if(finished) yield break;
-            var resumed=session.LocalActor;
+            int bodies=session.World.actors.Count(actor=>actor.character==original.character);
+            Debug.Log($"Возврат после паузы: {original.id}/{original.level} -> {resumed.id}/{resumed.level}, " +
+                $"поколение {original.generation} -> {resumed.generation}, позиция {original.Position:F5} -> {resumed.Position:F5}, " +
+                $"сейчас {session.LocalActor?.Position:F5}, здоровье {original.health} -> {resumed.health}, нокдаун {original.down} -> {resumed.down}, " +
+                $"тел {bodies}, меню {runtime.Hud.PauseMenu.IsOpen}, инвентарь {runtime.Hud.InventoryOpen}.");
             if(resumed.id!=original.id || resumed.level!=original.level || resumed.generation<=original.generation ||
                 resumed.down!=original.down || resumed.Position!=original.Position || resumed.health>original.health ||
-                session.World.actors.Count(actor=>actor.character==original.character)!=1 ||
+                bodies!=1 ||
                 runtime.Hud.InventoryOpen || runtime.Hud.PauseMenu.IsOpen)
             {failure="Возвращение после автопаузы изменило тело/позицию либо сохранило старый интерфейс";Finish(false);yield break;}
             reconnected=true;uiBusy=false;

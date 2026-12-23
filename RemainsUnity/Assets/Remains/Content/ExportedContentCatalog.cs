@@ -118,6 +118,16 @@ namespace Remains.Content
         }
         public ExportedResourceEntry Resource(string id)
         {Validate();return resourceIndex.TryGetValue(id,out var entry)?entry:throw new InvalidOperationException("Нет исходного ресурса: "+id);}
+        // Spells with vis.loot have a single item-image and no numbered inventory grades.
+        private static string InventoryRole(ExportedItemEntry entry,int grade)
+        {
+            if(entry.category!="weapon")return "item-image";
+            if(grade==0 && entry.graphics!=null && Array.Exists(entry.graphics,b=>b.role=="item-image") &&
+                !Array.Exists(entry.graphics,b=>b.role.StartsWith("item-image-grade-",StringComparison.Ordinal)))
+                return "item-image";
+            return "item-image-grade-"+grade;
+        }
+
         public Remains.Domain.ItemStack CreateFormalItem(string key,int grade,int count)
         {
             var entry=Require(key);
@@ -125,10 +135,10 @@ namespace Remains.Content
             string id=entry.key;
             if(entry.category=="weapon")
             {
-                string role="item-image-grade-"+grade;bool declared=false;
+                string role=InventoryRole(entry,grade);bool declared=false;
                 foreach(var binding in entry.graphics??Array.Empty<ExportedBinding>())if(binding.role==role)declared=true;
                 if(!declared)throw new InvalidOperationException($"Нет объявленного грейда: item={key}, grade={grade}.");
-                id+=":grade:"+grade;
+                if(role!="item-image")id+=":grade:"+grade;
             }
             else if(grade!=0)throw new InvalidOperationException("Грейд задаётся отдельным исходным ID предмета: "+key);
             // A qualified ID cannot accidentally activate a legacy action (e.g. grenade/heal).
@@ -150,7 +160,7 @@ namespace Remains.Content
             if(suffix>=0&&(!int.TryParse(id.Substring(suffix+7),out grade)||grade<0))return false;
             // Prefer explicit category keys. Item and weapon may share a source ID.
             if(!TryItem(id,out var entry))return false;
-            string role=entry.category=="weapon"?"item-image-grade-"+grade:"item-image";
+            string role=InventoryRole(entry,grade);
             foreach(var binding in entry.graphics??Array.Empty<ExportedBinding>())
             {
                 if(binding.role!=role)continue;

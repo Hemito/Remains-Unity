@@ -64,15 +64,18 @@ namespace Remains.Domain
         }
         public static bool Supported(RoomLayout room,MovementHull hull,Vector2 position,bool bodyTops=true)
             =>Supported(hull,position,Query(room,bodyTops,SupportBounds(hull,position)));
+        // A falling object must reach the swept surface. Walking contact tolerates a small gap.
+        internal static bool TouchingSupport(RoomLayout room,MovementHull hull,Vector2 position)
+            =>Supported(hull,position,RoomSurfaces.NearForActors(room,SupportBounds(hull,position)),Epsilon);
         public static bool SupportedByStaticSurface(RoomLayout room,MovementHull hull,Vector2 position)
             =>Supported(hull,position,RoomSurfaces.NearStatic(room,SupportBounds(hull,position)));
         private static Rect SupportBounds(MovementHull hull,Vector2 position)
             =>new(position.x-hull.width*.5f,position.y-RoomSupport.ContactTolerance,hull.width,RoomSupport.ContactTolerance*2);
-        private static bool Supported(MovementHull hull,Vector2 position,RoomSurfaces.SurfaceSet surfaces)
+        private static bool Supported(MovementHull hull,Vector2 position,RoomSurfaces.SurfaceSet surfaces,float tolerance=RoomSupport.ContactTolerance)
         {
             foreach(var surface in surfaces)
                 if(position.x+hull.width*.5f>surface.x+Epsilon && position.x-hull.width*.5f<surface.x+surface.width-Epsilon &&
-                    Mathf.Abs(position.y-RoomSupport.Top(surface,position.x,hull.width))<=RoomSupport.ContactTolerance) return true;
+                    Mathf.Abs(position.y-RoomSupport.Top(surface,position.x,hull.width))<=tolerance) return true;
             return false;
         }
 

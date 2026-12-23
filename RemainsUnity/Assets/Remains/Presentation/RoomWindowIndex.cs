@@ -79,12 +79,17 @@ namespace Remains.Presentation
             if(a>b)Search(point,left,start,half,a,ref nearest,ref best);
         }
 
-        public RectInt WindowFor(Vector2 point)
+        internal int Nearest(Vector2 point)
         {
             int nearest=0;
             float best=float.PositiveInfinity;
             Search(point,0,0,rooms.Count,0,ref nearest,ref best);
-            var r=rooms[nearest];
+            return nearest;
+        }
+
+        public RectInt WindowFor(Vector2 point)
+        {
+            var r=rooms[Nearest(point)];
             const int size=FactoryLevelView.WindowRooms;
             int w=Math.Min(size,width),h=Math.Min(size,height);
             return new RectInt(Mathf.Clamp(r.X-size/2,0,width-w),Mathf.Clamp(r.Y-size/2,0,height-h),w,h);

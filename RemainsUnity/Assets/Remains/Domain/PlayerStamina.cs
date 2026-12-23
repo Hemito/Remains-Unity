@@ -16,7 +16,14 @@ namespace Remains.Domain
 
         public static void Step(ActorState actor,bool running,bool jumped,bool combat,float dt)
         {
-            if(!actor.player || dt<=0 || actor.stamina>=1 && (!combat || !running && !jumped)) return;
+            if(!actor.player || dt<=0) return;
+            if(Stimulants.Scale(actor.progression,"stamRes")==0)
+            {
+                actor.stamina=0;
+                actor.staminaExhausted=true;
+                return;
+            }
+            if(actor.stamina>=1 && (!combat || !running && !jumped)) return;
             var (cost,recovery)=ProgressionCatalog.Original.StaminaMultipliers(actor.progression);
             if(combat && jumped && actor.stamina>-.10f) actor.stamina-=JumpCost*cost;
             if(running)

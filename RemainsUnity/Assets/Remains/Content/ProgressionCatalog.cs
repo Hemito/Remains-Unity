@@ -98,6 +98,13 @@ namespace Remains.Content
         private readonly float crouchedRecognitionPerRank;
         private readonly float[] telekinesisMassGrowth = new float[6];
         private readonly float[] telekinesisFreeMassScale = new float[6];
+        private readonly int[] escapeFrames=new int[6];
+        internal float EscapeSeconds(CharacterProgression progress,string caster)
+        {
+            int ticks=escapeFrames[SkillRank(progress,"tele")];
+            if(caster is "alicorn1" or "alicorn3")ticks/=2;
+            return (ticks-1)/30f;
+        }
         private readonly float[] telekinesisResponseScale = new float[6];
         private readonly float telekinesisBaseSpeed;
         private readonly float telekinesisSpeedPerRank;
@@ -147,8 +154,28 @@ namespace Remains.Content
             return new ProgressionCatalog(XElement.Parse(asset.text));
         }
 
+        private readonly Dictionary<string,(string skill,float initial,float delta)> alicornBonuses=new();
+        private readonly float[] alicornRunMana=new float[6];
+        internal float SuitRunMana(CharacterProgression progress)=>alicornRunMana[SkillRank(progress,"tele")];
+        internal float SuitBonus(CharacterProgression progress,string id)
+        {
+            var bonus=alicornBonuses[id];
+            return bonus.initial+bonus.delta*SkillRank(progress,bonus.skill);
+        }
+
         private ProgressionCatalog(XElement root)
         {
+            foreach(var skill in root.Elements("skill"))
+                foreach(var effect in skill.Elements("sk"))
+                    if(Id(effect) is "alicornSkin" or "alicornHeal" or "alicornVulner" or "alicornDexter" or "alicornFlyMult" or "alicornPortMana" or "alicornShitHP")
+                        alicornBonuses.Add(Id(effect),(Id(skill),(float)effect.Attribute("v0"),LinearDelta(skill,Id(effect))));
+            var runMana=root.Elements("skill").Single(skill=>Id(skill)=="tele").Elements("sk").Single(sk=>Id(sk)=="alicornRunMana");
+            for(int rank=0;rank<alicornRunMana.Length;rank++)
+            {
+                float value=(float)runMana.Attribute("v"+rank);
+                if(!float.IsFinite(value) || value<=0)throw new InvalidOperationException("Расход маны в полёте, ранг "+rank);
+                alicornRunMana[rank]=value;
+            }
             XElement Effect(string perk,string effect)=>root.Elements("perk").Single(node=>Id(node)==perk)
                 .Elements("sk").Single(node=>Id(node)==effect);
             actionBonus=(float)Effect("action","maxOd").Attribute("vd");
@@ -502,6 +529,7 @@ namespace Remains.Content
                 !float.IsFinite(telekinesisSpeedPerRank) || telekinesisSpeedPerRank < 0)
                 throw new InvalidOperationException("Некорректный предел скорости телекинеза.");
             var acceleration = telekinesis.Elements("sk").Single(effect => Id(effect) == "teleAccel");
+            var enemy=telekinesis.Elements("sk").Single(effect=>Id(effect)=="teleEnemy");
             var livingLevitation = telekinesis.Elements("sk").Single(effect => Id(effect) == "unitLevitMult");
             for (int rank = 0; rank < telekinesisResponseScale.Length; rank++)
             {
@@ -510,6 +538,8 @@ namespace Remains.Content
                     (rank > 0 && scale < telekinesisResponseScale[rank - 1]))
                     throw new InvalidOperationException($"Некорректное ускорение телекинеза: ранг={rank}.");
                 telekinesisResponseScale[rank] = scale;
+                escapeFrames[rank]=(int)enemy.Attribute("v"+rank);
+                if(escapeFrames[rank]<4)throw new InvalidOperationException($"Некорректная длительность захвата teleEnemy, ранг {rank}.");
                 float durationScale = (float)livingLevitation.Attribute("v" + rank);
                 if (!float.IsFinite(durationScale) || durationScale <= 0 ||
                     (rank > 0 && durationScale < livingLevitationScale[rank - 1]))
@@ -878,7 +908,11 @@ namespace Remains.Content
 
         public float WeaponManaMultiplier(CharacterProgression progress, string weaponId)
         {
-            if(progress==null || !UsesOriginalMagicSkill(weaponId)) return 1f;
+            return progress==null || !UsesOriginalMagicSkill(weaponId)?1f:SpellManaMultiplier(progress);
+        }
+
+        internal float SpellManaMultiplier(CharacterProgression progress)
+        {
             float warlock=progress.perks.TryGetValue("warlock",out int rank) && rank>0
                 ? warlockManaMultipliers[Math.Min(rank,warlockManaMultipliers.Length-1)]:1f;
             return warlock*HeadTraumaManaMultiplier(progress)*ItemModifiers.Scale(progress,"warlockDManaMult");
@@ -984,7 +1018,7 @@ namespace Remains.Content
                     Rank(source.perk=="commando"?"hardness":source.perk)>0) multiplier*=bonus;
                 multiplier*=1f+(WeaponSkillPointMultiplier(progress,weaponId)-1f)*.5f;
             }
-            return (source.precision*multiplier,source.nearRange);
+            return (source.precision*multiplier*CampaignSuit.Factor(shooter,"allPrecMult"),source.nearRange);
         }
 
         public float PlayerDexterity(CharacterProgression progress)
@@ -1058,6 +1092,9 @@ namespace Remains.Content
             return movement;
         }
 
+        public float ActorWeaponMultiplier(ActorState actor,string weaponId)
+            => CampaignSuit.Factor(actor,"allDamMult")*WeaponAttackMultiplier(actor.progression,weaponId,EquippedArmorProtection.Profile(actor));
+
         public float WeaponAttackMultiplier(CharacterProgression progress,string weaponId,ArmorProtectionProfile armor=null)
             => ArmorWeaponDamageScale(armor,weaponId)*(progress==null?1f:(1f + damagePerAttackRank * RequirementRank(progress,"attack")) *
                 WeaponSkillDamageMultiplier(progress,weaponId) * PonyStrikeDamageScale(progress,weaponId) *
@@ -1076,7 +1113,7 @@ namespace Remains.Content
             if(!TryWeaponSkill(weaponId,out var skill) || skill.id!="magic") return 1f;
             int rank=progress.perks.TryGetValue("potion_elements",out int level)
                 ?Mathf.Clamp(level,0,perks["potion_elements"].MaxRank):0;
-            return (1f+rank*elementalPotionDamagePerRank+ItemModifiers.Add(progress,"spellsDamMult"))*ManaTraumaScales(progress).spellDamage;
+            return (1f+rank*elementalPotionDamagePerRank+ItemModifiers.Add(progress,"spellsDamMult"))*Stimulants.Scale(progress,"spellDamageScale")*ManaTraumaScales(progress).spellDamage;
         }
 
         public float TelekinesisMassScale(CharacterProgression progress)=>ManaTraumaScales(progress).liftMass*Stimulants.Scale(progress,"maxTeleMassa");
@@ -1105,7 +1142,10 @@ namespace Remains.Content
                 ? 1f+ItemModifiers.Add(progress,"punchDamMult")+(progress?.perks.GetValueOrDefault("powerkick")>0?powerKickDamageBonus:0f):1f;
 
         public float TeleportDelay(CharacterProgression progress)
-            => (float)Math.Floor(300d*(1f+spellDownPerRank*RequirementRank(progress,"magic"))*Stimulants.Scale(progress,"spellDown"))/30f;
+            => (float)Math.Floor(300d*SpellDelayScale(progress))/30f;
+
+        internal double SpellDelayScale(CharacterProgression progress)
+            => (double)(1f+spellDownPerRank*RequirementRank(progress,"magic"))*Stimulants.Scale(progress,"spellDown");
 
         public float KickDestruction(CharacterProgression progress)
             => Stimulants.Add(progress,"kickDestroy")+(progress?.perks.GetValueOrDefault("powerkick")>0
@@ -1162,20 +1202,23 @@ namespace Remains.Content
                 livingLevitationScale[progress == null ? 0 : RequirementRank(progress, "tele")];
 
         public float TargetDexterity(ActorState actor)
-            => actor.player ? PlayerDexterity(actor.progression)+(EquippedArmorProtection.Profile(actor)?.Dexterity??0f)
+            => actor.player ? PlayerDexterity(actor.progression)+(CampaignSuit.Active(actor)?SuitBonus(actor.progression,"alicornDexter"):
+                    EquippedArmorProtection.Profile(actor)?.Dexterity??0f)
                 : CreatureProgressionTraits(actor.actorType).dexterity;
 
         public float ShotReveal(string weaponId)
             =>TryWeaponRequirements(weaponId,out var source)?source.shine:0f;
 
-        public float SneakObservationScale(CharacterProgression progress,string observerType,float reveal=0f)
+        public float SneakObservationScale(CharacterProgression progress,string observerType,float reveal=0f,float observationOffset=0f)
         {
             float sneak=sneakPerPoint*Math.Clamp(progress?.SkillPointsIn("sneak")??0,0,MaxSkillPoints("sneak"))-reveal/20f;
             float visibility=progress?.installedModules.Contains("item:mod_holo")==true ? 1f-HologramPercent/100f : 1f;
             visibility=(visibility+Stimulants.Add(progress,"visibilityBonus"))*ItemModifiers.Scale(progress,"visiMult")*Stimulants.Scale(progress,"stealthMult");
-            if(sneak<=0f) return visibility;
+            if(sneak<=0f && observationOffset==0) return visibility;
+            // Keep the normal type's detection time as baseline. UnitPlayer.observation
+            // clamps sneak to zero, but room modifiers can make observation negative.
             float observation=Mathf.Max(0f,CreatureProgressionTraits(observerType).observation);
-            float gap=observation-sneak;
+            float gap=observation+observationOffset-Mathf.Max(0,sneak);
             float sourceFactor=gap>=0f?1f+.2f*gap:1f/(1f-.3f*gap);
             return visibility*sourceFactor/(1f+.2f*observation);
         }
@@ -1306,6 +1349,7 @@ namespace Remains.Content
             if(progress==null) return (1,1);
             var result=staminaTrauma[Math.Clamp(progress.perks.GetValueOrDefault("trauma_tors"),0,3)];
             if(progress.perks.GetValueOrDefault("stamina")>0) result.cost*=staminaPerkCost;
+            result.recovery*=Stimulants.Scale(progress,"stamRes");
             result.cost*=ItemModifiers.Scale(progress,"stamRun");
             result.cost*=1+staminaPotionPerRank*Math.Clamp(progress.perks.GetValueOrDefault("potion_speed"),0,5);
             return result;
@@ -1325,7 +1369,19 @@ namespace Remains.Content
             => Stimulants.Scale(progress,"reloadMult")*(progress != null && progress.perks.TryGetValue("fastreload", out int rank) && rank > 0
                 ? fastReloadMultiplier : 1f);
 
-        public int DefeatExperience(string sourceId) => defeatExperience.TryGetValue(sourceId, out int amount) ? amount : 0;
+        private Dictionary<string,int> actorExperience;
+        internal int DefeatExperience(ActorState actor)
+        {
+            // Location.createUnit assigns zero XP to the units summoned during a fight.
+            if(actor.player || actor.actorType==null || actor.id!=null &&
+                (actor.id.Contains(":drone:") || actor.id.Contains(":reinforcement:") ||
+                actor.id.EndsWith(":child0",StringComparison.Ordinal) || actor.id.EndsWith(":child1",StringComparison.Ordinal)))return 0;
+            actorExperience??=CreatureCatalog.Load().Creatures.ToDictionary(c=>c.actorType,c=>DefeatExperience(c.sourceId),StringComparer.Ordinal);
+            return actorExperience.GetValueOrDefault(actor.actorType)*(actor.factoryEnemy?.trialHero==true?5:1);
+        }
+
+        internal bool TryDefeatExperience(string sourceId,out int amount)=>defeatExperience.TryGetValue(sourceId,out amount);
+        public int DefeatExperience(string sourceId) => TryDefeatExperience(sourceId, out int amount) ? amount : 0;
 
         private Perk ReadPerk(XElement node)
         {
@@ -1400,8 +1456,9 @@ namespace Remains.Content
         public int SkillRank(CharacterProgression progress, string id) => progress?.SkillRank(id, skills[id]) ?? 0;
         public int MaxSkillPoints(string id) => CharacterProgression.Maximum(skills[id]);
 
-        public string FormatDescription(string id, int rank, string description)
+        public string FormatDescription(string id, int rank, string description, Remains.Gameplay.KeyboardBindings keys)
         {
+            description=DescriptionVariables.Controls(id,description,keys);
             if (!descriptionVariables.TryGetValue(id, out var variants)) return description;
             // Some source translations reference the penalties even at ranks
             // where the original modifiers are both neutral and textvar is empty.
@@ -1507,8 +1564,7 @@ namespace Remains.Content
         }
 
         // Только штатные перки без действующего эффекта. Полученные ранги остаются в профиле.
-        public static bool IsPerkEffectPending(string id) => id is
-            "empathy";
+        public static bool IsPerkEffectPending(string id) => false;
 
         public const string VagueMemory="vague_memory", GoodMemory="good_memory", PerfectMemory="perfect_memory";
         static int MemoryStep(string id)=>id switch {VagueMemory=>1,GoodMemory=>2,PerfectMemory=>3,_=>0};

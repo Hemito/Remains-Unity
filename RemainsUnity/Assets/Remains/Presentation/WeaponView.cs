@@ -17,6 +17,8 @@ namespace Remains.Presentation
         [SerializeField,InspectorName("Кадр покоя и исходная регистрация")] private CatalogSpriteReference restReference;
         private WeaponGripGlow gripGlow;
         private MaterialPropertyBlock properties;
+        private WeaponArtworkSet approved;
+        internal string RestKey=>restReference?.Key;
         public string Id=>id;
         public SpriteRenderer Artwork=>artwork;
         public Transform Muzzle=>muzzle;
@@ -41,7 +43,29 @@ namespace Remains.Presentation
         private void Awake()
         {
             // AddComponent invokes Awake before authoring Configure; only serialized instances need resolving here.
-            if(restReference!=null && restReference.IsConfigured) SetFrame(restReference.Resolve());
+            if(restReference!=null && restReference.IsConfigured)
+            {
+                EnvironmentGraphics.Changed+=PrepareArtwork;
+                PrepareArtwork();
+                SetFrame(restReference.Resolve());
+            }
+        }
+        private void PrepareArtwork()
+        {
+            if(EnvironmentGraphics.Updated || EnvironmentGraphics.Quick)
+                approved??=WeaponArtworkSet.Prepare(RestKey);
+            if(lastSource!=null)SetFrame(lastSource,lastKey);
+            if(!EnvironmentGraphics.Updated && !EnvironmentGraphics.Quick)ReleaseArtwork();
+        }
+        private void ReleaseArtwork()
+        {
+            approved?.Release();
+            approved=null;
+        }
+        private void OnDestroy()
+        {
+            EnvironmentGraphics.Changed-=PrepareArtwork;
+            ReleaseArtwork();
         }
         public void ConfigureRest(CatalogSpriteReference value)
         {
@@ -73,8 +97,14 @@ namespace Remains.Presentation
                 pixelsPerUnit=source.PixelsPerUnit,
                 pivotX=pivot.x/rect.width,pivotY=pivot.y/rect.height,muzzleX=barrel.x,muzzleY=barrel.y};
         }
-        public void SetFrame(Sprite sprite)
+        private Sprite lastSource;
+        private string lastKey;
+        public void SetFrame(Sprite sprite)=>SetFrame(sprite,RestKey);
+        internal void SetFrame(Sprite sprite,string key)
         {
+            lastSource=sprite;
+            lastKey=key;
+            if(approved!=null)sprite=approved.Select(key,sprite);
             if(artwork.sprite==sprite) return;
             properties??=new MaterialPropertyBlock();artwork.GetPropertyBlock(properties);
             properties.SetTexture("_MainTex",sprite.texture);artwork.sprite=sprite;artwork.SetPropertyBlock(properties);

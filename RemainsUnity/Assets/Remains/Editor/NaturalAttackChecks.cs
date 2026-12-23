@@ -69,10 +69,10 @@ namespace Remains.Editor
             var connection=typeof(Mirror.NetworkClient).GetProperty("connection");
             var state=typeof(Mirror.NetworkClient).GetField("connectState",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
             var previousConnection=connection.GetValue(null);var previousState=state.GetValue(null);var previousTransport=Mirror.Transport.active;
-            AttackEvent sent=null;int sentCount=0;
+            AttackEvent sent=null;int sentCount=0;uint phoenixSample=0;
             void Observe(Mirror.NetworkDiagnostics.MessageInfo info)
             {
-                if(info.message is Remains.Networking.AttackMessage message) {sent=message.Read();sentCount++;}
+                if(info.message is Remains.Networking.AttackMessage message) {sent=message.Read();sentCount++;phoenixSample=message.phoenixSample;}
             }
             using var geometry=new Remains.Gameplay.SimulationGeometry(_=>new RoomLayout {id="check",left=-10,right=10,bottom=-10,top=10,
                 platforms=Array.Empty<RoomSurface>(),ladders=Array.Empty<RoomLadder>()});
@@ -103,7 +103,28 @@ namespace Remains.Editor
                 NpcNaturalAttack.ValidateEvent(sent,source);
                 Require(new DamageReceiver(new ForbiddenWeapon()).Apply(target,sent,true) && target.health==96,
                     "Отправленный контроллером укус не наносит исходный урон.");
-                controller.Step(1f/60);Require(sentCount==1,"Контроллер повторно отправил завершённый укус.");
+                controller.Step(1f/60);Require(sentCount==1 && phoenixSample==0,"Контроллер повторно отправил завершённый укус или подменил цель.");
+                var room=geometry.Get(source.level);
+                var pet=new PhoenixFriendship {friend=target.id,combat=new PhoenixCombat()};
+                world.campaign=new CampaignState {phoenix=pet};
+                PhoenixHealth.Call(pet,target);
+                pet.combat.Step(world,target,room,world.actors,1,0,_=>throw new InvalidOperationException());
+                var pose=new Remains.Networking.PhoenixPose {sequence=9,level=room.id,world=world.worldId,branch=world.branchId,
+                    friend=target.id,position=source.Position+Vector2.right*.6f};
+                const System.Reflection.BindingFlags instance=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+                typeof(Remains.Networking.CoopSession).GetMethod("ReceivePhoenixPose",instance).Invoke(session,new object[]{pose});
+                controller.LevelBrightness=(_,_)=>1;
+                source.attackCooldown=0;source.facing=1;
+                typeof(Remains.Gameplay.NpcController).GetMethod("Alarm",instance)
+                    .Invoke(controller,new object[]{source,new AttackEvent {sourcePlayer=true,attacker=target.id,weapon=PhoenixFlame.Weapon}});
+                Require(pose.Targets(source.target),"Видимый жар-феникс не стал целью после попадания.");
+                controller.Step(.11f);
+                Require(source.attackBusy && pose.Targets(source.attackTarget),"Контроллер потерял адресата укуса при поиске игрока.");
+                source.attackRemaining=0;
+                controller.Step(1f/60);
+                Require(sentCount==2 && phoenixSample==pose.sequence && pose.Targets(sent.naturalAttackTarget),
+                    "Контроллер потерял номер позы жар-феникса.");
+                PhoenixContactChecks.Run(world,source,pose,sent,room);
             }
             finally
             {

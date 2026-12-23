@@ -71,7 +71,7 @@ namespace Remains.Content
                 if(asset==null) throw new InvalidOperationException("Нет ссылки на оружие в "+name);
                 if(asset.ReloadAnimation==null) continue;
                 var definition=asset.CreateDefinition();
-                if(asset.Presentation==null || string.IsNullOrEmpty(definition.ammo) || definition.reloadSeconds<=0)
+                if(asset.Presentation==null || !definition.UsesMagazine || definition.rechargeSeconds>0 || definition.reloadSeconds<=0)
                     throw new InvalidOperationException("Нет префаба/правила перезарядки у анимированного оружия: "+asset.Id);
                 asset.ReloadAnimation.ValidateAgainst(asset.Presentation.RestReference);
                 yield return asset;

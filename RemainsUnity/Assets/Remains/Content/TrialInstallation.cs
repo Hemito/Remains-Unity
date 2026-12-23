@@ -53,6 +53,12 @@ namespace Remains.Content
             if(!Missing(world,level,trial))return null;
             string prefix=level+":0,0:";
             var state=new TrialProgress {id=trial.id,wavesRemaining=trial.waves.Length};
+            if(trial.id==HiddenSafe.Trial)
+            {
+                var root=FactoryContentSources.Require(world,level).GetComponent<FactoryLevelRoot>();
+                state.cover=TrialSwitchLayout.Painting(root);
+                state.spectre=TrialSensors.Spectre(root);
+            }
             foreach(var target in trial.targets)
             {
                 string key=prefix+target.id;
@@ -119,7 +125,7 @@ namespace Remains.Content
                 var box=world.containers.Find(c=>c.id==key);
                 if(box!=null)
                 {
-                    box.trialSealed=!trial.unlocked;
+                    box.trialSealed=box.retreat!=null || !trial.unlocked;
                     box.mineLevel=0;
                     box.lockLevel=0;
                     WorldChanges.Mark(world,box);
@@ -135,6 +141,7 @@ namespace Remains.Content
             }
             world.trials??=new Dictionary<string,TrialProgress>(StringComparer.Ordinal);
             world.trials.Add(level,state);
+            state.cover?.Seal(world,true);
             return true;
         }
     }

@@ -36,10 +36,50 @@ namespace Remains.Editor
                 Require(visuals.SoundChanges==2 && visuals.Find(door.id).Artwork.sprite==definition.Opened,"Загрузка другого мира повторила звук.");
                 CheckBranchSwitch(visuals,world,door,value=>ready=value);
                 world.doors.Clear();visuals.Reconcile(world,"hub");Require(visuals.Count==0,"Удалённая дверь видима.");
+                CheckPrediction(visuals);
                 Debug.Log("Представление дверей: PASS — открытие/закрытие, повтор снимка, смена уровня/мира/ветки, ожидание света, удаление и тихая загрузка.");
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
         }
+        private static void CheckPrediction(DoorVisuals visuals)
+        {
+            var world=new WorldState {worldId="door-prediction"};
+            var door=new DoorState {id="cover",level=EnclaveBattle.Arena,definition="door3",width=.8f,height=2.4f,
+                surfaceTexture="floor",revision=4,integrity=new DoorIntegrity {maxHealth=5000,health=5000}};
+            world.doors.Add(door);
+            void Show()=>visuals.Reconcile(world,door.level);
+            Show();
+            var view=visuals.Find(door.id);
+            door.predictedFromRevision=4;
+            door.revision=5;
+            door.integrity.health-=12;
+            Show();
+            var copy=world.Copy();
+            Require(copy.doors[0].predictedFromRevision==null,"Локальный прогноз попал в снимок.");
+            world=copy;door=world.doors[0];
+            door.open=true;
+            Show();
+            int sounds=visuals.SoundChanges;
+            Show();
+            Require(view.Artwork.sprite==view.Definition.Opened && visuals.SoundChanges==sounds,
+                "Укрытие не приняло открытие хоста поверх локального попадания.");
+            door.open=false;
+            bool rejected=false;
+            try{Show();}catch(InvalidOperationException error) when(error.Message.Contains("5/5")){rejected=true;}
+            Require(rejected,"Два разных подтверждённых состояния одной версии не обнаружены.");
+            door.revision=6;
+            Show();
+            var confirmed=world.Copy();
+            door.predictedFromRevision=6;
+            door.revision=8;
+            door.integrity.health=0;
+            Show();
+            world=confirmed;door=world.doors[0];
+            Show();
+            Require(view.Artwork.sprite==view.Definition.Closed,"Не отменено предсказанное разрушение укрытия.");
+            Debug.Log("Прогноз двери PASS, открытие одновременно с попаданием, откат разрушения и контроль версии хоста.");
+        }
+
         private static void CheckBranchSwitch(DoorVisuals visuals,WorldState world,DoorState door,Action<bool> setReady)
         {
             var previous=visuals.Find(door.id);

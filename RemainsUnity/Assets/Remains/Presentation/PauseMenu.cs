@@ -1,5 +1,6 @@
 using System;
 using Mirror;
+using Remains.Content;
 using Remains.Gameplay;
 using Remains.Networking;
 using UnityEngine;
@@ -50,32 +51,39 @@ namespace Remains.Presentation
         public void SetBindings(KeyboardBindings value)
         {
             keys=value;
-            string left=keys.Label(PlayerBinding.Left),right=keys.Label(PlayerBinding.Right),up=keys.Label(PlayerBinding.Up),
-                down=keys.Label(PlayerBinding.Down),sprint=keys.Label(PlayerBinding.Sprint),interact=keys.Label(PlayerBinding.Interact),
-                strike=keys.Label(PlayerBinding.Strike);
-            controls.text=Remains.Content.GameLocalization.Format("source.PauseMenu.10309f4b595c1eb9", $"{left}/{right} — ходьба · {sprint} — бег\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.53eca11017d25265", $"{up}/{down} — лестница · {down}/{up} — присесть/встать\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.d7433a4c4029aba9", $"{down} дважды — спуск сквозь настил\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.16f0bac21e0bb469", $"{keys.Label(PlayerBinding.Jump)} — прыжок (держать — выше)\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.UiText("source.PauseMenu.eade222b283e834a", "Мышь — прицел · ЛКМ — атака/бросок\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.308c1d7da7703825", $"{keys.Label(PlayerBinding.Telekinesis)} держать — телекинез\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.1d295be9a370dc95", $"{interact} — открыть/подобрать · держать — помощь/ремонт\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.c8b618633d89eb3d", $"{keys.Label(PlayerBinding.Reload)} — перезарядка · {keys.Label(PlayerBinding.Heal)} — аптечка\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.4250496aed1ef60b", $"{keys.Label(PlayerBinding.Grenade)} — граната · {strike} / {sprint}+{strike} — удар/пинок\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.5ceaacafaf414929", $"{keys.Label(PlayerBinding.Inventory)} — инвентарь и быстрые ячейки\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                Remains.Content.GameLocalization.Format("source.PauseMenu.0b94c491dcee3bf9", $"{sprint}+ЛКМ — стопка обычной вещи\n", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+
-                (keys.Label(PlayerBinding.Menu)=="Esc"?Remains.Content.GameLocalization.UiText("source.PauseMenu.20310506f222f9d4", "Esc — меню / закрыть окно", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"):Remains.Content.GameLocalization.Format("source.PauseMenu.3cc5c3039864df99", $"{keys.Label(PlayerBinding.Menu)} — меню · Esc — закрыть окно", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"));
-            Refresh();
+            SetControls(controls,keys);
+        }
+
+        public static void SetControls(Text controls,KeyboardBindings keys)
+        {
+            string Key(PlayerBinding action)=>keys.Label(action);
+            string down=Key(PlayerBinding.Down),up=Key(PlayerBinding.Up),jump=Key(PlayerBinding.Jump),
+                sprint=Key(PlayerBinding.Sprint),strike=Key(PlayerBinding.Strike),menu=Key(PlayerBinding.Menu);
+            controls.resizeTextForBestFit=true;
+            controls.resizeTextMinSize=10;
+            controls.resizeTextMaxSize=14;
+            controls.text=GameLocalization.Ui("source.PauseMenu.10309f4b595c1eb9",Key(PlayerBinding.Left),Key(PlayerBinding.Right),sprint)+
+                GameLocalization.Ui("source.PauseMenu.53eca11017d25265",up,down,down,up)+
+                GameLocalization.Ui("source.PauseMenu.d7433a4c4029aba9",down,jump)+
+                GameLocalization.Ui("source.PauseMenu.16f0bac21e0bb469",jump)+
+                GameLocalization.Ui("source.PauseMenu.eade222b283e834a")+
+                GameLocalization.Ui("source.PauseMenu.308c1d7da7703825",Key(PlayerBinding.Telekinesis))+
+                GameLocalization.Ui("source.PauseMenu.1d295be9a370dc95",Key(PlayerBinding.Interact))+
+                GameLocalization.Ui("source.PauseMenu.c8b618633d89eb3d",Key(PlayerBinding.Reload),Key(PlayerBinding.Heal))+
+                GameLocalization.Ui("source.PauseMenu.4250496aed1ef60b",Key(PlayerBinding.Grenade),strike,sprint,strike)+
+                GameLocalization.Ui("source.PauseMenu.5ceaacafaf414929",Key(PlayerBinding.Inventory))+
+                GameLocalization.Ui("source.PauseMenu.0b94c491dcee3bf9",sprint)+
+                (keys.KeyFor(PlayerBinding.Menu)==UnityEngine.InputSystem.Key.Escape?GameLocalization.Ui("source.PauseMenu.20310506f222f9d4"):GameLocalization.Ui("source.PauseMenu.3cc5c3039864df99",menu));
         }
         private void Refresh()
         {
             var actor=session.LocalActor;
             string version=actor==null?null:$"{actor.id}:{actor.generation}:{actor.lifecycleSequence}";
             if(version!=actorVersion) {actorVersion=version;root.SetActive(false);}
-            status.text=actor!=null && session.Pause.IsPaused(actor.level)?Remains.Content.GameLocalization.Format("source.PauseMenu.ddf92dd0970ec899", $"Уровень остановлен · {keys.Label(PlayerBinding.Menu)} — меню", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"):"";
+            status.text=actor!=null && session.Pause.IsPaused(actor.level)?GameLocalization.Ui("source.PauseMenu.ddf92dd0970ec899",keys.Label(PlayerBinding.Menu)):"";
             menuSetting.gameObject.SetActive(NetworkServer.active);inventorySetting.gameObject.SetActive(NetworkServer.active);
-            menuSetting.GetComponentInChildren<Text>().text=Remains.Content.GameLocalization.UiText("source.PauseMenu.b823dc8f124f4877", "Хост: пауза при меню — ", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+(session.Pause.PauseOnMenu?Remains.Content.GameLocalization.UiText("source.PauseMenu.a861092dcf475840", "включена", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"):Remains.Content.GameLocalization.UiText("source.PauseMenu.36735a542b8bcfab", "выключена", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"));
-            inventorySetting.GetComponentInChildren<Text>().text=Remains.Content.GameLocalization.UiText("source.PauseMenu.6843e35cb2bc4322", "Хост: пауза при инвентаре — ", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs")+(session.Pause.PauseOnInventory?Remains.Content.GameLocalization.UiText("source.PauseMenu.a861092dcf475840", "включена", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"):Remains.Content.GameLocalization.UiText("source.PauseMenu.36735a542b8bcfab", "выключена", "RemainsUnity/Assets/Remains/Presentation/PauseMenu.cs"));
+            menuSetting.GetComponentInChildren<Text>().text=GameLocalization.Ui("source.PauseMenu.b823dc8f124f4877")+(session.Pause.PauseOnMenu?GameLocalization.Ui("source.PauseMenu.a861092dcf475840"):GameLocalization.Ui("source.PauseMenu.36735a542b8bcfab"));
+            inventorySetting.GetComponentInChildren<Text>().text=GameLocalization.Ui("source.PauseMenu.6843e35cb2bc4322")+(session.Pause.PauseOnInventory?GameLocalization.Ui("source.PauseMenu.a861092dcf475840"):GameLocalization.Ui("source.PauseMenu.36735a542b8bcfab"));
         }
     }
 }

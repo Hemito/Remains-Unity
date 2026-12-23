@@ -146,7 +146,7 @@ namespace Remains.Presentation
         {
             if(shaderContext==null) {shaderContext=new LightShaderContext();shaderContext.Activate();ownsStandaloneContext=true;}
             const float pixelsPerMeter=50;
-            erase=new RenderTexture(Mathf.CeilToInt(size.x*pixelsPerMeter),Mathf.CeilToInt(size.y*pixelsPerMeter),0,RenderTextureFormat.R8){name="Стирание фона",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};
+            erase=new RenderTexture(Mathf.CeilToInt(size.x*pixelsPerMeter),Mathf.CeilToInt(size.y*pixelsPerMeter),0,RenderTextureFormat.R8,RenderTextureReadWrite.Linear){name="Стирание фона",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};
             try {LightTextureBudget.Track(erase,LightTextureBudget.Size(erase.width,erase.height,1));if(!erase.Create()) throw new InvalidOperationException("Не создана текстура стирания фона.");}
             catch {LightTextureBudget.Release(erase);erase=null;throw;}
             var material=new Material(shader){name="Стирание фона"};

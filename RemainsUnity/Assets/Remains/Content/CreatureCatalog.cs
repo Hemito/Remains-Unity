@@ -17,7 +17,7 @@ namespace Remains.Content
     // A template object (AllData obj) and the creatures it becomes; several = the original's random variant.
     [Serializable] public sealed class CreatureObjectRule
     {
-        public const string RaiderVariants="raider",SlaverVariants="slaver",ZombieVariants="zombie",RobotVariants="robot";
+        public const string RaiderVariants="raider",RangerVariants="ranger",ZebraVariants="zebra",EnclaveVariants="encl",MercVariants="merc",SlaverVariants="slaver",ZombieVariants="zombie",RobotVariants="robot";
         [InspectorName("ID объекта шаблона")] public string objectId;
         [InspectorName("Типы персонажей (варианты)")] public string[] actorTypes=Array.Empty<string>();
         // Set: the variant follows the room's danger (Location.randomCid) and the weapon its list (Unit.getXmlWeapon);
@@ -75,17 +75,22 @@ namespace Remains.Content
         // The actor type a danger-chosen object becomes here, or null with the reason (a variant or weapon not playable).
         public static string ChooseVariant(CreatureObjectRule rule,double danger,Func<double> random,out string reason)=>
             ChooseVariant(rule,danger,random,out reason,null);
-        public static string ChooseVariant(CreatureObjectRule rule,double danger,Func<double> random,out string reason,Remains.Domain.FactoryProfile profile)
+        public static string ChooseVariant(CreatureObjectRule rule,double danger,Func<double> random,out string reason,Remains.Domain.FactoryProfile profile,int zombieBiome=0)
         {
             reason=null;
             int cid=rule.variantRule switch
             {
                 CreatureObjectRule.RaiderVariants=>profile?.RaiderVariant(danger,random)??Remains.Domain.RandomEncounterRules.RaiderVariant(danger,random),
+                CreatureObjectRule.MercVariants=>1+(int)((danger>=19?5:danger>=15 && random()>.5?4:2)*random()),
+                CreatureObjectRule.EnclaveVariants=>1+(int)(random()*4),
+                CreatureObjectRule.ZebraVariants=>1+(int)(random()*(danger>=15?4:2)),
+                CreatureObjectRule.RangerVariants=>1+(int)(random()*2),
                 CreatureObjectRule.SlaverVariants=>1+(int)(random()*(danger>=18?6:danger>=15?5:4)),
                 CreatureObjectRule.RobotVariants=>0,
-                CreatureObjectRule.ZombieVariants=>Remains.Domain.RandomEncounterRules.ZombieVariant(danger,random),
+                CreatureObjectRule.ZombieVariants=>Remains.Domain.RandomEncounterRules.ZombieVariant(danger,random,zombieBiome),
                 _=>throw new InvalidOperationException($"Объект {rule.objectId}: неизвестный выбор варианта {rule.variantRule}.")
             };
+            if(rule.variantRule==CreatureObjectRule.ZebraVariants && danger>=25 && random()<.1)cid=5;
             return SelectVariant(rule,cid,danger,random,out reason,profile);
         }
 
@@ -118,7 +123,14 @@ namespace Remains.Content
             string required=rule.objectId switch
             {
                 "bloat"=>"bloat"+(roll%(danger<2?1:danger<4?3:danger<10?4:5)),
+                // Campaign-only guns must not change the seeded factory placements.
+                "turret"=>"turret0-"+(1+roll%3),
+                "armturret"=>"turret3-"+(1+roll%3),
                 "wturret"=>"turret2-"+(1+roll%(danger<10?3:danger<15?5:7)),
+                "fish"=>"fish"+(1+roll%2),
+                "bloodwing"=>"bloodwing", // UnitBat only switches on an explicit tr=2.
+                "roller"=>"roller",
+                "dron"=>"dron"+(1+roll%2), // UnitDron without a randomCid, including saved bunker guards
                 "ant" when danger<3=>"ant1",
                 "scorp" when danger<5=>"scorp1",
                 _=>null

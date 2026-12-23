@@ -38,20 +38,42 @@ namespace Remains.Editor
         {
             var weapons=AssetDatabase.LoadAssetAtPath<WeaponAssetCatalog>(MineContentAuthoring.CatalogAsset).AllAssets()
                 .Select(a=>a.CreateDefinition()).ToDictionary(d=>d.id,StringComparer.Ordinal);
-            bool slaver=template.objectId=="slaver";
+            int variantCount=template.objectId switch
+            {
+                "merc"=>5,"encl"=>4,"zebra"=>5,"ranger"=>3,"slaver"=>6,"raider"=>RaiderVariantCount,
+                _=>throw new InvalidDataException("Нет набора бойцов "+template.objectId)
+            };
             var parent=rows.Single(r=>(string)r["category"]=="unit" && (string)r["id"]==template.objectId);
             var variants=new List<CreatureVariant>();var types=new List<string>();
-            for(int cid=1;cid<=(slaver?6:RaiderVariantCount);cid++)
+            for(int cid=1;cid<=variantCount;cid++)
             {
                 string unitId=template.objectId+cid;
                 var row=rows.SingleOrDefault(r=>(string)r["category"]=="unit" && (string)r["id"]==unitId)??throw new InvalidDataException("Нет определения "+unitId);
                 var own=XElement.Parse((string)row["rawXml"]);
                 var unit=Inherit(own,XElement.Parse((string)parent["rawXml"]));
                 // The weapon list from the unit itself: merging with the parent would fold repeated elements.
-                var list=own.Elements("w").Select(w=>(id:(string)w.Attribute("id"),chance:Num(w,"ch",0),dif:(int)Num(w,"dif",0))).ToArray();
+                var list=own.Elements("w").Where(w=>template.objectId is not ("ranger" or "merc") || w.Attribute("f")==null).Select(w=>(id:(string)w.Attribute("id"),chance:Num(w,"ch",0),dif:(int)Num(w,"dif",0))).ToArray();
                 var variant=new CreatureVariant {unit=unitId,cid=cid,weapons=list.Select(w=>new CreatureWeaponChoice {weapon=w.id,chance=w.chance,difficulty=w.dif}).ToArray()};
                 // UnitRaider can end its equipment roll empty. That is a valid body-only spawn.
                 if(unitId=="raider3")variant.weapons=variant.weapons.Append(new CreatureWeaponChoice {weapon="unarmed"}).ToArray();
+                // Cold Sight is placed with an explicit LMG outside the standard random loadout.
+                if(unitId=="ranger3")variant.weapons=variant.weapons.Append(new CreatureWeaponChoice {weapon="lmg",difficulty=int.MaxValue}).ToArray();
+                if(unitId=="slaver2")variant.weapons=variant.weapons.Append(new CreatureWeaponChoice {weapon="wquest1",difficulty=int.MaxValue}).ToArray();
+                // rooms_raiders.xml and rooms_garages.xml: explicit weapons override the unit's normal loot table (UnitRaider).
+                // Never include these extra pairs in a random encounter roll.
+                string[] placed=unitId switch
+                {
+                    "zebra1" or "zebra3" or "zebra4"=>new[]{"unarmed"},
+                    "ranger1"=>new[]{"incin"},
+                    "raider4"=>new[]{"hunt"},
+                    "slaver2"=>new[]{"anti"},
+                    "slaver5"=>new[]{"hmg","smg10","minigun"},
+                    _=>Array.Empty<string>()
+                };
+                foreach(string gun in placed)
+                    if(!variant.weapons.Any(choice=>choice.weapon==gun))
+                        variant.weapons=variant.weapons.Append(new CreatureWeaponChoice {weapon=gun,difficulty=int.MaxValue}).ToArray();
+                if(unitId=="merc3")variant.weapons=variant.weapons.Append(new CreatureWeaponChoice {weapon="antidrak",difficulty=int.MaxValue}).ToArray();
                 variants.Add(variant);
                 variant.gap=RaiderGap(unit,list.Select(w=>w.id),weapons,rows);
                 if(variant.gap!=null) continue;
@@ -62,7 +84,7 @@ namespace Remains.Editor
                     entries.Add(entry);types.Add(entry.actorType);choice.actorType=entry.actorType;
                 }
             }
-            return new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray(),variantRule=slaver?CreatureObjectRule.SlaverVariants:CreatureObjectRule.RaiderVariants,variants=variants.ToArray()};
+            return new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray(),variantRule=template.objectId,variants=variants.ToArray()};
         }
 
         // Why a variant is not playable yet: the weapons it may get and their attack way.
@@ -100,6 +122,15 @@ namespace Remains.Editor
 
         // The variant's picture, once for all its weapons: the sheet (hash-checked), the atlas with the attachment
         // table, the prefab. Guarded by the variant's actor types.
+        private static string SocketTable(string unitId,bool female)
+        {
+            if(unitId.StartsWith("ranger",StringComparison.Ordinal))return "wPosRanger1";
+            if(unitId.StartsWith("merc",StringComparison.Ordinal))return "wPosGriffon1";
+            if(unitId.StartsWith("encl",StringComparison.Ordinal))return "wPosEncl1";
+            if(unitId.StartsWith("zebra",StringComparison.Ordinal))return "wPosZebra1";
+            return female?"wPosRaider2":"wPosRaider1";
+        }
+
         private static RaiderLook RaiderArt(string unitId,XElement unit,JObject row,Dictionary<string,JObject> resources,string package,HashSet<string> owned,string[] typeIds)
         {
             bool female=(string)unit.Element("vis").Attribute("sex")=="w";
@@ -111,16 +142,10 @@ namespace Remains.Editor
             string input=Path.GetFullPath(Path.Combine(package,(string)file["path"]));
             if(Hash(input)!=(string)file["sha256"]) throw new InvalidDataException($"Рейдер {unitId}: лист {input} не совпадает с SHA256 выгрузки.");
             string folder=ArtFolder+"/"+unitId;Directory.CreateDirectory(folder);
-            string texturePath=folder+"/sheet.png";Guard(texturePath,guardId,owned);
-            File.Copy(input,texturePath,true);AssetDatabase.ImportAsset(texturePath,ImportAssetOptions.ForceSynchronousImport);
-            var importer=(TextureImporter)AssetImporter.GetAtPath(texturePath);
-            importer.textureType=TextureImporterType.Default;importer.textureCompression=TextureImporterCompression.Uncompressed;
-            importer.npotScale=TextureImporterNPOTScale.None;importer.mipmapEnabled=false;importer.filterMode=FilterMode.Point;
-            importer.alphaIsTransparency=true;importer.maxTextureSize=8192;importer.SaveAndReimport();
-            var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            var texture=RaiderTexture(input,folder,guardId,owned);
             if(texture.width%cell!=0 || texture.height%cell!=0) throw new InvalidDataException($"Рейдер {unitId}: лист {texture.width}×{texture.height} не делится на клетки {cell}.");
 
-            var sockets=RaiderSockets(female?"wPosRaider2":"wPosRaider1",cell);
+            var sockets=RaiderSockets(SocketTable(unitId,female),cell);
             var blits=XElement.Parse("<m>"+(string)sheet["metadataXml"]+"</m>").Elements("blit").ToDictionary(b=>(string)b.Attribute("id"),StringComparer.Ordinal);
             AtlasActorClip Clip(string pose,string blit,bool loop)
             {
@@ -132,10 +157,32 @@ namespace Remains.Editor
                     weaponSockets=sockets[line].Take(count).ToArray()};
             }
             // As the hand-made raider5 atlas (RAIDER_SPEC): walk is the trot row, climbing the ladder row, lying the dying one.
-            var clips=new[]{Clip("idle","stay",true),Clip("walk","trot",true),Clip("run","run",true),Clip("jump","jump",false),Clip("down","die",false),Clip("climb","laz",true)};
+            // The Enclave atlas has walk, trot and flight rows. The wings cycle in the air.
+            var clips=unitId.StartsWith("merc",StringComparison.Ordinal)?
+                new[]{Clip("idle","stay",true),Clip("walk","walk",true),Clip("run","walk",true),Clip("jump","fly",true),Clip("down","die",false),Clip("climb","fly",true)}:
+                unitId.StartsWith("encl",StringComparison.Ordinal)?
+                new[]{Clip("idle","stay",true),Clip("walk","walk",true),Clip("run","trot",true),Clip("jump","fly",true),Clip("down","die",false),Clip("climb","fly",true)}:
+                new[]{Clip("idle","stay",true),Clip("walk","trot",true),Clip("run","run",true),Clip("jump","jump",false),Clip("down","die",false),Clip("climb","laz",true)};
             var art=new AtlasActorArtwork {resource=ArtFolder.Substring("Assets/Remains/Resources/".Length)+"/"+unitId+"/sheet",width=texture.width,height=texture.height,
                 cellWidth=cell,cellHeight=cell,pixelsPerUnit=PixelsPerMetre,pivotX=(float)meta["originX"]/cell,pivotY=1-(float)meta["originY"]/cell,facesLeft=false,clips=clips};
-            foreach(var clip in clips) AtlasWeaponSockets.ValidateClip(clip,unitId,required:true);
+            return SaveRaiderArt(unitId,guardId,owned,folder,art,texture,female);
+        }
+
+        static Texture2D RaiderTexture(string input,string folder,string guardId,HashSet<string> owned)
+        {
+            string texturePath=folder+"/sheet.png";Guard(texturePath,guardId,owned);
+            File.Copy(input,texturePath,true);AssetDatabase.ImportAsset(texturePath,ImportAssetOptions.ForceSynchronousImport);
+            var importer=(TextureImporter)AssetImporter.GetAtPath(texturePath);
+            importer.textureType=TextureImporterType.Default;importer.textureCompression=TextureImporterCompression.Uncompressed;
+            importer.npotScale=TextureImporterNPOTScale.None;importer.mipmapEnabled=false;importer.filterMode=FilterMode.Point;
+            importer.alphaIsTransparency=true;importer.maxTextureSize=8192;importer.SaveAndReimport();
+            var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            return texture;
+        }
+
+        static RaiderLook SaveRaiderArt(string unitId,string guardId,HashSet<string> owned,string folder,AtlasActorArtwork art,Texture2D texture,bool female)
+        {
+            foreach(var clip in art.clips) AtlasWeaponSockets.ValidateClip(clip,unitId,required:true);
             string atlasPath=folder+"/artwork.asset";
             var atlas=AssetDatabase.LoadAssetAtPath<AtlasSpriteAsset>(atlasPath);
             if(atlas==null) {atlas=ScriptableObject.CreateInstance<AtlasSpriteAsset>();atlas.Configure(texture,art);AssetDatabase.CreateAsset(atlas,atlasPath);}
@@ -152,6 +199,7 @@ namespace Remains.Editor
                 var renderer=root.AddComponent<SpriteRenderer>();renderer.sprite=atlas.Frames("idle")[0];renderer.sortingOrder=20;renderer.sharedMaterial=material;
                 var visual=root.AddComponent<AtlasActorVisual>();visual.SetRenderer(renderer);
                 visual.ConfigureDeadPresentation(false,0);
+                if(unitId.StartsWith("merc",StringComparison.Ordinal))AttachArm(unitId,folder,visual,renderer);
                 return new RaiderLook {art=art,female=female,prefab=PrefabUtility.SaveAsPrefabAsset(root,prefabPath).GetComponent<AtlasActorVisual>()};
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
@@ -163,8 +211,11 @@ namespace Remains.Editor
             var phis=unit.Element("phis");var move=unit.Element("move");var comb=unit.Element("comb");var un=unit.Element("un");
             float width=Num(phis,"sX")/PixelsPerMetre,height=Num(phis,"sY")/PixelsPerMetre,mass=Num(phis,"massa",1);
             float hp=Num(comb,"hp"),armor=Num(comb,"armor",0),vision=Num(comb,"vision",1);
+            bool griffon=unitId.StartsWith("merc",StringComparison.Ordinal);
+            if(griffon)vision*=1.5f;
+            bool chief=(string)unit.Attribute("id")=="bossraider";
             var art=look.art;bool female=look.female;
-            string id=RaiderTypeId(unitId,originalWeapon),weapon=RaiderItem(originalWeapon);
+            string id=RaiderTypeId(unitId,originalWeapon),weapon=unitId=="ranger3" && originalWeapon=="lmg"?OriginalWeaponIds.Runtime("lmg",1):RaiderItem(originalWeapon);
             var definition=weapon==null?null:weapons[weapon];
             int burst=(int)Num(un,"och",0);
             if(burst==0 && definition!=null && definition.magazineSize>10) burst=Mathf.RoundToInt(definition.magazineSize/2f);   // UnitRaider: holder > 10 → holder / 2
@@ -173,12 +224,21 @@ namespace Remains.Editor
             bool equipped=weapon!=null && !thrown;
             var character=source?.Element("char");bool melee=(string)source?.Attribute("tip")=="1";
             float walk=un?.Attribute("walker")!=null?2.5f*FramesPerSecond/PixelsPerMetre:Num(move,"speed")*FramesPerSecond/PixelsPerMetre;
+            // UnitMerc, UnitRanger and UnitEncl override attack() without the levitation roll.
+            bool independent=attacker==RaiderAttacker.Ranged && (griffon ||
+                unitId.StartsWith("ranger",StringComparison.Ordinal) || unitId.StartsWith("encl",StringComparison.Ordinal));
             var raider=new RaiderSettings
             {
                 attacker=attacker,walkSpeed=walk,
+                independentHeldFire=independent,
+                heldShotChance=independent?1:chief || attacker!=RaiderAttacker.Ranged?0:Num(comb,"levitatk",1),
                 jumpSpeed=Num(move,"jump",15)*FramesPerSecond/PixelsPerMetre,acceleration=Num(move,"accel",5)*FramesPerSecond/PixelsPerMetre,
                 holdDistance=Num(un,"dist",1000)/PixelsPerMetre,burstFrames=burst,weaponInTeeth=equipped && Num(comb,"krep",1)==1,stroll=un?.Attribute("stay")==null,
-                climbsLadders=un?.Attribute("flyer")==null,slowness=40,
+                climbsLadders=!griffon && un?.Attribute("flyer")==null,slowness=griffon?10:40,
+                hoverDistance=griffon?Num(un,"stalk")/PixelsPerMetre:0,
+                stickyBombs=griffon?(int)Num(un,"grenader",0):0,
+                throwSkill=griffon?Num(comb,"skill"):0,
+                gripOffset=griffon?ArmGeometry(unitId).emit:Vector2.zero,
                 // attack(): a levitated weapon is swung while |celDY| < rapid × 8 px.
                 swingHeight=attacker==RaiderAttacker.Levitated?Num(character,"rapid")*8/PixelsPerMetre:0,
                 // udarUnit: (melee weapon damage × 0.5 + dam) of the weapon's type, else dam of the unit's (Unit.tipDamage 2).
@@ -194,8 +254,9 @@ namespace Remains.Editor
                 combatAi=true,hasWeapon=equipped,atlasWeaponSocket=raider.weaponInTeeth,bodyInventory=true,canUseDoors=true,bodyMassKg=mass,telekinesisMovable=true,
                 // Unit vision × 1000 px; the hand-made raider's eye and observed heights, scaled by the sheet's height.
                 perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=1.6f,recognitionSeconds=.3f,memorySeconds=4,
-                    hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=height*.64f,targetHeight=.7f},
+                    hearingDistance=vision*1000/PixelsPerMetre*(originalWeapon=="wquest1"?.3f:1f),eyeHeight=height*.64f,targetHeight=.7f},
                 behavior=NpcCreatureBehaviours.Raider,raider=raider,hitMaterial="flesh",hitProtection=armor,
+                damageFactors=chief || griffon?DamageFactors(unit):null,
                 activateTrap=(int)Num(unit.Element("param"),"acttrap",2)
             };
             string actorPath=ActorFolder+"/"+id+".asset";Guard(actorPath,id,owned);
@@ -220,9 +281,10 @@ namespace Remains.Editor
             if(equipped && !string.IsNullOrEmpty(definition.ammo)) lines.Add(new ContainerLootEntry {id="ammo",definition=definition.ammo,minimum=definition.magazineSize,maximum=definition.magazineSize*2});
             // The port's rule (user 2026-10-31): sapient NPCs revive their allies with a medkit, as players do; a raider
             // carries one by this chance, and what it does not spend stays on its body for the player.
-            lines.Add(new ContainerLootEntry {id="medkit",definition="heal",minimum=1,maximum=1,probability=MedkitChance});
+            bool unarmedZebra=originalWeapon=="unarmed" && unitId is "zebra1" or "zebra3" or "zebra4";
+            if(!chief && !unarmedZebra)lines.Add(new ContainerLootEntry {id="medkit",definition="heal",minimum=1,maximum=1,probability=MedkitChance});
             // Each further grenade only after the one before it; sapient raiders throw them as players do (PonyBrain).
-            for(int i=0;i<GrenadeChances.Length;i++)
+            for(int i=0;!chief && !unarmedZebra && !griffon && i<GrenadeChances.Length;i++)
                 lines.Add(new ContainerLootEntry {id="grenade"+(i+1),definition="grenade",minimum=1,maximum=1,probability=GrenadeChances[i],afterSuccess=i>0?"grenade"+i:null});
             inventory.Configure(new ContainerLootTable {id=id+"-weapon",version="1",entries=lines.ToArray()});
             if(fresh) AssetDatabase.CreateAsset(inventory,inventoryPath);else EditorUtility.SetDirty(inventory);
@@ -235,12 +297,14 @@ namespace Remains.Editor
             pendingAnatomy[id]=Anatomy(id,art,width,height);
             sounds[unitId]=new[]{row,parent}.SelectMany(r=>((JArray)r["sounds"]).OfType<JObject>())
                 .Where(s=>((string)s["role"]??"").StartsWith("die",StringComparison.Ordinal)).Select(s=>"exported:"+(string)s["resource"]).Distinct().ToArray();
+            if(chief)return new CreatureEntry {sourceId="bossraider",actorType=id,family=NpcCreatureBehaviours.Raider,spawn=spawn,
+                notes=new[]{"UnitBossRaider","оружие "+weapon,"точка удержания 58% высоты"}};
             // LootGen.lootDrop "raider" rolls items by category (eda 0.25, ammo 0.25, explosives 0.12); the creature loot tables
             // carry fixed items only, so the body keeps just its inventory for now.
             const string LootGap="добыча raider (случайные еда/патроны/взрывчатка по категориям LootGen) не перенесена — у тела только его инвентарь";
             Debug.LogWarning($"Рейдер {id}: {LootGap}.");
             return new CreatureEntry {sourceId=unitId,actorType=id,family=NpcCreatureBehaviours.Raider,spawn=spawn,
-                notes=new[]{"оружие "+weapon,"атака "+attacker,$"таблица оружия {(female?"wPosRaider2":"wPosRaider1")}",LootGap,"броня comb armor как поглощение; aqual, armorhp, vulner, dexter, skill не перенесены"}};
+                notes=new[]{"оружие "+weapon,"атака "+attacker,$"таблица оружия {(SocketTable(unitId,female))}",LootGap,griffon?"Броня comb armor и уязвимости vulner, без износа брони":"броня comb armor как поглощение; aqual, armorhp, vulner, dexter, skill не перенесены"}};
         }
 
         // BlitAnim.wPosRaiderN: per sheet row, the weapon point of each frame (cell pixels, x right, y down). Numbers only:

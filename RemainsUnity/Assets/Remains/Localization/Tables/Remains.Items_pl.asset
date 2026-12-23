@@ -331,9 +331,10 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 703586381
-    m_Localized: Bateryjka
+    m_Localized: Baterie energetyczne
     m_Metadata:
-      m_Items: []
+      m_Items:
+      - rid: 7151861878204137642
   - m_Id: 703586382
     m_Localized: "Bateryjka (wi\u0119k)"
     m_Metadata:
@@ -915,9 +916,10 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 703586527
-    m_Localized: Granat!
+    m_Localized: Granat
     m_Metadata:
-      m_Items: []
+      m_Items:
+      - rid: 7151861877939634180
   - m_Id: 703586528
     m_Localized: Karabin burzowy
     m_Metadata:
@@ -3359,9 +3361,10 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 703587138
-    m_Localized: "Nab\xF3j 10 mm"
+    m_Localized: Naboje 10 mm
     m_Metadata:
-      m_Items: []
+      m_Items:
+      - rid: 7151861878204137643
   - m_Id: 703587139
     m_Localized: "Nab\xF3j 10 mm (pp)"
     m_Metadata:
@@ -6753,7 +6756,8 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079932782111
   - m_Id: 787473933
-    m_Localized: "Str\u00f3j do pracy w miejscach ze zwi\u0119kszonym poziomem promieniowania. Ma wbudowane filtry powietrza. Pomaga r\u00f3wnie\u017c oddycha\u0107 pod wod\u0105."
+    m_Localized: "Str\xF3j do pracy w miejscach ze zwi\u0119kszonym poziomem promieniowania.
+      Ma wbudowane filtry powietrza. Pomaga r\xF3wnie\u017C oddycha\u0107 pod wod\u0105."
     m_Metadata:
       m_Items:
       - rid: 4666841079932782112
@@ -6914,7 +6918,7 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079932782141
   - m_Id: 787472427
-    m_Localized: "Amunicja do pistoletu laserowego. Prze\u0142adowanie \u2014 R."
+    m_Localized: Amunicja do pistoletu laserowego.
     m_Metadata:
       m_Items:
       - rid: 4666841079932782142
@@ -7524,8 +7528,7 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079932782242
   - m_Id: 787472531
-    m_Localized: "Bro\u0144 energetyczna. Amunicja: ogniwa energetyczne. Prze\u0142adowanie
-      \u2014 R."
+    m_Localized: "Bro\u0144 energetyczna. Amunicja: ogniwa energetyczne."
     m_Metadata:
       m_Items:
       - rid: 4666841079932782243
@@ -11245,7 +11248,7 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079932782874
   - m_Id: 787473182
-    m_Localized: "Amunicja do pistoletu 10 mm. Prze\u0142adowanie \u2014 R."
+    m_Localized: Amunicja do pistoletu 10 mm.
     m_Metadata:
       m_Items:
       - rid: 4666841079932782875
@@ -11597,8 +11600,7 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079932782929
   - m_Id: 787473936
-    m_Localized: "Bro\u0144 palna. Amunicja: naboje 10 mm. Prze\u0142adowanie \u2014
-      R."
+    m_Localized: "Bro\u0144 palna. Amunicja: naboje 10 mm."
     m_Metadata:
       m_Items:
       - rid: 4666841079932782930
@@ -15603,15 +15605,17 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 787473966
-    m_Localized: "W\u0105ski snop \u015bwiat\u0142a do pracy z bliska. LPM w\u0142\u0105cza lub wy\u0142\u0105cza \u015bwiat\u0142o."
+    m_Localized: "W\u0105ski snop \u015Bwiat\u0142a do pracy z bliska. LPM w\u0142\u0105cza
+      lub wy\u0142\u0105cza \u015Bwiat\u0142o."
     m_Metadata:
       m_Items: []
   - m_Id: 787473967
-    m_Localized: "Karta windy"
+    m_Localized: Karta windy
     m_Metadata:
       m_Items: []
   - m_Id: 787473968
-    m_Localized: "Pasuje do windy o tym samym numerze w tym \u015bwiecie. Trzymaj kart\u0119 w ekwipunku."
+    m_Localized: "Pasuje do windy o tym samym numerze w tym \u015Bwiecie. Trzymaj
+      kart\u0119 w ekwipunku."
     m_Metadata:
       m_Items: []
   references:
@@ -23273,6 +23277,21 @@ MonoBehaviour:
         m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
           \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnItems.json"
     - rid: 4666841079932783611
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnItems.json"
+    - rid: 7151861877939634180
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnItems.json"
+    - rid: 7151861878204137642
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnItems.json"
+    - rid: 7151861878204137643
       type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
       data:
         m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439

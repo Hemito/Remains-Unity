@@ -70,6 +70,12 @@ namespace Remains.Content
                 if(container)
                 {
                     var source=(ContainerState)entry;
+                    // Layout coordinates are at the feet. Loose items use their centre in simulation.
+                    if(source.definition=="loose-item")
+                    {
+                        source.anchorHeight=source.height*.5f;
+                        source.y+=source.anchorHeight;
+                    }
                     InventoryStacks.Consolidate(source.items,source.itemAliases);
                     ContainerAppearancePersistence.InitializeNew(source);
                     containers.Add(StateJson.Copy(source));

@@ -12,6 +12,9 @@ namespace Remains.Domain
         public static int Count(ActorState actor,string definition,string compatibleDefinition=null) => actor.inventory.Where(i=>i.definition==definition || compatibleDefinition!=null && i.definition==compatibleDefinition).Sum(i=>InventoryAvailability.Count(actor,i));
 
         public static bool Consume(ActorState actor,string definition,int count,string compatibleDefinition=null)
+            =>Consume(actor,definition,count,compatibleDefinition,null);
+
+        internal static bool Consume(ActorState actor,string definition,int count,string compatibleDefinition,InventoryUse expected)
         {
             CosmeticEquipment.Validate(actor);
             if(count<=0 || Count(actor,definition,compatibleDefinition)<count) return false;
@@ -23,6 +26,16 @@ namespace Remains.Domain
                 if(take==0) continue;
                 use.debits.Add(new ItemDebit {item=item.id,count=take});remaining-=take;
                 if(remaining==0) break;
+            }
+            // A late owner reload must match the host's exact debit, including stack IDs.
+            if(expected!=null)
+            {
+                if(string.IsNullOrEmpty(expected.id) || expected.debits?.Count!=use.debits.Count ||
+                    actor.inventoryUses.Exists(previous=>previous.id==expected.id))return false;
+                for(int index=0;index<use.debits.Count;index++)
+                    if(expected.debits[index]?.item!=use.debits[index].item ||
+                        expected.debits[index].count!=use.debits[index].count)return false;
+                use.id=expected.id;
             }
             if(!Apply(actor.inventory,actor.inventoryAliases,use)) return false;
             CarriedItems.Bind(actor,true);
@@ -43,27 +56,29 @@ namespace Remains.Domain
             actor.inventoryUses.Add(use);CosmeticEquipment.ReconcileInventory(actor);return true;
         }
 
-        internal static bool Exchange(ActorState actor,InventoryUse use,ItemStack result,ItemStack returned=null)
+        internal static bool Exchange(ActorState actor,InventoryUse use,ItemStack result,ItemStack returned=null,ItemStack refund=null)
+            =>ExchangeMany(actor,use,new[]{result,returned,refund});
+
+        internal static bool ExchangeMany(ActorState actor,InventoryUse use,ItemStack[] rewards,bool proofOnly=false)
         {
+            if(proofOnly && use.debits.Count!=0)return false;
             if(actor.inventoryUses.Exists(previous=>previous.id==use.id)) return false;
             CosmeticEquipment.Validate(actor);
             var inventory=actor.inventory.Select(item=>item.Copy()).ToList();
             var aliases=new Dictionary<string,string>(actor.inventoryAliases);
-            if(!Apply(inventory,aliases,use)) return false;
-            if(result!=null)
+            if(!proofOnly && !Apply(inventory,aliases,use)) return false;
+            bool Add(ItemStack item)
             {
-                if(inventory.Exists(i=>InventoryStacks.Compatible(i,result) && i.count>int.MaxValue-result.count)) return false;
-                InventoryStacks.Add(inventory,aliases,result);
+                if(item==null)return true;
+                if(inventory.Exists(i=>InventoryStacks.Compatible(i,item) && i.count>int.MaxValue-item.count))return false;
+                InventoryStacks.Add(inventory,aliases,item);
+                return true;
             }
-            if(returned!=null)
-            {
-                if(inventory.Exists(i=>InventoryStacks.Compatible(i,returned) && i.count>int.MaxValue-returned.count)) return false;
-                InventoryStacks.Add(inventory,aliases,returned);
-            }
+            foreach(var reward in rewards)if(!Add(reward))return false;
             actor.inventory=inventory;
             CarriedItems.Bind(actor);
             actor.inventoryAliases=aliases;
-            actor.inventoryUses.Add(use);
+            if(!proofOnly)actor.inventoryUses.Add(use);
             CosmeticEquipment.ReconcileInventory(actor);
             return true;
         }

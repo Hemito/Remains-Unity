@@ -21,6 +21,9 @@ namespace Remains.Editor
                 "w_raiders"=>(new[]{3,5,5,5},2),
                 "w_zombie"=>(new[]{4,5,5,5},3),
                 "w_robots"=>(new[]{6,6,6,5},6),
+                "w_encl"=>(new[]{7,5,5,5},2),
+                "w_necros"=>(new[]{7,7,5,6},4),
+                "w_grif"=>(new[]{6,6,5,4},5),
                 _=>throw new InvalidOperationException("Неизвестный состав волн "+trialId)
             };
             int total=counts.Sum(),defeated=0;
@@ -91,6 +94,43 @@ namespace Remains.Editor
                 if(state.prizes.Count!=prizeCount || state.prizes.Any(id=>!world.containers.Single(c=>c.id==id).trialSealed) ||
                     plan.Advance(world,state,now-.01) || !plan.Advance(world,state,now) || state.remaining.Count!=counts[i])
                     throw new InvalidOperationException($"Волна {i} не стартовала в {now} на {level}");
+                if(trialId=="w_grif")GriffonChecks.Wave(world,level,i,now);
+                if(trialId=="w_necros")
+                {
+                    var sources=new[]{
+                        "bloodwing2 bloodwing2 bloodwing2 scorp3 scorp3 bloat5 bloat5",
+                        "zombie5 zombie6 zombie7 zombie8 zombie9 bloat6 bloat6",
+                        "alicorn1 alicorn2 alicorn3 necros necros",
+                        "zombie7 zombie8 zombie9 alicorn3 necros necros"
+                    }[i].Split(' ');
+                    var catalog=CreatureCatalog.Load();
+                    for(int n=0;n<sources.Length;n++)
+                    {
+                        var actor=world.Find($"{level}:0,0:wave:{i}:{n}");
+                        bool elite=i==0 && n==2 || i==3 && n<3;
+                        if(actor?.actorType=="bloat5")BloatAttackChecks.CheckShooter(actor);
+                        if(actor?.actorType=="bloat6")BloatAttackChecks.CheckBite(actor);
+                        if(actor==null || catalog.Require(actor.actorType).sourceId!=sources[n] ||
+                            actor.factoryEnemy.trialHero!=elite)
+                            throw new InvalidOperationException($"Волна {i+1}, {level}. Ожидался {sources[n]}, получен {actor?.actorType}, элита {elite}.");
+                    }
+                    if(state.nextWaveAt!=(i==3?0:now+new[]{30,60,80}[i]))
+                        throw new InvalidOperationException("Срок следующей волны "+level);
+                }
+                if(trialId=="w_encl")
+                {
+                    var sources=new[]{
+                        "roller2 roller2 roller2 dron1 dron2 dron3 dron3","encl1 encl1 encl2 encl3 encl4",
+                        "hellhound1 dron3 hellhound1 dron3 hellhound1","encl2 encl3 encl4 hellhound1 hellhound1"
+                    }[i].Split(' ');
+                    var roster=Enumerable.Range(0,counts[i]).Select(n=>world.Find($"{level}:0,0:wave:{i}:{n}")).ToArray();
+                    var catalog=CreatureCatalog.Load();
+                    if(!roster.Select(a=>catalog.Require(a.actorType).sourceId).SequenceEqual(sources) ||
+                        roster.Count(a=>a.factoryEnemy.trialHero)!=new[]{0,1,1,3}[i] ||
+                        roster.Any(a=>a.actorType=="hellhound1" && a.inventory.Count(x=>x.definition=="item:kogt")!=(a.factoryEnemy.rolledChampion>0?1:0)) ||
+                        state.nextWaveAt!=(i==3?0:now+30*(i+1)))
+                        throw new InvalidOperationException($"Неверная волна Анклава {i+1} на {level}");
+                }
                 if(trialId=="w_robots" && i==2)
                     for(int n=1;n<=6;n++)
                         if(!state.remaining.Keys.Any(id=>world.Find(id).actorType.StartsWith("slaver"+n+"-",StringComparison.Ordinal)))
@@ -322,7 +362,7 @@ namespace Remains.Editor
             var world=StateJson.Copy(original);
             var expected=trial.id=="robots"?10:3;
             var doors=world.doors.Where(d=>d.level==level && !d.trialSealed && !d.Destroyed).ToArray();
-            foreach(var door in doors){door.open=true;door.closeAt=57;}
+            foreach(var door in doors){TrialSwitch.SetOpen(world,door,true,0);door.Validate();door.closeAt=57;}
             // Isolate occupancy from the placement of the original NPCs.
             world.actors.RemoveAll(a=>a.level==level);
             world.props.RemoveAll(p=>p.level==level);
@@ -340,7 +380,7 @@ namespace Remains.Editor
             if(restored.doors.Count(d=>d.level==level && !d.open && !d.trialSealed && !d.Destroyed)!=expected)
                 throw new InvalidOperationException("Потеря состояния дверей "+level);
             var blocked=doors.First(d=>!d.open);
-            blocked.open=true;
+            TrialSwitch.SetOpen(world,blocked,true,0);
             var obstruction=new PropState {id="exit-check",level=level,hasPhysicalBody=true,
                 x=blocked.Bounds.center.x,y=blocked.Bounds.center.y,width=.2f,height=.2f};
             world.props.Add(obstruction);
@@ -499,7 +539,7 @@ namespace Remains.Editor
         }
         internal static void CheckPortals(RoomAuthoring source,string trial)
         {
-            int expected=trial switch {"labirint"=>7,"lift"=>3,"sentinels"=>3,"pit"=>1,_=>0};
+            int expected=trial switch {"labirint"=>7,"lift"=>3,"sentinels"=>3,"pit"=>1,"grav"=>2,_=>0};
             var room=source.CreateLayout(false);
             if(room.portals.Length!=expected)throw new InvalidOperationException($"Порталы {trial}: {room.portals.Length}/{expected}");
             foreach(var portal in room.portals)
@@ -704,8 +744,12 @@ namespace Remains.Editor
         {
             Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();
             foreach(var source in CreatureCatalog.Load().Creatures.Select(c=>c.sourceId).Distinct())
-                if(ProgressionCatalog.Original.DefeatExperience(source)<=0)
-                    throw new InvalidOperationException("Не задан опыт за победу над "+source);
+            {
+                // AllData 1.04 omits xp for these units. Unit starts at zero.
+                bool noReward=source is "destr1" or "doctor" or "dront" or "scythe" or "thunderhead" or "vendor";
+                if(!ProgressionCatalog.Original.TryDefeatExperience(source,out int xp) || xp<0 || (xp==0)!=noReward)
+                    throw new InvalidOperationException($"Нет записи или неверный опыт за победу над {source}, значение {xp}, без награды {noReward}.");
+            }
             MechanismOperationsChecks.Run(false);WaterChecks.Shore();WaterChecks.Breathing();
             var view=GameAssets.Load<Remains.Presentation.WorldMapView>("Presentation/WorldMap");
             view.Validate();

@@ -23,7 +23,8 @@ namespace Remains.Presentation
             clips=Array.ConvertAll(Clips,key=>AudioClipSource.Load(key) is {samples:>0} clip?clip:throw new InvalidOperationException("Нет звука счётчика Гейгера "+key));
         }
         // A click per original frame with the chance min(0.5, drad / 10): over dt, 1 − (1 − p)^(dt × 30).
-        public static float Chance(float drad,float dt)=>drad<=.1f || dt<=0?0:1-Mathf.Pow(1-Mathf.Min(.5f,drad/10),dt*30);
+        public const float SaturationDose=5f;
+        public static float Chance(float drad,float dt)=>drad<=.1f || dt<=0?0:1-Mathf.Pow(1-Mathf.Min(1,drad/SaturationDose)*.5f,dt*30);
         private void Update()
         {
             var actor=session?.LocalActor;

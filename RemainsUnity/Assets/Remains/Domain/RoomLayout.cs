@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Remains.Domain
 {
-    [Serializable] public sealed class RoomSurface { public float x,y,width,height; public string texture,movementSound; [NonSerialized] public string sourceDoorId,sourceWallBlockId; [NonSerialized] public bool transparentOpening; public bool oneWay,shotsPassThrough; public int slopeDirection; }
+    [Serializable] public sealed class RoomSurface { public float x,y,width,height; public string texture,movementSound; [NonSerialized] public string sourceDoorId,sourceWallBlockId; [NonSerialized] public bool transparentOpening; [NonSerialized] internal PropState supportBody; public bool oneWay,shotsPassThrough; public int slopeDirection; }
     public enum LadderFacing { [InspectorName("Влево")] Left=-1, [InspectorName("Вправо")] Right=1 }
     [Serializable] public sealed class RoomLadder { public float x,bottom,top,movementOffset,artworkOffset; public LadderFacing facing=LadderFacing.Right; public string texture="floor",artwork; public bool nativeScale; }
     [Serializable] public sealed class RoomArtwork { public float x,y,width,height,shade=1; public string texture; public int order,slopeDirection; public bool repeat,stretchY,selfIlluminated,backgroundLighting; }
@@ -22,9 +22,13 @@ namespace Remains.Domain
         internal RoomLayout ForContentInstallation()=>(RoomLayout)MemberwiseClone();
         public string id,lightingProfile,movementSound;
         [InspectorName("Запрет пространственной магии")] public bool spatialMagicDisabled;
+        [InspectorName("Запрет спутников")] public bool companionsDisabled;
+        public bool CompanionsDisabledAt(Vector2 position)=>templateOptionAt?.Invoke(position,"petoff")??companionsDisabled;
         [InspectorName("Запрет левитации")] public bool levitationDisabled;
         [InspectorName("Открытое небо")] public bool openSky;
         [NonSerialized] public Func<Vector2,string,bool> templateOptionAt;
+        [NonSerialized] public Func<Vector2,Rect> templateBounds;
+        public Rect BoundsAt(Vector2 position)=>templateBounds==null?Rect.MinMaxRect(left,bottom,right,top):templateBounds(position);
         public bool IsOpenSkyAt(Vector2 position)=>templateOptionAt?.Invoke(position,"sky")??openSky;
         public bool IsLevitationDisabledAt(Vector2 position)=>templateOptionAt?.Invoke(position,"levitoff")??levitationDisabled;
         public bool IsSpatialMagicDisabledAt(Vector2 position)=>templateOptionAt?.Invoke(position,"portoff")??spatialMagicDisabled;
@@ -40,10 +44,18 @@ namespace Remains.Domain
         [InspectorName("Разрушаемые блоки")] public RoomWallBlock[] wallBlocks=Array.Empty<RoomWallBlock>();
         [Min(1),InspectorName("Версия набора разрушаемых блоков")] public int wallBlockContentVersion=1;
         [NonSerialized] public Func<Vector2,bool,float> radiationAt;
+        [NonSerialized] public Func<Vector2,WaterContact.Dose> waterDamageAt;
+        [NonSerialized] public Content.PinkCloudField pinkClouds;
+        [NonSerialized] public Func<Vector2,(float range,float waterOpacity)> sightAt;
         [NonSerialized] public RoomWater water;
         public WaterDepth WaterAt(Vector2 feet,float height)=>water?.Sample(feet,height)??WaterDepth.Dry;
         [NonSerialized] public System.Collections.Generic.IReadOnlyDictionary<string,string> wakeAfterDefeat;
+        [NonSerialized] public Vector2? alicornArena;
+        [NonSerialized] public System.Collections.Generic.Dictionary<string,Vector2> ultraArenas;
         [NonSerialized] public System.Collections.Generic.HashSet<string> stationaryWhenCalm;
+        [NonSerialized] public System.Collections.Generic.Dictionary<string,float> observationOffsets;
+        public float ObservationOffset(string id)=>id!=null && observationOffsets!=null &&
+            observationOffsets.TryGetValue(id,out var offset)?offset:0;
         [NonSerialized] public System.Collections.Generic.HashSet<string> ignoresBroadcast;
         [NonSerialized] public System.Collections.Generic.Dictionary<string,TurretTrack> wallPatrol;
         [NonSerialized] public System.Collections.Generic.Dictionary<string,float> concealedSight;
@@ -77,8 +89,8 @@ namespace Remains.Domain
         public static RoomLayout Load(string level,WorldState world)
         {
             var source=Remains.Content.RoomAuthoring.Load(level,world);
-            var result=source.CreateLayout();
-            result.travelPoints=source.TravelPoints(level);
+            var result=source.CreateLayout(campaign:world?.campaign!=null);
+            result.travelPoints=source.TravelPoints(level,world);
             if(result.platforms==null || result.ladders==null || result.left>=result.right)
                 throw new InvalidOperationException($"Некорректная геометрия комнаты: {result.id}.");
             RoomSurfaces.Prepare(result);

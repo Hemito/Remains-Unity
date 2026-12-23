@@ -36,7 +36,8 @@ namespace Remains.Domain
         public int LockLevel=>Body==null?container.lockLevel:0;
         public bool HasSkillLock=>Body==null && LockSkillRules.IsLocked(container);
         public bool HasTool(ActorState actor)=>!HasSkillLock || LockSkillRules.HasTool(actor,LockSkillRules.Type(container));
-        public bool LockJammed=>HasSkillLock && (container.lockHealth==0 || container.hackAttemptsRemaining==0);
+        public int? HackAttemptsRemaining=>Body==null?container.hackAttemptsRemaining:null;
+        public bool LockJammed=>HasSkillLock && (container.lockHealth==0 || HackAttemptsRemaining==0);
         public int LockAttempts=>Body==null?container.lockAttempts??0:0;
         public int MineLevel=>Body==null?container.mineLevel:0;
         public float? Mass=>Body==null && container.hasPhysicalBody?container.mass:null;
@@ -66,7 +67,7 @@ namespace Remains.Domain
         public static implicit operator InventorySource(ContainerState value)=>value==null?null:containers.GetValue(value,createContainer);
         private static InventorySource CreateContainer(ContainerState value)=>new(value);
         private static InventorySource CreateBody(ActorState value)=>new(value);
-        public static InventorySource FromBody(ActorState body)=>body==null || !Remains.Content.ActorTypes.Get(body.actorType).bodyInventory?
+        public static InventorySource FromBody(ActorState body)=>body==null || ZombieRevival.Pending(body) || MinistrySummons.IsChild(body.id) || CampaignBossLife.Dissolved(body) || !Remains.Content.ActorTypes.Get(body.actorType).bodyInventory?
             null:bodies.GetValue(body,createBody);
         public static InventorySource Resolve(WorldState world,string id)
         {

@@ -30,9 +30,16 @@ namespace Remains.Presentation
         public bool MotionPending=>motion.Pending;
         private HeldPropGlow glow;
         private EnvironmentSprite style;
+        private ContainerModelView modelView;
         private string closedKey,openedKey;
         internal void BindEnvironment(string id)
         {
+            if(containerArtwork!=null && Application.isPlaying)
+            {
+                ExplorationMemory.SetDetail(artwork);
+                modelView=ContainerModelView.Bind(artwork,id);
+                if(modelView)return;
+            }
             BindFrames("object:"+id+":1","object:"+id+":2");
         }
         internal void BindFrames(string closed,string opened=null)
@@ -101,8 +108,13 @@ namespace Remains.Presentation
             if(state.appearance==null) throw new InvalidOperationException("Нет состояния вида контейнера: "+state.id);
             state.appearance.Validate(state.id);containerArtwork.Validate(state.definition);
             var sprite=containerArtwork.Select(state.appearance.opened);
-            if(artwork.sprite==sprite) return;
+            if(artwork.sprite==sprite)
+            {
+                if(modelView)modelView.Select(state.appearance.opened,artwork.sharedMaterial);
+                return;
+            }
             SpriteArtworkMaterial.Apply(artwork,sprite);shadowBoundsValid=false;glow?.SetFrame(sprite);
+            if(modelView)modelView.Select(state.appearance.opened,artwork.sharedMaterial);
             style?.SetFrame(state.appearance.opened?openedKey:closedKey);
             // Registration/scale is authored per frame. Never fit the alternate to the closed body.
         }
@@ -136,9 +148,10 @@ namespace Remains.Presentation
         private Remains.Content.DroppedItemShape droppedShape;
         internal bool IsDroppedArtwork=>droppedShape!=null;
         private bool shapeReady,shapeMirrored;private float shapeAngle;private Vector2 shapeCenter;
-        public void DrawMotion(Remains.Domain.PropState state,string localOwner,bool paused,float dt)
+        public void DrawMotion(Remains.Domain.PropState state,string localOwner,bool paused,float dt,float retreat=0)
         {
             var position=motion.Sample(state,localOwner,paused,dt);
+            position.y-=retreat;
             if(droppedShape!=null && state is Remains.Domain.ContainerState item)
             {
                 if(!shapeReady || shapeAngle!=item.presentationAngle || shapeMirrored!=item.presentationMirrored)

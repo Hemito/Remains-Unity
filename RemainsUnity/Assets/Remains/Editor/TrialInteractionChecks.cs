@@ -162,6 +162,14 @@ namespace Remains.Editor
                     throw new InvalidOperationException($"Директор: путь к {x} прерван в {actor.Position}.");
             }
             Walk(door.x+Mathf.Sign(actor.x-door.x)*1.3f);
+            if(door.Locked)
+            {
+                var rune=SharedInventory.Create("item:runa",1);
+                InventoryStacks.Add(actor,rune);
+                if(!LockTools.TryDoor(world,actor,door,new NearbyDoorAccess(),door.revision,rune.id,"director-rune") ||
+                    door.Locked || InventoryJournal.Count(actor,"item:runa")!=0)
+                    throw new InvalidOperationException("Директор: не удалось открыть замок руной.");
+            }
             if(DoorOperations.SetOpen(door,actor,door.revision,true,new NearbyDoorAccess(),false,out var reason)!=DoorChange.Changed)
                 throw new InvalidOperationException("Директор: входная дверь. "+reason);
             layout=geometry.PrepareEntry(world,level);
@@ -301,6 +309,8 @@ namespace Remains.Editor
                 int count=original.actors.Count(a=>a.level==level && a.actorType.StartsWith("turret2-",StringComparison.Ordinal));
                 if(count!=(trial.id=="buttons1"?0:2))throw new InvalidOperationException($"{level}: автономных настенных турелей {count}.");
             }
+            TrialDoorChecks.Check(original,level,trial);
+            TimedDoorChecks.Check(original,level,trial.id);
             CheckConcealed(original,level,trial.id);
             CheckTerminalSettings(original,level,trial.id);
             if(trial.id is "data" or "director")CheckTerminalAlarm(original,level,trial.id);
@@ -481,7 +491,7 @@ namespace Remains.Editor
         {
             var actor=world.Find(id)??throw new InvalidOperationException("Нет цели "+id);
             if(actor.level!=level || TrialProgress.RecordDefeat(world,actor,now) ||
-                !receiver.ApplyContact(actor,"trial-check:"+actor.id,DamageTypes.Physical,actor.health*1000f) ||
+                !receiver.ApplyContact(actor,"trial-check:"+actor.id,actor.actorType==NpcCreatureBehaviours.Necros?DamageTypes.Laser:DamageTypes.Physical,actor.health*1000f) ||
                 !TrialProgress.RecordDefeat(world,actor,now) || TrialProgress.RecordDefeat(world,actor,now))
                 throw new InvalidOperationException($"Зачёт {actor.id}: HP={actor.health}, down={actor.down}, целей={world.trials[level].remaining.Count}");
             WorldChanges.Mark(world,actor);
@@ -587,7 +597,7 @@ namespace Remains.Editor
                 if(!indirect || hazard.id!=level+":0,0:slivA2" ||
                     HazardRules.Detonate(world,hazard,Array.Empty<string>())==null)
                     throw new InvalidOperationException("Ошибка цели кнопки "+panel.id);
-                security.OnHazardEvent(world,hazard.id);
+                security.OnHazardEvent(world,hazard);
                 triggered=true;
             });
             var saved=StateJson.Copy(world);

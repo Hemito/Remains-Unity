@@ -42,19 +42,21 @@ namespace Remains.Domain
         // A creature's only attack, or a raider's body hit beside its weapon (ActorTypes keeps the two apart).
         public static NaturalAttackDefinition Definition(string type)
         {
-            var definition=ActorTypes.Get(type);var result=definition.naturalAttack??definition.raider?.bodyHit;
+            var definition=ActorTypes.Get(type);var result=definition.ram??definition.naturalAttack??definition.raider?.bodyHit;
             if(result==null) throw new InvalidOperationException("Отсутствуют данные естественной атаки: type="+type);
             return result; // ActorTypes.Register validates content once before simulation.
         }
         // udarUnit: a touch deals 0.8–1.2 of its damage times the attacker's factor (attKorp param2, 1 or 0.5).
         public const float MinVariation=-.6f,MaxVariation=.2f;
         // The float rounding of a roll next to 1 may step past the bound by an ulp; the bound itself is the original's.
-        public static float Variation(float factor,System.Random random)=>Mathf.Clamp(factor*(float)(random.NextDouble()*.4+.8)-1,MinVariation,MaxVariation);
+        public static float Variation(float factor,System.Random random)=>Variation(factor,random.NextDouble());
+        internal static float Variation(float factor,double roll)=>Mathf.Clamp(factor*(float)(roll*.4+.8)-1,MinVariation,MaxVariation);
         public static Vector2 Origin(ActorState actor)
         {var data=Definition(actor.actorType);return actor.BodyPosition+new Vector2(data.originX*actor.facing,data.originY);}
         public static bool InRange(ActorState actor,ActorState target)
         {
             if(target==null || !ActorPresence.IsPresent(target) || target.level!=actor.level) return false;
+            if(actor.actorType==DroneCombat.Boss)return FlyingRam.Overlap(actor,target);
             var data=Definition(actor.actorType);
             return Math.Abs(target.x-actor.x)<=data.beginDistance && Math.Abs(target.y-actor.y)<=data.verticalDistance;
         }
@@ -81,8 +83,17 @@ namespace Remains.Domain
             if(actor.npcWeaponAction?.naturalAttackType!=actor.actorType)
                 throw new InvalidOperationException($"Изменился тип естественной атаки: actor={actor.id}, actionType={actor.npcWeaponAction?.naturalAttackType}, type={actor.actorType}.");
             // A missed target does not extend the shape or teleport the attacker to it.
-            var result=target!=null && target.id==actor.attackTarget && ActorPresence.IsPresent(target) && target.level==actor.level
-                ?Event(actor.attackId,actor,target,0):null;
+            AttackEvent result=null;
+            if(target!=null && target.id==actor.attackTarget && ActorPresence.IsPresent(target) && target.level==actor.level)
+            {
+                if(actor.actorType==DroneCombat.Boss)
+                {
+                    if(FlyingRam.Overlap(actor,target))
+                        result=Event(actor.attackId,actor,target,Variation(1,EquippedArmorProtection.Roll("drone-contact-v1",actor.attackId,target.id)));
+                }
+                else result=Event(actor.attackId,actor,target,actor.creature?.mode=="dash" &&
+                    ActorTypes.Get(actor.actorType).behavior==NpcCreatureBehaviours.Fish?1:0);
+            }
             actor.attackBusy=false;actor.attackRemaining=0;actor.attackTarget=null;
             actor.attackCooldown=Definition(actor.actorType).recoverySeconds;actor.revision++;return result;
         }
@@ -106,6 +117,8 @@ namespace Remains.Domain
         public static void ValidateEvent(AttackEvent attack,ActorState source=null)
         {
             if(source!=null) FactoryEnemyScaling.ValidateCaptured(attack,source);
+            bool fishDash=attack.naturalAttackVariation==1 && attack.naturalAttackType is "fish1" or "fish2" or "fish3" &&
+                (source==null || source.creature?.mode=="dash");
             var data=Definition(attack.naturalAttackType);
             if(string.IsNullOrWhiteSpace(attack.id) || string.IsNullOrWhiteSpace(attack.attacker) || string.IsNullOrWhiteSpace(attack.level) ||
                 string.IsNullOrWhiteSpace(attack.naturalAttackTarget) || attack.naturalAttackTarget==attack.attacker ||
@@ -114,7 +127,7 @@ namespace Remains.Domain
                 (ConcealedSlime.Splash(attack)?!ConcealedSlime.ValidSplash(attack,source):
                     Math.Abs(attack.radius-data.radius)>.0001f || Math.Abs(attack.endY-attack.originY)>.0001f ||
                     Math.Abs(Math.Abs(attack.endX-attack.originX)-data.reach)>.0001f) ||
-                !float.IsFinite(attack.naturalAttackVariation) || attack.naturalAttackVariation<MinVariation || attack.naturalAttackVariation>MaxVariation ||
+                !float.IsFinite(attack.naturalAttackVariation) || attack.naturalAttackVariation<MinVariation || attack.naturalAttackVariation>MaxVariation && !fishDash ||
                 source!=null && (source.player || source.actorType!=attack.naturalAttackType || source.id!=attack.attacker || source.level!=attack.level))
                 throw new InvalidOperationException($"Некорректный естественный контакт: attack={attack.id}, actor={attack.attacker}, type={attack.naturalAttackType}, sourceType={source?.actorType}.");
         }

@@ -17,7 +17,7 @@ namespace Remains.Domain
         }
         public string Rejection(ActorState actor,DoorState door)
         {
-            if(door==null || !door.CanInteract) return "Этот проём недоступен для взаимодействия.";
+            if(door==null || !door.CanUse(actor)) return "Этот проём недоступен для взаимодействия.";
             if(actor==null || actor.player && !actor.connected) return "Для взаимодействия нужен действующий персонаж.";
             if(!actor.player && (!Remains.Content.ActorTypes.Get(actor.actorType).canUseDoors || string.IsNullOrEmpty(actor.owner)))
                 return "Этот персонаж не может пользоваться дверями.";
@@ -32,6 +32,14 @@ namespace Remains.Domain
     public enum DoorChange { Rejected, Unchanged, Changed }
     public static class DoorOperations
     {
+        // Interact.act and command("hack") perform the field action on success (once=1).
+        // Grouped command("unlock") only releases the lock. The caller owns the revision.
+        internal static void ReleaseLock(DoorState door,bool activate)
+        {
+            if(door.skillLock!=null)door.skillLock.unlocked=true;
+            if(activate && door.definition=="door4" && door.CanInteract)door.open=true;
+        }
+
         // The caller coordinates requests, pause and occupancy. This pure domain
         // operation never assumes that the host simulates player movement.
         public static DoorChange SetOpen(DoorState door,ActorState actor,long expectedRevision,bool desiredOpen,
@@ -39,7 +47,7 @@ namespace Remains.Domain
         {
             if(door==null) {reason="Дверь больше недоступна.";return DoorChange.Rejected;}
             door.Validate();
-            if(!door.CanInteract) {reason="Этот проём недоступен для взаимодействия.";return DoorChange.Rejected;}
+            if(!door.CanUse(actor)) {reason="Этот проём недоступен для взаимодействия.";return DoorChange.Rejected;}
             if(access==null) throw new ArgumentNullException(nameof(access));
             reason=access.Rejection(actor,door);
             if(reason!=null) return DoorChange.Rejected;
@@ -51,6 +59,7 @@ namespace Remains.Domain
             if(!desiredOpen && closingVolumeOccupied)
             {reason="Проём занят: дверь нельзя закрыть.";return DoorChange.Rejected;}
             if(door.revision==long.MaxValue) throw new InvalidOperationException($"Исчерпан счётчик изменений двери {door.id}.");
+            if(desiredOpen && door.campaignKey==CampaignKeys.Cellar)door.switchLocked=false;
             door.open=desiredOpen;door.revision++;return DoorChange.Changed;
         }
     }

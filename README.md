@@ -22,6 +22,11 @@
 
 ## Исходники и сборка
 
+[Инструкция для сборки и проверки Windows Release](RemainsUnity/Tests/ReviewBuild.md).
+Для проверки локализации нужны .NET 8 SDK и каталог Tools/LocalizationSourceScan.
+Для проверочных сценариев установите PowerShell 7. У исходников протокол 210,
+у ZIP от 19 декабря протокол 161. Для совместной игры используйте одинаковые сборки.
+
 Нужны Windows и **Unity 6000.0.39f1** с поддержкой Windows Build.
 Открывайте каталог **RemainsUnity**. Mirror **96.11.3** включён в Assets с
 лицензиями; Unity Packages закреплены в manifest.json и packages-lock.json.

@@ -79,6 +79,7 @@ namespace Remains.Editor
                             int checkedCount=0,hidden=0;
                             foreach(var outfit in CosmeticCatalog.Current.Definitions)
                             {
+                                if(outfit.InventoryOnly)continue;
                                 var item=SharedInventory.Create(outfit.Id,1);
                                 InventoryStacks.Add(actor,item);
                                 void Toggle()

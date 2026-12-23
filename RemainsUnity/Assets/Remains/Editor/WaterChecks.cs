@@ -55,6 +55,26 @@ namespace Remains.Editor
                 room.WaterAt(new Vector2(2,2.4f),hull.height)!=WaterDepth.Shallow ||
                 room.WaterAt(new Vector2(5,2.4f),hull.height)!=WaterDepth.Dry)
                 throw new InvalidOperationException("Ошибка выхода на берег, погружения или мелководья.");
+            foreach(int rate in new[]{30,60,144})
+            {
+                float Peak(bool held)
+                {
+                    var swimmer=new ActorState {id="swimmer",level=room.id,anatomy="pony",health=100,
+                        connected=true,player=true,Position=new Vector2(2,1.3f)};
+                    var motion=new MovementController(room);
+                    float peak=0;
+                    for(int i=0;i<rate;i++)
+                    {
+                        motion.Step(swimmer,Vector2.up,held && i==0,1f/rate,jumpHeld:held);
+                        peak=Mathf.Max(peak,swimmer.y);
+                    }
+                    return peak;
+                }
+                var swim=Peak(false);
+                var jump=Peak(true);
+                if(swim>=3 || jump<3.8f || jump>5)
+                    throw new InvalidOperationException($"Прыжок из воды {rate} Гц, W={swim}, пробел={jump}");
+            }
             Debug.Log("Water shore PASS");
         }
 

@@ -12,6 +12,8 @@ namespace Remains.Content
         readonly Dictionary<string,string> collapsePanels=new(StringComparer.Ordinal);
         readonly Dictionary<string,string> collapseEvents=new(StringComparer.Ordinal);
 
+        string tunnelCharge;
+
         void IndexCollapse(FactoryLevelRoot root,FactoryPlacedObject button,float cell)
         {
             var script=button.Source.Extra?.Items?.Select(x=>XElement.Parse(x.Text))
@@ -37,6 +39,11 @@ namespace Remains.Content
                 terrain.LinkCells(button.Id,strip,cell,null,level);
             }
             else throw new FormatException($"Кнопка {button.Id}: неизвестная цель {target.Id}.");
+            RegisterSwitch(button,cell,hazard);
+        }
+
+        void RegisterSwitch(FactoryPlacedObject button,float cell,string hazard)
+        {
             collapsePanels.Add(button.Id,hazard);
             var bounds=new Rect(button.Position.x-cell*.5f,button.Position.y,cell,cell);
             panels.Add(button.Id,new FactoryPanel(button.Id,level,bounds,PanelKind.Trigger,requiredHazard:hazard));
@@ -49,9 +56,13 @@ namespace Remains.Content
             else trigger(world.hazards.Single(h=>h.id==target && h.level==level));
         }
 
-        public void OnHazardEvent(WorldState world,string id)
+        public void OnHazardEvent(WorldState world,HazardState hazard)
         {
-            if(collapseEvents.TryGetValue(id,out string button))terrain.Press(world,button);
+            // Unit.die запускает scrDie. UnitDamager.activate взрывает исправный
+            // заряд и снимает его через disarm, без вызова сценария смерти.
+            if(hazard.id==tunnelCharge && hazard.health<=0 && world.campaign!=null)
+                world.campaign.tunnelChargeDestroyed=true;
+            if(collapseEvents.TryGetValue(hazard.id,out string button))terrain.Press(world,button);
         }
     }
 }

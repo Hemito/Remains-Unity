@@ -10,13 +10,15 @@ namespace Remains.Content
     {
         public static void RestoreUnusedSkillLocks(WorldState world,IEnumerable<DoorLayout> layouts,Action preserveSource)
         {
-            var changes=new List<(DoorState door,DoorSkillLock skillLock)>();
+            var changes=new List<(DoorState door,DoorSkillLock skillLock,bool signal,string campaignKey)>();
             foreach(var layout in layouts)
             {
                 if(layout==null) continue;
                 foreach(var authored in layout.doors)
                 {
-                    if(!authored.Locked) continue;
+                    bool signal=authored.switchLocked && world.trials?.ContainsKey(authored.level)==true;
+                    if(!authored.Locked && !signal)continue;
+                    if(world.trials?.TryGetValue(authored.level,out var trial)==true && trial.completed)continue;
                     var saved=world.FindDoor(authored.id);
                     if(saved==null || saved.skillLock!=null || saved.revision!=0 || saved.open || !saved.CanInteract) continue;
                     if(saved.level!=authored.level || saved.definition!=authored.definition || saved.Bounds!=authored.Bounds)
@@ -25,7 +27,7 @@ namespace Remains.Content
                         continue;
                     }
                     authored.Validate();
-                    changes.Add((saved,StateJson.Copy(authored.skillLock)));
+                    changes.Add((saved,authored.Locked?StateJson.Copy(authored.skillLock):null,signal,authored.campaignKey));
                 }
             }
             if(changes.Count==0) return;
@@ -34,6 +36,8 @@ namespace Remains.Content
             foreach(var change in changes)
             {
                 change.door.skillLock=change.skillLock;
+                change.door.switchLocked=change.signal;
+                if(change.signal)change.door.campaignKey=change.campaignKey;
                 change.door.revision++;
                 WorldChanges.Mark(world,change.door);
             }

@@ -1,0 +1,133 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ccd87756f68648d428013d6b205d40a5, type: 3}
+  m_Name: roller2
+  m_EditorClassIdentifier: 
+  definition:
+    id: roller2
+    presentation: atlas
+    artwork: Original/Creatures/roller2/artwork
+    combatAi: 1
+    hasWeapon: 0
+    bodyInventory: 0
+    alicorn: 0
+    atlasWeaponSocket: 0
+    canUseDoors: 0
+    bodyMassKg: 45
+    telekinesisMovable: 1
+    restoreHealthAfterHit: 0
+    damageFactors: []
+    hitProtection: 20
+    perception:
+      weaponConeDegrees: 0
+      sightDistance: 20
+      closeDistance: 1.6
+      recognitionSeconds: 0.3
+      memorySeconds: 4
+      hearingDistance: 0
+      eyeHeight: 0.35
+      targetHeight: 0.25
+    naturalAttack:
+      rid: 7151861817475072001
+    behavior: roller
+    motion:
+      walkSpeed: 6.6
+      runSpeed: 6.6
+      acceleration: 18
+      dashRange: 0
+      dashChance: 0
+      jumpSpeed: 12.6
+    hitMaterial: metal
+    attackSounds:
+    - exported:sound:88
+    activateTrap: 1
+    turret:
+      patrolAngles: []
+      periodSeconds: 4
+      watchTurnDegreesPerSecond: 0
+      attackTurnDegreesPerSecond: 0
+      alertMinSeconds: 1
+      alertMaxSeconds: 1.3333334
+      searchSeconds: 10
+      fixedFacing: 0
+    raider:
+      attacker: 2
+      walkSpeed: 0
+      jumpSpeed: 0
+      acceleration: 0
+      holdDistance: 20
+      burstFrames: 0
+      swingHeight: 0
+      weaponInTeeth: 1
+      stroll: 1
+      climbsLadders: 1
+      slowness: 40
+      robot: 0
+      zombie: 0
+      zombieRun: 0
+      attackReach: 4
+      zombieSuper: 0
+      angerFrames: 120
+      prepareFrames: 30
+      superFrames: 75
+      bodyHit:
+        damageType: 
+        approachSpeed: 0
+        beginDistance: 0
+        verticalDistance: 0
+        preparationSeconds: 0
+        recoverySeconds: 0
+        damage: 0
+        bypassDodge: 0
+        originX: 0
+        originY: 0
+        reach: 0
+        radius: 0
+      pony:
+        shoot: 1
+        melee: 1
+        caution: 1
+        grenade: 1
+        throwError: 24
+        retreatHealth: 0.25
+        healHealth: 0.5
+        commitment: 0.1
+      robotRun: 0
+      hoverDescent: 0
+    deathBlastScale: 0.5
+    deathExplosion: roller2-blast
+    radiationAura:
+      strength: 0
+      radius: 0
+      flareStrength: 0
+      flareRadius: 0
+    radiationHit: 0
+  presentationSource: 1
+  presentationPrefab: {fileID: 6076645145510179857, guid: 9ab0366cff9a688498fea5302267d24e, type: 3}
+  references:
+    version: 2
+    RefIds:
+    - rid: 7151861817475072001
+      type: {class: NaturalAttackDefinition, ns: Remains.Domain, asm: Assembly-CSharp}
+      data:
+        damageType: electric
+        approachSpeed: 6.6
+        beginDistance: 0.75
+        verticalDistance: 1.7
+        preparationSeconds: 0
+        recoverySeconds: 1
+        damage: 30
+        bypassDodge: 0
+        originX: 0
+        originY: 0.35
+        reach: 0.65
+        radius: 0.28

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Remains.Content;
 using Remains.Domain;
 using UnityEditor;
@@ -14,6 +15,32 @@ namespace Remains.Editor
         private const string Root="Assets/Remains/Resources/Content/FactoryLevelRoot.prefab";
         private const string Objects="Assets/Remains/Rooms/Original/Tiles/objects/";
         public const string ShortPlatformId="base:platform2-short",PlainButtonId="base:knop1";
+        public static void AddWorkshopPlatform()
+        {
+            var catalog=AssetDatabase.LoadAssetAtPath<MechanismCatalogAsset>(FactoryWorkshopMechanismAuthoring.CatalogPath);
+            var workshop=WorkshopPlatform(catalog.Platform(FactoryWorkshopMechanismAuthoring.PlatformTypeId));
+            if(catalog.Platforms.Any(p=>p.Id==workshop.Id))return;
+            catalog.Configure(catalog.Platforms.Append(workshop).ToArray(),catalog.Buttons);
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssets();
+        }
+
+        static MovingPlatformAsset WorkshopPlatform(MovingPlatformAsset platform)
+        {
+            const string path=FactoryWorkshopMechanismAuthoring.DefinitionFolder+"/platform3.asset";
+            var asset=AssetDatabase.LoadAssetAtPath<MovingPlatformAsset>(path);
+            if(asset!=null)return asset;
+            // AllData: platform2 and platform3 are both 3 × 1 cells with a 39 px support.
+            var type=platform.CreateDefinition();
+            type.id=FactoryMechanismAdapter.WorkshopPlatformId;
+            var bounds=new Rect(type.graphicOffsetX,type.graphicOffsetY,type.graphicWidth,type.graphicHeight);
+            var artwork=FactoryWorkshopMechanismAuthoring.Artwork("platform3",Texture("platform3-f1"),bounds,"Платформа цеха");
+            asset=ScriptableObject.CreateInstance<MovingPlatformAsset>();
+            asset.Configure(type,artwork);
+            AssetDatabase.CreateAsset(asset,path);
+            return asset;
+        }
+
         public static void BuildBatch()
         {
             int code=0;
@@ -41,7 +68,7 @@ namespace Remains.Editor
                     plain=ScriptableObject.CreateInstance<MechanismButtonAsset>();plain.Configure(type,closed,opened);
                     AssetDatabase.CreateAsset(plain,folder+"/knop1.asset");
                 }
-                catalog.Configure(new[]{platform,quick},new[]{repair,plain,Terminal(plain),Target(plain)});
+                catalog.Configure(new[]{platform,quick,WorkshopPlatform(platform)},new[]{repair,plain,Terminal(plain),Target(plain)});
                 EditorUtility.SetDirty(catalog);AssetDatabase.SaveAssets();
                 var root=PrefabUtility.LoadPrefabContents(Root);
                 try

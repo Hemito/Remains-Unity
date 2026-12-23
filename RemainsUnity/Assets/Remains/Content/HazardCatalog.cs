@@ -22,8 +22,8 @@ namespace Remains.Content
         public void Validate()
         {
             bool trap=kind==Remains.Domain.HazardRules.Trap,charge=kind==Remains.Domain.HazardRules.Charge;
-            if(string.IsNullOrWhiteSpace(id) || !trap && !charge && kind!=Remains.Domain.HazardRules.Chime ||
-                kind==Remains.Domain.HazardRules.Chime && string.IsNullOrWhiteSpace(snapSound) || string.IsNullOrWhiteSpace(title) || objects==null || objects.Length==0 ||
+            if(string.IsNullOrWhiteSpace(id) || !trap && !charge && kind!=Remains.Domain.HazardRules.Chime && !Remains.Domain.HazardRules.Device(kind) ||
+                (kind==Remains.Domain.HazardRules.Chime || kind==Remains.Domain.HazardRules.Plate) && string.IsNullOrWhiteSpace(snapSound) || string.IsNullOrWhiteSpace(title) || objects==null || objects.Length==0 ||
                 !float.IsFinite(width) || width<=0 || !float.IsFinite(height) || height<=0 || !float.IsFinite(health) || health<=0 ||
                 !float.IsFinite(skin) || skin<0 || !float.IsFinite(visibility) || visibility<=0 || string.IsNullOrWhiteSpace(artwork) ||
                 trap && (string.IsNullOrWhiteSpace(biteWeapon) || string.IsNullOrWhiteSpace(snapSound) || string.IsNullOrWhiteSpace(rearmSound)) ||
@@ -59,6 +59,8 @@ namespace Remains.Content
             {
                 definition?.Validate();
                 if(definition==null || !definitions.TryAdd(definition.id,definition)) throw new InvalidOperationException("Пустое или повторное описание ловушки: "+definition?.id);
+                // Linked devices require room-local wiring. Only standalone hazards use ForObject.
+                if(Remains.Domain.HazardRules.Device(definition.kind))continue;
                 foreach(string obj in definition.objects)
                     if(!objects.TryAdd(obj,definition)) throw new InvalidOperationException($"Объект шаблона {obj} ставит две ловушки: {objects[obj].id}, {definition.id}.");
             }

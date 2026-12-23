@@ -75,7 +75,7 @@ namespace Remains.Presentation
             {
                 var canonical=session.World.Find(pair.Key);
                 var actor=PresentationActor?.Invoke(canonical)??canonical;
-                pair.Value.enabled=actor!=null && HeldItemSelection.HasSelection(actor) && actor.heldItemPoseValid &&
+                pair.Value.enabled=actor!=null && !RatForm.Active(actor) && HeldItemSelection.HasSelection(actor) && actor.heldItemPoseValid &&
                     ActorPresence.IsPresent(actor) && !ActorSessionRules.IsPassive(actor) && actor.level==session.LocalActor?.level;
                 if(!pair.Value.enabled) continue;
                 pair.Value.transform.position=HeldItemPose.Mount(actor);

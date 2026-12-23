@@ -20,12 +20,139 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 7fb5c60abb5e44d43b4d85ec667e652c, type: 3}
   - id: hub
     levelPrefix: hub
+    roomKey: music_base
+    additionalLevels:
+    - src
+    - campBar
+    - campStore
     clip: {fileID: 8300000, guid: a578d65b2be1b4a4ab49967db873fa7c, type: 3}
   - id: factory
     levelPrefix: 'factory:'
+    roomKey: music_plant_1
     clip: {fileID: 8300000, guid: cf22460b7832a844b942de3aa3a02c96, type: 3}
+  - id: music_end
+    levelPrefix: grave
+    clip: {fileID: 8300000, guid: c0832f34ba2a41f0a41c8f6693c3b392, type: 3}
+  - id: music_begin
+    levelPrefix: begin
+    clip: {fileID: 8300000, guid: 621bfa6caba74d60b5daf7d35ebd799b, type: 3}
+  - id: music_surf
+    levelPrefix: surf
+    additionalLevels:
+    - garages
+    - way
+    clip: {fileID: 8300000, guid: 88fcd3dba0214c56969e53c9125e222a, type: 3}
+  - id: music_plant_2
+    levelPrefix: nio
+    clip: {fileID: 8300000, guid: f1521a1a84d0404dbb55ca4fed6f0314, type: 3}
+  - id: music_sewer_1
+    levelPrefix: sewer
+    clip: {fileID: 8300000, guid: be2c916fcaf3429391cfabc25274b66e, type: 3}
+  - id: music_raiders
+    levelPrefix: raiders
+    clip: {fileID: 8300000, guid: 61d61091bbb64bfcba3742aff80e540b, type: 3}
+  - id: music_stable_1
+    levelPrefix: stable
+    clip: {fileID: 8300000, guid: 37121c1dd60a4a8c9dc11eb02419dd00, type: 3}
+  - id: music_stable_2
+    levelPrefix: core
+    clip: {fileID: 8300000, guid: abb8b13afa6f4b69986c94f4f26741d2, type: 3}
+  - id: music_mane_1
+    levelPrefix: mane
+    clip: {fileID: 8300000, guid: 30aebf4ae33f40f3ab8a4877210c9d3a, type: 3}
+  - id: music_mane_2
+    levelPrefix: mtn
+    clip: {fileID: 8300000, guid: 3439218bf4d94e5db4470a7c8bd2e90b, type: 3}
+  - id: music_covert
+    levelPrefix: covert
+    clip: {fileID: 8300000, guid: 0609760745134cd79a60af945ea2bf83, type: 3}
+  - id: music_cat_1
+    levelPrefix: canter
+    clip: {fileID: 8300000, guid: 920557c435b1430aa13311c0305e751d, type: 3}
+  - id: music_minst
+    levelPrefix: minst
+    clip: {fileID: 8300000, guid: 9ab1be8b036340bba3b4ae8b8dbfabf3, type: 3}
+  - id: music_mbase
+    levelPrefix: mbase
+    additionalLevels:
+    - bunker
+    clip: {fileID: 8300000, guid: 458e7475b2684d2b9ccdcc74b4ef9d4e, type: 3}
+  - id: music_workshop
+    levelPrefix: workshop
+    clip: {fileID: 8300000, guid: 254d6ae297bb416bb094027af1ca8b79, type: 3}
+  - id: music_hql
+    levelPrefix: hql
+    clip: {fileID: 8300000, guid: 44326c3038964a4f925a880d9e4a6f57, type: 3}
+  - id: music_encl_1
+    levelPrefix: post
+    additionalLevels:
+    - encl
+    - comm
+    clip: {fileID: 8300000, guid: d13e708ff9af4f90ac76d762610f5bb9, type: 3}
+  - id: music_red
+    levelPrefix: art
+    additionalLevels:
+    - pi_atk
+    clip: {fileID: 8300000, guid: 5487407843664127a444d6bee1c047e6, type: 3}
+  - id: music_pi
+    levelPrefix: pi
+    clip: {fileID: 8300000, guid: 0647aea9c1384a0d9807519b7ed2d2bf, type: 3}
+  - id: music_encl_2
+    levelPrefix: pis
+    additionalLevels:
+    - thunder
+    clip: {fileID: 8300000, guid: b476cd67ae694eacbec07b3be7d2c8bd, type: 3}
+  - id: music_strange
+    roomKey: music_strange
+    clip: {fileID: 8300000, guid: 72f9a5774716421082f4b4ffa2cfc85c, type: 3}
+  - id: boss_5
+    roomKey: boss_5
+    clip: {fileID: 8300000, guid: 6a6593e609f445c9ae4a92289047a31a, type: 3}
+  - id: pre_1
+    roomKey: pre_1
+    clip: {fileID: 8300000, guid: 30f3badda4694ca3a0a00e856166e20b, type: 3}
+  - id: music_enc
+    roomKey: music_enc
+    clip: {fileID: 8300000, guid: 9dfa11cae66d4328bb8f999cce315851, type: 3}
   combatTracks:
   - id: raider-combat
     actorType: raider
     clip: {fileID: 8300000, guid: d34f2a9b8bc144288f036af4517702ad, type: 3}
     holdSeconds: 7
+  - id: boss_1
+    actorType: bossraider1-carbine
+    additionalActors:
+    - bossraider2-flamer
+    clip: {fileID: 8300000, guid: 66b083370de445c7b61df415a759cad4, type: 3}
+    holdSeconds: 333.33334
+    boss: 1
+  - id: boss_2
+    actorType: bossalicorn
+    additionalActors:
+    - bloat7
+    - bloat8
+    - bloat9
+    - bloat10
+    clip: {fileID: 8300000, guid: 13e4ab5764eb4ac389efa023723be311, type: 3}
+    holdSeconds: 333.33334
+    boss: 1
+  - id: boss_3
+    actorType: bossnecr
+    additionalActors:
+    - bossdron
+    clip: {fileID: 8300000, guid: e1e42093e70041938bc91a68f2206131, type: 3}
+    holdSeconds: 333.33334
+    boss: 1
+  - id: boss_4
+    actorType: bossultra
+    clip: {fileID: 8300000, guid: 68168636e663418b9c18e1388c0ec8c3, type: 3}
+    holdSeconds: 333.33334
+    boss: 1
+  - id: boss_6
+    actorType: bossencl1
+    additionalActors:
+    - bossencl2
+    - bossencl3
+    clip: {fileID: 8300000, guid: 5d3412d763cf4714a3f4d6a9a7282412, type: 3}
+    holdSeconds: 333.33334
+    boss: 1

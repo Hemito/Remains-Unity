@@ -15,13 +15,14 @@ namespace Remains.Content
     {
         public static string Receipt(ActorState actor)=>"npc-death-loot:"+actor.id+":"+actor.lifecycleSequence;
         private static bool Transition(WorldState world,ActorState before,ActorState after)=>world!=null && before!=null && after!=null &&
-            ReferenceEquals(world.Find(before.id),before) && !before.player && !after.player && !before.down && before.health>0 &&
+            ReferenceEquals(world.Find(before.id),before) && !before.player && !after.player &&
+            (!before.down && before.health>0 || MachineDestruction.Pending(before)) && !MachineDestruction.Pending(after) &&
             after.down && after.health==0 && before.id==after.id && before.actorType==after.actorType && before.level==after.level &&
             !string.IsNullOrEmpty(before.owner) && before.owner==after.owner &&
             before.lifecycleSequence>=0 && ActorVersion.CanPublishOwnerState(after,before);
         public static Plan Prepare(WorldState world,ActorState before,ActorState after,Func<string,ContainerLootTable> tableForType=null)
         {
-            if(!Transition(world,before,after))return null;
+            if(!Transition(world,before,after) || MinistrySummons.IsChild(before.id))return null;
             var table=(tableForType??SourceTable)(before.actorType);if(table==null)return null;
             if(CreatureDeathLootIds.Completed(world,Receipt(before)))return null;
             table.Validate();
@@ -31,16 +32,16 @@ namespace Remains.Content
         // life/alive scalar (no second actor/world graph); the durable receipt remains the once-per-life guard.
         public static Plan PrepareSharedHost(WorldState world,ActorState actor,bool wasAlive)
         {
-            if(!wasAlive || !SharedTransition(world,actor)) return null;
+            if(!wasAlive || !SharedTransition(world,actor) || MinistrySummons.IsChild(actor.id)) return null;
             var table=SourceTable(actor.actorType);
             if(table==null || CreatureDeathLootIds.Completed(world,Receipt(actor))) return null;
             table.Validate();return Plan.Create(world,actor,actor,table,true);
         }
         private static bool SharedTransition(WorldState world,ActorState actor)=>world!=null && actor!=null &&
-            ReferenceEquals(world.Find(actor.id),actor) && !actor.player && actor.down && actor.health==0 && actor.lifecycleSequence>=0 && !string.IsNullOrEmpty(actor.owner);
+            ReferenceEquals(world.Find(actor.id),actor) && !actor.player && actor.down && actor.health==0 && !MachineDestruction.Pending(actor) && actor.lifecycleSequence>=0 && !string.IsNullOrEmpty(actor.owner);
         private static ContainerLootTable SourceTable(string type)
         {
-            var entry=CreatureCatalog.Load().Creatures.FirstOrDefault(c=>c.actorType==type && NpcCreatureBehaviours.DropsLootOnDeath(c.family));
+            var entry=CreatureCatalog.Load().Creatures.FirstOrDefault(c=>c.actorType==type && (NpcCreatureBehaviours.DropsLootOnDeath(c.family) || CampaignBossLife.HasSecondPhase(type)));
             if(entry==null)return null;
             if(entry.deathLoot==null)throw new InvalidOperationException("Не подготовлена исходная добыча существа без тела: actorType="+type);
             return entry.deathLoot.Read();
@@ -55,9 +56,25 @@ namespace Remains.Content
             private readonly ContainerState[] drops;
             private Plan(WorldState world,ActorState before,ActorState after,ContainerState[] drops,bool sharedHost)
             {this.sharedHost=sharedHost;worldId=world.worldId;receipt=Receipt(before);this.before=before;this.after=after;beforeJson=StateJson.ToJson(before);afterJson=StateJson.ToJson(after);worldRevision=world.revision;this.drops=drops;}
+            static readonly string[] Catacomb={"key_cat","tmed"},Tower={"key_gruz","amul_al"},Ministry={"key_necr","blackbook"};
+            static string[] SerialItems(string id)=>id switch
+            {
+                CampaignKeys.Ultra=>Catacomb,
+                CampaignProgress.AlicornBoss=>Tower,
+                CampaignProgress.Mchavi=>Ministry,
+                _=>Array.Empty<string>()
+            };
+
             internal static Plan Create(WorldState world,ActorState before,ActorState after,ContainerLootTable table,bool sharedHost=false)
             {
                 var items=table.Generate(world.worldId,Receipt(before));
+                // The two guaranteed items belong to the serial arena, not to the repeatable boss.
+                foreach(var key in SerialItems(before.id))
+                {
+                    var placed=before.inventory.Single(i=>i.definition=="item:"+key).Copy();
+                    placed.id=before.id+":"+key;
+                    items.Add(placed);
+                }
                 var drops=new List<ContainerState>();
                 if(!float.IsFinite(after.x) || !float.IsFinite(after.y))throw new InvalidOperationException("Нечисловая позиция гибели NPC: "+Receipt(before));
                 // UnitTurret inherits Unit.dropLoot; Interact.loot uses owner.Y-owner.scY/2.
@@ -90,6 +107,8 @@ namespace Remains.Content
                 if(CreatureDeathLootIds.Completed(world,receipt))return false;
                 Validate(world);
                 CreatureDeathLootIds.Validate(world,Ids());CreatureDeathLootIds.Reserve(world,Ids());
+                foreach(var key in SerialItems(after.id))
+                    after.inventory.RemoveAll(item=>item.definition=="item:"+key);
                 if(!sharedHost) world.actors[world.actors.IndexOf(before)]=after;
                 world.containers.AddRange(drops);world.completedTransactions.Add(receipt);CreatureDeathLootIds.Complete(world,receipt);
                 WorldChanges.Mark(world,after);foreach(var drop in drops)WorldChanges.Mark(world,drop);

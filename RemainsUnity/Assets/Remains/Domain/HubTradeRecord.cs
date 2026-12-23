@@ -16,6 +16,10 @@ namespace Remains.Domain
         public sealed class Purchase : ExtensibleState
         {
             public int level,count;
+            [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+            public string supplyWorld;
+            [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+            public int supplyNumber;
         }
 
         internal void Validate()
@@ -26,16 +30,33 @@ namespace Remains.Domain
                 if(pair.Value<=0 || pair.Value>HubTrade.Required(pair.Key))
                     throw new InvalidOperationException($"Некорректная поставка {pair.Key}, количество={pair.Value}.");
             foreach(var pair in bought)
-                if(string.IsNullOrEmpty(pair.Key) || pair.Value==null || pair.Value.level<1 || pair.Value.count<=0)
+                if(string.IsNullOrEmpty(pair.Key) || pair.Value==null || pair.Value.level<1 || pair.Value.count<=0 ||
+                    pair.Value.supplyNumber<0 || pair.Value.supplyNumber>0 && string.IsNullOrEmpty(pair.Value.supplyWorld))
                     throw new InvalidOperationException("Повреждён счётчик покупок "+pair.Key);
         }
 
-        // Until hub vendors have a shared schedule, each gained level refills 25% of normal supply.
-        internal int Used(string id,int level,int limit,bool unique)
+        // A different world's past deliveries are not an entitlement. Start counting
+        // new ones immediately, including for a sold-out item that cannot be bought.
+        internal void EnterWorld(WorldState world)
+        {
+            if(world.campaign==null)return;
+            foreach(var purchase in bought.Values)
+            {
+                if(purchase.supplyWorld==world.worldId)continue;
+                purchase.supplyWorld=world.worldId;
+                purchase.supplyNumber=world.campaign.vendorRefills;
+            }
+        }
+
+        // Vendor.refill: the group advances the clock. Each character keeps their own purchases.
+        internal int Used(string id,int level,int limit,bool renewable,WorldState world)
         {
             if(!bought.TryGetValue(id,out var purchase))return 0;
-            if(unique)return purchase.count;
-            long fill=(long)Math.Max(0,level-purchase.level)*((limit+3)/4);
+            if(!renewable)return purchase.count;
+            int events=world?.campaign is {} campaign
+                ?purchase.supplyWorld==world.worldId?campaign.vendorRefills-purchase.supplyNumber:0
+                :level-purchase.level;
+            long fill=(long)Math.Max(0,events)*((limit+3)/4);
             return (int)Math.Max(0,purchase.count-fill);
         }
     }

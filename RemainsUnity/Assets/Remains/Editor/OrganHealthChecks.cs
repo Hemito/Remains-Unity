@@ -20,6 +20,19 @@ namespace Remains.Editor
             var previous=StateJson.Copy(actor);
             actor.organs.head=actor.organs.legs=actor.organs.torso=1;
             var receiver=new DamageReceiver(new PrototypeDamageRule());
+            var pilot=new ActorState {id="pilot",player=true,connected=true,level="pis",health=500,
+                progression=new CharacterProgression(),organs=new OrganHealth()};
+            Check(receiver.ApplyContact(pilot,"shell",DamageTypes.Physical,240) &&
+                !pilot.down && pilot.health>0 && pilot.health<500 && !pilot.organs.Injured,"Удар по броне аликорна");
+            pilot.level="thunder";
+            Check(receiver.ApplyContact(pilot,"bleed",DamageTypes.Bleed,10) &&
+                !pilot.organs.Injured,"Защита крови в небе");
+            pilot.level=CampaignFinal.Reactor;
+            Check(!OrganHealth.Damage(pilot,"head",DamageTypes.Physical,"head",500) &&
+                !pilot.organs.Injured,"Защита в реакторном отсеке");
+            pilot.level="grave";
+            OrganHealth.Damage(pilot,"after",DamageTypes.Physical,"head",26);
+            Check(pilot.organs.head==148,"После снятия брони");
             Check(receiver.ApplyContact(actor,"b",DamageTypes.Physical,10) && actor.health==0 && actor.down &&
                 actor.organs.Exhausted && OrganHealth.AcceptOwnerDamage(previous,actor),"нокдаун");
             InventoryStacks.Add(healer,SharedInventory.Create("heal",1));

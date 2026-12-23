@@ -36,6 +36,21 @@ namespace Remains.Domain
         // A placement ID starts with its parent level, including in trial and back rooms.
         public static double Difficulty(string levelOrPlacement,int floor,double plantBase=0,double plantStep=.5)
         {
+            if(levelOrPlacement=="art" || levelOrPlacement?.StartsWith("art:",StringComparison.Ordinal)==true)return 30;
+            if(levelOrPlacement is "post" or "encl" || levelOrPlacement?.StartsWith("post:",StringComparison.Ordinal)==true || levelOrPlacement?.StartsWith("encl:",StringComparison.Ordinal)==true)return 27;
+            if(levelOrPlacement=="comm" || levelOrPlacement?.StartsWith("comm:",StringComparison.Ordinal)==true)return 29;
+            if(levelOrPlacement=="hql" || levelOrPlacement?.StartsWith("hql:",StringComparison.Ordinal)==true)return 26;
+            if(levelOrPlacement=="workshop" || levelOrPlacement?.StartsWith("workshop:",StringComparison.Ordinal)==true)return 25;
+            if(levelOrPlacement=="bunker" || levelOrPlacement?.StartsWith("bunker:",StringComparison.Ordinal)==true)return 24;
+            if(levelOrPlacement=="mbase" || levelOrPlacement?.StartsWith("mbase:",StringComparison.Ordinal)==true)return 22;
+            if(levelOrPlacement=="minst" || levelOrPlacement?.StartsWith("minst:",StringComparison.Ordinal)==true)return 20;
+            if(levelOrPlacement=="canter" || levelOrPlacement?.StartsWith("canter:",StringComparison.Ordinal)==true)return 18;
+            if(levelOrPlacement=="mtn" || levelOrPlacement?.StartsWith("mtn:",StringComparison.Ordinal)==true)return 17;
+            if(levelOrPlacement=="mane" || levelOrPlacement?.StartsWith("mane:",StringComparison.Ordinal)==true)return 15;
+            if(levelOrPlacement is "core" or "garages" || levelOrPlacement?.StartsWith("core:",StringComparison.Ordinal)==true ||
+                levelOrPlacement?.StartsWith("garages:",StringComparison.Ordinal)==true)return 15;
+            if(levelOrPlacement=="raiders" || levelOrPlacement?.StartsWith("raiders:",StringComparison.Ordinal)==true)return 10;
+            if(levelOrPlacement=="nio" || levelOrPlacement?.StartsWith("nio:",StringComparison.Ordinal)==true)return 7;
             if(levelOrPlacement==WorldFactories.Sewer || levelOrPlacement?.StartsWith(WorldFactories.Sewer+":",StringComparison.Ordinal)==true)
                 return 10+floor*2.5;
             if(levelOrPlacement==WorldFactories.Stable || levelOrPlacement?.StartsWith(WorldFactories.Stable+":",StringComparison.Ordinal)==true)
@@ -97,10 +112,13 @@ namespace Remains.Domain
         {
             var state=attack.factoryEnemy;Validate(state);
             if(state==null) return 1;
+            if(MinistrySummons.IsChild(state.placement))return NaturalDamageFactor(state.enemyLevel)*MinistrySummons.AttackScale;
+            if(attack.weapon==AlicornCombat.Lightning)return 1+.05f*state.enemyLevel;
+            if(attack.weapon==AlicornCombat.Blade)return NaturalDamageFactor(state.enemyLevel);
             if(state.kind==Mine) return MineDamageFactor(state.enemyLevel);
             if(state.kind==Charge) return 1; // UnitDamager.setLevel does not scale fixed tip3 explosion or health.
             if(state.kind==Turret) return TurretDamageFactor(state.enemyLevel)*(state.trialHero?1.5f:1); // UnitTurret overrides Unit.setLevel, including ranged weapon damage.
-            if(NpcNaturalAttack.IsNatural(attack) || state.kind==Trap) return NaturalDamageFactor(state.enemyLevel)*(state.trialHero?1.8f:1);
+            if(NpcNaturalAttack.IsNatural(attack) || attack.weapon==GasPulse.DeathPink || state.kind==Trap) return NaturalDamageFactor(state.enemyLevel)*(state.trialHero?1.8f:1);
             // Unit.setLevel scales currentWeapon.damage only for original tip=0 melee.
             return (WeaponCatalog.Get(attack.weapon).meleeMotion!=null?NaturalDamageFactor(state.enemyLevel):1)*(state.trialHero?1.5f:1);
         }
@@ -149,7 +167,7 @@ namespace Remains.Domain
             if(end<0 || comma<0 || comma>end || !int.TryParse(id.Substring(prefix.Length,comma-prefix.Length),NumberStyles.None,CultureInfo.InvariantCulture,out int column) ||
                 !int.TryParse(id.Substring(comma+1,end-comma-1),NumberStyles.None,CultureInfo.InvariantCulture,out int floor) || column<0 || column>=width || floor<0 || floor>=depth)
                 throw new InvalidOperationException($"ID противника не содержит клетку уровня {width}×{depth}: "+id);
-            if(parent!=level)
+            if(parent!=level && !(WorldFactories.IsCampaignMap(parent) && level==parent+":back:1"))
             {
                 int separator=level.LastIndexOf(',');
                 if(separator<parent.Length || !int.TryParse(level.Substring(separator+1),NumberStyles.None,CultureInfo.InvariantCulture,out floor) || floor>=depth)

@@ -14,6 +14,9 @@ namespace Remains.Domain
         public static int RemainingAfterHackFailure(CharacterProgression progress, int? remaining)
             => Math.Max(0, (remaining ?? Remains.Content.ProgressionCatalog.Original.ElectronicLockAttempts(progress)) - 1);
 
+        public static int RolledDifficulty(double basis,int type,double level,double roll)=>
+            (int)Math.Floor(basis+(type is Mechanical or Electronic?(.3+roll)*level*.7:roll*level/4));
+
         public static float FailedMechanicalWear(int difficulty,CharacterProgression progress,bool hasPin,float wearMultiplier,double roll)
         {
             int gap=difficulty-AttemptRating(Mechanical,progress);

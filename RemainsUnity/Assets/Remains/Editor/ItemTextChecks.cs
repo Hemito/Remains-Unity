@@ -26,14 +26,14 @@ namespace Remains.Editor
             var manifest=ToolStandIconAuthoring.ReadManifest();var catalog=ItemTextCatalog.Load();
             Require(manifest.items.Length==60 && manifest.items.All(entry=>catalog.Contains(entry.id)),"Не согласованы явные ID текстов и иконок стенда.");
             Require(OfficeValuableIconAuthoring.ReadManifest().items.Length==1 && catalog.Contains("lbook"),"Не согласованы текст и исходная иконка довоенной книги.");
-            Debug.Log("Тексты и иконки предметов: PASS — 94 текста, включая 21 визуальный комплект, 60 связей иконок стенда и довоенную книгу, явная регистрация модов, стопки/назначения/бросок/восстановление.");
+            Debug.Log("Тексты и иконки предметов: PASS — 103 текста, включая 21 визуальный комплект и семь амулетов, 60 связей иконок стенда и довоенную книгу, явная регистрация модов, стопки/назначения/бросок/восстановление.");
         }
         // Pure checks: also executable without running Unity or importing assets.
         public static void CheckText(string json)
         {
             var warnings=new List<string>();var catalog=new ItemTextCatalog(json,warnings.Add);
-            Require(catalog.Count==94,"Изменён заявленный набор предметов, включая три световых инструмента, компоненты, довоенную книгу и 21 визуальный комплект.");
-            foreach(string id in new[]{"pip","kombu","chitin","skin","metal","battle","assault","magus","antirad","antihim","intel","astealth","moon","sapper","socks","power","polic","spec","encl","ali","tre"})
+            Require(catalog.Count==103,"Изменён заявленный набор предметов, включая четыре световых инструмента, пропуск, компоненты, довоенную книгу, 21 визуальный комплект и семь амулетов.");
+            foreach(string id in new[]{"pip","kombu","chitin","skin","metal","battle","assault","magus","antirad","antihim","intel","astealth","moon","sapper","socks","power","polic","spec","encl","ali","tre","amul_expl","amul_fire","amul_bul","amul_phis","amul_dark","amul_energ","amul_fang"})
                 Require(catalog.Contains("armor."+id),"Нет текста исходного комплекта "+id);
             var expected=new Dictionary<string,string> {{"spear","Копьё"},{"crowbar","Лом"},{"pistol","10-мм пистолет"},{"energy","Лазерный пистолет"},
                 {"caps","Крышки"},{"heal","Аптечка"},{"grenade","Граната"},{"p10","10-мм патроны"},{"batt","Энергобатареи"},
@@ -71,7 +71,15 @@ namespace Remains.Editor
             Require(actor.inventory.Count==1 && stack.count==9 && InventoryStacks.Find(actor,absorbed.id)==stack,"Не объединён компонент: "+definition);
             foreach(string slot in ItemShortcuts.Keys)
                 Require(ItemShortcuts.Assign(actor,slot,absorbed.id,out _) && ItemShortcuts.Get(actor,slot)==stack,"Не назначен компонент: "+definition);
-            Require(new StandardItemActions().Action(stack)==StandardItemActions.Hold && HeldItemSelection.Select(actor,absorbed.id,out _) &&
+            string expected=definition switch
+            {
+                "rep"=>StandardItemActions.RepairWeapon,
+                _ when definition.StartsWith("p_",StringComparison.Ordinal)=>StandardItemActions.Paint,
+                _=>StandardItemActions.Hold
+            };
+            var action=new StandardItemActions().Action(stack);
+            Require(action==expected,$"Действие {definition}, ожидается {expected}, получено {action}.");
+            Require(HeldItemSelection.Select(actor,absorbed.id,out _) &&
                 stack.count==9 && HeldItemSelection.Selected(actor)==stack,"Выбор потратил предмет или добавил неподключённое действие: "+definition);
             var recipient=new ActorState {id="recipient",character="recipient",level=actor.level,player=true,connected=true,weaponInventoryVersion=1,loadoutVersion=1,x=.5f};
             var world=new WorldState();world.actors.Add(actor);world.actors.Add(recipient);

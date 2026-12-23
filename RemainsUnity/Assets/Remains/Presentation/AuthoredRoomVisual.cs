@@ -34,6 +34,8 @@ namespace Remains.Presentation
                     var layout=FactoryContentSources.Security(world,level);
                     if(layout==null) throw new InvalidOperationException("Нет подготовленного плана сигнализации "+level);
                     view.InstallSecurity(factory,layout);
+                    view.InstallCast(factory,world.campaign);
+                    view.InstallResidents(factory,world);
                     RoomWaterView.Install(factory.transform,room.water);
                     return factory.gameObject;
                 }
@@ -70,7 +72,7 @@ namespace Remains.Presentation
                         foreach(var renderer in artwork.GetComponents<Renderer>()) renderer.enabled=false;
                     foreach(var fixture in instance.GetComponentsInChildren<RoomLightAuthoring>(true))
                         foreach(var renderer in fixture.GetComponentsInChildren<Renderer>(true)) renderer.enabled=false;
-                    using(TransitionTiming.Measure("authored-room.hub-template",level)) {hub.Build(room);hubView.Initialize(hub,room);}
+                    using(TransitionTiming.Measure("authored-room.hub-template",level)) {hub.Build(room,world?.campaign!=null);hubView.Initialize(hub,room);}
                     return instance.gameObject;
                 }
                 var lighting=instance.GetComponent<RoomLightingAuthoring>();

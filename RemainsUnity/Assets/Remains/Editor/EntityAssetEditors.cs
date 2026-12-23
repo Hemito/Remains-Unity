@@ -27,6 +27,10 @@ namespace Remains.Editor
             }
             Field("hasWeapon","Отображать оружие");
             var definition=serializedObject.FindProperty("definition");
+            if(Remains.Domain.FlyingRam.Applies(definition.FindPropertyRelative("behavior").stringValue))
+                using(new EditorGUI.DisabledScope(!definition.FindPropertyRelative("combatAi").boolValue ||
+                    !definition.FindPropertyRelative("hasWeapon").boolValue))
+                    Field("ram","Таран в полёте");
             using(new EditorGUI.DisabledScope(!definition.FindPropertyRelative("hasWeapon").boolValue ||
                 definition.FindPropertyRelative("presentation").stringValue!="atlas" || string.IsNullOrWhiteSpace(definition.FindPropertyRelative("artwork").stringValue)))
             {

@@ -12,6 +12,7 @@ namespace Remains.Content
         public string Id {get;}
         public string Slot {get;}
         public string Visual {get;}
+        public bool InventoryOnly=>Visual=="inventory.only";
         public string Anatomy {get;}
         public CosmeticDefinition(string id,string slot,string visual,string anatomy)
         {Id=id;Slot=slot;Visual=visual;Anatomy=anatomy;}
@@ -123,6 +124,8 @@ namespace Remains.Content
         {
             if(definition==null) throw new ArgumentNullException(nameof(definition));
             RequireId(definition.Id,"definition");RequireId(definition.Slot,"slot");
+            if(definition.InventoryOnly && definition.Slot!="armor.amulet")
+                throw new InvalidOperationException("Скрытый предмет вне слота амулета "+definition.Id);
             RequireId(definition.Visual,"visual");RequireId(definition.Anatomy,"anatomy");
             if(!declaredSlots.Contains(definition.Slot)) throw new InvalidOperationException(
                 $"Не объявлен слот визуального предмета: definition={definition.Id}, slot={definition.Slot}.");

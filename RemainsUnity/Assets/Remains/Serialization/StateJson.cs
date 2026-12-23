@@ -62,8 +62,10 @@ namespace Remains.Serialization
         // A value's text with the named fields of its type left as raw markers \u0002<index>\u0002 (never in serializer
         // output), and those fields' own texts: FillHoles(template, holes) is exactly ToJson(value) (TypeNameHandling
         // None and no member converters, so a field serializes the same alone and in place). A null field is written
-        // in place (no marker) and its hole is null.
-        public static string ToJsonWithHoles(object value,IReadOnlyList<string> fields,out string[] holes)
+        // in place (no marker) and its hole is null. A custom field encoder may reserve an empty
+        // array instead, in which case the caller restores that part before reconstructing the full text.
+        public static string ToJsonWithHoles(object value,IReadOnlyList<string> fields,out string[] holes,
+            Func<int,object,string> encodeField=null)
         {
             if(value==null) throw new ArgumentNullException(nameof(value));
             var type=value.GetType();
@@ -82,7 +84,7 @@ namespace Remains.Serialization
                 var field=type.GetField(fields[i],BindingFlags.Instance|BindingFlags.Public)??
                     throw new ArgumentException($"Нет поля {fields[i]} у {type.Name}.");
                 var member=field.GetValue(value);
-                holes[i]=member==null?null:ToJson(member);
+                holes[i]=member==null?null:encodeField==null?ToJson(member):encodeField(i,member);
             }
             return text.ToString();
         }

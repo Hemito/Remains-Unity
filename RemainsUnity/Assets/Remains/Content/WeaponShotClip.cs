@@ -19,6 +19,7 @@ namespace Remains.Content
         public int FrameCount=>Deferred?deferred.Count:frames.Length;
         // A frame to draw: null while a deferred frame is still loading (draw the resting sprite).
         public Sprite Frame(int index)=>Deferred?deferred.Get(index):frames[index];
+        internal string FrameKey(int index)=>Deferred?deferred.Resource(index):null;
         public void Preload() {if(Deferred) deferred.Preload();}
         public Sprite LoadFrameNow(int index)=>Deferred?deferred.LoadNow(index):frames[index];
         public Sprite[] EmissionFrames=>emissionFrames;

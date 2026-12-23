@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Newtonsoft.Json;
-using Remains.Domain;
 using Remains.Serialization;
 
 namespace Remains.Persistence
@@ -215,10 +214,13 @@ namespace Remains.Persistence
             var info=new FileInfo(path);memory.overrides[path]=new CachedOverride {length=info.Length,ticks=info.LastWriteTimeUtc.Ticks,value=value};
         }
         internal void RemoveWritten(IReadOnlyList<string> removed)=>UpdateWritten(Array.Empty<(string,RecoverySnapshot)>(),removed,false);
+        // В базовом индексе v1 при уплотнении мог потеряться режим сюжетного мира.
+        // Отдельные записи WriteOverride всегда брали исходное описание снимка.
+        private const int BaseIndexVersion=2;
         private void Publish(Records records,CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();string body=StateJson.ToJson(records);
-            AtomicSaveFile.Write(cachePath,StateJson.ToJson(new Cache {payload=body,hash=RecoverySnapshot.Fingerprint(body)}),uniqueTemporary:true,cancellation:cancellation);
+            AtomicSaveFile.Write(cachePath,StateJson.ToJson(new Cache {version=BaseIndexVersion,payload=body,hash=RecoverySnapshot.Fingerprint(body)}),uniqueTemporary:true,cancellation:cancellation);
             Remember(records);memory.warnedIncomplete=false;
         }
         private Dictionary<string,WorldCatalogEntry> ReadRecords(WorldCatalogResult result,out bool valid,CancellationToken cancellation)
@@ -274,10 +276,12 @@ namespace Remains.Persistence
             {
                 result.readIndex=true;
                 var cache=StateJson.FromJson<Cache>(File.ReadAllText(cachePath));
-                if(cache==null || cache.version!=1 || cache.payload==null || cache.hash!=RecoverySnapshot.Fingerprint(cache.payload))
+                if(cache==null || cache.version is not (1 or BaseIndexVersion) || cache.payload==null || cache.hash!=RecoverySnapshot.Fingerprint(cache.payload))
                     throw new InvalidDataException("Неверная версия или контрольная сумма индекса.");
                 var records=StateJson.FromJson<Records>(cache.payload);
                 if(records?.entries==null) throw new InvalidDataException("В индексе нет записей.");
+                if(cache.version==1 && records.entries.Any(e=>e?.summary is {campaign:false}))
+                    throw new InvalidDataException("Старый индекс мог потерять режим кампании. Обновите список миров.");
                 var files=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach(var entry in records.entries)
                 {
@@ -306,11 +310,7 @@ namespace Remains.Persistence
         }
         private static WorldCatalogEntry CopyEntry(WorldCatalogEntry entry)
         {
-            var source=entry.summary;
-            var summary=source==null?null:new WorldSummary {snapshot=source.snapshot,worldId=source.worldId,
-                branchId=source.branchId,historyVersion=source.historyVersion,sequence=source.sequence,revision=source.revision,
-                ancestors=source.ancestors?.Select(ancestor=>new WorldAncestor {branchId=ancestor.branchId,sequence=ancestor.sequence,
-                    extensions=ancestor.extensions?.ToDictionary(field=>field.Key,field=>field.Value?.DeepClone())}).ToList()};
+            var summary=entry.summary==null?null:WorldSummary.Copy(entry.summary);
             return new WorldCatalogEntry {file=entry.file,length=entry.length,ticks=entry.ticks,summary=summary,error=entry.error};
         }
         // Preserve the metadata supplied by directory enumeration for the current scan only.

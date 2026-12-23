@@ -40,6 +40,7 @@ namespace Remains.Gameplay
         private Func<string,bool> paused;
         private Func<ActorState,bool> blocked;
         private string worldId,localOwner;
+        private WorldState trackedWorld;
         private int tick;
         public int ActiveActors=>bindings.Count;
         public int ActiveImpulses
@@ -177,13 +178,14 @@ namespace Remains.Gameplay
             foreach(var binding in bindings.Values)
                 if(binding.Matches(binding.actor)) Neutralize(binding.actor,binding.actor.weaponRecoil?.pauseRevision??-1);
             bindings.Clear();acceptedIds.Clear();legacyWarnings.Clear();removed.Clear();
-            worldId=null;localOwner=null;paused=null;blocked=null;tick=0;
+            trackedWorld=null;worldId=null;localOwner=null;paused=null;blocked=null;tick=0;
         }
         private bool BindWorld(WorldState world,string owner)
         {
             if(world==null || string.IsNullOrEmpty(owner)) {Clear();return false;}
             if(string.IsNullOrWhiteSpace(world.worldId)) throw new ArgumentException("Отдача: у мира отсутствует стабильный WorldId.",nameof(world));
             if(worldId!=world.worldId || localOwner!=owner) {Clear();worldId=world.worldId;localOwner=owner;}
+            trackedWorld=WorldChanges.IsTracked(world)?world:null;
             return true;
         }
         private void Compose(Binding binding,ActorState actor,long pauseRevision)
@@ -198,18 +200,24 @@ namespace Remains.Gameplay
                     WeaponRecoilSampling.ValidateSample(rule,binding.profile,impulse.age/impulse.displacementMultiplier,impulse.context);
                 horizontal-=impulse.side*(double)impulse.displacementMultiplier*displacement.horizontal;
             }
-            var pose=actor.weaponRecoil??=WeaponRecoilPose.Neutral(pauseRevision);
-            pose.offsetX=(float)Math.Clamp(horizontal,-binding.profile.maxHorizontal,binding.profile.maxHorizontal);
-            pose.angleDegrees=(float)Math.Clamp(angle,-binding.profile.maxAngleDegrees,binding.profile.maxAngleDegrees);
-            pose.pauseRevision=pauseRevision;
+            WritePose(actor,pauseRevision,
+                (float)Math.Clamp(horizontal,-binding.profile.maxHorizontal,binding.profile.maxHorizontal),
+                (float)Math.Clamp(angle,-binding.profile.maxAngleDegrees,binding.profile.maxAngleDegrees));
         }
         private static bool CanUse(ActorState actor)=>ActorPresence.IsPresent(actor) && !ActorSessionRules.IsPassive(actor) &&
             string.IsNullOrEmpty(actor.heldItemId) && !string.IsNullOrEmpty(actor.weapon) && !WeaponCatalog.IsGrenade(actor.weapon);
-        private static void Neutralize(ActorState actor,long pauseRevision)
+        private void Neutralize(ActorState actor,long pauseRevision)=>WritePose(actor,pauseRevision,0,0);
+
+        // A shared host can reset a newly installed NPC before any motion sample is published.
+        private void WritePose(ActorState actor,long pauseRevision,float offset,float angle)
         {
-            if(actor==null) return;
-            var pose=actor.weaponRecoil??=WeaponRecoilPose.Neutral(pauseRevision);
-            pose.offsetX=0;pose.angleDegrees=0;pose.pauseRevision=pauseRevision;
+            if(actor==null)return;
+            var pose=actor.weaponRecoil;
+            if(pose!=null && pose.offsetX==offset && pose.angleDegrees==angle && pose.pauseRevision==pauseRevision)return;
+            if(pose==null)actor.weaponRecoil=pose=WeaponRecoilPose.Neutral(pauseRevision);
+            pose.offsetX=offset;pose.angleDegrees=angle;pose.pauseRevision=pauseRevision;
+            if(trackedWorld!=null && ReferenceEquals(trackedWorld.Find(actor.id),actor))
+                WorldChanges.Mark(trackedWorld,actor);
         }
         private static void ValidateExistingPose(ActorState actor)
         {

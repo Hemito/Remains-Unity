@@ -32,7 +32,7 @@ namespace Remains.Content
             foreach(string page in Pages(id))
             {
                 if(result.Length>0)result.Append("\n\n");
-                result.Append(GameLocalization.Text(page,"",nameof(InventoryNotes)).Trim());
+                result.Append(GameLocalization.DialogueVariant(GameLocalization.Text(page,"",nameof(InventoryNotes))).Trim());
             }
             return result.ToString();
         }

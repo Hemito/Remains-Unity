@@ -13,6 +13,7 @@ namespace Remains.Presentation
         private sealed class Entry
         {
             public DoorView view;public long revision;public bool open,destroyed,pendingArtwork;
+            public long? predictedFromRevision;
             public AudioClip pendingSound;public long soundRevision;public string soundLevel;public Vector2 soundPosition;
         }
         private readonly Dictionary<string,Entry> views=new(StringComparer.Ordinal);
@@ -100,10 +101,14 @@ namespace Remains.Presentation
             foreach(string id in views.Keys.Where(id=>!ids.Contains(id)).ToArray()) Remove(id);
             foreach(var door in selected)
             {
+                // Урон и команда укрытия могут независимо получить один номер.
+                // Снимок хоста заменяет локальный прогноз вплоть до его исходной ревизии.
+                bool correction=false;
                 if(views.TryGetValue(door.id,out var old))
                 {
-                    if(door.revision<old.revision) continue;
-                    if(old.destroyed && !door.Destroyed)
+                    correction=old.predictedFromRevision.HasValue && !door.predictedFromRevision.HasValue;
+                    if(door.revision<(correction ? old.predictedFromRevision.Value : old.revision))continue;
+                    if(!correction && old.destroyed && !door.Destroyed)
                         throw new InvalidOperationException($"Проём {door.id}: новая версия {door.revision} пытается отменить разрушение.");
                     if(old.view.Definition.Id!=door.definition)
                     {
@@ -126,8 +131,11 @@ namespace Remains.Presentation
                     entry.view.BindOrder(orders,door.id);
                     entry.view.name="Дверь: "+door.id;views.Add(door.id,entry);
                 }
-                if(exists && door.revision==entry.revision && (entry.open!=door.open || entry.destroyed!=door.Destroyed))
+                if(exists && !correction && door.revision==entry.revision && (entry.open!=door.open || entry.destroyed!=door.Destroyed))
                     throw new InvalidOperationException($"Проём {door.id}: снимок противоречит необратимому состоянию или версии {entry.revision}/{door.revision}.");
+                if(EnclaveBattle.Hangar(door.level))
+                    entry.view.Artwork.color=door.Destroyed || door.coverSignal==0?Color.white:
+                        door.coverSignal>0?new Color(1,.36f,.36f):new Color(.36f,1,.46f);
                 entry.view.transform.localPosition=new Vector3(door.x+door.width*.5f,door.y,0);
                 var size=entry.view.Definition.Size;
                 entry.view.transform.localScale=new Vector3(door.width/size.x,door.height/size.y,1);
@@ -140,7 +148,7 @@ namespace Remains.Presentation
                     if(!exists)entry.view.Artwork.enabled=false;
                     entry.pendingArtwork=true;hasPendingArtwork=true;
                 }
-                if(exists && door.revision>entry.revision)
+                if(exists && (correction || door.revision>entry.revision))
                 {
                     if(!entry.destroyed && door.Destroyed) Shattered?.Invoke(door);
                     bool transition=entry.destroyed!=door.Destroyed || entry.open!=door.open;
@@ -156,6 +164,7 @@ namespace Remains.Presentation
                         entry.soundPosition=new Vector2(door.x+door.width*.5f,door.y+door.height*.5f);
                     }
                 }
+                entry.predictedFromRevision=door.predictedFromRevision;
                 entry.revision=door.revision;entry.open=door.open;entry.destroyed=door.Destroyed;
                 if(publish)PlayPendingSound(door.id,entry);
             }

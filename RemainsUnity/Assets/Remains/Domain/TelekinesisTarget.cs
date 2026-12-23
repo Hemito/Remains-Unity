@@ -18,7 +18,7 @@ namespace Remains.Domain
         // Initial hold targets the physical hull. Cursor/LOS use the resolved body above.
         public Vector2 PhysicalCenter=>Prop?.Center??Body.Position+Vector2.up*(Anatomy.Movement(Body).height*.5f);
         public float Mass=>Prop?.mass??bodyType.bodyMassKg;
-        public bool Movable=>Prop!=null?Prop.movable && Prop.hasPhysicalBody:bodyType.telekinesisMovable;
+        public bool Movable=>Prop!=null?Prop.movable && Prop.hasPhysicalBody:bodyType.telekinesisMovable && !NecromancerCombat.Shadow(Body) && !NecromancerCombat.Recovering(Body);
         public static TelekinesisTarget? Nearest(WorldState world,ActorState holder,Vector2 cursor)
         {
             TelekinesisTarget? nearest=null;float distance=1;

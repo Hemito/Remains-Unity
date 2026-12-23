@@ -125,26 +125,38 @@ namespace Remains.Presentation
         private void Door(DoorState door)=>Break(door.level,door.Bounds);
         private void Container(ContainerState obj)=>Break(obj.level,new Rect(obj.Center-new Vector2(obj.width,obj.height)*.5f,new Vector2(obj.width,obj.height)));
         private void Block(string level,Rect bounds)=>Break(level,bounds);
-        private void Break(string level,Rect bounds)
+        internal int Metal(string level,Vector2 point,int count)=>
+            Break(level,new Rect(point-Vector2.one*.1f,Vector2.one*.2f),count,true);
+
+        private int Break(string level,Rect bounds,int count=11,bool metal=false)
         {
             var room=Nearby(level,bounds.center);
-            if(room==null)return;
+            if(room==null)return 0;
+            int emitted=0;
             ParticleSystem particles=null;
             int seed=(int)(sequence%101);
-            for(int i=0;i<11;i++)
+            for(int i=0;i<count;i++)
             {
                 int k=i+seed;
                 var offset=Vector2.Scale(bounds.size,new Vector2((k*7%11-5)*.064f,(k*5%11-5)*.064f));
                 var velocity=new Vector2((k*3%11-5)*.54f,1.3f+(k*7%11)*.26f);
                 float size=.075f+(k*5%7)*.021f;
-                float time=SceneryBurst.ShardLifetime(room,bounds.center+offset,velocity,.47f+.06f*(k%4),size*.55f);
+                if(metal)
+                {
+                    float angle=k*2.4f;
+                    velocity=Vector2.up*3+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*(1.2f+(k*7%13)*.5f);
+                }
+                float time=SceneryBurst.ShardLifetime(room,bounds.center+offset,velocity,
+                    metal?(20+k*13%40)/30f:.47f+.06f*(k%4),size*.55f);
                 if(time<.04f)continue;
                 particles??=Emitter(level,bounds.center,false);
                 particles.Emit(new ParticleSystem.EmitParams{
                     position=offset,velocity=velocity,startSize=size,startLifetime=time,
                     rotation=k*137%360,angularVelocity=(k%2==0?1:-1)*(320+50*(k%5)),
-                    startColor=Color.Lerp(new Color(.35f,.32f,.3f),new Color(.92f,.9f,.84f),(k*7%11)/10f)},1);
+                    startColor=metal?Color.Lerp(new Color(.24f,.25f,.28f),new Color(.82f,.83f,.85f),(k*7%11)/10f):Color.Lerp(new Color(.35f,.32f,.3f),new Color(.92f,.9f,.84f),(k*7%11)/10f)},1);
+                emitted++;
             }
+            return emitted;
         }
         private ParticleSystem Emitter(string level,Vector2 point,bool sparks)
         {
@@ -152,7 +164,7 @@ namespace Remains.Presentation
             effect.SetActive(false);effect.transform.SetParent(parent,false);effect.transform.position=point;
             var particles=effect.AddComponent<ParticleSystem>();
             var main=particles.main;
-            main.playOnAwake=false;main.loop=false;main.duration=.13f;main.maxParticles=12;
+            main.playOnAwake=false;main.loop=false;main.duration=.13f;main.maxParticles=22;
             main.stopAction=ParticleSystemStopAction.Destroy;
             var emission=particles.emission;emission.enabled=false;
             var shape=particles.shape;shape.enabled=false;

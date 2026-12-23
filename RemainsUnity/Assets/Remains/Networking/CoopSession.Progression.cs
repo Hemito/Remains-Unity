@@ -78,10 +78,12 @@ namespace Remains.Networking
 
         internal static float? ProgressionAttackMultiplier(ActorState attacker, string weapon)
         {
+            if(weapon==GutsyAttack.Flame && GutsyAttack.Armed(attacker))return GutsyAttack.DamageFactor(attacker);
+            if(attacker?.actorType==ScytheFlight.Type && attacker.creature?.scythe is {} blade)
+                return 1+blade.bossLevel*.1f;
             if(attacker is not {player:true}) return null;
-            var armor=EquippedArmorProtection.Profile(attacker);
-            return attacker.progression==null && armor==null ? null :
-                ProgressionCatalog.Original.WeaponAttackMultiplier(attacker.progression,weapon,armor);
+            if(attacker.progression==null && !CampaignSuit.Active(attacker) && EquippedArmorProtection.Profile(attacker)==null)return null;
+            return ProgressionCatalog.Original.ActorWeaponMultiplier(attacker,weapon);
         }
 
         private void ApplyAcceptedHitProgression(AttackEvent attack)
@@ -149,7 +151,7 @@ namespace Remains.Networking
         {
             var actor=LocalActor;
             if(actor==null || World==null || !NetworkClient.isConnected || Pause.IsPaused(actor.level)) return;
-            if(source.LockJammed) {ShowNotice(NearbyLootRule.LockJammedText());return;}
+            if(source.LockJammed) {ShowNotice(NearbyLootRule.LockJammedText(source.HackAttemptsRemaining));return;}
             if(!source.HasTool(actor)) {ShowNotice(LockSkillRules.ToolNotice());return;}
             SendToServer(new ContainerUnlockMessage {container=source.id,
                 interaction=new InteractionAttempt(World,actor,source.LockAttempts,heldSeconds)});
@@ -204,15 +206,14 @@ namespace Remains.Networking
 
         internal static string LockAttemptNotice(bool unlocked,bool jammed,int? hackAttemptsRemaining)
         {
-            if(unlocked) return GameLocalization.Text("info:unLock[0]/n[0]","Замок взломан.",nameof(CoopSession));
-            if(jammed && hackAttemptsRemaining!=0) return NearbyLootRule.LockJammedText();
+            if(unlocked) return GameLocalization.Original("info:unLock[0]/n[0]");
+            if(jammed || hackAttemptsRemaining==0) return NearbyLootRule.LockJammedText(hackAttemptsRemaining);
             return hackAttemptsRemaining switch
             {
-                0=>GameLocalization.Text("info:unLockBlock[0]/n[0]","Система заблокирована!",nameof(CoopSession)),
-                1=>GameLocalization.Text("info:unTermLockFail1[0]/n[0]","Взлом не удался. Осталась последняя попытка",nameof(CoopSession)),
-                int remaining=>GameLocalization.Text("info:unTermLockFail[0]/n[0]","Взлом не удался. Осталось попыток: @1",nameof(CoopSession))
-                    .Replace("@1",remaining.ToString()),
-                _=>GameLocalization.Text("info:unLockFail[0]/n[0]","Взлом не удался.",nameof(CoopSession))
+                >10=>GameLocalization.Original("info:unTermLockFail2[0]/n[0]"),
+                1=>GameLocalization.Original("info:unTermLockFail1[0]/n[0]"),
+                int remaining=>GameLocalization.Original("info:unTermLockFail[0]/n[0]").Replace("@1",remaining.ToString()),
+                _=>GameLocalization.Original("info:unLockFail[0]/n[0]")
             };
         }
         internal void AwardSkillPractice(ActorState actor, string skill)
@@ -230,27 +231,27 @@ namespace Remains.Networking
         private void AwardDefeatExperience(ActorState defeated)
         {
             if(!TrialProgress.IsDefeatedEnemy(defeated))return;
+            Remains.Content.OpponentJournal.Original.Record(ServerWorld,defeated);
+            bool huntChanged=false;
             if(ServerWorld.trials!=null && ServerWorld.trials.TryGetValue(defeated.level,out var trial))
-                TrialProgress.RecordDefeat(ServerWorld,defeated,trial.wavesStarted?LevelTime.ReadServer(defeated.level):0);
+                TrialProgress.RecordDefeat(ServerWorld,defeated,trial.wavesStarted?LevelTime.ReadServer(defeated.level):0,out huntChanged);
             TrialNest.RecordFactoryDefeat(ServerWorld,defeated);
+            huntChanged|=CryoTrial.RecordKill(ServerWorld.campaign,defeated);
+            if(CampaignProgress.RecordDefeat(ServerWorld,defeated,
+                defeated.id==CampaignProgress.ColdSight && Mechanisms.Trials?.Supply?.Eligible("mbase")==true,
+                defeated.id==CampaignFinal.ShipId?LevelTime.ReadServer(defeated.level):null) || huntChanged)CommitWorld();
             AwardCreatureExperience(defeated);
         }
 
         private void AwardCreatureExperience(ActorState defeated)
         {
-            string sourceId = null;
-            foreach (var creature in CreatureCatalog.Load().Creatures)
-                if (creature.actorType == defeated.actorType)
-                {
-                    sourceId = creature.sourceId;
-                    break;
-                }
-            if (sourceId == null) return;
-            int amount = ProgressionCatalog.Original.DefeatExperience(sourceId);
+            int amount=ProgressionCatalog.Original.DefeatExperience(defeated);
             AwardSharedExperience(defeated.level,amount,defeated.id);
         }
 
-        internal void AwardSharedExperience(string level,int amount,string source)
+        internal void AwardSharedExperience(string level,int amount,string source)=>AwardGroup(level,amount,source,0);
+
+        private void AwardGroup(string level,int amount,string source,int points)
         {
             if (amount <= 0) return;
 
@@ -262,7 +263,11 @@ namespace Remains.Networking
                     continue;
                 var progress = player.progression ?? new CharacterProgression();
                 int previousLevel = progress.Level;
-                try { progress.AwardExperience(amount); }
+                try
+                {
+                    progress.AwardExperience(amount);
+                    progress.skillPoints=checked(progress.skillPoints+points);
+                }
                 catch (System.OverflowException)
                 {
                     UnityEngine.Debug.LogWarning($"Награда не помещается в счётчики прогрессии: actor={player.id}, source={source}, xp={amount}.");
@@ -270,7 +275,7 @@ namespace Remains.Networking
                 }
                 player.progression = progress;
                 CarriedItems.Bind(player);
-                if (progress.Level > previousLevel) progressionRecoveryPending=true;
+                if (points>0 || progress.Level > previousLevel) progressionRecoveryPending=true;
                 player.revision++;
                 WorldChanges.Mark(ServerWorld, player);
                 changedParts.Add("actors:" + player.id);
@@ -381,6 +386,8 @@ namespace Remains.Networking
             var progress=actor.progression==null?new CharacterProgression():Remains.Serialization.StateJson.Copy(actor.progression);
             OrganHealth healed=null;
             string key=ProgressionCatalog.ItemKey(item.definition);
+            if(key==RatForm.Item && (!actor.player || actor.health<=0 || actor.down || RatForm.Active(actor) ||
+                BedRest.Active(actor) || ActorHoldRules.Active(actor)))return false;
             bool manaItem=ManaHealth.Dose(key)>0 || key=="item:potMP";
             if(manaItem && (!actor.player || actor.down || actor.health<=0)) return false;
             float radiation=key=="item:radcola"?ManaHealth.ColaRadiation(actor.progression):0;
@@ -419,11 +426,12 @@ namespace Remains.Networking
                 var existing=actor.inventory.Find(stack=>InventoryStacks.Compatible(stack,book));
                 if(existing?.count==int.MaxValue) return false;
             }
-            if(key!=ProgressionCatalog.Diary && !SharedInventory.Consume(actor,item.definition,item.id,transaction)) return false;
+            if(key!=ProgressionCatalog.Diary && key!=RatForm.Item && !SharedInventory.Consume(actor,item.definition,item.id,transaction)) return false;
             if(book!=null) InventoryStacks.Add(actor,book);
             actor.progression=progress;
             CarriedItems.Bind(actor);
             dose?.Apply(actor);
+            if(key==RatForm.Item)RatForm.Begin(actor);
             // The normal owner-side radiation limit also resolves knockdown when the limit is zero.
             if(radiation>0) PlayerRadiation.Cure(actor,-radiation);
             if(manaItem) actor.lifecycleSequence++;

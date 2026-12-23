@@ -12,12 +12,16 @@
     "fonWay": { "color": [0.85, 0.82, 0.75], "intensity": 0.6 },
     "fonRuins": { "color": [0.80, 0.80, 0.82], "intensity": 0.6 },
     "fonCanter": { "color": [0.95, 0.85, 0.85], "intensity": 0.6 },
+    "fonClear": { "color": [1.00, 0.96, 0.88], "intensity": 0.78 },
+    "fonFire": { "color": [1.00, 0.78, 0.63], "intensity": 0.62 },
+    "fonFinalb": { "color": [0.74, 0.80, 1.00], "intensity": 0.52 },
+    "fonEnclave": { "color": [0.78, 0.86, 1.00], "intensity": 0.60 },
     "fonDefault": { "color": [0, 0, 0], "intensity": 0 }
   },
   "objects": {
-    "projected": ["remains:obj:couch"],
+    "projected": ["remains:obj:couch", "remains:obj:bed"],
     "transmittance": { "bySize": { "1": 0.30, "2": 0.10, "3": 0.05 }, "actor": 0.02, "large": 0.01, "largeArea": 1.5,
-      "byId": { "remains:obj:indoor1": 1.0, "remains:obj:indoor2": 1.0, "remains:obj:indoor3": 1.0, "remains:obj:indoor4": 1.0, "remains:obj:wallcab": 1.0, "remains:obj:weapbox": 1.0 } },
+      "byId": { "remains:obj:reactor": 0.01, "remains:obj:indoor1": 1.0, "remains:obj:indoor2": 1.0, "remains:obj:indoor3": 1.0, "remains:obj:indoor4": 1.0, "remains:obj:wallcab": 1.0, "remains:obj:weapbox": 1.0 } },
     "lighting": { "mode": "gradient", "rimWidth": 0.25 }
   },
   "glow": {
@@ -60,7 +64,6 @@
     "remains:decor:stlight1": { "radius": 3.9, "intensity": 0.94, "color": [1.0, 0.95, 0.85], "offsetY": -0.2 },
     "remains:decor:stlight3": { "radius": 4.5, "intensity": 0.94, "color": [1.0, 0.95, 0.85], "offsetY": -0.2 },
     "remains:decor:stlight4": { "radius": 5.9, "intensity": 1.10, "color": [1.0, 0.97, 0.9], "offsetY": -0.3 },
-    "remains:decor:bar": { "radius": 3.9, "intensity": 0.85, "color": [1.0, 0.6, 0.85], "offsetY": 0.0 },
-    "remains:decor:exit_light": { "radius": 6.5, "intensity": 0.77, "color": [0.85, 1.0, 0.85], "offsetY": 0.0 }
+    "remains:decor:bar": { "radius": 3.9, "intensity": 0.85, "color": [1.0, 0.6, 0.85], "offsetY": 0.0 }
   }
 }

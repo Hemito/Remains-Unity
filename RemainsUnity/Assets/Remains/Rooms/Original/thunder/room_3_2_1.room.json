@@ -1,0 +1,90 @@
+{
+  "format": "remains-room",
+  "version": 1,
+  "template": "remains:thunder:room_3_2_1",
+  "size": {"w": 48, "h": 25},
+  "cell": 0.8,
+  "palette": {
+    "back": {"A": "remains:backwall:A", "F": "remains:backwall:F", "G": "remains:backwall:G", "U": "remains:backwall:U"},
+    "solid": {"S": "remains:solid:S"}
+  },
+  "layers": {
+    "solid": [
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSS...........S..S..S..S..S...............",
+      "SSSSSSSSS...........S..S..S..S..S...............",
+      "SSSSSSSSS...........S..S..S..S..S...............",
+      "SSSSSSSSS...........S..S..S..S..S...............",
+      "................................................",
+      "................................................",
+      "................................................",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+      "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+    ],
+    "back": [
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAUUUUUUUUUUUAUUAUUAUUAUUA.............GG",
+      "AAAAAAAAAUUUUUUUUUUUAUUAUUAUUAUUA.............GG",
+      "AAAAAAAAA.........FFAFFAFFAFFAFFA.............GG",
+      "AAAAAAAAA.........FFAFFAFFAFFAFFA.............GG",
+      "..................FF.FF.FF.FF.FF..............GG",
+      "..................FF.FF.FF.FF.FF..............GG",
+      "..................FF.FF.FF.FF.FF..............GG",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ]
+  },
+  "decor": [
+    {"id": "fPyT1GVz5xu0T5oJ", "type": "remains:decor:exit_light", "x": 38, "y": 15}
+  ],
+  "objects": [
+    {"id": "dVA4eFX3v9SgLTob", "type": "remains:obj:enclpole", "x": 26, "y": 9, "code": "wIKO75OGplowwWvk", "params": {"open": "1"}},
+    {"id": "yMNuoB6r7c993M3o", "type": "remains:obj:enclpole", "x": 23, "y": 9, "code": "kFnXbnoBx2Wv2d5T", "params": {"open": "1"}},
+    {"id": "O327NW5GayEchc7C", "type": "remains:obj:enclpole", "x": 20, "y": 9, "code": "C5gPeJdKbcohEjqc", "params": {"open": "1"}},
+    {"id": "xfOE6GqjhX3RDtWv", "type": "remains:obj:enclpole", "x": 29, "y": 9, "code": "MkwUO8DqZxVTIXhD", "params": {"open": "1"}},
+    {"id": "P5uj9HK5R3wrSc6M", "type": "remains:obj:enclpole", "x": 32, "y": 9, "code": "CeLK3zviAlyZXN98", "params": {"open": "1"}},
+    {"id": "yt7Zx2IRvJoK9FkP", "type": "remains:obj:area", "x": 7, "y": 9, "code": "HrABTBzjoVsv4ank", "extra": ["<scr><s act=\"trus\" val=\"5\" /><s act=\"off\" targ=\"this\" /></scr>"]},
+    {"id": "e3OP01jcD2Mc3WN0", "type": "remains:obj:area", "x": 24, "y": 9, "code": "qRtvvyJosOsNqqvk", "extra": ["<scr><s act=\"trus\" val=\"8\" /><s act=\"off\" targ=\"this\" /></scr>"]},
+    {"id": "DipUI1Ip3VZ4Qes6", "type": "remains:obj:area", "x": 46, "y": 9, "code": "dxTVOf4sujoKVgTV", "params": {"h": "6", "scr": "lp_fall"}}
+  ],
+  "connectors": [],
+  "options": {"backwall": "tEncl3", "color": "sky", "trus": "3"},
+  "extra": {"@z": "1"},
+  "source": {
+    "file": "rooms_thunder.xml",
+    "room": "room_3_2_1",
+    "mapX": 3,
+    "mapY": 2,
+    "sha256": "9e103ae0d325fb709e0dff2c19071bb5856354b471541a1b1cf7940bf5386aaa"
+  }
+}

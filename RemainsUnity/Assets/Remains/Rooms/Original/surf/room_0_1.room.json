@@ -1,0 +1,93 @@
+{
+  "format": "remains-room",
+  "version": 1,
+  "template": "remains:surf:room_0_1",
+  "size": {"w": 48, "h": 25},
+  "cell": 0.8,
+  "palette": {
+    "back": {"A": "remains:backwall:A", "C": "remains:backwall:C", "K": "remains:backwall:K", "L": "remains:backwall:L"},
+    "solid": {"B": "remains:solid:B", "G": "remains:solid:G", "H": "remains:solid:H"}
+  },
+  "layers": {
+    "solid": [
+      "GGGGGGGGGG......................................",
+      "GGGGGG..........................................",
+      "BBBBB...........................................",
+      "................................................",
+      "................................................",
+      "................................................",
+      "................................................",
+      "................................................",
+      "................................................",
+      "................................................",
+      "BBBBB...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "GGGGG...........................................",
+      "HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH",
+      "HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH",
+      "HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH"
+    ],
+    "back": [
+      "AAAAAAAAAA......................................",
+      "AAAAAA..........................................",
+      "AAAAA...........................................",
+      "CCCC............................................",
+      "CCCC............................................",
+      "CCCC............................................",
+      "CCCC............................................",
+      "CCCC............................................",
+      "CCCC............................................",
+      "CCCC............................................",
+      "AAAAA...........................................",
+      "AAAAA...........................................",
+      "AAAAA...........................................",
+      "AAAAA...........................................",
+      "AAAAA...........................................",
+      "AAAAA...........................................",
+      "AAAAA...........................................",
+      "AAAAAKKKKKKKK...................................",
+      "AAAAAKKKKKKKK...................................",
+      "AAAAAKKKKKKKK...................................",
+      "AAAAAKKKKKKKK...................................",
+      "AAAAAKKKKKKKK...................................",
+      "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+      "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+      "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+    ]
+  },
+  "decor": [
+    {"id": "HiQjKcPTo6Pwqf0r", "type": "remains:decor:trava", "x": 15, "y": 3},
+    {"id": "5lEdNE2gNIhWzR62", "type": "remains:decor:trava", "x": 36, "y": 3},
+    {"id": "G1DnPz0jI29NvzJW", "type": "remains:decor:stree", "x": 29, "y": 8},
+    {"id": "Y92Z0WuEYhXTqIny", "type": "remains:decor:trava", "x": 4, "y": 3},
+    {"id": "E9KM2XAB0jRmtx03", "type": "remains:decor:trava", "x": 26, "y": 3},
+    {"id": "yhl33X4EoGK2PYVP", "type": "remains:decor:stree", "x": 40, "y": 8},
+    {"id": "2AwmsWL3Mwgpcx2e", "type": "remains:decor:stree", "x": 25, "y": 6},
+    {"id": "vhcTaOmDRjwsqTNk", "type": "remains:decor:tree", "x": 35, "y": 11},
+    {"id": "hGWYtCS0pu3t1fyR", "type": "remains:decor:vkonstr", "x": 13, "y": 5},
+    {"id": "G7krQ90GMZUQqwUd", "type": "remains:decor:vkonstr", "x": 13, "y": 8},
+    {"id": "f4542F0vKJWo0761", "type": "remains:decor:heap1", "x": 3, "y": 5}
+  ],
+  "objects": [
+    {"id": "z4U7D0OWQEyAlxjD", "type": "remains:obj:player", "x": 2, "y": 15, "code": "lXxKW8q3awFfm9Gm"},
+    {"id": "6pZzyRLoy05fyzln", "type": "remains:obj:area", "x": 17, "y": 3, "code": "UZErLgC2CGAdpzE0", "params": {"h": "20", "w": "2"}, "extra": ["<scr><s act=\"dialog\" val=\"surfDialFirst\" /><s act=\"off\" targ=\"this\" /></scr>"]}
+  ],
+  "connectors": [],
+  "options": {},
+  "source": {
+    "file": "rooms_surf.xml",
+    "room": "room_0_1",
+    "mapX": 0,
+    "mapY": 1,
+    "sha256": "2b0f2dea624e0f71fb6de04d1bab98ef3fb55f4be191ac9203903db5ce86018c"
+  }
+}

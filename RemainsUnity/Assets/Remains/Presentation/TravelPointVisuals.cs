@@ -26,9 +26,12 @@ namespace Remains.Presentation
             animatedDoors.TryGetValue(id,out departing);
             if(departing==arriving)arriving=null;
         }
-        public void Step(bool pending,bool ready,float dt)
+        public bool Step(bool pending,bool ready,float dt,Remains.Domain.ActorState actor=null,Remains.Domain.WorldState world=null)
         {
-            if(!ready)return;
+            if(!ready)return false;
+            bool activated=false;
+            if(checkpoints.Count!=0 && actor!=null && world?.campaign!=null)
+                foreach(var checkpoint in checkpoints)activated|=checkpoint.Step(world,actor,dt);
             float speed=Mathf.Min(dt,.05f)/.42f;
             if(departing!=null)
             {
@@ -40,13 +43,16 @@ namespace Remains.Presentation
                 arriving.SetPhase(arriving.Phase-speed);
                 if(arriving.Phase<=0)arriving=null;
             }
+            return activated;
         }
         private void RefreshStyle()
         {
+            foreach(var checkpoint in checkpoints)checkpoint.Refresh();
             foreach(var model in models.Values)model.Prepare();
             foreach(var door in animatedDoors.Values)door.Refresh();
         }
 
+        private readonly List<CheckpointView> checkpoints=new();
         private readonly List<Renderer> finishDoors=new();
         public void RefreshTrial(Remains.Domain.WorldState world,string level)
         {
@@ -76,6 +82,14 @@ namespace Remains.Presentation
                 Debug.LogWarning($"Реестр изображений переходов не заполнен: room={instance.name}, нет сохранённой RoomAuthoring; контуры карты/выхода недоступны.",instance);
                 return;
             }
+            instance.TryGetComponent<FactoryLevelRoot>(out var factory);
+            Sprite backSprite=null,exitSprite=null;
+            if(factory)
+            {
+                backSprite=TrialDoors.Load(TrialDoors.Return).GetComponent<SpriteRenderer>().sprite;
+                exitSprite=GameAssets.Load<Sprite>("Presentation/Travel/exit") ??
+                    throw new InvalidOperationException("Нет исходного изображения выхода Presentation/Travel/exit.");
+            }
             foreach(var point in instance.GetComponentsInChildren<RoomTravelPointAuthoring>(true))
             {
                 if(!room.Included(point)) continue;
@@ -89,6 +103,16 @@ namespace Remains.Presentation
                     renderer.gameObject.layer=ExplorationMemory.SceneryLayer;
                 images.Add(id,renderer);
                 if(point.IsTrialFinish && renderer!=null)finishDoors.Add(renderer);
+                // TrialDoors also uses invisible return markers for scripted passages.
+                if(factory && renderer is SpriteRenderer image && !point.IsMap && (image.enabled || point.IsTrialFinish))
+                {
+                    if(image.sprite==exitSprite)Register(id,new PassageView(image,"exit",null));
+                    else if(image.sprite==backSprite)
+                    {
+                        bool back=point.IsTrialFinish || id==factory.Prepared.Level+":return";
+                        Register(id,new PassageView(image,back?"doorout":"exit",null));
+                    }
+                }
                 if(point.IsMap && renderer!=null)
                 {
                     var b=renderer.bounds;
@@ -99,13 +123,40 @@ namespace Remains.Presentation
                         new Color(.015f,.12f,.035f),b.size.x,Mathf.Max(b.size.x,b.size.y)*.9f));
                 }
             }
-            if(instance.TryGetComponent<FactoryLevelRoot>(out var factory))
+            if(instance.TryGetComponent<HubTemplateLevel>(out var hub))
+                foreach(var door in hub.campDoors)images.Add(door.Key,door.Value);
+            if(factory)
                 foreach(var obj in factory.Objects)
                 {
-                    if(!factory.Prepared.Interiors.TryDestination(obj.Id,out string destination))continue;
+                    if(factory.Checkpoints.TryGetValue(obj,out var checkpoint))
+                    {
+                        if(checkpoint.hiddenCheckpoint)
+                        {
+                            factory.HideObjectArtwork(obj);
+                            continue;
+                        }
+                        var view=new CheckpointView(factory.transform,checkpoint);
+                        checkpoints.Add(view);
+                        images.Add(checkpoint.id,view.Image);
+                        if(factory.ReturnPoints.TryGetValue(obj,out var exit))images.Add(exit.id,view.Image);
+                        continue;
+                    }
+                    bool linked=factory.Prepared.Interiors.TryDestination(obj.Id,out string destination);
+                    if(factory.Prepared.Level==Remains.Domain.CampRooms.Bar && CampPassages.Rear(obj.Source) is {} front)
+                    {
+                        linked=true;
+                        destination=front;
+                    }
+                    bool passage=obj.Source.Type is "remains:obj:doorboss" or "remains:obj:doorout" or "remains:obj:exit";
+                    if(!linked && !passage)continue;
                     var layers=factory.ObjectArtwork(obj);
                     if(layers==null || layers.Count==0)
                         Debug.LogWarning($"Нет изображения двери в подлокацию {obj.Id}.",factory);
+                    else if(passage)
+                    {
+                        if(!layers[0].enabled || animatedDoors.ContainsKey(obj.Id))continue;
+                        Register(obj.Id,new PassageView(layers[0],obj.Source.Type.Substring("remains:obj:".Length),destination));
+                    }
                     else if(obj.Source.Type=="remains:obj:indoor3")
                         Register(obj.Id,new VentDoorView(layers[0],factory.Catalog.Art,destination));
                     else if(SwingDoorView.Supports(obj.Source.Type))
@@ -115,7 +166,7 @@ namespace Remains.Presentation
                             string artId=factory.Catalog.Definitions.Require(obj.Source.Type,obj.Id).Art;
                             models.Add(obj.Source.Type,model=new SwingDoorModel(artId,factory.Catalog.Art));
                         }
-                        Register(obj.Id,new SwingDoorView(layers[0],model,destination));
+                        Register(factory.Prepared.Level==Remains.Domain.CampRooms.Bar?destination+":return":obj.Id,new SwingDoorView(layers[0],model,destination));
                     }
                     else images.Add(obj.Id,layers[0]);
                 }
@@ -125,7 +176,7 @@ namespace Remains.Presentation
                 if(id==arrival){arriving=view;arriving.SetPhase(1);}
             }
             boundInstance=instance;
-            if(Application.isPlaying && animatedDoors.Count>0)EnvironmentGraphics.Changed+=RefreshStyle;
+            if(Application.isPlaying && (animatedDoors.Count>0 || checkpoints.Count>0))EnvironmentGraphics.Changed+=RefreshStyle;
         }
         public Renderer Find(string id)
         {
@@ -136,6 +187,8 @@ namespace Remains.Presentation
         public void Clear()
         {
             EnvironmentGraphics.Changed-=RefreshStyle;
+            foreach(var checkpoint in checkpoints)checkpoint.Release();
+            checkpoints.Clear();
             foreach(var door in animatedDoors.Values)door.Release();
             departing=arriving=null;
             animatedDoors.Clear();models.Clear();

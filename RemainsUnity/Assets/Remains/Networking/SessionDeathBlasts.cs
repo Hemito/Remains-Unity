@@ -20,7 +20,7 @@ namespace Remains.Networking
         // The explosion of a death transition (before alive, after dead), or null when the type has none.
         public static AttackEvent Blast(ActorState before,ActorState after)
         {
-            if(before==null || after==null || before.player || before.down || before.health<=0 || !after.down || after.health>0) return null;
+            if(before==null || after==null || before.player || !ZombieRevival.Damageable(before) || !after.down || ZombieRevival.Damageable(after)) return null;
             string weapon=ActorTypes.Get(after.actorType).deathExplosion;
             if(string.IsNullOrWhiteSpace(weapon)) return null;
             if(!WeaponCatalog.IsExplosive(weapon)) throw new InvalidOperationException($"Взрыв гибели {after.actorType}: {weapon} не взрывчатое оружие.");
@@ -34,12 +34,18 @@ namespace Remains.Networking
         {
             var world=session.ServerWorld;
             if(world==null || blast==null) throw new InvalidOperationException("Взрыв гибели вне мира хозяина: "+blast?.id);
+            if(!projectile && GasPulse.Handles(blast.weapon))
+            {
+                Explosions++;
+                session.Projectiles.StartCloud(blast);
+                session.CommitWorld();
+                return;
+            }
             var hits=world.actors.Where(actor=>!actor.player && AttackScope.Includes(blast,actor) && HitGeometry.Contacts(actor,blast)).Select(actor=>actor.id).ToArray();
-            var explosion=ExplosionRules.Record(world,blast,hits,true);
             var room=session.CurrentServerBlastRoom(blast.level);
-            if(projectile)
-                explosion.grenadeCover=GrenadeRules.CaptureCover(room,world,blast);
-            else Explosions++;
+            var cover=projectile?GrenadeRules.CaptureCover(room,world,blast):null;
+            var explosion=ExplosionRules.Record(world,blast,hits,true,cover:cover);
+            if(!projectile)Explosions++;
             session.ApplyWallBlockBlast(blast,room,explosion.grenadeCover,projectile);
             session.CommitWorld();
             NetworkServer.SendToAll(AttackMessage.From(blast));

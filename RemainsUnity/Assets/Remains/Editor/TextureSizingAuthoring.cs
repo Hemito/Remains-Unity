@@ -164,7 +164,9 @@ namespace Remains.Editor
                 if(art.Id.StartsWith("decor:",StringComparison.Ordinal))
                 {
                     string name=art.Id.Substring(6);int last=name.LastIndexOf(':');if(last>=0) name=name.Substring(0,last);
-                    if(emissionArt.Contains(name)) reason="Эмиссия лампы: пороговый GPU-силуэт сохранён без потерь.";
+                    if(art.Source?.EndsWith("(empty frame)",StringComparison.Ordinal)==true)
+                        reason="Пустой кадр из манифеста декора. Сохранены исходный размер и формат.";
+                    else if(emissionArt.Contains(name)) reason="Эмиссия лампы: пороговый GPU-силуэт сохранён без потерь.";
                 }
                 if(reason!=null) result[RoomTileArtPostprocessor.Root+art.File]=reason;
             }

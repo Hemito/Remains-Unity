@@ -102,12 +102,15 @@ namespace Remains.Domain
             if(p.grenadeRest>0) p.grenadeRest--;
             RaiderLegs.Prelude(m,stay);
             Perceive(p,m,s,senses,attacker,random);
-            if(p.clock%DecisionFrames==0) Decide(p,m,s,actor,senses,attacker,ally);
+            bool sniper=NpcPost.Sniper(actor);
+            if(sniper)
+                Choose(p,p.reaction>0?PonyIntentKind.Notice:senses.sees?PonyIntentKind.Shoot:PonyIntentKind.Calm);
+            else if(p.clock%DecisionFrames==0) Decide(p,m,s,actor,senses,attacker,ally);
             p.held++;
             if(p.stepBack>0) p.stepBack--;
 
             RaiderLegs.Locate(m,actor,hull,stay);
-            intent.dropThrough=m.alert>0 && actor.y+hull.height-m.point.y>80*Px;
+            intent.dropThrough=!sniper && m.alert>0 && actor.y+hull.height-m.point.y>80*Px;
             if(!climbing) m.wantedFacing=m.direction;
             if(p.intent==PonyIntentKind.Revive && ally.known) m.point=ally.position;
             else if(m.alert==0 && p.intent!=PonyIntentKind.Notice) m.point=new Vector2(actor.x+hull.width*m.facing*2,actor.y+hull.height);
@@ -127,6 +130,7 @@ namespace Remains.Domain
                 case PonyIntentKind.Notice:
                     Face();break;   // stands while it takes in what it saw
                 case PonyIntentKind.Calm:
+                    if(sniper)break;
                     if(--p.calm<=0) {p.idle=!RaiderBrain.CanStroll(s,room,actor) || Range(2)==0;p.calm=Range(50)+40;}
                     if(!p.idle && RaiderLegs.Stroll(m,actor,room,hull,stay,wallAhead,random,ref intent,ref jump) && Chance(.1)) p.idle=true;
                     break;
@@ -136,6 +140,7 @@ namespace Remains.Domain
                     intent.charge=attacker==RaiderAttacker.Teeth && p.intent==PonyIntentKind.Approach;
                     break;
                 case PonyIntentKind.Shoot:
+                    if(sniper){Face();break;}
                     if(--p.advance<=0) {p.advancing=Chance(.3);p.advance=Range(100)+100;}
                     // A shooter cannot fire from the ladder. Keep following the
                     // target vertically even when it would hold position on land.

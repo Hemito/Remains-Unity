@@ -18,7 +18,7 @@ namespace Remains.Runtime
 {
     // Isolated native menu regression. All decisions use Unity's virtual pointer;
     // the saved profiles/world are declared initial fixtures, never a live actor override.
-    public sealed class CharacterSelectionProbe : MonoBehaviour
+    public sealed partial class CharacterSelectionProbe : MonoBehaviour
     {
         private const string First="pony-one",Second="pony-two";
         private PrototypeRuntime runtime;
@@ -43,14 +43,17 @@ namespace Remains.Runtime
                 compareCopies=value.Options.Smoke=="characters-copies";
                 worldContent=value.Options.Smoke=="characters-world-content";
                 cooperative=value.Options.Smoke=="characters-coop";
-                Require((value.Options.Smoke=="characters-selection" || compareCopies || worldContent || cooperative) && value.Options.Role=="menu" && value.Options.Character==First,
-                    "Пробе нужны --smoke characters-selection/characters-copies/characters-world-content --role menu --character pony-one.");
+                bool guest=value.Options.Smoke=="characters-campaign-guest";
+                string initial=guest && GroupHandoff && value.Options.Character=="pony-follower"
+                    ?"pony-follower":guest?"pony-guest":First;
+                Require((value.Options.Smoke is "characters-campaign" or "characters-campaign-host" or "characters-campaign-guest" or "characters-selection" or "characters-zoom" || compareCopies || worldContent || cooperative) && value.Options.Role=="menu" && value.Options.Character==initial,
+                    "Пробе нужны --smoke characters-selection/characters-zoom/characters-copies/characters-world-content --role menu --character pony-one.");
                 Require(!string.IsNullOrEmpty(value.Options.SaveDirectory) && !string.IsNullOrEmpty(value.Options.Report),
                     "Нужны отдельные --save-dir библиотеки и --report.");
                 string root=Path.GetFullPath(value.Options.SaveDirectory);
                 evidence.libraryRoot=root;
                 library=new CharacterLibrary(Path.Combine(root,"Profiles"));
-                firstDirectory=library.ProfilePath(First);secondDirectory=library.ProfilePath(Second);
+                firstDirectory=library.ProfilePath(initial);secondDirectory=library.ProfilePath(Second);
                 Require(!HasProfileFiles(firstDirectory) && !HasProfileFiles(secondDirectory) &&
                     !File.Exists(Path.Combine(root,"WorldLibrary","world.json")),
                     "Каталог уже содержит проверяемые профили/мир. Проба не удаляет и не заменяет исходные файлы.");
@@ -58,7 +61,8 @@ namespace Remains.Runtime
                     SavePath.Absolute(value.Session.Saves.WorldDirectoryPath)==SavePath.Absolute(Path.Combine(root,"WorldLibrary")),
                     "Runtime не использует отдельную библиотеку Profiles/WorldLibrary.");
                 Require(!NetworkServer.active && !NetworkClient.active,"Проба должна начинаться в меню без сессии.");
-                var first=Profile(First,0xA3A3A3,0x854609);
+                var first=Profile(initial,0xA3A3A3,0x854609);
+                if(value.Options.Smoke=="characters-campaign" && (CheckChief || CheckButch || CheckSearch || CheckUltra || CheckDrone || CheckAlicorn || CheckMchavi))GiveChiefLoadout(first);
                 expected=Profile(Second,0x2382BA,0xF4EFE0);
                 // Valid saved metadata with an explicitly older pack version: normal consent is required.
                 expected.weaponContent.packs[0].version="character-selection-fixture-old";
@@ -66,7 +70,27 @@ namespace Remains.Runtime
                 Require(!PonyAppearance.Snapshot(first).Equals(PonyAppearance.Snapshot(expected)),"Внешности fixture совпали.");
                 // Runtime pre-creates the selected profile directory. The explicit fixed-directory
                 // creation contract accepts an empty directory while retaining no-overwrite publication.
-                new CharacterLibrary(Path.Combine(root,"Profiles"),firstDirectory).Create(first);
+                string replay=Environment.GetEnvironmentVariable("REMAINS_TEST_EPILOGUE_SAVE");
+                if(value.Options.Smoke=="characters-campaign" && !string.IsNullOrEmpty(replay))
+                {
+                    var finished=new RecoverySnapshot(File.ReadAllText(Path.Combine(replay,"WorldLibrary","world.json")));
+                    Require(finished.WorldId==Environment.GetEnvironmentVariable("REMAINS_TEST_EPILOGUE_WORLD"),
+                        "Выбран другой тестовый мир для продолжения эпилога.");
+                    Require(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("REMAINS_TEST_EPILOGUE_BOX")),
+                        "Не указан ящик для проверки загрузки Мэйнхэттена.");
+                    evidence.worldId=finished.WorldId;
+                    File.Copy(Path.Combine(replay,"Profiles",initial,"character.json"),Path.Combine(firstDirectory,"character.json"));
+                    value.Session.Saves.SelectContinuation(finished);
+                }
+                else new CharacterLibrary(Path.Combine(root,"Profiles"),firstDirectory).Create(first);
+                if(value.Options.Smoke is "characters-campaign" or "characters-campaign-host" or "characters-campaign-guest")
+                {
+                    deadline=Time.unscaledTime+200;
+                    value.Session.UseLobby=true;
+                    menu=value.Hud.GetComponentInChildren<MainMenuView>(true);
+                    Require(menu!=null && menu.Character.text==initial,"Кампания требует главного меню с профилем "+initial);
+                    return;
+                }
                 new CharacterLibrary(Path.Combine(root,"Profiles"),secondDirectory).Create(expected);
                 var initialTime=CharacterTimeRecord.Read(secondDirectory);
                 evidence.playTimeBefore=initialTime.seconds;evidence.playTimeTrackedFrom=initialTime.trackedFrom;
@@ -112,7 +136,7 @@ namespace Remains.Runtime
                 Require(preparation!=null,"Меню не содержит штатную очередь подготовки BackgroundSaveOperation.");
                 Debug.Log($"Проверка выбора: INITIAL saved fixture world={selectedWorld.WorldId}, actors={First}; profiles={First}/{Second}, библиотека={root}. UI выбирает второй; initial metadata второго требует согласия. Очередь задерживается только SaveAccess lease отдельной библиотеки.");
             }
-            catch(Exception error) {Finish(false,error.Message);}
+            catch(Exception error) {Finish(false,error.ToString());}
         }
 
         private static bool HasProfileFiles(string directory)=>Directory.Exists(directory) &&
@@ -135,6 +159,14 @@ namespace Remains.Runtime
         private IEnumerator Run()
         {
             if(finished) yield break;
+            if(Application.isBatchMode && runtime.Options.Smoke is ("characters-campaign-host" or "characters-campaign-guest") &&
+                File.Exists(runtime.Options.Report+".tunnels"))
+            {
+                yield return TunnelPair(runtime.Options.Smoke=="characters-campaign-guest");
+                yield break;
+            }
+            if(runtime.Options.Smoke=="characters-campaign-guest"){yield return CampaignGuest();yield break;}
+            if(runtime.Options.Smoke is "characters-campaign" or "characters-campaign-host"){yield return Campaign();yield break;}
             evidence.stage="characters";
             yield return UiPointerProbe.Click(runtime.Hud.CharactersButtonRect);
             yield return Until(()=>runtime.Hud.Characters?.Ready==true);
@@ -229,6 +261,18 @@ namespace Remains.Runtime
             yield return new WaitForSecondsRealtime(3);
             CheckLive();CheckFirst();CheckRender();Capture("live");
             evidence.liveVerified=true;
+            if(runtime.Options.Smoke=="characters-zoom")
+            {
+                var camera=runtime.WorldCamera;
+                float initial=camera.orthographicSize;
+                foreach(int value in new[]{60,50,75})
+                {
+                    runtime.Zoom.Save(value);
+                    yield return new WaitForSecondsRealtime(.6f);
+                    Require(Mathf.Approximately(camera.orthographicSize,initial*75/value),"Сброшен масштаб "+value);
+                    Capture("zoom-"+value);
+                }
+            }
 
             evidence.stage="graceful-leave";
             runtime.Hud.ToggleMenu();yield return null;
@@ -321,7 +365,7 @@ namespace Remains.Runtime
                     object next=null;bool advanced=false;Exception failure=null;
                     try {advanced=pending.Peek().MoveNext();if(advanced) next=pending.Peek().Current;}
                     catch(Exception error) {failure=error;}
-                    if(failure!=null) {Finish(false,failure.Message);yield break;}
+                    if(failure!=null) {Finish(false,failure.ToString());yield break;}
                     if(!advanced) {(pending.Pop() as IDisposable)?.Dispose();continue;}
                     if(next is IEnumerator child) pending.Push(child);else yield return next;
                 }

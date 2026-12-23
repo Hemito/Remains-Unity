@@ -105,12 +105,46 @@ namespace Remains.Editor
             Require(invalid.entries.Count==2 && invalid.warnings.Any(w=>w.Contains("invalid-number.json")),
                 "Число вне диапазона остановило весь список или не показало диагностику");
             CheckCompactionReplay(store);
+            CheckCampaignIndex(Path.Combine(root,"modes"));
             new WorldLibrary(store).Delete(world.worldId);
             Require(store.Catalog.Read().entries.Count==0 && store.SelectedSnapshot()==null &&
                 File.Exists(oversized) &&
                 Directory.EnumerateFiles(Path.Combine(store.DirectoryPath,"DeletedWorlds"),"*.json",SearchOption.AllDirectories).Count()>=archived.Length,
                 "Удаление потеряло архивные снимки/ветви или оставило мир в списке");
             Debug.Log($"Индекс миров: PASS — {cold.inspectedFiles} файлов, повторное чтение payload=0, ancestry/ветви, штатная запись без payload-read, строгий выбор, отдельная пересборка и обратимое удаление.");
+        }
+        private static void CheckCampaignIndex(string root)
+        {
+            var store=new SaveStore(root);
+            var free=store.SaveWorld(new WorldState());
+            var story=store.SaveWorld(new WorldState {campaign=new CampaignState {training=true}});
+            void CheckModes()
+            {
+                var catalog=store.Catalog.Read();
+                Require(!catalog.needsRebuild && catalog.readPayloads==0 && catalog.selected?.campaign==true &&
+                    catalog.entries.Single(e=>e.summary.snapshot==story.Id).summary.campaign &&
+                    !catalog.entries.Single(e=>e.summary.snapshot==free.Id).summary.campaign,
+                    "Каталог изменил режим сюжетного или свободного мира.");
+                var copies=store.Continuations();
+                Require(copies.Count==2 && copies.Single(s=>s.Id==story.Id).CreateLiveWorld().campaign?.training==true &&
+                    copies.Single(s=>s.Id==free.Id).CreateLiveWorld().campaign==null,"Потеря режима при загрузке из списка.");
+            }
+            CheckModes();
+            store.Catalog.Rebuild();
+            CheckModes();
+            // Воспроизводим старый индекс с неверным признаком и корректной суммой.
+            string path=Path.Combine(root,"Library","world-catalog.json");
+            var cache=Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(path));
+            var body=Newtonsoft.Json.Linq.JObject.Parse((string)cache["payload"]);
+            foreach(var entry in body["entries"])entry["summary"]["campaign"]=false;
+            string payload=body.ToString(Newtonsoft.Json.Formatting.None);
+            cache["version"]=1;cache["payload"]=payload;cache["hash"]=RecoverySnapshot.Fingerprint(payload);
+            File.WriteAllText(path,cache.ToString());
+            var old=store.Catalog.Read();
+            Require(old.needsRebuild && old.readPayloads==0 && !old.wroteIndex,"Старый индекс принят или молча перестроен.");
+            Require(store.Catalog.Rebuild().readPayloads>0,"Не восстановлены режимы из полных файлов.");
+            CheckModes();
+            Debug.Log("Режимы миров PASS, раздельные записи, уплотнение и восстановление старого индекса.");
         }
         private static void CheckCompactionReplay(SaveStore store)
         {

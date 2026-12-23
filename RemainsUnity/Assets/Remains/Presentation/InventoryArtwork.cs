@@ -15,6 +15,15 @@ namespace Remains.Presentation
         public InventoryArtwork()
         {
             sprites=WeaponArtwork.Load();
+            foreach(var asset in GameAssets.Load<WeaponAssetCatalog>("Content/WeaponCatalog").AllAssets())
+            {
+                var spell=asset.SpellIconSource;
+                if(spell==null)continue;
+                var icon=spell.LoadFrameNow(0);
+                if(icon==null)throw new InvalidOperationException($"Нет первого кадра заклинания {asset.Id}, клип {spell.name}.");
+                SpriteArtworkMaterial.Prepare(icon);
+                sprites[asset.Id]=icon;
+            }
             var catalog=GameAssets.Load<InventoryIconAsset>("Original/Inventory/icons");
             if(catalog==null) throw new InvalidOperationException("Нет каталога иконок Original/Inventory/icons.");
             foreach(var entry in catalog.CreateLookup())
@@ -42,7 +51,11 @@ namespace Remains.Presentation
             id=Remains.Domain.ModelParts.Artwork(id);
             if(sprites.TryGetValue(id,out sprite))return true;
             if(id=="item:tlevit" && sprites.TryGetValue("tlevit",out sprite))return true;
-            if(!WeaponArtwork.TryGet(id,out sprite) && !exported.TryIcon(id,0,out sprite))
+            if(id==Remains.Domain.HubTrade.PulseBomb && exported.TryIcon(Remains.Domain.HubTrade.PulseArtwork,0,out sprite))
+            {
+                if(missing.Add(id))Debug.LogWarning($"У {id} нет кадра visualItem, используется значок {Remains.Domain.HubTrade.PulseArtwork}.");
+            }
+            else if(!WeaponArtwork.TryGet(id,out sprite) && !exported.TryIcon(id,0,out sprite))
             {
                 string category=id.StartsWith("item:potion_",StringComparison.Ordinal)?"item:potion_stim":
                     id=="item:rollup"?"item:cigars":id=="item:detoxin"?"item:medx":null;

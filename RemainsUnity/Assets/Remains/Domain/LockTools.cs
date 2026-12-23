@@ -23,20 +23,20 @@ namespace Remains.Domain
             if(actor?.progression==null || world==null || actor.down || actor.health<=0)return null;
             int kind;
             if(target.kind==InteractionKind.Door && world.FindDoor(target.id) is
-                {Locked:true,CanInteract:true,open:false,alarmLevel:0,skillLock:{} doorLock})
+                {Locked:true,CanInteract:true,open:false,alarmLevel:0,skillLock:{blocksRune:false} doorLock})
             {
                 kind=doorLock.kind;
                 if(!NeedsQuickTool(kind,doorLock.difficulty,doorLock.masterRank,actor.progression))return null;
             }
             else if((target.terminalBox ?? (target.kind==InteractionKind.Container?
                 InventorySource.Resolve(world,target.id)?.Part as ContainerState:null)) is {trialSealed:false,AlarmArmed:false} box &&
-                LockSkillRules.IsLocked(box))
+                LockSkillRules.IsLocked(box) && !BlocksRune(box))
             {
                 kind=LockSkillRules.Type(box);
                 if(!NeedsQuickTool(kind,box.lockLevel,LockSkillRules.MasterRank(box),actor.progression))return null;
             }
             else if(target.kind==InteractionKind.Panel && target.panel?.NeedsQuickTool(actor.progression)==true)
-                kind=LockSkillRules.Electronic;
+                kind=target.panel.LockKind;
             else return null;
             foreach(var stack in actor.inventory)
                 if(Kind(stack.definition)==kind && InventoryAvailability.Count(actor,stack)>0)return stack;
@@ -62,7 +62,7 @@ namespace Remains.Domain
             long revision,string itemId,string operation)
         {
             if(door is not {Locked:true,CanInteract:true,open:false,alarmLevel:0} || door.revision!=revision ||
-                revision==long.MaxValue || door.level!=actor.level || access.Rejection(actor,door)!=null ||
+                door.skillLock.blocksRune || revision==long.MaxValue || door.level!=actor.level || access.Rejection(actor,door)!=null ||
                 !Spend(world,actor,itemId,operation,door.skillLock.kind))return false;
             door.skillLock.unlocked=true;
             door.revision++;
@@ -70,10 +70,14 @@ namespace Remains.Domain
             return true;
         }
 
+        private static bool BlocksRune(ContainerState box)=>
+            box.extensions!=null && box.extensions.TryGetValue("sourcePlacementParameters",out var source) &&
+            source is Newtonsoft.Json.Linq.JObject data && data["noruna"]!=null;
+
         public static bool TryContainer(WorldState world,ActorState actor,ContainerState box,RoomLayout room,
             int attempt,string itemId,string operation)
         {
-            if(box==null || box.trialSealed || box.AlarmArmed || !LockSkillRules.IsLocked(box) ||
+            if(box==null || BlocksRune(box) || box.trialSealed || box.AlarmArmed || !LockSkillRules.IsLocked(box) ||
                 box.level!=actor.level || !(Vector2.SqrMagnitude(actor.Position-box.Position)<=4) ||
                 attempt<0 || attempt==int.MaxValue || (box.lockAttempts??0)!=attempt ||
                 FactoryPanel.InformationLock(box) && !FactoryPanel.Information(box).Available(world,actor,room) ||
@@ -87,10 +91,10 @@ namespace Remains.Domain
         internal static bool TryTerminal(WorldState world,ActorState actor,FactoryPanel panel,RoomLayout room,
             int attempt,string itemId,string operation)
         {
-            if(panel==null || panel.kind==PanelKind.Lift || !panel.RequiresHold || !panel.Available(world,actor,room))return false;
+            if(panel==null || panel.kind is PanelKind.Lift or PanelKind.Conversation or PanelKind.Pulse || !panel.RequiresHold || !panel.Available(world,actor,room))return false;
             world.factoryPanels.TryGetValue(panel.id,out var state);
             return state?.resolved!=true && (state?.attempts??0)==attempt && attempt>=0 && attempt<int.MaxValue &&
-                Spend(world,actor,itemId,operation,LockSkillRules.Electronic);
+                Spend(world,actor,itemId,operation,panel.LockKind);
         }
     }
 }

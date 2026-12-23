@@ -49,7 +49,7 @@ namespace Remains.Persistence
             // The whole text; built on demand (RecoverySnapshot keeps it lazy, off the game thread where possible).
             public string Json=>Splice(Template,Lists);
         }
-        public static readonly string[] ListNames={"containers","props","lamps","doors","actors","factories","projectiles","mines","hazards","wallBlocks","paintPages"};
+        public static readonly string[] ListNames={"containers","props","lamps","doors","actors","factories","projectiles","mines","hazards","wallBlocks","paintPages","mechanismButtons"};
         // Flight progress changes without marks. Actors use object identity + revision + explicit pose/hold marks;
         // a rolling audit detects a missing mutation signal, just as for other tracked world parts.
         internal static bool AlwaysSerialized(string list)=>list=="projectiles";
@@ -57,11 +57,13 @@ namespace Remains.Persistence
         internal static string PartId(object item)=>item switch
         {
             PropState body=>body.id,LampState lamp=>lamp.id,DoorState door=>door.id,ActorState actor=>actor.id,WorldFactory factory=>factory.level,
-            ProjectileState flight=>flight.launch?.id,MineState mine=>mine.id,HazardState hazard=>hazard.id,WallBlockState block=>block.id,PaintPage page=>page.id,_=>null
+            ProjectileState flight=>flight.launch?.id,MineState mine=>mine.id,HazardState hazard=>hazard.id,WallBlockState block=>block.id,PaintPage page=>page.id,
+            MechanismButtonState button=>button.id,_=>null
         };
         internal static string ListName(Type type)=>type==typeof(ContainerState)?"containers":type==typeof(PropState)?"props":type==typeof(LampState)?"lamps":
             type==typeof(DoorState)?"doors":type==typeof(ActorState)?"actors":type==typeof(WorldFactory)?"factories":type==typeof(ProjectileState)?"projectiles":type==typeof(MineState)?"mines":type==typeof(HazardState)?"hazards":
-            type==typeof(WallBlockState)?"wallBlocks":type==typeof(PaintPage)?"paintPages":throw new ArgumentException("Тип не является частью мира: "+type.Name);
+            type==typeof(WallBlockState)?"wallBlocks":type==typeof(PaintPage)?"paintPages":
+            type==typeof(MechanismButtonState)?"mechanismButtons":throw new ArgumentException("Тип не является частью мира: "+type.Name);
         public static string Marker(string list)=>""+list+"";
 
         // Receives the spliced text in order (Splice builds the string, Fingerprint hashes it without building it).
@@ -173,7 +175,7 @@ namespace Remains.Persistence
                     new PartList<ActorState>(next,audit,memory,remembered),new PartList<WorldFactory>(next,audit,memory,remembered),
                     new PartList<ProjectileState>(next,audit,memory,remembered),new PartList<MineState>(next,audit,memory,remembered),
                     new PartList<HazardState>(next,audit,memory,remembered),new PartList<WallBlockState>(next,audit,memory,remembered),
-                    new PartList<PaintPage>(next,audit,memory,remembered)};
+                    new PartList<PaintPage>(next,audit,memory,remembered),new PartList<MechanismButtonState>(next,audit,memory,remembered)};
                 string template;
                 using(Remains.Diagnostics.FrameHitchLog.Section("Снимок: части")) template=StateJson.ToJson(world,lists);
                 int parts=0,parsed=0;var report=new System.Text.StringBuilder("снимок: изменено");
@@ -204,7 +206,7 @@ namespace Remains.Persistence
             if(world==null) throw new ArgumentNullException(nameof(world));
             var lists=new JsonConverter[] {new PlainList<ContainerState>(),new PlainList<PropState>(),new PlainList<LampState>(),
                 new PlainList<DoorState>(),new PlainList<ActorState>(),new PlainList<WorldFactory>(),new PlainList<ProjectileState>(),new PlainList<MineState>(),
-                new PlainList<HazardState>(),new PlainList<WallBlockState>(),new PlainList<PaintPage>()};
+                new PlainList<HazardState>(),new PlainList<WallBlockState>(),new PlainList<PaintPage>(),new PlainList<MechanismButtonState>()};
             string template=StateJson.ToJson(world,lists);
             var sets=new PartSet[lists.Length];
             for(int i=0;i<lists.Length;i++) sets[i]=((IPlainList)lists[i]).Set;

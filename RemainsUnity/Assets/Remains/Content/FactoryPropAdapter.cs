@@ -16,6 +16,8 @@ namespace Remains.Content
         private bool installed;
         public int Installed {get;private set;}
         public IReadOnlyList<string> LaterAdditions {get;private set;}=Array.Empty<string>();
+        internal IReadOnlyList<string> CampaignAdditions {get;private set;}=Array.Empty<string>();
+        internal IReadOnlyList<string> HeavyCrates {get;private set;}=Array.Empty<string>();
         public void Configure(PropAsset[] assets,PropAsset[] later)
         {definitions=(PropAsset[])assets.Clone();laterDefinitions=(PropAsset[])later.Clone();}
         public void Install(FactoryLevelRoot root)
@@ -31,17 +33,20 @@ namespace Remains.Content
             }
             if(types.Count==0 || GetComponent<RoomPhysicalContent>()!=null)
                 throw new InvalidOperationException("Адаптер физических объектов: пустой каталог или повтор расстановки.");
-            var accepted=new List<(FactoryPlacedObject source,PropAsset asset)>();
+            var accepted=new List<(FactoryPlacedObject source,PropAsset asset,bool support)>();
             var skipped=new List<string>();
             foreach(var placement in root.Objects)
             {
-                if(!types.TryGetValue(placement.Source.Type,out var asset)) continue;
+                if(!types.TryGetValue(placement.Source.Type,out var asset))continue;
                 var obj=placement.Source;
-                if(obj.Params.Count!=0 || obj.Items.Count!=0 || obj.Links.Count!=0 || obj.Extra!=null)
+                bool cover=root.Prepared.Trial!=null && obj.Type=="remains:obj:box" && obj.Params.Count==2 &&
+                    obj.Params.TryGetValue("pokr",out var front) && front=="1" && obj.Params.TryGetValue("inter",out var action) && action=="0";
+                bool support=obj.Params.Count==1 && CampaignFurniture.TransmitterSupport(root.Prepared.Level,placement);
+                if(obj.Params.Count!=0 && !cover && !support || obj.Items.Count!=0 || obj.Links.Count!=0 || obj.Extra!=null)
                 {skipped.Add($"{placement.Id} ({obj.Type}, {placement.Room.Template.Template}, code={obj.Code})");continue;}
-                accepted.Add((placement,asset));
+                accepted.Add((placement,asset,support));
             }
-            var created=new List<GameObject>();var laterIds=new List<string>();
+            var created=new List<GameObject>();var laterIds=new List<string>();var supports=new List<string>();var heavy=new List<string>();
             try
             {
                 foreach(var entry in accepted)
@@ -49,11 +54,15 @@ namespace Remains.Content
                     var node=new GameObject("Физический объект: "+entry.source.Id);created.Add(node);
                     node.transform.SetParent(transform,false);node.transform.localPosition=entry.source.Position;
                     string localId=$"{entry.source.Room.Cell.X},{entry.source.Room.Cell.Y}:{entry.source.Source.Id}";
-                    node.AddComponent<RoomPropPlacement>().Configure(localId,entry.asset);
-                    if(Array.IndexOf(laterDefinitions,entry.asset)>=0) laterIds.Add(localId);
+                    var marker=node.AddComponent<RoomPropPlacement>();
+                    marker.Configure(localId,entry.asset);
+                    entry.source.Physical=marker;
+                    if(entry.source.Source.Type=="remains:obj:mcrate5")heavy.Add(localId);
+                    else if(entry.support)supports.Add(localId);
+                    else if(Array.IndexOf(laterDefinitions,entry.asset)>=0)laterIds.Add(localId);
                 }
                 GeneratedRoomComponent.Add<RoomPhysicalContent>(gameObject).Configure(FirstPatch);
-                Installed=accepted.Count;LaterAdditions=laterIds.ToArray();installed=true;
+                Installed=accepted.Count;LaterAdditions=laterIds.ToArray();CampaignAdditions=supports.ToArray();HeavyCrates=heavy.ToArray();installed=true;
             }
             catch
             {

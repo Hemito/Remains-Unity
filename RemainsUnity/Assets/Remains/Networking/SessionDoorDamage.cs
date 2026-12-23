@@ -82,16 +82,13 @@ namespace Remains.Networking
         private void PredictDamage(DoorDamageRequestData request,long revision)
         {
             var copy=StateJson.Copy(request);
-            session.Predict("doors:"+request.door,WorldChangeKind.Doors,
-                live=>
+            SessionDoors.PredictChange(session,copy.door,revision,live=>
                 {
                     // A melee contact must belong to an accepted attack segment: this client's own attack is accepted here.
                     var source=live.Find(copy.attack.attacker);
                     if(source!=null && WeaponCatalog.Get(copy.attack.weapon).projectileSpeed<=0) predictedLedger.Record(live.worldId,source,copy.attack);
                     return DoorDamageRequestRules.Apply(live,live.Find(copy.decisionActor),copy,false,predictedLedger,session.Rules.DoorDamage,WeaponCatalog.Get,out _)==DoorChange.Changed;
-                },
-                canonical=>{var door=canonical.FindDoor(copy.door);return door!=null && door.revision>revision;},
-                (canonical,live)=>SessionDoors.RestoreDoor(canonical,live,copy.door));
+                });
         }
         private static string Key(string door,string attack)=>(door?.Length??0)+":"+door+attack;
         private void Receive(NetworkConnectionToClient connection,DoorDamageRequest message)

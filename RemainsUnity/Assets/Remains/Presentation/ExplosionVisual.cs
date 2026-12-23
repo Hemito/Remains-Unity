@@ -12,12 +12,15 @@ namespace Remains.Presentation
         private string level;
         [SerializeField,InspectorName("Отрисовка")] private SpriteRenderer view;
         [SerializeField,InspectorName("Анимация")] private Remains.Content.ExplosionAnimationAsset animation;
+        internal SpriteRenderer Renderer=>view;
+        internal System.Action<ExplosionVisual> Recycle;
         private float age;
         private int bornFrame;
         private WorldLightEmission flash;
         public void Initialize(CoopSession session,string level,Vector2 position,string lightId=null)
         {
-            Validate();artwork=animation.CreateArtwork();this.session=session;this.level=level;transform.position=position;
+            if(artwork==null){Validate();artwork=animation.CreateArtwork();}
+            this.session=session;this.level=level;transform.position=position;
             bornFrame=Time.frameCount;flash=default;
             if(lightId!=null)
                 flash=new WorldLightEmission(lightId,new[]{new Vector4(position.x,position.y,1,0)},
@@ -47,15 +50,21 @@ namespace Remains.Presentation
             if(view.enabled) view.sprite=artwork.frames[frame];
             return view.enabled;
         }
+        private void Finish()
+        {
+            view.enabled=false;
+            if(Recycle!=null)Recycle(this);
+            else Destroy(gameObject);
+        }
         private void Update()
         {
             if(session!=null)
             {
-                if(session.LocalActor?.level!=level) {view.enabled=false;Destroy(gameObject);return;}
+                if(session.LocalActor?.level!=level) {Finish();return;}
                 if(session.Pause.IsPaused(level)) return;
             }
             // Every detonation has one bright frame even when it arrives during a slow frame.
-            if(Time.frameCount!=bornFrame && !Draw(age+Time.deltaTime)) Destroy(gameObject);
+            if(Time.frameCount!=bornFrame && !Draw(age+Time.deltaTime)) Finish();
         }
     }
 }

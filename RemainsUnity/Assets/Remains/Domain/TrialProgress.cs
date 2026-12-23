@@ -1,4 +1,5 @@
 using System;
+using Remains.Content;
 using System.Collections.Generic;
 using Remains.Serialization;
 
@@ -9,6 +10,32 @@ namespace Remains.Domain
     public sealed class TrialProgress : ExtensibleState
     {
         public string id;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public HiddenSafe cover;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public SpectreState spectre;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Reinforcement support;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public UltraOrdnance ultraOrdnance;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public DroneBattle droneBattle;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public EnclaveBattle enclaveBattle;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public MinistrySummons summons;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public MinistryGlyphs curses;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public AlicornGrip grip;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public AlicornBlades blades;
+        [Serializable] public sealed class Reinforcement
+        {
+            public bool engaged;
+            public double ready;
+            public int emitted;
+        }
         public Dictionary<string,string> remaining=new();
         public List<string> prizes=new();
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
@@ -20,13 +47,23 @@ namespace Remains.Domain
         public bool completed,wavesStarted;
         public double nextWaveAt;
 
+        public static bool AwaitingDefeat(ActorState actor)=>ZombieRevival.Damageable(actor) || MachineDestruction.Pending(actor);
+
         public static bool IsDefeatedEnemy(ActorState actor)=>
-            !actor.player && actor.down && actor.health==0 && actor.turretControl!=TurretControl.Allied;
+            !actor.player && actor.down && actor.health==0 && !AwaitingDefeat(actor) && actor.turretControl!=TurretControl.Allied;
 
         public static bool RecordDefeat(WorldState world,ActorState actor,double now)
+            =>RecordDefeat(world,actor,now,out _);
+
+        internal static bool RecordDefeat(WorldState world,ActorState actor,double now,out bool huntChanged)
         {
+            huntChanged=false;
             if(!IsDefeatedEnemy(actor))return false;
-            return Record(world,actor.level,actor.id,"unit",now);
+            bool primary=world.campaign!=null && actor.level!=null && world.trials!=null &&
+                world.trials.TryGetValue(actor.level,out var trial) && trial.remaining.ContainsKey(actor.id);
+            if(!Record(world,actor.level,actor.id,"unit",now))return false;
+            if(primary)huntChanged=CampaignHunts.Defeated(world.campaign,world.trials[actor.level].id,actor.level,actor.id);
+            return true;
         }
 
         public static bool Record(WorldState world,string level,string target,string kind,double now=0)
@@ -36,6 +73,7 @@ namespace Remains.Domain
                 foreach(var nest in state.nests.Values)
                     if(nest.children.Remove(target))return true;
             if(state.completed || !state.remaining.TryGetValue(target,out var expected) || expected!=kind)return false;
+            if(state.id=="bloatking" && kind=="unit" && !BloatOffspring.Record(world,state,level,target))return false;
             state.remaining.Remove(target);
             if(state.remaining.Count==0)
             {

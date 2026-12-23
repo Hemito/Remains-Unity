@@ -39,6 +39,8 @@ namespace Remains.Editor
             changed=Assign(changed,PlayerBinding.Interact,Key.K);
             changed=Assign(changed,PlayerBinding.Slot1,Key.F2);
             changed=Assign(changed,PlayerBinding.Left,Key.LeftArrow);
+            Require(defaults.KeyFor(PlayerBinding.Careful)==Key.LeftCtrl && !defaults.TryAssign(PlayerBinding.Sprint,Key.LeftCtrl,out _,out _),"Ctrl не защищён от конфликта.");
+            changed=Assign(changed,PlayerBinding.Careful,Key.F9);
             changed=Assign(changed,PlayerBinding.Sprint,Key.LeftCtrl);
             changed=Assign(changed,PlayerBinding.Menu,Key.Home);
             changed=Assign(changed,PlayerBinding.Jump,Key.J);
@@ -96,7 +98,7 @@ namespace Remains.Editor
                 "Обновление профиля потеряло прежние назначения или перезаписало файл.");
             var sats=keys.KeyFor(PlayerBinding.Sats);
             var teleport=keys.KeyFor(PlayerBinding.Teleport);
-            Require(sats!=teleport && prefs.LoadWarning?.Contains("V → "+keys.Label(PlayerBinding.Sats))==true &&
+            Require(sats==Key.None && teleport!=Key.None && prefs.LoadWarning!=null &&
                 prefs.LoadWarning.Contains("T → "+keys.Label(PlayerBinding.Teleport)),"Не показаны новые клавиши.");
             prefs.Save(keys);
             var restored=new InputPreferences(path);
@@ -105,16 +107,18 @@ namespace Remains.Editor
                 "После сохранения переназначение повторилось.");
             File.WriteAllText(path,"{\"Sats\":\"T\",\"Heal\":\"F2\"}");
             prefs=new InputPreferences(path);
-            Require(prefs.Current.KeyFor(PlayerBinding.Sats)==Key.T && prefs.Current.KeyFor(PlayerBinding.Teleport)!=Key.T && prefs.Current.KeyFor(PlayerBinding.QuickUnlock)==Key.Y &&
-                prefs.Current.KeyFor(PlayerBinding.Heal)==Key.F2,"Профиль до появления телепортации изменил З.П.С.");
-            File.WriteAllText(path,"{\"Sats\":\"T\",\"Teleport\":\"T\"}");
-            Require(new InputPreferences(path).Current.KeyFor(PlayerBinding.Sats)==Key.V,"Явный конфликт замаскирован миграцией.");
+            Require(prefs.Current.KeyFor(PlayerBinding.Sats)==Key.None && prefs.Current.KeyFor(PlayerBinding.Teleport)==Key.T &&
+                prefs.Current.KeyFor(PlayerBinding.Heal)==Key.F2,"Отключённое назначение заняло клавишу.");
+            File.WriteAllText(path,"{\"Sprint\":\"LeftCtrl\",\"Sats\":\"T\"}");
+            prefs=new InputPreferences(path);
+            Require(prefs.Current.KeyFor(PlayerBinding.Sprint)==Key.LeftCtrl && prefs.Current.KeyFor(PlayerBinding.Careful)!=Key.LeftCtrl &&
+                prefs.Current.TryAssign(PlayerBinding.Heal,Key.V,out _,out _),"Потеря назначения Ctrl или блокировка V.");
             File.WriteAllText(path,"{\"Interact\":\"F5\"}");
             var remapped=new InputPreferences(path).Current;
             Require(KeyboardBindings.Defaults.KeyFor(PlayerBinding.Graphics)==Key.F5 &&
                 remapped.KeyFor(PlayerBinding.Interact)==Key.F5 && remapped.KeyFor(PlayerBinding.Graphics)==Key.F6,
                 "Переключение графики заняло назначенную клавишу старого профиля.");
-            Debug.Log("Старое управление: PASS — V/T, занятые B/Y, сохранение, явный конфликт.");
+            Debug.Log("Старое управление: PASS — Ctrl, V/T, занятые B/Y, сохранение, отключение З.П.С.");
         }
 
         private static void CheckLanguages(InputPreferences prefs)
@@ -131,11 +135,37 @@ namespace Remains.Editor
                     Require(GameLocalization.CurrentLanguage==language.code,"Не применён язык "+language.code);
                     CheckLayout(prefs,failures);
                     CheckKeycaps(failures);
+                    CheckPauseHelp(failures);
                 }
             }
             finally {apply.Invoke(null,new object[]{original});}
             Require(failures.Count==0,"Обрезан текст управления: "+string.Join(" | ",failures));
             Debug.Log($"Разметка управления PASS: языков {GameLocalization.Languages.Count}, 1280×720, 1024×768, 3440×1440.");
+        }
+
+        private static void CheckPauseHelp(System.Collections.Generic.List<string> failures)
+        {
+            var root=UnityEngine.Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Remains/Resources/Presentation/PauseMenu.prefab"));
+            try
+            {
+                var label=root.GetComponent<PauseMenuView>().Controls;
+                label.font=LocalizationFonts.ForLanguage(GameLocalization.CurrentLanguage);
+                using var generator=new TextGenerator();
+                var remapped=Assign(Assign(KeyboardBindings.Defaults,PlayerBinding.Down,Key.F7),PlayerBinding.Jump,Key.F8);
+                foreach(var keys in new[]{KeyboardBindings.Defaults,remapped})
+                {
+                    PauseMenu.SetControls(label,keys);
+                    string drop=GameLocalization.Ui("source.PauseMenu.d7433a4c4029aba9",
+                        keys.Label(PlayerBinding.Down),keys.Label(PlayerBinding.Jump));
+                    Require(label.text.Contains(drop) && (keys!=remapped || drop.Contains("F7") && drop.Contains("F8")),
+                        "Клавиши спуска в меню паузы "+GameLocalization.CurrentLanguage);
+                    if(!generator.Populate(label.text,label.GetGenerationSettings(label.rectTransform.rect.size)) ||
+                        generator.characterCountVisible<label.text.TrimEnd().Length)
+                        failures.Add(GameLocalization.CurrentLanguage+" пауза "+generator.characterCountVisible+"/"+label.text.Length);
+                }
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
         }
 
         private static void CheckKeycaps(System.Collections.Generic.List<string> failures)
@@ -190,6 +220,11 @@ namespace Remains.Editor
                 for(int i=0;i<KeyboardBindings.Count;i++)
                 {
                     var action=(PlayerBinding)i;
+                    if(!KeyboardBindings.Available(action))
+                    {
+                        Require(!buttons.Any(b=>b.name==action.ToString()),"Скрытое действие в настройках");
+                        continue;
+                    }
                     var button=buttons.Single(b=>b.name==action.ToString());
                     var rect=(RectTransform)button.transform;
                     bool shortcut=Enumerable.Range(0,ItemShortcuts.Keys.Count).Any(index=>KeyboardBindings.Shortcut(index)==action);
@@ -215,14 +250,19 @@ namespace Remains.Editor
                 var status=labels.Single(t=>t.rectTransform.anchoredPosition.y==-498);
                 foreach(PlayerBinding action in Enum.GetValues(typeof(PlayerBinding)))
                 {
+                    if(!KeyboardBindings.Available(action))continue;
                     var button=buttons.Single(b=>b.name==action.ToString());
                     button.onClick.Invoke();
+                    string prompt=action==PlayerBinding.Menu
+                        ?GameLocalization.Ui("source.ControlSettingsPanel.5675a25e402f68fc")
+                        :GameLocalization.Ui("source.ControlSettingsPanel.18de6d0b1e7a3ee8",KeyboardBindings.ActionName(action));
+                    Require(status.text==prompt,"Подсказка при назначении "+action+" / "+GameLocalization.CurrentLanguage);
                     CheckText(status);
                     CheckText(button.GetComponentInChildren<Text>());
                     var target=action==PlayerBinding.Interact?PlayerBinding.Jump:PlayerBinding.Interact;
                     if(!prefs.Current.TryAssign(target,prefs.Current.KeyFor(action),out _,out string error))
                     {
-                        LocalizedUiText.Bind(status,()=>error+GameLocalization.UiText("source.ControlSettingsPanel.485ab2ffe6f87969"," Выберите другую клавишу.","ControlSettingsPanel"));
+                        LocalizedUiText.Bind(status,()=>error+GameLocalization.Ui("source.ControlSettingsPanel.485ab2ffe6f87969"));
                         CheckText(status);
                     }
                 }
@@ -253,31 +293,51 @@ namespace Remains.Editor
                     "Перевод масштаба "+GameLocalization.CurrentLanguage);
                 panel.Open();minus.onClick.Invoke();panel.Cancel();panel.Open();
                 Require(percent.text==zoomTitle+"  100%" && camera.orthographicSize==5 && savedZoom==100,"Отмена масштаба");
-                foreach(int value in new[]{85,75,85,100,115,125})
+                foreach(int value in new[]{85,75,60,50,60,75,85,100,115,125})
                 {
                     (value>savedZoom?plus:minus).onClick.Invoke();
                     CheckText(percent);
-                    Require(percent.text==zoomTitle+"  "+value+"%" && minus.interactable==(value>75) &&
+                    Require(percent.text==zoomTitle+"  "+value+"%" && minus.interactable==(value>50) &&
                         plus.interactable==(value<125) && savedZoom!=value && zoom.Percent==savedZoom,"Выбор масштаба "+value);
                     save.onClick.Invoke();
                     Require(!panel.IsOpen && savedZoom==value && Mathf.Approximately(camera.orthographicSize,500f/value),"Применение масштаба");
-                    foreach(float aspect in new[]{4f/3,16f/9,3440f/1440})
+                    foreach(float aspect in new[]{4f/3,16f/9,3440f/1440,32f/9})
                     {
                         float h=camera.orthographicSize;
                         var pixels=new Rect(0,0,1440*aspect,1440);
                         var look=CameraFollower.LookOffset(pixels.max,pixels,h*aspect,h);
                         var fog=new ExplorationField();
                         var uv=ExplorationView.Viewport(fog.Bounds,fog.Bounds.center+look,h,aspect);
-                        Require(uv.xMin>=0 && uv.xMax<=1 && uv.yMin>=0 && uv.yMax<=1,"Край тумана при осмотре "+aspect);
+                        // Outside the finite CPU sight radius the mask clamps to its opaque border.
+                        if(value>=75 && aspect<=3440f/1440)
+                            Require(uv.xMin>=0 && uv.xMax<=1 && uv.yMin>=0 && uv.yMax<=1,"Край тумана при осмотре "+aspect);
+                        Require(uv.Contains(Vector2.one*.5f) && Mathf.Approximately(uv.width*fog.Bounds.width,h*aspect*2) &&
+                            Mathf.Approximately(uv.height*fog.Bounds.height,h*2),"Искажён обзор "+aspect+" при "+value);
                     }
                     panel.Open();
                 }
                 buttons.Single(b=>b.name=="Reset").onClick.Invoke();
-                Require(percent.text.EndsWith("100%") && savedZoom==125,"Сброс масштаба без сохранения");
+                Require(percent.text.EndsWith("60%") && savedZoom==125,"Сброс масштаба без сохранения");
                 panel.Cancel();
                 camera.orthographicSize=5;
                 var loaded=new CameraZoom(camera,savedZoom,_=>throw new InvalidOperationException("Запись при загрузке"));
                 Require(loaded.Percent==125 && camera.orthographicSize==4,"Загрузка масштаба");
+                camera.orthographicSize=5;
+                var cycle=new CameraZoom(camera,savedZoom,p=>savedZoom=p);
+                foreach(int value in new[]{50,60,75,85,100,115,125})
+                {
+                    cycle.Cycle();
+                    Require(cycle.Percent==value && savedZoom==value && Mathf.Approximately(camera.orthographicSize,500f/value),
+                        "Цикл масштабов "+value);
+                }
+                camera.orthographicSize=5;
+                int migrated=0;
+                var legacyZoom=new CameraZoom(camera,40,p=>migrated=p);
+                Require(migrated==50 && legacyZoom.Percent==50 && camera.orthographicSize==10,
+                    "Старые 40% не заменены на 50%");
+                camera.orthographicSize=5;
+                var restoredZoom=new CameraZoom(camera,migrated,_=>throw new InvalidOperationException("Повторная миграция масштаба"));
+                Require(restoredZoom.Percent==50 && CameraZoom.Shift(50,-1)==50,"Нижняя граница масштаба");
                 void CheckText(Text label)
                 {
                     if(string.IsNullOrEmpty(label.text)) return;

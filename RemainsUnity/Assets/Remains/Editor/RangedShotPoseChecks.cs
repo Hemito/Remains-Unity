@@ -43,6 +43,11 @@ namespace Remains.Editor
                         var restored=StateJson.Copy(shot);RangedShotPreparation.ValidateReceived(restored,"test-world");
                         Require(StateJson.ToJson(restored)==original,"Получатель заменил исторический выстрел текущей позой.");
                         Reject(()=>RangedShotPreparation.ValidateReceived(restored,"different-world"),"Принят выстрел другого мира.");
+                        if(weapon=="pistol")
+                        {
+                            restored.rangedPose.hasCasing=false;
+                            Reject(()=>RangedShotPreparation.ValidateReceived(restored,"test-world"),"Принят выстрел пистолета без точки выброса гильзы.");
+                        }
                     }
             CheckNpc();CheckInvalidPreflight();CheckCommitFailure();
             Debug.Log("Общая поза выстрела: PASS — 12 поз/дул prefab, предшествующая отдача, NPC, исторический запуск, invalid preflight без расхода.");

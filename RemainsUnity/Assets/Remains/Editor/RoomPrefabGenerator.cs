@@ -55,6 +55,18 @@ namespace Remains.Editor
             Debug.Log("AdditionalRoomsBatch PASS");
         }
 
+        public static void CampaignRoomsBatch()
+        {
+            if(!Application.isBatchMode)throw new InvalidOperationException("Нужен пакетный редактор.");
+            string[] lands={"rbl","begin","surf","nio","core","garages","art","canter","comm","covert","encl","grave","hql","mane","mbase","minst","mtn","pi","pis","post","raiders","src","thunder","way","workshop"};
+            foreach(string land in lands)
+            {
+                Generate(new[]{land});
+                FactoryCatalogAuthoring.Generate(land,$"Assets/Remains/Resources/Content/Rooms-{land}.asset");
+            }
+            Debug.Log("CampaignRoomsBatch PASS");
+        }
+
         private static void Generate()=>Generate(LandFolders);
         private static void Generate(string[] folders)
         {

@@ -44,6 +44,8 @@ namespace Remains.RoomFormat
         public const string FormatName = "remains-factory-layout";
         public const int CurrentVersion = 1;
         public int TrialVersion;
+        // A saved encounter can already occupy the same marker under another actor ID.
+        public bool WaterEncounters;
         public int GeneratorVersion;
         public string Land;
         public ulong Seed;                     // the world seed the layout was derived from
@@ -61,6 +63,7 @@ namespace Remains.RoomFormat
                 .Set("generator", JsonValue.Of(GeneratorVersion)).Set("land", JsonValue.Of(Land))
                 .Set("seed", JsonValue.Of(Seed.ToString(CultureInfo.InvariantCulture))).Set("index", JsonValue.Of(Index))
                 .Set("width", JsonValue.Of(Width)).Set("depth", JsonValue.Of(Depth));
+            if (WaterEncounters) root.Set("waterEncounters", JsonValue.Of(true));
             if (TrialVersion != 0) root.Set("trialVersion", JsonValue.Of(TrialVersion));
             var cells = JsonValue.NewArray();
             foreach (var c in Cells)

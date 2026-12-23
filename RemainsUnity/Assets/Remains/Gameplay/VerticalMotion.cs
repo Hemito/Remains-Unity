@@ -12,7 +12,8 @@ namespace Remains.Gameplay
             if(launch)
             {
                 actor.vy=settings.jumpSpeed;
-                if(actor.player && actor.progression!=null)
+                if(RatForm.Active(actor))actor.vy=Stimulants.Add(actor.progression,"jumpdy")*30f/50;
+                else if(actor.player && actor.progression!=null)
                 {
                     var catalog=ProgressionCatalog.Original;
                     actor.vy*=catalog.JumpSpeedMultiplier(actor.progression)+catalog.LegTraumaMotion(actor.progression).jumpDelta;
@@ -30,13 +31,13 @@ namespace Remains.Gameplay
                 return normal;
             }
             float acceleration=-settings.actorGravity*gravityScale;
-            // Original lift cap is reached after 20 frames of acceleration at 30 Hz.
-            // A faster jump keeps its momentum. Only the lift's own acceleration stops.
-            if(gravityScale<0)
+            // Unit: both signs of a gravity field use maxdy / ddy = 20 frames.
+            // Preserve momentum acquired before entering the field.
+            if(acceleration!=0)
             {
                 float cap=acceleration*(20f/30f);
                 ballistic=Mathf.Min(ballistic,Mathf.Max(0,(cap-actor.vy)/acceleration));
-                if(actor.player)actor.vx*=Mathf.Pow(.8f,30f*dt);
+                if(gravityScale<0 && actor.player)actor.vx*=Mathf.Pow(.8f,30f*dt);
             }
             float distance=actor.vy*dt+acceleration*ballistic*(dt-supported-.5f*ballistic);
             actor.vy+=acceleration*ballistic;

@@ -35,7 +35,7 @@ namespace Remains.Gameplay
         public static AttackEvent Shot(ActorState actor,ActorState target)
         {
             if(actor.attackCooldown>0)return null;
-            var delta=target.BodyPosition+Vector2.up*ActorTypes.Get(actor.actorType).perception.targetHeight-NpcNaturalAttack.Origin(actor);
+            var delta=target.BodyPosition+Vector2.up*PhoenixTarget.AimHeight(target,ActorTypes.Get(actor.actorType).perception.targetHeight)-NpcNaturalAttack.Origin(actor);
             if(delta.sqrMagnitude<.000001f)return null;
             var pose=Mouth(actor,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
             var end=pose.Muzzle+pose.Direction;

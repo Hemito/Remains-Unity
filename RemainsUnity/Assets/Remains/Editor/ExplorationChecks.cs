@@ -186,8 +186,39 @@ namespace Remains.Editor
             }
             if(soft<145)throw new InvalidOperationException($"Ступени на диагонали обзора: сглажено {soft}/160 столбцов.");
             Debug.Log($"Граница обзора: сглажено {soft}/160 столбцов.");
+
+            // At the furthest zoom the polar mask must cover the whole displaced viewport.
+            foreach(float aspect in new[]{16f/9,3440f/1440,32f/9})
+            {
+                const float half=500f/50;
+                var extent=new Vector2(half*aspect,half);
+                var pixels=new Rect(0,0,1440*aspect,1440);
+                var center=eye+CameraFollower.LookOffset(pixels.max,pixels,extent.x,extent.y);
+                var wide=new Rect(center-extent,2*extent);
+                texture=polar.Sight(eye,wide);
+                var uv=ExplorationView.Viewport(polar.SightBounds,center,half,aspect);
+                if(uv.xMin<0 || uv.yMin<0 || uv.xMax>1 || uv.yMax>1)
+                    throw new InvalidOperationException("Полярная маска не покрывает обзор при 50%, аспект "+aspect);
+                var covered=Read();
+                Check(covered,1,1,0);Check(covered,6,1,1);Check(covered,-5,1,1);
+            }
+            CheckWideFogBorder();
             Debug.Log($"Обзор GPU: {texture.width}×{texture.height}, трассировок {polar.SightBuilds}, границы, дверь и обзор вдаль проверены.");
         }
+        private static void CheckWideFogBorder()
+        {
+            var room=new RoomLayout {left=-100,right=100,bottom=-50,top=50,platforms=Array.Empty<RoomSurface>()};
+            RoomSurfaces.Prepare(room);
+            var field=new ExplorationField();
+            field.Refresh(new WorldState(),new ActorState{id="wide",level="factory:0"},room,0);
+            const int n=ExplorationField.Size;
+            for(int i=0;i<n;i++)
+                if(field.Fog[i].a!=255 || field.Fog[n*(n-1)+i].a!=255 ||
+                    field.Fog[i*n].a!=255 || field.Fog[i*n+n-1].a!=255)
+                    throw new InvalidOperationException("Маска тумана раскрывает область за границей обзора.");
+            field.Clear();
+        }
+
         public static void CheckFloorFace()
         {
             var room=new RoomLayout {left=-35,right=35,bottom=-35,top=35,
@@ -365,6 +396,7 @@ namespace Remains.Editor
             }
             AssetDatabase.LoadAssetAtPath<ExplorationView>(Path).Validate();
             CheckPresentation();
+            CheckMapViewport();
             CheckPersistence();
             var actor=new ActorState {id="local",level="factory:0",Position=new Vector2(.25f,.2f)};
             var state=new WorldState();
@@ -464,6 +496,43 @@ namespace Remains.Editor
             LabyrinthMovementChecks.Run();
             Debug.Log("Exploration PASS");
         }
+        public static void CheckMapViewport()
+        {
+            var actor=new ActorState {id="map",level="factory:0",Position=Vector2.zero};
+            var state=new WorldState();
+            var field=new ExplorationField();
+            var room=new RoomLayout {left=-150,right=150,bottom=-100,top=100,platforms=Array.Empty<RoomSurface>()};
+            RoomSurfaces.Prepare(room);
+            field.Refresh(state,actor,room,0);
+            actor.Position=Vector2.right*60;
+            field.Refresh(state,actor,room,1);
+            var original=field.Map.ToArray();
+            var go=new GameObject("Карта",typeof(RectTransform),typeof(RawImage));
+            try
+            {
+                var image=go.GetComponent<RawImage>();
+                image.rectTransform.sizeDelta=new Vector2(805,405);
+                var window=go.AddComponent<PipMapViewport>();
+                window.Initialize(image);
+                window.Bind(Texture2D.blackTexture,field,true);
+                var e=new UnityEngine.EventSystems.PointerEventData(null);
+                window.OnBeginDrag(e);
+                e.position=Vector2.right*600;
+                window.OnDrag(e);
+                var pixel=((Texture2D)image.texture).GetPixel(80,40);
+                if(pixel.g<=.05f || pixel.g>.3f || !original.SequenceEqual(field.Map))
+                    throw new InvalidOperationException("Сдвиг не показал ранее посещённый участок или изменил миникарту.");
+                e.position=Vector2.zero;e.scrollDelta=Vector2.up;window.OnScroll(e);
+                if(image.uvRect.width>=1)throw new InvalidOperationException("Карта не увеличилась.");
+                e.position=Vector2.up*800;window.OnDrag(e);
+                e.clickCount=2;window.OnPointerClick(e);
+                if(image.texture!=Texture2D.blackTexture || image.uvRect.width!=1)
+                    throw new InvalidOperationException("Карта не вернулась к игроку.");
+                Debug.Log("Карта ПипБака PASS — память за пределами миникарты, сдвиг, масштаб, возврат к игроку.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(go);field.Clear();}
+        }
+
         public static void CheckPersistence()
         {
             string profile=System.IO.Path.Combine(Application.temporaryCachePath,"Map-"+Guid.NewGuid().ToString("N"));

@@ -7,40 +7,49 @@ namespace Remains.Domain
     // Behaviour families of original creatures (the class of the AllData obj): one implementation per family.
     public static class NpcCreatureBehaviours
     {
+        public const string Structure="structure";
         public const string Nest="nest",Ant="ant";
-        public static bool Immobile(string behavior)=>Fixed(behavior) || behavior==Nest;
+        public static bool Immobile(string behavior)=>Fixed(behavior) || behavior is Nest or Structure;
+        public const string Alicorn="alicorn";
         public const string Crawler="crawler",Bat="bat",Bloat="bloat",Slime="slime";
         // UnitTurret: a fixed gun (no locomotion, no gravity) that turns its weapon to the target and fires at its rate.
         public const string Turret="turret";
+        // UnitTurret("boss"): invulnerable even when switched off. Only a hostile unit has absolute sight.
+        public static bool BossTurret(ActorState actor)=>actor.actorType=="turret5-10";
+        // UnitBossAlicorn.control advances the encounter and selects a player even
+        // behind cover. CreatureSpells still checks the path from the horn.
+        // UnitBossUltra.control тоже следит за игроком в комнате сквозь укрытия.
+        public static bool AbsoluteSight(ActorState actor)=>actor.actorType is "bossalicorn" or "bossultra" ||
+            BossTurret(actor) && actor.turretControl==TurretControl.Normal;
         // UnitRaider: a walking pony with a weapon, its own decisions (RaiderBrain) over the movement controller.
         public const string Raider="raider";
         // UnitSpriteBot: a flying robot with a gun of its own (robolaser) that wanders until it notices a target, then
         // turns hostile for good, flies about it and fires at random moments.
-        public const string Vortex="vortex",SpriteBot="spritebot";
+        public const string Vortex="vortex",SpriteBot="spritebot",Ultra="ultra",Drone="drone",Enclave="enclave-wing";
         // UnitMsp: a spider mine that sleeps (on a floor, ceiling or wall) until it notices a target, runs to it and
         // blows itself up close to it; its death is an explosion (ActorTypeDefinition.deathExplosion).
         public const string SpiderMine="spidermine";
         // UnitRobobrain (UnitAIRobot): a walking robot with a gun on the raiders' state machine (RaiderSettings.robot).
         public const string Robobrain="robobrain";
         // Machines: their sensors see heat, so darkness does not hide from them (user 2026-11-06, NpcDarkVision).
-        public static bool Mechanical(string behavior)=>behavior is Vortex or Robobrain or SpriteBot or SpiderMine or Roller or Turret;
+        public static bool Mechanical(string behavior)=>behavior is Drone or Structure or Vortex or Robobrain or SpriteBot or Ultra or SpiderMine or Roller or Turret;
         // RaiderBrain decides for them (NpcRaiderController).
         public static bool UsesRaiderBrain(string behavior)=>behavior is Raider or Robobrain or Zombie;
         // UnitZombie: a ghoul on its own control over the raiders' mind (ZombieBrain, RaiderSettings.zombie).
         public const string Zombie="zombie";
         // UnitRoller: a rolling ball that rests until it notices a target, then rolls at it, hops and hurts by touch.
-        public const string Roller="roller";
+        public const string Necros="necros",Fish="fish",Roller="roller",Hellhound="hellhound";
         public static bool Fixed(string behavior)=>behavior==Turret;
         // Families of touch attackers (natural attack and own motion), as opposed to the turret's weapon.
-        public static bool Touches(string behavior)=>behavior is Vortex or Bat or Bloat or Slime or Roller;
+        public static bool Touches(string behavior)=>behavior is Necros or Fish or Drone or Alicorn or Vortex or Bat or Bloat or Slime or Roller or Hellhound;
         // Families that move by their own motion and fire a weapon (no natural attack).
-        public static bool FlyingGun(string behavior)=>behavior==SpriteBot;
-        public static bool Flies(string behavior)=>behavior is Vortex or Bat or Bloat or SpriteBot;
+        public static bool FlyingGun(string behavior)=>behavior is Enclave or SpriteBot or Ultra;
+        public static bool Flies(string behavior)=>behavior is Necros or Fish or Enclave or Drone or Alicorn or Vortex or Bat or Bloat or SpriteBot or Ultra;
         // Units without a corpse to search (trup 0): their source loot drops when their death is accepted.
-        public static bool DropsLootOnDeath(string behavior)=>behavior is Vortex or Turret or SpriteBot or Roller or Nest or Ant;
+        public static bool DropsLootOnDeath(string behavior)=>behavior is Necros or Enclave or Drone or Vortex or Turret or SpriteBot or Ultra or Roller or Nest or Ant;
         // Empty (Unity serializes a missing string as "") or crawler: the natural-attack crawler AI.
         public static bool IsFamily(string behavior)=>!string.IsNullOrEmpty(behavior) && behavior!=Crawler && behavior!=Ant && behavior!=Nest && !UsesRaiderBrain(behavior);
-        public static bool Valid(string behavior)=>string.IsNullOrEmpty(behavior) || behavior is Vortex or Nest or Ant or Crawler or Bat or Bloat or Slime or Turret or Raider or SpriteBot or SpiderMine or Roller or Robobrain or Zombie;
+        public static bool Valid(string behavior)=>string.IsNullOrEmpty(behavior) || behavior is Necros or Enclave or Drone or Structure or Alicorn or Vortex or Nest or Ant or Crawler or Bat or Bloat or Slime or Turret or Raider or SpriteBot or Ultra or SpiderMine or Roller or Robobrain or Zombie or Hellhound or Fish;
     }
 
     // Original Unit move data in metres and seconds (speed/run px per frame × 30 / 50, accel px per frame² × 900 / 50).
@@ -109,12 +118,71 @@ namespace Remains.Domain
         }
     }
 
+    [Serializable] public sealed class HellhoundTimers
+    {
+        public const float GripDelay=31f/30;
+        public float pursuit,jump;
+        [Newtonsoft.Json.JsonIgnore] public bool Valid=>pursuit is >=0 and <=GripDelay && jump is >=0 and <=(80f/30);
+        public HellhoundTimers Copy()=>(HellhoundTimers)MemberwiseClone();
+    }
+
     // The family AI's own state (saved and handed over with the actor's owner): its mode, a mode timer, the flight
     // direction and whether it hangs upside down (a slime on a ceiling) or clings to a surface (a spider mine).
     [Serializable] public sealed class NpcCreatureState
     {
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ChiefCombat chief;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public int flameSpent;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float flameReload;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public HellhoundTimers hound;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ThunderFlight thunder;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public UltraCombat ultra;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public DroneCombat drone;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public double breakup;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public EnclaveFlight wing;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public double ramTimer;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public GriffonFlight griffon;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string dormantUntil;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool holdingField;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool secondPhase;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public AlicornCombat alicorn;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ScytheFlight scythe;
+        public NecromancerCombat necromancer;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ZombieRevival revival;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string pullVictim;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public BloatCombat bloat;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public int quakeSerial;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float quakeStrength;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool quakeStart;
         public string mode;
         public float timer,directionX,directionY;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float swimSpeed;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float driftGoalX,driftGoalY;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public float steeringTime;
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public double patrolSeconds;
         public bool inverted;
@@ -139,6 +207,8 @@ namespace Remains.Domain
             var velocity=Vector2.MoveTowards(new Vector2(actor.vx,actor.vy),wanted,acceleration*dt);
             var hull=Anatomy.Movement(actor);var start=actor.Position;var delta=velocity*dt;
             var sweep=BodyMotion.Sweep(room,hull,start,delta,true,false);
+            if(actor.creature?.drone?.airWing is {} wing)
+                sweep=new BodySweep(wing.Constrain(sweep.Feet,hull),sweep.Corner,start+delta,.0001f);
             bool blockedX=sweep.BlockedX,blockedY=sweep.BlockedY;
             actor.throwImpact?.Observe(velocity,blockedX,blockedY);
             velocity=sweep.StopBlocked(velocity);

@@ -9,6 +9,8 @@ namespace Remains.Domain
     {
         public string holder,token;
         public bool pendingAttack;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool resisting;
         public uint sequence;
         public float targetX,targetY;
         public float livingLimit;
@@ -58,6 +60,7 @@ namespace Remains.Domain
 
     public static class ActorHoldRules
     {
+        public static bool Enemy(ActorState body)=>AlicornGrip.Holding(body) || ZombiePull.Holding(body);
         public static bool Active(ActorState body)=>body?.hold!=null && !body.hold.pendingAttack;
         public static string Rejection(WorldState world,ActorState holder,ActorState body)
         {
@@ -130,6 +133,7 @@ namespace Remains.Domain
         public static void AdoptThrow(ActorState destination,ActorState authoritative)
         {
             destination.throwEpoch=authoritative.throwEpoch;
+            destination.stunRemaining=Mathf.Max(destination.stunRemaining,authoritative.stunRemaining);
             destination.throwImpact=authoritative.throwImpact==null?null:Remains.Serialization.StateJson.Copy(authoritative.throwImpact);
             destination.holdEpoch=authoritative.holdEpoch;
             destination.hold=authoritative.hold==null?null:Remains.Serialization.StateJson.Copy(authoritative.hold);
@@ -155,15 +159,18 @@ namespace Remains.Domain
                 }
                 var holder=world.Find(body.hold.holder);
                 if(body.hold.pendingAttack && body.down && body.attackBusy) NpcAttackRules.Cancel(body);
-                if(holder==null || !holder.connected || holder.down || holder.mana<=0 || !owners.Contains(holder.owner) ||
-                    holder.level!=body.level || !ActorPresence.IsPresent(body)) changed|=Release(body);
+                bool enemy=Enemy(body);
+                if(holder==null || holder.down || holder.level!=body.level || !ActorPresence.IsPresent(body) ||
+                    (ZombiePull.Holding(body) ? !ZombiePull.Valid(holder,body) :
+                     enemy ? !AlicornGrip.Valid(world,body) : !holder.connected || holder.mana<=0 || !owners.Contains(holder.owner)))
+                    changed|=Release(body);
                 else if(body.hold.pendingAttack && !body.attackBusy)
                 {body.hold.pendingAttack=false;body.revision++;changed=true;}
                 else if(deltaTime>0 && Active(body) && !ActorSessionRules.IsPassive(body) &&
-                    body.hold.livingLimit>0 && !(isPaused?.Invoke(body.level)??false))
+                    body.hold.livingLimit>0 && (!enemy || body.hold.resisting) && !(isPaused?.Invoke(body.level)??false))
                 {
                     body.levitationResistanceSeconds+=deltaTime/Stimulants.Scale(body.progression,"teleEnemy");
-                    if(body.levitationResistanceSeconds>body.hold.livingLimit)
+                    if(enemy?body.levitationResistanceSeconds+1e-6f>=body.hold.livingLimit:body.levitationResistanceSeconds>body.hold.livingLimit)
                     {body.levitationRecovering=true;changed|=Release(body);}
                 }
             }

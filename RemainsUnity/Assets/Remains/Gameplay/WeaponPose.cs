@@ -9,11 +9,11 @@ namespace Remains.Gameplay
         public readonly Vector2 Root,Direction,Muzzle;
         public readonly float Angle;
         public readonly bool Mirrored;
-        public RangedWeaponPose(Vector2 root,float angle,bool mirrored,WeaponRig rig)
+        public RangedWeaponPose(Vector2 root,float angle,bool mirrored,WeaponRig rig,float muzzleScale=1)
         {
             Root=root;Angle=angle;Mirrored=mirrored;
             Direction=new Vector2(Mathf.Cos(angle*Mathf.Deg2Rad),Mathf.Sin(angle*Mathf.Deg2Rad));
-            Muzzle=root+Direction*rig.muzzleX+new Vector2(-Direction.y,Direction.x)*(mirrored?-rig.muzzleY:rig.muzzleY);
+            Muzzle=root+Direction*(rig.muzzleX*muzzleScale)+new Vector2(-Direction.y,Direction.x)*((mirrored?-rig.muzzleY:rig.muzzleY)*muzzleScale);
         }
         public Vector2 Socket(Vector2 local)=>Root+Direction*local.x+new Vector2(-Direction.y,Direction.x)*(Mirrored?-local.y:local.y);
         public RangedShotPose Capture(ActorState actor,string worldId=null)=>new()
@@ -43,10 +43,16 @@ namespace Remains.Gameplay
         {
             var root=RangedAnchor(actor);var delta=target-root;var rig=WeaponRigs.Get(actor.weapon);
             bool mirrored=delta.x<0;
-            return RangedPose(actor,root,RangedAngle(delta,rig,mirrored)*Mathf.Rad2Deg,mirrored,rig);
+            return RangedPose(actor,root,RangedAngle(actor,delta,rig,mirrored)*Mathf.Rad2Deg,mirrored,rig);
         }
         private static RangedWeaponPose RangedPose(ActorState actor,Vector2 root,float angle,bool mirrored,WeaponRig rig)
         {
+            var grip=Grip(actor);
+            if(grip!=Vector2.zero)
+            {
+                var joint=new RangedWeaponPose(root,angle,mirrored,rig);
+                root=joint.Socket(grip);
+            }
             if(rig.HasMuzzle && !rig.rootEmitter && actor.weaponRecoil!=null)
             {
                 if(!actor.weaponRecoil.IsValid) actor.weaponRecoil.Validate("actor="+actor.id+", item="+actor.equippedWeaponItem);
@@ -137,7 +143,7 @@ namespace Remains.Gameplay
                 // The support moves horizontally; barrel elevation must not orbit the whole gun around the actor.
                 // Retract continuously near the body so the forward muzzle does not overshoot a nearby cursor.
                 actor.weaponReach=Mathf.Clamp(Mathf.Abs(delta.x)-rig.muzzleX-.1f,0,reachLimit);
-                angle=RangedAngle(target-BaseMount(actor),rig,actor.weaponFlipY);
+                angle=RangedAngle(actor,target-BaseMount(actor),rig,actor.weaponFlipY);
             }
             else
             {
@@ -156,8 +162,13 @@ namespace Remains.Gameplay
             if(!rig.HasMuzzle) RestTip(actor);
         }
         // Solve the barrel ray through the aim point, including the authored muzzle offset.
-        private static float RangedAngle(Vector2 delta,WeaponRig rig,bool mirrored)=>
-            Mathf.Atan2(delta.y,delta.x)-Mathf.Asin(Mathf.Clamp((mirrored?-rig.muzzleY:rig.muzzleY)/Mathf.Max(delta.magnitude,.000001f),-1,1));
+        private static Vector2 Grip(ActorState actor)=>actor.player || string.IsNullOrEmpty(actor.actorType)?Vector2.zero:
+            ActorTypes.Get(actor.actorType).raider?.gripOffset??Vector2.zero;
+        private static float RangedAngle(ActorState actor,Vector2 delta,WeaponRig rig,bool mirrored)
+        {
+            float y=rig.muzzleY+Grip(actor).y;
+            return Mathf.Atan2(delta.y,delta.x)-Mathf.Asin(Mathf.Clamp((mirrored?-y:y)/Mathf.Max(delta.magnitude,.000001f),-1,1));
+        }
         // A levitated weapon held at a given point (an NPC's: Weapon.actions for a non-player owner, 40 px ahead).
         public static void HoldAt(ActorState actor,Vector2 point)
         {
@@ -182,7 +193,7 @@ namespace Remains.Gameplay
             var weapon=WeaponCatalog.Get(actor.weapon);
             float limit=weapon.holdingArea.RadiusFor(actor.climbing);
             return weapon.meleeMotion!=null && actor is {player:true,climbing:false,progression:not null}
-                ?limit*ProgressionCatalog.Original.MeleeReachScale(actor.progression):limit;
+                ?limit*ProgressionCatalog.Original.MeleeReachScale(actor.progression)*CampaignSuit.Factor(actor,"meleeR"):limit;
         }
         public static Vector2 Origin(Vector2 actorPosition)=>actorPosition+new Vector2(0,.8f);
         public static Vector2 Origin(ActorState actor)=>actor.BodyPosition+new Vector2(0,.8f*Anatomy.StanceHeightRatio(actor));

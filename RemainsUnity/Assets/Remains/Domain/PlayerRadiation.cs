@@ -18,7 +18,16 @@ namespace Remains.Domain
         [Min(0),InspectorName("Радиус, м")] public float radius;
         [Min(0),InspectorName("Вспышка: сила в начале")] public float flareStrength;
         [Min(0),InspectorName("Вспышка: радиус, м")] public float flareRadius;
-        public float Strength(bool flaring)=>flaring?(flareStrength+strength)*.5f:strength;
+        // UnitZombie.setLevel scales only the peak. Keep the time-averaged dose for
+        // peers that receive the start and end of the flare rather than every AI tick.
+        public float Strength(bool flaring,int level=0)=>flaring?(flareStrength*(1+.05f*level)+strength)*.5f:strength;
+        public float At(ActorState creature,Rect bounds,Vector2 sample)
+        {
+            if(!bounds.Contains(creature.Position) || creature.down || creature.health<=0 || ActorPresence.Hidden(creature))return 0;
+            bool flaring=ZombieFlare.Active(creature);
+            var centre=creature.Position+Vector2.up*(Anatomy.Movement(creature).height*.5f);
+            return PlayerRadiation.Dose(Strength(flaring,creature.factoryEnemy?.enemyLevel??0),Vector2.Distance(sample,centre),Radius(flaring));
+        }
         public float Radius(bool flaring)=>flaring?flareRadius:radius;
         public void Validate(string type)
         {
@@ -64,7 +73,7 @@ namespace Remains.Domain
             var catalog=Remains.Content.ProgressionCatalog.Original;
             float fullHealth=MaximumHealth+HealthPerLevel*(actor.progression.Level-1)+
                 catalog.MedicineHealthBonus(actor.progression)+catalog.LifeHealthBonus(actor.progression)+CarriedItems.Bonus(actor.progression,"maxhp");
-            return fullHealth*catalog.TorsoTraumaHealthScale(actor.progression)*Stimulants.Scale(actor.progression,"maxhp");
+            return fullHealth*CampaignSuit.Factor(actor,"maxhp")*catalog.TorsoTraumaHealthScale(actor.progression)*Stimulants.Scale(actor.progression,"maxhp");
         }
         private static float RevivalRadiationLimit(ActorState actor)=>FullHealth(actor)-40;
         // Obj.radrad default: 250 px.

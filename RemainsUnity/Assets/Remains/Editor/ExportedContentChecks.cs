@@ -37,10 +37,19 @@ namespace Remains.Editor
                 var graphics=(JArray)row["graphics"];
                 if(item.category=="unit")
                     graphics=new JArray(graphics.OfType<JObject>().Where(binding=>CreatureSources.Imported(binding,row)));
+                if(key=="weapon:wquest1" && !graphics.Any(g=>(string)g["role"]=="item-image-grade-0"))
+                {
+                    var look=graphics.Single(g=>(string)g["role"]=="appearance-grade-0");
+                    graphics=new JArray(graphics) {new JObject {["role"]="item-image-grade-0",["resource"]=look["resource"],
+                        ["rule"]="PipPage.vWeapon / Weapon.vis.vweap"}};
+                }
+                // Earlier units retain the original music binding. The session owns music for appended units.
+                var sounds=item.category=="unit" && !item.sounds.Any(s=>s.role=="music")
+                    ?ExportedContentAuthoring.UnitSounds(row):(JArray)row["sounds"];
                 Require(item.graphics.Length==graphics.Count,"привязки графики "+key);
-                Require(item.sounds.Length==((JArray)row["sounds"]).Count,"привязки звуков "+key);
+                Require(item.sounds.Length==sounds.Count,"привязки звуков "+key);
                 CheckBindings(item.graphics,graphics,key);
-                CheckBindings(item.sounds,(JArray)row["sounds"],key);
+                CheckBindings(item.sounds,sounds,key);
             }
             Require(JToken.DeepEquals(JArray.Parse(catalog.weaponBundlesJson),source["weapons"]),"грейды, эффекты и параметры оружия");
             Require(JToken.DeepEquals(JArray.Parse(catalog.attachmentsJson),source["weaponAttachments"]),"крепления владельцев");

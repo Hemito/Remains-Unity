@@ -111,7 +111,9 @@ namespace Remains.Presentation
                     else
                     {
                         int reserve=WeaponAmmunition.Reserve(actor,weapon);
-                        counter=Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.eb8513f9b67b595b", $"{magazine.rounds} / {weapon.magazineSize}    Запас: {reserve}", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");
+                        bool canReload=weapon.unlimitedReserve || reserve>0;
+                        counter=weapon.unlimitedReserve?$"{magazine.rounds} / {weapon.magazineSize}    ∞":
+                            Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.eb8513f9b67b595b", $"{magazine.rounds} / {weapon.magazineSize}    Запас: {reserve}", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");
                         if(weapon.rechargeSeconds>0)
                         {
                             counter=$"{magazine.rounds} / {weapon.magazineSize}";
@@ -119,8 +121,8 @@ namespace Remains.Presentation
                         }
                         else
                         action=reloadRemaining.HasValue?Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.981591b5dd6d3f6f", $"Перезарядка · {Mathf.Max(0,reloadRemaining.Value):0.0} с", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):
-                            magazine.rounds<weapon.ammoPerShot?(reserve>0?Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.8d90734a05ea7e72", $"Магазин пуст · {keys.Label(PlayerBinding.Reload)}", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.34d9dddfbfc6d33f", "Нет боеприпасов", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs")):
-                            magazine.rounds<weapon.magazineSize && reserve>0?Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.5423b10df68783af", $"{keys.Label(PlayerBinding.Reload)} — перезарядить", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):"";
+                            magazine.rounds<weapon.ammoPerShot?(canReload?Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.8d90734a05ea7e72", $"Магазин пуст · {keys.Label(PlayerBinding.Reload)}", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.34d9dddfbfc6d33f", "Нет боеприпасов", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs")):
+                            magazine.rounds<weapon.magazineSize && canReload?Remains.Content.GameLocalization.Format("source.SelectedItemHudPresentation.5423b10df68783af", $"{keys.Label(PlayerBinding.Reload)} — перезарядить", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs"):"";
                     }
                 }
                 if(!legacy && available==0) action=Remains.Content.GameLocalization.UiText("source.SelectedItemHudPresentation.dfd48f5155be7826", "Вещь зарезервирована для передачи…", "RemainsUnity/Assets/Remains/Presentation/SelectedItemHudPresentation.cs");

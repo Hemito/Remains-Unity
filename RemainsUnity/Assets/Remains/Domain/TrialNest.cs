@@ -15,6 +15,16 @@ namespace Remains.Domain
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
         public bool destroyed;
 
+        // Trials have their own remaining-target list. Campaign basements can have
+        // live ant nests even though their level ID is not a main region.
+        internal static bool IsWorldNest(string type,string level)=>type switch
+        {
+            "ebloat"=>WorldFactories.IsMainLevel(level),
+            "eant"=>WorldFactories.IsMainLevel(level) ||
+                level==WorldFactories.ParentLevel(level)+":back:1" && WorldFactories.IsCampaignMap(WorldFactories.ParentLevel(level)),
+            _=>false
+        };
+
         public static void RecordFactoryDefeat(WorldState world,ActorState actor)
         {
             if(world.factoryNests==null || !world.factoryNests.TryGetValue(actor.level,out var nests))return;

@@ -24,6 +24,14 @@ namespace Remains.Editor
         public const string IndexPath="Assets/Remains/Resources/Content/localization-index.json";
         public const string Original="Remains.Original",Ui="Remains.UI",Items="Remains.Items";
 
+        // The Ukrainian 1.04 conversation ends two lines before the Russian source.
+        internal static void CompleteAutoDoc(StringTable table)
+        {
+            const string line="txt:vendor_medic_quest2[0]/n[0]/r[";
+            if(table.GetEntry(line+"5]")==null)table.AddEntry(line+"5]","Ну а хоча б частку біогелю, який тобі постачатимуть?");
+            if(table.GetEntry(line+"6]")==null)table.AddEntry(line+"6]","Я й сам поки не знаю, чи буде в мене ще біогель. А якщо й буде, то треба ж щось залишити для моїх клієнтів, правда? Та й мені він теж даром не дістанеться. Тож ні. Щонайбільше продам тобі трохи, але й на це особливо не розраховуй.");
+        }
+
         [MenuItem("Remains/Локализация/Перенести каталоги в Unity String Tables")]
         public static void Migrate()
         {
@@ -151,6 +159,43 @@ namespace Remains.Editor
                 var items=(StringTable)collections[Items].GetTable(code);
                 foreach(var entry in pack.entries)
                     (entry.key.StartsWith("unity/",StringComparison.Ordinal)?ui:original).AddEntry(entry.key,entry.text);
+                if(code=="uk")CompleteAutoDoc(original);
+                if(code=="zh-Hant")StableResidentAuthoring.CompleteTraditionalChinese(original);
+                // 1.04 Ukrainian omits two reactions in the middle of the conversation.
+                // Match speaker positions to the Russian source, retaining all later replies.
+                const string mane="txt:vendor_bar_mane[0]/n[0]/r[";
+                if(code=="uk" && pack.entries.Count(e=>e.key.StartsWith(mane,StringComparison.Ordinal))==30)
+                {
+                    for(int i=29;i>=16;i--)
+                        original.AddEntry(mane+(i+2)+"]",original.GetEntry(mane+i+"]").LocalizedValue);
+                    original.AddEntry(mane+"16]","Ох уже ці поні зі Стійл…");
+                    original.AddEntry(mane+"17]","Ага.");
+                    original.AddEntry(mane+"18]","Зараз розкажу, @lp. Кігті — це не поні. Це грифони. Ти чула про таких?");
+                }
+                const string canter="txt:dialCanter1[0]/n[0]/r[";
+                if(code=="uk" && pack.entries.Count(e=>e.key.StartsWith(canter,StringComparison.Ordinal))==23)
+                {
+                    original.AddEntry(canter+"23]","Одне питання.\n«Вже не думав, що почую це знову». Ти про що?");
+                    original.AddEntry(canter+"24]","Сам не знаю. Забудь.");
+                }
+                const string oak="txt:vendor_armor_quest3[0]/n[0]/r[";
+                if(code=="uk" && pack.entries.Count(e=>e.key.StartsWith(oak,StringComparison.Ordinal))==9)
+                {
+                    for(int i=8;i>=5;i--)
+                        original.AddEntry(oak+(i+2)+"]",original.GetEntry(oak+i+"]").LocalizedValue);
+                    original.AddEntry(oak+"4]","Ти зараз жартуєш, так? Якщо хочеш мені щось сказати, кажи прямо.");
+                    original.AddEntry(oak+"5]","Гаразд, я зрозуміла. Дурне було питання.");
+                    original.AddEntry(oak+"6]","Кхм… так, справді дурне. Силова броня є тільки у Сталевих Рейнджерів, і навіть якщо ти розумієш принцип роботи приладів і екзоскелета, твої знання не дадуть тобі нічого без готових компонентів.");
+                }
+                const string knight="txt:dialRanger3[0]/n[0]/r[5]";
+                if(code=="zh-Hant" && !pack.entries.Any(e=>e.key==knight))original.AddEntry(knight,"走著瞧吧。");
+                // The traditional Chinese source has all seven lines but omits their heading.
+                const string terminalTitle="txt:begDialCP[0]/n[0]/t[0]";
+                if(code=="zh-Hant" && !pack.entries.Any(e=>e.key==terminalTitle))
+                    original.AddEntry(terminalTitle,"MAS終端機");
+                const string bunkerTitle="txt:termTextBunker[0]/n[0]/t[0]";
+                if(code=="zh-Hant" && !pack.entries.Any(e=>e.key==bunkerTitle))
+                    original.AddEntry(bunkerTitle,"硬核區域");
                 foreach(var item in pack.items)items.AddEntry(item.id+"/name",item.name);
                 if(code=="ru")foreach(var item in russianItems.Values)
                 {items.AddEntry(item.id+"/name",item.name);items.AddEntry(item.id+"/description",item.description);}

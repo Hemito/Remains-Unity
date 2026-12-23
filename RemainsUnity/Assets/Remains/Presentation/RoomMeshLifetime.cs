@@ -10,12 +10,14 @@ namespace Remains.Presentation
         public readonly Dictionary<string,Material> Materials=new();
         public readonly List<Texture2D> Textures=new();
         private readonly List<System.Action<bool>> bindings=new();
-        internal void BindTerrain(Material material,string id)
+        internal void BindTerrain(Material material,string id,Texture2D texture,Vector4 origin,float density)
         {
+            // A headless player has no shader properties to read back. Keep the authored values.
+            if(texture==null)throw new System.InvalidOperationException($"Нет текстуры рельефа {id} для материала {material.name}.");
+            material.SetTexture("_MaterialTex",texture);
+            material.SetVector("_MaterialOrigin",origin);
+            material.SetFloat("_TexelsPerMeter",density);
             if(!EnvironmentTerrain.Tiles.TryGetValue(id,out var style))return;
-            var texture=material.GetTexture("_MaterialTex");
-            var origin=material.GetVector("_MaterialOrigin");
-            float density=material.GetFloat("_TexelsPerMeter");
             // The approved sheets may change aspect ratio on import. Keep both original world
             // periods and the same grid origin, including across adjacent backdrop meshes.
             var mapping=style.WorldWidth>0?new Vector4(0,style.WorldTop,0,0):

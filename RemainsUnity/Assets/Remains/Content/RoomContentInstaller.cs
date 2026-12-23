@@ -32,7 +32,7 @@ namespace Remains.Content
                 mines=RoomMineContent.Read(room,level),hazards=RoomHazardContent.Read(room,level),
                 wallBlocks=WallBlockLayout.Read(room,level),
                 trial=trial,
-                trialHeroes=trial==null?null:new HashSet<string>(root.Objects
+                trialHeroes=trial==null && WorldFactories.BaseRegion(WorldFactories.ParentLevel(level)) is not ("nio" or "raiders" or "core" or "bunker")?null:new HashSet<string>(root.Objects
                     .Where(p=>p.Source.Params.TryGetValue("hero",out var hero) && hero=="1").Select(p=>p.Id),StringComparer.Ordinal)
             };
             if(root!=null && root.Lifts.Count>0)
@@ -41,7 +41,57 @@ namespace Remains.Content
                 var npcIds=new HashSet<string>(batch.npcs.actors.Select(actor=>actor.id),StringComparer.Ordinal);
                 batch.spawnBands=root.Objects.Where(o=>npcIds.Contains(o.Id)).ToDictionary(o=>o.Id,o=>o.Room.Cell.Band,StringComparer.Ordinal);
             }
-            if(trial!=null)TrialSwitchLayout.Doors(root,batch.doors,batch.mechanisms);
+            if(level=="mtn" || trial?.id=="talisman")AlicornFields.Configure(root,batch);
+            if(level=="comm" && batch.npcs!=null)
+            {
+                var colonel=batch.npcs.actors.Single(n=>n.id==CampaignEnclave.Colonel);
+                (colonel.creature??=new NpcCreatureState()).dormantUntil=CampaignEnclave.Show;
+            }
+            if(level=="begin")
+            {
+                var door=batch.doors.doors.Single(d=>d.id==CampaignProgress.TutorialDoor);
+                door.campaignKey="begDoor";
+                door.switchLocked=true;
+            }
+            if(level=="core" && batch.doors!=null)
+            {
+                var field=batch.doors.doors.Single(d=>d.id==CampaignProgress.CogitatorField);
+                field.integrity=null;
+                field.interactive=false;
+                field.switchLocked=true;
+            }
+            if(batch.doors!=null && (level==EnclaveBattle.Arena || WorldFactories.BaseRegion(WorldFactories.ParentLevel(level)) is "nio" or "bunker" or "hql" or "core" or "mtn" or "minst" or "encl" or "comm" or "art" or "pi_atk" or "thunder"))
+            {
+                var byId=batch.doors.doors.ToDictionary(door=>door.id,StringComparer.Ordinal);
+                foreach(var point in root.Objects)
+                {
+                    if(!byId.TryGetValue(point.Id,out var door))continue;
+                    if(point.Source.Params.ContainsKey("indestruct"))door.integrity=null;
+                    if(FactoryMechanismAdapter.ButtonField(point) || EnclaveBattle.Hangar(level) && EnclaveEncounter.Cover(point))door.interactive=false;
+                    if(level==CampaignFinal.Reactor && point.Source.Id is "th1" or "th2" ||
+                        level=="pi_atk" && point.Source.Id=="piF2")
+                    {
+                        door.interactive=false;
+                        door.integrity=null;
+                        door.campaignKey=point.Source.Id;
+                    }
+                    if(FactoryMechanismAdapter.ArtilleryField(point))
+                    {
+                        door.interactive=false;
+                        door.campaignKey="fortRocks2";
+                    }
+                    if(point.Source.Type=="remains:obj:door3" && point.Source.Params.TryGetValue("locktip",out var lockType) &&
+                        lockType=="0" && point.Source.Params.ContainsKey("allid"))door.switchLocked=true;
+                    if(point.Source.Params.TryGetValue("key",out var key) && CampaignKeys.Door(level,key))
+                    {
+                        door.campaignKey=key;
+                        door.switchLocked=CampaignKeys.Locked(point,root.Prepared.Grid.Layout.Seed);
+                    }
+                }
+            }
+            if(trial!=null || root!=null && (WorldFactories.ParentLevel(level)=="workshop" ||
+                WorldFactories.IsExitRoom(level) && WorldFactories.BaseRegion(WorldFactories.ParentLevel(level))==WorldFactories.Stable))
+                TrialSwitchLayout.Doors(root,batch.doors,batch.mechanisms);
             return batch;
         }
     }
@@ -51,7 +101,7 @@ namespace Remains.Content
             (DoorContentInstaller.NeedsInstall(world,batch.doors) || PhysicalContentInstaller.NeedsInstall(world,batch.physical) ||
              NpcContentInstaller.NeedsInstall(world,batch.npcs) || MechanismContentInstaller.NeedsInstall(world,batch.mechanisms) ||
              MineContentInstaller.NeedsInstall(world,batch.mines) || HazardContentInstaller.NeedsInstall(world,batch.hazards) ||
-             batch.wallBlocks?.NeedsInstall(world)==true);
+             FactoryContainerLoot.NeedsTabletops(world,batch.physical) || batch.wallBlocks?.NeedsInstall(world)==true);
         private static string Level(RoomContentBatch batch)=>batch.physical?.level??batch.npcs?.level??batch.doors?.level??batch.mechanisms?.level??batch.mines?.level??batch.hazards?.level??batch.wallBlocks?.Level;
         public static bool NeedsInstall(WorldState world,RoomContentBatch batch)=>batch!=null &&
             (NeedsAppend(world,batch) || FactoryLifts.Needed(world,batch) || TrialInstallation.NeedsInstall(world,Level(batch),batch.trial) || FactoryEnemyScalingContent.NeedsApply(world,batch) || CreatureLootUpgrade.NeedsApply(world,batch.npcs) ||
@@ -103,13 +153,28 @@ namespace Remains.Content
             FactoryContainerLoot.InstallMetal(world,batch.physical);
             FactoryLifts.Install(world,batch);
             TrialInstallation.Install(world,level,batch.trial,newTrial);
+            // Earlier saves installed the six timed doors as ordinary doors. Keep damage and positions.
+            if(level==EnclaveEncounter.Level && batch.doors!=null)
+                foreach(var authored in batch.doors.doors)
+                    if(!authored.interactive && world.FindDoor(authored.id) is {interactive:true} door)
+                    {
+                        door.interactive=false;
+                        door.revision++;
+                        WorldChanges.Mark(world,door);
+                    }
+            if(level==CampaignCaptives.Level && world.campaign?.raiderKey==true)CampaignKeys.UnlockRaidersCase(world);
+            if(level=="comm" && CampaignKeys.EnclaveAccess(world))CampaignKeys.UnlockDepot(world);
             if(restoreGallery)TrialInstallation.RestoreGalleryPlayers(world,level);
             return true;
         }
         private static void Install(WorldState world,RoomContentBatch batch)
         {
             if(batch.doors!=null) using(TransitionTiming.Measure("content.doors",batch.doors.level)) DoorContentInstaller.Apply(world,batch.doors);
-            if(batch.physical!=null) using(TransitionTiming.Measure("content.physical",batch.physical.level)) PhysicalContentInstaller.Apply(world,batch.physical);
+            if(batch.physical!=null) using(TransitionTiming.Measure("content.physical",batch.physical.level))
+            {
+                PhysicalContentInstaller.Apply(world,batch.physical);
+                FactoryContainerLoot.InstallTabletops(world,batch.physical);
+            }
             if(batch.npcs!=null) using(TransitionTiming.Measure("content.npcs",batch.npcs.level)) NpcContentInstaller.Apply(world,batch.npcs);
             if(batch.mechanisms!=null) using(TransitionTiming.Measure("content.mechanisms",batch.mechanisms.level)) MechanismContentInstaller.Apply(world,batch.mechanisms);
             if(batch.mines!=null) using(TransitionTiming.Measure("content.mines",batch.mines.level)) MineContentInstaller.Apply(world,batch.mines);

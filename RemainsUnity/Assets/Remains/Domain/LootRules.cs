@@ -44,7 +44,9 @@ namespace Remains.Domain
             return SecurityRejection(context.lockLevel,context.mineLevel);
         }
         public static string LockActionText()=>Remains.Content.GameLocalization.Text("gui:unlock[0]/n[0]","Взломать",nameof(NearbyLootRule));
-        public static string LockJammedText()=>Remains.Content.GameLocalization.Text("info:unLockZhopa[0]/n[0]","Замок заклинило!",nameof(NearbyLootRule));
+        public static string LockJammedText(int? remaining)=>remaining==0
+            ?Remains.Content.GameLocalization.Original("info:unLockBlock[0]/n[0]")
+            :Remains.Content.GameLocalization.Original("info:unLockZhopa[0]/n[0]");
         // Legacy levels without a supported lock type or explicit signal keep the 2026-10-14 rule.
         // Typed locks and active alarms are handled above for both withdrawals and deposits.
         public static readonly bool SecurityEnforced=false;

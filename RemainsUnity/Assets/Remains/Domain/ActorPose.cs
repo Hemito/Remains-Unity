@@ -10,6 +10,8 @@ namespace Remains.Domain
             destination.motionSentAt=source.motionSentAt;destination.motionClockGeneration=source.motionClockGeneration;
             destination.poseSequence=source.poseSequence;destination.poseCorrectionRemaining=source.poseCorrectionRemaining;
             destination.climbing=source.climbing;
+            if(source.creature?.hound is {} timers && !source.player && source.actorType==destination.actorType)
+                (destination.creature??=new NpcCreatureState()).hound=timers.Copy();
             destination.crouched=source.crouched;
             destination.rest=source.rest;destination.restPose=source.restPose;
             if(!string.IsNullOrEmpty(source.id) && source.id==destination.id && source.owner==destination.owner &&
@@ -23,6 +25,11 @@ namespace Remains.Domain
             destination.staminaExhausted=source.staminaExhausted;
             destination.dashCooldown=source.dashCooldown;
             destination.teleportCooldown=source.teleportCooldown;
+            if(source.level==destination.level && source.lifecycleSequence==destination.lifecycleSequence)
+            {
+                destination.shieldHealth=source.shieldHealth;
+                destination.shieldCooldown=source.shieldCooldown;
+            }
             if(source.staminaCombatLevel==destination.level &&
                 (destination.staminaCombatLevel!=destination.level || source.staminaCombatUntil>destination.staminaCombatUntil))
             {
@@ -30,6 +37,8 @@ namespace Remains.Domain
                 destination.staminaCombatUntil=source.staminaCombatUntil;
             }
             destination.airJumpUsed=source.airJumpUsed;
+            destination.flightActive=source.flightActive && source.player && source.level==destination.level &&
+                source.generation==destination.generation && source.lifecycleSequence==destination.lifecycleSequence;
             if(source.weaponSelectionRevision==destination.weaponSelectionRevision)
             {
                 bool copyRecoil=WeaponRecoilReplication.SameSelection(source,destination);
@@ -53,6 +62,11 @@ namespace Remains.Domain
         public const float PassiveSettleSeconds=5;
         public static void Advance(ActorState actor,float dt)
         {
+            if(ZombieRevival.Rising(actor))
+            {
+                actor.poseTime=System.Math.Max(0,actor.poseTime-dt);
+                return;
+            }
             if(actor.pose=="run" && actor.poseCorrectionRemaining>0)
             {
                 // Repay phase lead without freezing a running character's cycle.

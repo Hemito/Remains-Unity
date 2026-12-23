@@ -125,7 +125,7 @@ namespace Remains.Presentation
                     Debug.LogWarning($"Нет ритма или явной тихой позы: actor={actor.id}, pose={actor.pose}, level={actor.level}. Шаги пропущены.",this);
                 int beats=track.rhythm.Sample(actor,rhythm,grounded,paused || ActorSessionRules.IsPassive(actor),settings.teleportDistance);
                 if(contact!=MotionContact.Landing && beats>0) contact=actor.climbing?MotionContact.Ladder:MotionContact.Step;
-                if(contact==MotionContact.None) continue;
+                if(contact==MotionContact.None || RatForm.Active(actor)) continue;
                 string bank=contact==MotionContact.Ladder?"ladder":support.IsBound?support.MovementSound:
                     SurfaceContactSound.Resolve(room,Anatomy.Movement(actor),actor.Position);
                 if(string.IsNullOrEmpty(bank) || !banks.TryGetValue(bank,out var clips))

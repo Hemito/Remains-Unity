@@ -70,6 +70,12 @@ namespace Remains.Gameplay
             Register(StandardItemActions.Equip,(item,context)=>equip(IsEquipped(item,context)?null:item.id),
                 rejection:(item,_)=>WeaponInventory.IsEquippable(item)?null:Remains.Content.GameLocalization.UiText("source.ItemShortcutActions.9129aea12899167c", "Этот предмет нельзя экипировать.", "RemainsUnity/Assets/Remains/Gameplay/ItemShortcutActions.cs"),
                 caption:(item,context)=>IsEquipped(item,context)?Remains.Content.GameLocalization.UiText("source.ItemShortcutActions.43d496940c2bb17a", "Убрать оружие", "RemainsUnity/Assets/Remains/Gameplay/ItemShortcutActions.cs"):Remains.Content.GameLocalization.UiText("source.ItemShortcutActions.cddd8a2bb549751d", "Взять в копыта", "RemainsUnity/Assets/Remains/Gameplay/ItemShortcutActions.cs"));
+            Register(StandardItemActions.FeedPet,(item,_)=>session.FeedPhoenix(item),
+                rejection:(item,_)=>PhoenixHealth.CanFeed(session.World?.campaign?.phoenix,session.LocalActor,item)
+                    ?null:Remains.Content.GameLocalization.Text("info:petNot2[0]/n[0]","Действие недоступно",nameof(ItemShortcutActions)));
+            Register(StandardItemActions.CallPet,(item,_)=>session.CallPhoenix(item),
+                rejection:(item,_)=>PhoenixCompanion.OwnsWhistle(session.World?.campaign?.phoenix,session.LocalActor,item)
+                    ?null:Remains.Content.GameLocalization.Text("info:petNot2[0]/n[0]","Действие недоступно",nameof(ItemShortcutActions)));
             Register(StandardItemActions.SelectAmmo,(item,_)=>session.SelectAmmo(item),
                 rejection:(item,_)=>AmmoVariants.CanSelect(session.LocalActor,item)?null:
                     Remains.Content.GameLocalization.UiText("items.ammo.mismatch","Выберите совместимую модель с другим типом боеприпасов.",nameof(ItemShortcutActions)),

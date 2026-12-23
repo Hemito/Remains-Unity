@@ -32,7 +32,7 @@ namespace Remains.Presentation
         private void Render(WorldSummary summary,string name,bool warnings)
         {
             host.GetComponentInChildren<Text>().text=summary==null?Remains.Content.GameLocalization.UiText("source.SelectedWorldPanel.7e33e928010bd887", "Начать в новом мире", "SelectedWorldPanel"):Remains.Content.GameLocalization.UiText("source.SelectedWorldPanel.70674b38b7c69c95", "Продолжить выбранный мир", "SelectedWorldPanel");
-            description.text=summary==null?Remains.Content.GameLocalization.UiText("source.SelectedWorldPanel.8d3550878b807556", "Сохранённый мир не выбран.\n«Миры и сохранения»: выбор, имя и удаление.", "SelectedWorldPanel"):MainMenuPanel.DescribeWorld(name,summary.branchId??"",summary.revision,summary.snapshot);
+            description.text=summary==null?Remains.Content.GameLocalization.UiText("source.SelectedWorldPanel.8d3550878b807556", "Сохранённый мир не выбран.\n«Миры и сохранения»: выбор, имя и удаление.", "SelectedWorldPanel"):MainMenuPanel.DescribeWorld(WorldModePanel.WithMode(name,summary.campaign),summary.branchId??"",summary.revision,summary.snapshot);
             if(warnings)description.text+=Remains.Content.GameLocalization.UiText("source.SelectedWorldPanel.6af915edfe833488", "\nВ библиотеке есть предупреждения; подробности — в списке миров и журнале.", "SelectedWorldPanel");
         }
         public async void Refresh(SaveStore store)

@@ -21,7 +21,7 @@ namespace Remains.Networking
     public static class WorldTickSender
     {
         public const int MaximumBytes=8*1024*1024;
-        public static byte[] Encode(WorldTick tick)=>PayloadCodec.Pack(new UTF8Encoding(false).GetBytes(StateJson.ToJson(tick)));
+        public static byte[] Encode(WorldTick tick)=>PayloadCodec.Pack(new UTF8Encoding(false).GetBytes(StateJson.ToJson(ActorJournalDelta.ForWire(tick))));
         public static void Send(byte[] payload,WorldTick tick,int maximumContentBytes,Action<WorldTickMessage> send)
         {
             if(payload.Length>MaximumBytes) throw new InvalidDataException($"Тик мира {tick.seq} превышает предел {MaximumBytes} байт: {payload.Length}.");
@@ -49,6 +49,13 @@ namespace Remains.Networking
         private byte[] buffer;private long bufferSeq;private int received;
 
         public void Reset(WorldState canonical,long seq) {Canonical=canonical;Texts=new WorldTickTexts(canonical);Seq=seq;buffer=null;}
+        public void ResetFromSnapshot(RecoverySnapshot snapshot,long seq)
+        {
+            var world=snapshot.CreateLiveWorld();
+            var parts=snapshot.Composition?.Lists??ReceivedTickParts.Read(world,snapshot.Json);
+            Texts=new WorldTickTexts(parts);
+            Canonical=world;Seq=seq;buffer=null;
+        }
         public void Forget() {Canonical=null;Texts=null;Seq=0;buffer=null;}
 
         public enum Result {Pending,Ignored,Applied,Gap}
@@ -69,6 +76,7 @@ namespace Remains.Networking
             var bytes=buffer;buffer=null;
             tick=StateJson.FromJson<WorldTick>(new UTF8Encoding(false,true).GetString(PayloadCodec.Unpack(bytes,SnapshotTransfer.MaximumBytes)));
             if(tick.seq!=message.seq || tick.world!=message.world) throw new InvalidDataException("Заголовок тика не совпадает с пакетом.");
+            ActorJournalDelta.Expand(tick,Texts);
             LastParsed=WorldTickApplier.Parse(Canonical,tick,Texts);
             WorldTickApplier.Apply(Canonical,LastParsed,null);
             Texts.Apply(tick);

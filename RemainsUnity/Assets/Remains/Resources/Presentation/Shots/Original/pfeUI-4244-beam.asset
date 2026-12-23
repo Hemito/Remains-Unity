@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02a03fba3eeeaf84590034745b3664a0, type: 3}
+  m_Name: pfeUI-4244-beam
+  m_EditorClassIdentifier: 
+  weapons:
+  - weapon:dronlaser:grade:0
+  legacyTrace: {fileID: 0}
+  legacyImpact: []
+  traceReference:
+    key: Imported/Art/b574b1309d02a7a74816ccd6750264095ec80b28e2dfba9b66d945067782648f
+    direct: {fileID: 0}
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 100
+      height: 8
+    pivot: {x: 50, y: 4}
+    pixelsPerUnit: 50
+    bounds:
+      m_Center: {x: 0, y: 0, z: 0}
+      m_Extent: {x: 1, y: 0.08, z: 0.1}
+    rasterReason: "\u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0440\u0430\u0441\u0442\u0440
+      1\xD7: pfeUI:4244"
+    reframe: 1
+    sourceCanvas: {x: 100, y: 8}
+  impactReferences: []
+  keyedImpacts: 1
+  animatedFlight: 0
+  beam: 1
+  speed: 1200
+  length: 40
+  lifetime: 0.13333334
+  impactFramesPerSecond: 30

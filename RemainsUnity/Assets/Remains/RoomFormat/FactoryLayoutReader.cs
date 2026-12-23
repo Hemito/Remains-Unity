@@ -27,6 +27,7 @@ namespace Remains.RoomFormat
                 throw new FormatException($"{source}: неверный seed завода.");
             var result = new FactoryLayout
             {
+                WaterEncounters = Flag(root, "waterEncounters"),
                 TrialVersion = root.Get("trialVersion") == null ? 0 : Number(root,"trialVersion"),
                 GeneratorVersion = Number(root, "generator"), Land = String(root, "land"), Seed = seed,
                 Index = Number(root, "index"), Width = Number(root, "width"), Depth = Number(root, "depth")

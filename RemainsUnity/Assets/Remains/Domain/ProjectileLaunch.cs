@@ -45,7 +45,8 @@ namespace Remains.Domain
             if(!float.IsFinite(attack.speed) || attack.speed<speeds.x || attack.speed>speeds.y ||
                 !float.IsFinite(range) || Mathf.Abs(range-expected)>Mathf.Max(.001f,expected*.00001f))
                 throw new ArgumentException($"Некорректная траектория: shot={attack.id}, weapon={attack.weapon}, speed={attack.speed}, range={range}, expected={expected}.");
-            var state=new ProjectileState {launch=StateJson.Copy(attack),owner=attack.sourceOwner,generation=1,flightSpeed=attack.speed};
+            var state=new ProjectileState {launch=StateJson.Copy(attack),owner=attack.sourceOwner,generation=1,
+                flightSpeed=attack.speed,boundedGuidance=attack.guidedTarget!=null};
             state.Path();return state;
         }
     }

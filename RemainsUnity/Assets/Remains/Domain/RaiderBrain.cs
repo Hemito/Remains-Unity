@@ -13,6 +13,9 @@ namespace Remains.Domain
     [Serializable] public sealed class RaiderSettings
     {
         [InspectorName("Способ атаки")] public RaiderAttacker attacker=RaiderAttacker.Ranged;
+        // Imported from comb.levitatk and overrides of UnitRaider.attack.
+        [HideInInspector] public float heldShotChance;
+        [HideInInspector] public bool independentHeldFire;
         [Min(0),InspectorName("Шаг, м/с (move speed)")] public float walkSpeed;
         [Min(0),InspectorName("Прыжок, м/с (move jump)")] public float jumpSpeed;
         [Min(0),InspectorName("Ускорение, м/с за кадр (move accel)")] public float acceleration;
@@ -20,6 +23,10 @@ namespace Remains.Domain
         [Min(0),InspectorName("Очередь, кадров (un och)")] public int burstFrames;
         [Min(0),InspectorName("Досягаемость взмаха по высоте, м (rapid × 8 px)")] public float swingHeight;
         [InspectorName("Оружие в зубах (comb krep)")] public bool weaponInTeeth=true;
+        [Min(0),InspectorName("Дистанция зависания грифона, м (0 — без полёта)")] public float hoverDistance;
+        [HideInInspector] public int stickyBombs;
+        [HideInInspector] public float throwSkill;
+        [InspectorName("Смещение хвата от сустава, м")] public Vector2 gripOffset;
         [InspectorName("Прогуливается (нет un stay)")] public bool stroll=true;
         [InspectorName("Лазает по лестницам")] public bool climbsLadders=true;
         [Min(0),InspectorName("Тупость: задержка реакции, кадров")] public int slowness=40;
@@ -30,16 +37,17 @@ namespace Remains.Domain
         // UnitZombie (ZombieBrain): its own control over the same mind — runs at its move run (×0.6 while searching),
         // touches a seen target within its reach, may sleep buried, and a glowing one (super 5) flares up when angry.
         [InspectorName("ИИ зомби (UnitZombie)")] public bool zombie;
+        [HideInInspector] public bool resurrects; // Imported from un@res, UnitZombie.
         [Min(0),InspectorName("Зомби: бег, м/с (move run)")] public float zombieRun;
         [Min(0),InspectorName("Зомби: досягаемость атаки по горизонтали, м (optDistAtt)")] public float attackReach=4;
-        // UnitZombie.superSilaTip: 0 none or not carried over yet, 5 the glowing ghoul's flare (tZlo, tPrepSuper, tSuper).
-        [Min(0),InspectorName("Зомби: суперсила (ss; 5 — вспышка свечения)")] public int zombieSuper;
+        // UnitZombie.superSilaTip: 3 venom, 4 acid, 5 radiation, 7 necrotic volley, 8 pink cloud.
+        [Min(0),InspectorName("Зомби: суперсила (ss)")] public int zombieSuper;
         [Min(0),InspectorName("Зомби: злость до суперсилы, кадров (tZlo)")] public int angerFrames=120;
         [Min(0),InspectorName("Зомби: подготовка суперсилы, кадров (tPrepSuper)")] public int prepareFrames=30;
         [Min(0),InspectorName("Зомби: длительность суперсилы, кадров (tSuper)")] public int superFrames=75;
         // Unit.attKorp → udarUnit: every raider's touch, with its comb damage (+ half of a melee weapon's) and damage type.
         // Not used by a robot (Unity keeps a serialized class field non-null, so the flag, not null, says so).
-        [InspectorName("Удар корпусом (attKorp; у робота не используется)")] public NaturalAttackDefinition bodyHit;
+        [InspectorName("Удар корпусом (attKorp)")] public NaturalAttackDefinition bodyHit;
         // A sapient raider's character for PonyBrain (not used by the robobrain or a zombie).
         [InspectorName("Характер разумного пони (PonyBrain)")] public PonyProfile pony=new();
         public bool Touches=>!robot;
@@ -49,18 +57,22 @@ namespace Remains.Domain
         public void Validate(string type)
         {
             // A jump of 0 never jumps (robobrain: move jump 0).
-            if(!Enum.IsDefined(typeof(RaiderAttacker),attacker) || !float.IsFinite(walkSpeed) || walkSpeed<=0 || !float.IsFinite(jumpSpeed) || jumpSpeed<0 ||
+            if(!float.IsFinite(heldShotChance) || heldShotChance<0 || heldShotChance>1 ||
+                independentHeldFire && heldShotChance!=1 || heldShotChance>0 && attacker!=RaiderAttacker.Ranged ||
+                stickyBombs<0 || stickyBombs>0 && (!float.IsFinite(throwSkill) || throwSkill<=0 || hoverDistance<=0) ||
+                !float.IsFinite(hoverDistance) || hoverDistance<0 || !float.IsFinite(gripOffset.x) || !float.IsFinite(gripOffset.y) ||
+                !Enum.IsDefined(typeof(RaiderAttacker),attacker) || !float.IsFinite(walkSpeed) || walkSpeed<=0 || !float.IsFinite(jumpSpeed) || jumpSpeed<0 ||
                 !float.IsFinite(acceleration) || acceleration<=0 || !float.IsFinite(holdDistance) || holdDistance<0 || burstFrames<0 || slowness<0 ||
                 !float.IsFinite(swingHeight) || swingHeight<0 || attacker==RaiderAttacker.Levitated && swingHeight<=0)
                 throw new InvalidOperationException($"Некорректное поведение рейдера {type}: шаг {walkSpeed}, прыжок {jumpSpeed}, ускорение {acceleration}.");
             if(robot && attacker!=RaiderAttacker.Ranged) throw new InvalidOperationException($"Робот {type}: только стрелок (UnitAIRobot.attack).");
             if(zombie && (robot || attacker!=RaiderAttacker.Teeth || !float.IsFinite(zombieRun) || zombieRun<walkSpeed || !float.IsFinite(attackReach) || attackReach<=0 ||
-                zombieSuper is not (0 or 5) || zombieSuper==5 && (angerFrames<=0 || prepareFrames<=0 || superFrames<=0)))
-                throw new InvalidOperationException($"Зомби {type}: удар корпусом, бег не медленнее шага, досягаемость и суперсила 0 или 5 с её временем.");
-            if(robot) return;
+                zombieSuper is <0 or >9 || zombieSuper!=0 && (angerFrames<=0 || prepareFrames<=0 || superFrames<=0)))
+                throw new InvalidOperationException($"Зомби {type}: удар корпусом, бег не медленнее шага, досягаемость и допустимая суперсила и её время.");
+            if(robot && !GutsyAttack.Model(type)) return;
             if(bodyHit==null) throw new InvalidOperationException($"У рейдера {type} нет удара корпусом (attKorp).");
             bodyHit.Validate(type);
-            if(zombie) return;
+            if(zombie || robot) return;
             if(pony==null) throw new InvalidOperationException($"У рейдера {type} нет характера разумного пони.");
             pony.Validate(type);
         }
@@ -82,6 +94,9 @@ namespace Remains.Domain
         public int turnDelay;          // t_turn
         public int vertical;           // aiVNapr: −1 the point is above, 1 below
         public int jumpDelay,ladderDelay,ladderTime,ladderDirection,wallTurn,burst,follow;
+        public Vector2? leapPoint;
+        public string pullVictim;
+        public Vector2 pullAnchor;
         public int anger;              // aiZlo: a zombie's frames of pursuit towards its super power
         public bool aware;             // aiVKurse: has seen a player
         public Vector2 point;          // celX/celY: the point the raider attends to (its centre for a unit)
@@ -112,7 +127,7 @@ namespace Remains.Domain
         public bool swing;             // swings its levitated melee weapon (WClub)
         public float bodyHit;          // attKorp: 0 none, else its damage factor (1 or 0.5)
         public bool slowRun;           // a zombie searching runs at 0.6 of its run
-        public bool flare;             // a glowing zombie's flare begins (superSila 5)
+        public string spit;
         public bool revive;            // a sapient pony stands over its downed ally reviving it (PonyBrain)
         public bool heal;              // a sapient pony uses a medkit on itself (PonyBrain)
         public bool grenade;public float grenadeError;   // a sapient pony throws a grenade with this error, degrees (GrenadeAim)

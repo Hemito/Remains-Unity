@@ -18,6 +18,10 @@ MonoBehaviour:
   m_Metadata:
     m_Items: []
   m_TableData:
+  - m_Id: 918352081275
+    m_Localized: "Ostro\u017Cny krok"
+    m_Metadata:
+      m_Items: []
   - m_Id: 888135680
     m_Localized: "J\u0119zyk"
     m_Metadata:
@@ -161,7 +165,8 @@ MonoBehaviour:
   - m_Id: 1501148733490
     m_Localized: Sterowanie
     m_Metadata:
-      m_Items: []
+      m_Items:
+      - rid: 7151861876207386692
   - m_Id: 1501148733492
     m_Localized: Zapisz
     m_Metadata:
@@ -183,9 +188,10 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 3325373177869
-    m_Localized: Zaopatrzenie medyczne
+    m_Localized: Apteczka
     m_Metadata:
-      m_Items: []
+      m_Items:
+      - rid: 7151861876207386693
   - m_Id: 1501152927757
     m_Localized: "J\u0119zyk interfejsu"
     m_Metadata:
@@ -209,7 +215,8 @@ MonoBehaviour:
   - m_Id: 3325389955074
     m_Localized: Sterowanie
     m_Metadata:
-      m_Items: []
+      m_Items:
+      - rid: 7151861876207386694
   - m_Id: 212354661867520
     m_Localized: "D\u017Awi\u0119k"
     m_Metadata:
@@ -1657,7 +1664,8 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079933051245
   - m_Id: 1501152927774
-    m_Localized: "Dwa razy {0} \u2014 zejd\u017A przez podest\n"
+    m_Localized: "{0}+{1} lub dwa razy {0} \u2014 zejd\u017A przez podest\nSpadaj\u0105c,
+      trzymaj {0}, by przenika\u0107 przez belki\n"
     m_Metadata:
       m_Items:
       - rid: 4666841079933051246
@@ -2383,8 +2391,8 @@ MonoBehaviour:
       m_Items:
       - rid: 4666841079933051383
   - m_Id: 1501152927895
-    m_Localized: "Wybierz czynno\u015B\u0107 i naci\u015Bnij klawisz. Esc anuluje
-      wyb\xF3r i zamyka okno."
+    m_Localized: "Wybierz czynno\u015B\u0107 i naci\u015Bnij klawisz. Delete usuwa
+      przypisanie do zrywu lub rzutu przedmiotem."
     m_Metadata:
       m_Items:
       - rid: 4666841079933051384
@@ -2916,9 +2924,9 @@ MonoBehaviour:
       m_Items:
       - rid: 7151861701504925702
   - m_Id: 12757443812515840
-    m_Localized: "Pozwala lata\u0107 przez 6 minut. Naci\u015Bnij skok w powietrzu,
-      aby zacz\u0105\u0107 lub przesta\u0107 lata\u0107. W i S zmieniaj\u0105 wysoko\u015B\u0107.
-      Nie dzia\u0142a w strefach zakazu lewitacji."
+    m_Localized: "Pozwala lata\u0107 przez 6 minut. Naci\u015Bnij {0} w powietrzu,
+      aby zacz\u0105\u0107 lub przesta\u0107 lata\u0107. {1} i {2} zmieniaj\u0105
+      wysoko\u015B\u0107. Nie dzia\u0142a w strefach zakazu lewitacji."
     m_Metadata:
       m_Items:
       - rid: 7151861701504925703
@@ -3082,12 +3090,12 @@ MonoBehaviour:
       - rid: 7151861711825797170
   - m_Id: 12923784125210624
     m_Localized: "Wybierz typ dla zgodnego modelu w kopytach. Reszta wr\xF3ci do
-      ekwipunku. Naci\u015Bnij R, by prze\u0142adowa\u0107."
+      ekwipunku. Naci\u015Bnij {0}, by prze\u0142adowa\u0107."
     m_Metadata:
       m_Items:
       - rid: 7151861711901294596
   - m_Id: 12923784200708096
-    m_Localized: "Naci\u015Bnij R z tym przedmiotem w kopytach lub z pustymi kopytami.
+    m_Localized: "Naci\u015Bnij {0} z tym przedmiotem w kopytach lub z pustymi kopytami.
       Zadzia\u0142aj\u0105 tylko twoje X-37 w tej lokacji."
     m_Metadata:
       m_Items:
@@ -3098,11 +3106,11 @@ MonoBehaviour:
       m_Items:
       - rid: 7151861712752476162
   - m_Id: 12937402375987201
-    m_Localized: "Winda"
+    m_Localized: Winda
     m_Metadata:
       m_Items: []
   - m_Id: 12937402375987202
-    m_Localized: "Do wyj\u015bcia"
+    m_Localized: "Do wyj\u015Bcia"
     m_Metadata:
       m_Items: []
   - m_Id: 12937402375987203
@@ -3110,7 +3118,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 12937402375987204
-    m_Localized: "Wymagana karta lub Nauka {0}"
+    m_Localized: Wymagana karta lub Nauka {0}
     m_Metadata:
       m_Items: []
   - m_Id: 13054436564787200
@@ -3154,6 +3162,146 @@ MonoBehaviour:
     m_Metadata:
       m_Items:
       - rid: 7151861720066818104
+  - m_Id: 14175592718000128
+    m_Localized: "Oryginalna fabu\u0142a"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861790139219999
+  - m_Id: 14175592764137472
+    m_Localized: Swobodna gra
+    m_Metadata:
+      m_Items:
+      - rid: 7151861790139220000
+  - m_Id: 14175592764137473
+    m_Localized: Wybierz tryb gry
+    m_Metadata:
+      m_Items:
+      - rid: 7151861790139220001
+  - m_Id: 14175592764137474
+    m_Localized: "Dowiedz si\u0119, kim jest Mentor, i znajd\u017A Wybran\u0105-24."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861790139220002
+  - m_Id: 14175592764137475
+    m_Localized: "Zwiedzaj Pustkowia we w\u0142asnym tempie i samodzielnie wybieraj
+      cele."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861790139220003
+  - m_Id: 14496580076822528
+    m_Localized: "Przytrzymaj {0} \xB7 Zbadaj szcz\u0105tki {1}%"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861810200838152
+  - m_Id: 14496580148125696
+    m_Localized: "Przytrzymaj {0} \xB7 {1} {2}%"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861810200838153
+  - m_Id: 14517205973590016
+    m_Localized: "Przytrzymaj {0} \xB7 Wy\u0142\u0105cz pola {1}%"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861811490062340
+  - m_Id: 14884247939571712
+    m_Localized: "Przejmij gr\u0119 po wyj\u015Bciu hosta: tak"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861834430021648
+  - m_Id: 14884247985709056
+    m_Localized: "Przejmij gr\u0119 po wyj\u015Bciu hosta: nie"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861834430021649
+  - m_Id: 14884247985709057
+    m_Localized: "Przekazywanie \u015Bwiata nowemu hostowi\u2026"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861834430021650
+  - m_Id: 14884247985709058
+    m_Localized: "Nie uda\u0142o si\u0119 przekaza\u0107 \u015Bwiata. Sprawd\u017A
+      kopie w menu zapis\xF3w."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861834430021651
+  - m_Id: 15493459489054720
+    m_Localized: Lobby
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651220
+  - m_Id: 15493459921068032
+    m_Localized: Gospodarz
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651221
+  - m_Id: 15493460046897152
+    m_Localized: Ty
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651222
+  - m_Id: 15493460315332608
+    m_Localized: Gotowy
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651223
+  - m_Id: 15493460436967424
+    m_Localized: Niegotowy
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651224
+  - m_Id: 15493460554407936
+    m_Localized: "Cofnij gotowo\u015B\u0107"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651225
+  - m_Id: 15493460692819968
+    m_Localized: "Rozpocznij gr\u0119"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651226
+  - m_Id: 15493460814454784
+    m_Localized: Gotowi {0} z {1}
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651227
+  - m_Id: 15493460931895296
+    m_Localized: "Znajomi mog\u0105 do\u0142\u0105czy\u0107 przez tw\xF3j adres IP.
+      Zacznij gr\u0119, gdy wszyscy b\u0119d\u0105 gotowi."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651228
+  - m_Id: 15493461070307328
+    m_Localized: "Potwierd\u017A gotowo\u015B\u0107 i poczekaj, a\u017C gospodarz
+      rozpocznie gr\u0119."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861872505651229
+  - m_Id: 15556408316518400
+    m_Localized: "Skr\u0119t z magicznej trawki. Mo\u017Cesz go odda\u0107 w ramach
+      zadania \u201EAkcesoria do palenia\u201D."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861876440170500
+  - m_Id: 15561702035677184
+    m_Localized: "U\u017Cyj przedmiotu [{0}] z ekwipunku lub przypisz go do pola
+      szybkiego dost\u0119pu, aby przywo\u0142a\u0107 albo odes\u0142a\u0107 feniksa.
+      Mi\u0119dzy gwizdni\u0119ciami odczekaj {1} s.\nW walce feniks sam wybiera
+      cele."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861876770996228
+  - m_Id: 15566426780721152
+    m_Localized: "Przytrzymaj {0} \xB7 Przeszukaj obozowisko {1}%"
+    m_Metadata:
+      m_Items:
+      - rid: 7151861877066432516
+  - m_Id: 15589007474810880
+    m_Localized: "Zatrucie alkoholem. Twoje ciosy s\u0105 teraz s\u0142absze.\nOdporno\u015B\u0107
+      na obra\u017Cenia #1, obra\u017Cenia w walce wr\u0119cz #2, celno\u015B\u0107
+      #3, premia do uniku #4, zu\u017Cycie magii #5."
+    m_Metadata:
+      m_Items:
+      - rid: 7151861878477553668
   references:
     version: 2
     RefIds:
@@ -5662,3 +5810,148 @@ MonoBehaviour:
       data:
         m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
           \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnGraphics.json"
+    - rid: 7151861790139219999
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCampaign.json"
+    - rid: 7151861790139220000
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCampaign.json"
+    - rid: 7151861790139220001
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCampaign.json"
+    - rid: 7151861790139220002
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCampaign.json"
+    - rid: 7151861790139220003
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCampaign.json"
+    - rid: 7151861810200838152
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861810200838153
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861811490062340
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861834430021648
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861834430021649
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861834430021650
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861834430021651
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861872505651220
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651221
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651222
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651223
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651224
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651225
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651226
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651227
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651228
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861872505651229
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnReadyRoom.json"
+    - rid: 7151861876207386692
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnUiA.json"
+    - rid: 7151861876207386693
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnUiB.json"
+    - rid: 7151861876207386694
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnUiB.json"
+    - rid: 7151861876440170500
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861876770996228
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861877066432516
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnCatalog.json"
+    - rid: 7151861878477553668
+      type: {class: Comment, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_CommentText: "Remains: \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439
+          \u043F\u0435\u0440\u0435\u0432\u043E\u0434; LocalizationOwnSupplement.json"

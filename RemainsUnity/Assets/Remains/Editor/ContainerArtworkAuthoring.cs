@@ -31,7 +31,7 @@ namespace Remains.Editor
             new("instr1","Original/Containers/OfficeLoot/instr1-open"),
             new("trash","Original/Containers/OfficeFurniture/trash-open"),
             new("filecab"),new("table"),new("table1"),new("bookcase",wallMounted:true),new("instr2",wallMounted:true),new("bigbox"),
-            new("box"),new("mcrate1"),new("mcrate2"),new("mcrate3"),new("mcrate4"),new("woodbox"),new("prototype-crate")
+            new("box"),new("mcrate1"),new("mcrate2"),new("mcrate3"),new("mcrate4"),new("mcrate5"),new("woodbox"),new("prototype-crate")
         };
         public static string ProfilePath(string id)=>Folder+"/"+id+".asset";
         private static bool Exists(string path)=>File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath,"..",path)));

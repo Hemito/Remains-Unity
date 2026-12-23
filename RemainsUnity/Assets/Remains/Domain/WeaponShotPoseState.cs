@@ -26,6 +26,9 @@ namespace Remains.Domain
     {
         public int version=1;
         public string worldId,weaponItem;
+        // One-based socket of an independently aimed battery. Zero is a handheld shot.
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public int batterySlot;
         public float rootX,rootY,angleDegrees;
         public bool mirrored;
         public long selectionRevision;
@@ -36,7 +39,7 @@ namespace Remains.Domain
         {
             if(version!=1 || requireWorld && string.IsNullOrWhiteSpace(worldId) ||
                 !float.IsFinite(rootX) || !float.IsFinite(rootY) || !float.IsFinite(angleDegrees) ||
-                selectionRevision<0 || actorGeneration<0 || actorLifecycle<0 ||
+                batterySlot<0 || batterySlot>ThunderBattery.Count || selectionRevision<0 || actorGeneration<0 || actorLifecycle<0 ||
                 hasCasing && (!float.IsFinite(casingX) || !float.IsFinite(casingY)))
                 throw new InvalidOperationException($"Некорректная сохранённая поза выстрела: {context}, version={version}, world={worldId}, item={weaponItem}, selection={selectionRevision}, generation={actorGeneration}, lifecycle={actorLifecycle}.");
         }

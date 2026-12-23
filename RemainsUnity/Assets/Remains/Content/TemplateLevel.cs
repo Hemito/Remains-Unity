@@ -14,8 +14,9 @@ namespace Remains.Content
         public readonly RoomFile Template;
         public readonly RectInt Cells;
         public readonly Vector2 Offset;
-        public TemplateLevelRoom(int x,int y,RoomFile template,RectInt cells,Vector2 offset)
-        {X=x;Y=y;Template=template;Cells=cells;Offset=offset;}
+        public readonly bool Mirror;
+        public TemplateLevelRoom(int x,int y,RoomFile template,RectInt cells,Vector2 offset,bool mirror=false)
+        {X=x;Y=y;Template=template;Cells=cells;Offset=offset;Mirror=mirror;}
     }
 
     // A level whose walls, decor and light come from room templates (the generated factory, the hub): what the
@@ -44,9 +45,11 @@ namespace Remains.Content
             root=factory??throw new ArgumentNullException(nameof(factory));
             var prepared=factory.Prepared??throw new InvalidOperationException("Корень завода ещё не подготовлен (FactoryLevelRoot.Initialize).");
             var grid=prepared.Grid;
+            Lands=prepared.Trial==null?root.Catalog.Lands:
+                TrialLands(root.Catalog.Lands,WorldFactories.LandEntry(grid.Layout.Land),grid.Level.Template);
             foreach(var room in grid.Rooms)
                 rooms.Add(new TemplateLevelRoom(room.Cell.X,room.Cell.Y,room.Template,
-                    new RectInt(room.Column,room.Row,room.Template.Width,room.Template.Height),factory.Offset(room)));
+                    new RectInt(room.Column,room.Row,room.Template.Width,room.Template.Height),factory.Offset(room),room.Cell.Mirror));
         }
         public string Level=>root.Prepared.Level;
         public RoomLayout Physics=>root.Prepared.Physics;
@@ -54,7 +57,18 @@ namespace Remains.Content
         public IReadOnlyList<TemplateLevelRoom> Rooms=>rooms;
         public Transform RoomInstances=>root.Rooms;
         public RoomDefinitionCatalog Definitions=>root.Catalog.Definitions;
-        public RoomLandCatalog Lands=>root.Catalog.Lands;
+        public RoomLandCatalog Lands {get;}
+
+        // В испытании шаблон из prob, но параметры окружения наследуются от места входа.
+        // Один локальный набор для сетки освещения и фона исходной комнаты.
+        private static RoomLandCatalog TrialLands(RoomLandCatalog catalog,string parent,string template)
+        {
+            var source=catalog.Lands.Find(entry=>entry.Id==parent)??
+                throw new InvalidOperationException($"Испытание {template}: нет параметров земли {parent}.");
+            var land=new RoomLand{Id=source.Id,Land=RoomLandCatalog.LandOf(template)};
+            foreach(var option in source.Options)land.Options.Add(option.Key,option.Value);
+            return new RoomLandCatalog{Lands={land}};
+        }
         public RoomTileArtAsset Art=>root.Catalog.Art;
         public TextAsset Lighting=>root.Catalog.Lighting;
         internal string[] OriginalSolids=>root.Prepared.Terrain?.OriginalSolids;

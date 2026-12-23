@@ -20,7 +20,7 @@ namespace Remains.Domain
             bool npc=healer!=null && !healer.player;
             if(healer==null || (npc?!ActorPresence.IsPresent(healer) || !SapientPonies.Is(healer):!healer.connected)) return "Персонаж не подключён.";
             if(healer.down) return "Без сознания нельзя использовать аптечку.";
-            if(target==null || (npc?target.player || !ActorPresence.IsPresent(target) || !SapientPonies.Is(target):!target.player || !target.connected))
+            if(target==null || NpcPost.PreplacedBody(target) || (npc?target.player || NpcPost.PlayerSide(healer)!=NpcPost.PlayerSide(target) || !ActorPresence.IsPresent(target) || !SapientPonies.Is(target):!target.player || !target.connected))
                 return "Получатель лечения недоступен.";
             if(healer.level!=target.level) return "Получатель лечения в другой области.";
             if(selfHeal)
@@ -72,7 +72,7 @@ namespace Remains.Domain
                 selfHeal?PlayerRadiation.HealthLimit(target):PlayerRadiation.RevivedHealthLimit(target);
             float amount=Revived;
             if(selfHeal && target.player && target.progression!=null)
-                amount*=Remains.Content.ProgressionCatalog.Original.SelfHealingMultiplier(target.progression);
+                amount*=CampaignSuit.Factor(target,"healMult")*Remains.Content.ProgressionCatalog.Original.SelfHealingMultiplier(target.progression);
             if(selfHeal && target.player)
             {
                 float immediate=amount*.4f;

@@ -47,7 +47,7 @@ namespace Remains.Editor
                     }
                     Read($"eff:{id}[0]/n[0]");
                     string description=Read($"eff:{id}[0]/info[0]");
-                    Require(!System.Text.RegularExpressions.Regex.IsMatch(catalog.FormatDescription(id,1,description),@"#[1-5]"),
+                    Require(!System.Text.RegularExpressions.Regex.IsMatch(catalog.FormatDescription(id,1,description,Remains.Gameplay.KeyboardBindings.Defaults),@"[#@]\d+"),
                         $"Не заполнен параметр описания прогрессии: {table.LocaleIdentifier.Code}, {id}.");
                 }
                 foreach(string label in new[]{"is1","is5","level","expa","perkpoint","skillpoint"})

@@ -28,6 +28,7 @@ namespace Remains.Presentation
         private const int MinimumRowFontSize=16;
         private readonly string[] weapons;
         private readonly Button[] weaponButtons;
+        internal readonly PipRadiationGauge Gauge;
         private readonly Image[] weaponIcons;
         private readonly Image[] icons;
         private readonly Image detailIcon;
@@ -69,6 +70,7 @@ namespace Remains.Presentation
         public void SetBindings(KeyboardBindings value)
         {
             keys=value;
+            status.Bindings=value;
             for(int i=0;i<shortcutLabels.Length;i++)
                 ShortcutIconBindings.SetKey(shortcutLabels[i],keys.KeyFor(KeyboardBindings.Shortcut(i)));
         }
@@ -86,8 +88,9 @@ namespace Remains.Presentation
             portrait=new InventoryPortrait(view.Portrait,view.PortraitParts);
             status=new CharacterStatusPanel(view.Status,session,pageSound,portrait);
             BindDevice(pageSound);
+            Gauge=PipRadiationGauge.Attach((RectTransform)Device.Lamps[0].transform.parent);
             LocalizedUiText.Bind(view.OpenStatus.GetComponentInChildren<Text>(true),
-                ()=>GameLocalization.Text("pip:main1[0]/n[0]","Статус",nameof(PersonalInventoryPanel)));
+                ()=>GameLocalization.Original("pip:main1[0]/n[0]"));
             view.OpenStatus.onClick.AddListener(()=>
             {
                 if(station!=null || status.Active)return;
@@ -111,11 +114,11 @@ namespace Remains.Presentation
                 else LocalizedUiText.Bind(categories[i].GetComponentInChildren<Text>(true),()=>
                     HubTrade.Available(station) && StationPage(choice)!=0?StationLabel(StationPage(choice)):choice switch
                 {
-                    InventoryCategory.Weapons=>PipInformation.Pip("inv1","Оружие"),
-                    InventoryCategory.Armor=>PipInformation.Pip("inv2","Броня"),
-                    InventoryCategory.Items=>PipInformation.Pip("inv3","Снаряжение"),
-                    InventoryCategory.Other=>PipInformation.Pip("inv4","Прочее"),
-                    InventoryCategory.Ammunition=>PipInformation.Pip("inv5","Боеприпасы"),
+                    InventoryCategory.Weapons=>GameLocalization.Original("pip:inv1[0]/n[0]"),
+                    InventoryCategory.Armor=>GameLocalization.Original("pip:inv2[0]/n[0]"),
+                    InventoryCategory.Items=>GameLocalization.Original("pip:inv3[0]/n[0]"),
+                    InventoryCategory.Other=>GameLocalization.Original("pip:inv4[0]/n[0]"),
+                    InventoryCategory.Ammunition=>GameLocalization.Original("pip:inv5[0]/n[0]"),
                     _=>throw new ArgumentOutOfRangeException(nameof(choice))
                 });
             }
@@ -145,6 +148,9 @@ namespace Remains.Presentation
             scrollbar.onValueChanged.AddListener(value=>
             {firstVisibleRow=Mathf.RoundToInt(value*Math.Max(0,(station==null?visible.Count:recipeIds.Count)-rows.Length));Refresh(container);});
             weaponPreview=view.WeaponPreview;weaponDetail=view.WeaponDetail;
+            weaponDetail.resizeTextMaxSize=weaponDetail.fontSize;
+            weaponDetail.resizeTextMinSize=11;
+            weaponDetail.resizeTextForBestFit=true;
             description=view.Description;actionStatus=view.ActionStatus;
             view.PortraitParts=portrait.Parts;
             weaponIcons=new Image[weaponButtons.Length];
@@ -153,6 +159,19 @@ namespace Remains.Presentation
             {
                 string weapon=i<weapons.Length?weapons[i]:null,slot=ItemShortcuts.Keys[i];
                 weaponIcons[i]=view.WeaponIcons[i];
+                var button=weaponButtons[i];
+                // The old nine-sliced glow formed a bright vertical stripe in the middle.
+                button.image.sprite=null;button.image.type=Image.Type.Simple;
+                button.image.color=new Color(.13f,.64f,.4f,.42f);
+                if(i>0)
+                {
+                    var rule=new GameObject("Разделитель",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+                    var rect=rule.rectTransform;
+                    rect.SetParent(button.transform,false);
+                    rect.anchorMin=new Vector2(0,0);rect.anchorMax=new Vector2(0,1);
+                    rect.sizeDelta=new Vector2(1,-4);rect.anchoredPosition=new Vector2(-1,0);
+                    rule.raycastTarget=false;rule.color=new Color(0,.82f,.55f,.65f);
+                }
                 shortcutLabels[i]=weaponButtons[i].GetComponentInChildren<Text>(true);
                 weaponButtons[i].onClick.AddListener(()=>
                 {
@@ -169,6 +188,13 @@ namespace Remains.Presentation
             for(int i=0;i<rows.Length;i++)
             {
                 int index=i;
+                var clicks=rows[i].gameObject.AddComponent<InventoryRowClick>();
+                clicks.ReadItem=()=>station==null && rows[index].IsInteractable()?ids[index]:null;
+                clicks.Activate=()=>
+                {
+                    if(station==null && selected==ids[index] && use.isActiveAndEnabled && use.IsInteractable())
+                        use.onClick.Invoke();
+                };
                 rows[i].onClick.AddListener(()=>
                 {
                     if(station==null) selected=ids[index];else selectedRecipe=ids[index];
@@ -319,14 +345,14 @@ namespace Remains.Presentation
                 string quantityText=item?.weaponState==null?$" × {item?.count}":WeaponCatalog.Get(item.definition).magazineSize>0?
                     $" · {item.weaponState.rounds}/{WeaponCatalog.Get(item.definition).magazineSize}":"";
                 SetRowLabel(i,item?.id==selected && item!=null?"› ":"",item==null?"":itemName(item.definition)+LiftAccess.Label(item),item==null?"":quantityText+
-                    (CosmeticEquipment.IsEquipped(actor,item.id)?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.a6abe77607ca99cf", " · надето", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):"")+(available<item.count?Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.23a4454e13c00fc1", $" (доступно {available})", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):""),item?.id);
+                    (CosmeticEquipment.IsEquipped(actor,item.id)?GameLocalization.Ui("source.PersonalInventoryPanel.a6abe77607ca99cf"):"")+(available<item.count?GameLocalization.Ui("source.PersonalInventoryPanel.23a4454e13c00fc1",available):""),item?.id);
                 rows[i].interactable=item!=null;
                 OriginalButtonStyle.SetSelected(rows[i],item!=null && item.id==selected);
             }
             int availableChosen=chosen==null?0:InventoryAvailability.Count(actor,chosen);
             artwork.Set(detailIcon,chosen?.definition);
             int amount=quantity()==0?availableChosen:quantity();
-            string rejection=container==null?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.63b546a7df5d2c8f", "Рядом нет доступного контейнера.", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):
+            string rejection=container==null?GameLocalization.Ui("source.PersonalInventoryPanel.63b546a7df5d2c8f"):
                 session.Rules.Deposit.AccessRejection(new LootAccessContext(actor,container));
             if(rejection==null && chosen!=null && amount>0) rejection=session.Rules.Deposit.Rejection(new DepositContext(actor,container,chosen,amount));
             bool paused=actor!=null && session.Pause.IsPaused(actor.level);
@@ -337,21 +363,39 @@ namespace Remains.Presentation
             portrait.Refresh(weaponSelected?null:actor);
             foreach(var control in new[]{use,deposit,previous,next}) control.gameObject.SetActive(true);
             actionStatus.gameObject.SetActive(true);
+            string weaponInfo=null;
             if(weaponSelected)
             {
                 artwork.Set(weaponPreview,chosen.definition);
-                weaponDetail.text=itemName(chosen.definition)+"\n"+WeaponDescription(actor,chosen);
+                weaponInfo=WeaponDescription(actor,chosen);
+                weaponDetail.text=itemName(chosen.definition)+"\n"+weaponInfo;
             }
             var availability=chosen==null?default:Actions().GetAvailability(chosen.id,toggleEquipped:true);
             use.interactable=availability.Enabled;
-            use.GetComponentInChildren<Text>().text=availability.Caption??Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.2c3624a41884a7c0", "Использовать", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs");
+            use.GetComponentInChildren<Text>().text=availability.Caption??GameLocalization.Ui("source.PersonalInventoryPanel.2c3624a41884a7c0");
             foreach(var button in new[]{use,deposit,previous,next})
                 button.GetComponentInChildren<Text>().color=button.interactable?new Color(.65f,1,.75f):new Color(.3f,.4f,.34f);
-            description.SetText(chosen==null?(count==0?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.23635c01e24c578a", "В этой категории пока нет предметов.", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.4f52a82c66323c54", "Выберите предмет в списке.", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs")):Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.81b1a4476c523547", $"{itemName(chosen.definition)+LiftAccess.Label(chosen)}\nВ наличии: {chosen.count}\nДоступно: {availableChosen}\n\n", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs")+(weaponSelected?WeaponDescription(actor,chosen):(Remains.Domain.MineRules.PlacedWeapon(chosen.definition)!=null?Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.d8b9a22d810305a6", $"Мина: выберите, чтобы держать телекинезом. ЛКМ или {keys.Label(PlayerBinding.Grenade)} — отпустить\n\n", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):"")+
-                itemText.Description(chosen.definition,"PersonalInventoryPanel: actor="+actor.id+", item="+chosen.id,actor.progression)+ArmorProtectionDescription.For(chosen.definition,chosen.armorGrade)),actor?.id,chosen?.id,!weaponSelected);
-            actionStatus.text=session.Deposits.Pending?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.eb621b0e1b01469a", "Ожидаем подтверждения передачи…", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):chosen==null?"":
+            string details;
+            if(chosen==null)
+                details=count==0?GameLocalization.Ui("source.PersonalInventoryPanel.23635c01e24c578a"):
+                    GameLocalization.Ui("source.PersonalInventoryPanel.4f52a82c66323c54");
+            else
+            {
+                details=GameLocalization.Ui("source.PersonalInventoryPanel.81b1a4476c523547",
+                    itemName(chosen.definition)+LiftAccess.Label(chosen),chosen.count,availableChosen);
+                if(weaponSelected)details+=weaponInfo;
+                else
+                {
+                    if(MineRules.PlacedWeapon(chosen.definition)!=null)
+                        details+=GameLocalization.Ui("source.PersonalInventoryPanel.d8b9a22d810305a6",keys.Label(PlayerBinding.Grenade));
+                    details+=itemText.Description(chosen.definition,"PersonalInventoryPanel: actor="+actor.id+", item="+chosen.id,actor.progression,keys);
+                    details+=ArmorProtectionDescription.For(chosen.definition,chosen.armorGrade);
+                }
+            }
+            description.SetText(details,actor?.id,chosen?.id,!weaponSelected);
+            actionStatus.text=session.Deposits.Pending?GameLocalization.Ui("source.PersonalInventoryPanel.eb621b0e1b01469a"):chosen==null?"":
                 availability.Rejection??(container==null?"":rejection??"");
-            deposit.GetComponentInChildren<Text>().text=quantity()==0?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.159752b94355b811", "Положить всю стопку →", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.4373729eb0bafee9", "Положить 1 предмет →", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs");
+            deposit.GetComponentInChildren<Text>().text=quantity()==0?GameLocalization.Ui("source.PersonalInventoryPanel.159752b94355b811"):GameLocalization.Ui("source.PersonalInventoryPanel.4373729eb0bafee9");
         }
         // Fit only changed row text/layout. Refresh itself never repeats font generation
         // for an unchanged row; quantity and equipped status remain visible if a mod name is shortened.
@@ -409,8 +453,11 @@ namespace Remains.Presentation
         private string WeaponDescription(ActorState actor,ItemStack item)
         {
             var definition=WeaponCatalog.Get(item.definition);
-            string resource=WeaponCatalog.IsGrenade(item.definition)?Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.9bee75cb92184bc9", $"В стопке: {item.count} · ЛКМ — бросить\n", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):definition.magazineSize>0?Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.87c26a8603a3dc99", $"В магазине: {item.weaponState.rounds}/{definition.magazineSize}\n", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):
-                definition.meleeMotion is {Length:>0}?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.e0d367842b23fd7e", "Ближний бой\n", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):"";
+            string resource=WeaponCatalog.IsGrenade(item.definition)
+                ?GameLocalization.Ui("source.PersonalInventoryPanel.9bee75cb92184bc9",item.count)
+                :definition.magazineSize>0
+                    ?GameLocalization.Ui("source.PersonalInventoryPanel.87c26a8603a3dc99",item.weaponState.rounds,definition.magazineSize)
+                    :definition.meleeMotion is {Length:>0}?GameLocalization.Ui("source.PersonalInventoryPanel.e0d367842b23fd7e"):"";
             var variant=AmmoVariants.Find(item.weaponState?.SelectedVariant);
             float damage=session.Rules.Damage.Calculate(item.definition,0);
             float blast=string.IsNullOrEmpty(definition.impactBlast)?0:session.Rules.Damage.Calculate(definition.impactBlast,0);
@@ -418,7 +465,7 @@ namespace Remains.Presentation
             if(!definition.IsGrenade || definition.explosive)
             {
                 if(definition.projectileSpeed>0 && (damage>0 || blast==0)) damage+=catalog.WeaponFlatDamageBonus(actor.progression,item.definition)??0f;
-                float scale=catalog.WeaponAttackMultiplier(actor.progression,item.definition,EquippedArmorProtection.Profile(actor))*(variant?.damage??1);
+                float scale=catalog.ActorWeaponMultiplier(actor,item.definition)*(variant?.damage??1);
                 damage*=scale;
                 if(blast>0)resource+=DamageTypes.Name(DamageTypes.Explosion)+" · "+(blast*scale).ToString("0.##")+"\n";
                 if(variant!=null)resource+=itemName(variant.id)+"\n";
@@ -429,14 +476,18 @@ namespace Remains.Presentation
             foreach(var requirement in catalog.WeaponRankRequirements(actor.progression,item.definition))
             {
                 string label=requirement.id=="level"
-                    ?GameLocalization.Text("pip:level[0]/n[0]","Уровень",nameof(PersonalInventoryPanel))
+                    ?GameLocalization.Original("pip:level[0]/n[0]")
                     :ProgressionSkillName(requirement.id);
                 requirements.Append(label).Append(" · ").Append(requirement.current).Append('/').Append(requirement.required).Append('\n');
             }
             string rejection=catalog.WeaponRequirementRejection(actor.progression,item.definition,nameof(PersonalInventoryPanel));
             if(rejection!=null) requirements.AppendLine(rejection);
-            return Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.e1e4a78334833074", $"Урон без движения: {damage:0.##}\nТип урона: {DamageTypes.Name(variant?.type??definition.damageType)}\nИнтервал атак: {definition.cooldown:0.##} с\n", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs")+
-                resource+requirements.ToString()+Remains.Content.GameLocalization.Format("source.PersonalInventoryPanel.25780ed7a4264f96", $"Выбор: {(!HeldItemSelection.HasSelection(actor) && actor.equippedWeaponItem==item.id?Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.11d62cb340edf8ca", "в копытах", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"):Remains.Content.GameLocalization.UiText("source.PersonalInventoryPanel.085a6c05c8f4afda", "в инвентаре", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs"))}", "RemainsUnity/Assets/Remains/Presentation/PersonalInventoryPanel.cs");
+            string choice=!HeldItemSelection.HasSelection(actor) && actor.equippedWeaponItem==item.id
+                ?GameLocalization.Ui("source.PersonalInventoryPanel.11d62cb340edf8ca")
+                :GameLocalization.Ui("source.PersonalInventoryPanel.085a6c05c8f4afda");
+            return GameLocalization.Ui("source.PersonalInventoryPanel.e1e4a78334833074",
+                damage,DamageTypes.Name(variant?.type??definition.damageType),definition.cooldown)+
+                resource+requirements.ToString()+GameLocalization.Ui("source.PersonalInventoryPanel.25780ed7a4264f96",choice);
         }
 
     }

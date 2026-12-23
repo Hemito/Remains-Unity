@@ -9,7 +9,13 @@ namespace Remains.Gameplay
     {
         public static void Step(ActorState actor,RoomLayout room,float dt,MovementSettings settings,PassengerMotionState passenger=null)
         {
-            if(dt<=0 || !ActorSessionRules.IsPassive(actor)) return;
+            if(dt<=0 || !ActorSessionRules.IsPassive(actor) || MachineDestruction.Pending(actor)) return;
+            if(actor.id==CampaignFinal.ShipId)
+            {
+                ThunderFlight.HoldWreck(actor);
+                return;
+            }
+            if(actor.actorType==DroneCombat.Escort)DroneCombat.RestoreEscort(actor);
             actor.climbing=false;actor.jumpSupportRemaining=0;
             ActorPose.Select(actor,"down");
             var hull=Anatomy.Movement(actor);
@@ -21,7 +27,13 @@ namespace Remains.Gameplay
                 SwimmingMotion.Vertical(actor,0,false,dt,settings,1):VerticalMotion.Step(actor,false,false,dt,settings,room.GravityAt(previous+Vector2.up*(hull.height*.25f)));
             var delta=new Vector2(actor.vx*dt,vertical);
             var sweep=BodyMotion.Sweep(room,hull,previous,delta,false,true);
-            actor.Position=sweep.Feet;
+            // A disabled escort no longer ticks FlyerMotion. The same applies
+            // to pilots who lose control while still above the flight deck.
+            if(actor.creature?.drone?.airWing is {} wing)
+                actor.Position=wing.Constrain(sweep.Feet,hull);
+            else if(actor.player && actor.level=="thunder" && room.IsOpenSkyAt(previous))
+                actor.Position=BodyMotion.Confine(room.BoundsAt(previous),hull,sweep.Feet);
+            else actor.Position=sweep.Feet;
             BodyMotion.ResolveActor(actor,sweep,previous,delta);
         }
     }

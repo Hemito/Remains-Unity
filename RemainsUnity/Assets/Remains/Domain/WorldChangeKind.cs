@@ -25,6 +25,8 @@ namespace Remains.Domain
             "projectiles"=>WorldChangeKind.Projectiles,"mines"=>WorldChangeKind.Mines,"hazards"=>WorldChangeKind.Hazards,
             "wallBlocks"=>WorldChangeKind.WallBlocks,
             "paintPages"=>WorldChangeKind.Paint,
+            // Switches still notify existing mechanism and room consumers on the skeleton channel.
+            "mechanismButtons"=>WorldChangeKind.Skeleton,
             _=>throw new ArgumentException("Неизвестный список мира: "+list)
         };
         public static bool Any(this WorldChangeKind kinds,WorldChangeKind wanted)=>(kinds&(wanted|WorldChangeKind.Identity))!=0;

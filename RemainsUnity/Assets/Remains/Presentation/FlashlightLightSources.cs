@@ -33,7 +33,7 @@ namespace Remains.Presentation
         {
             if(output==null)throw new ArgumentNullException(nameof(output));
             if(actor==null || !ActorPresence.IsPresent(actor) || ActorPresence.Hidden(actor) || ActorSessionRules.IsPassive(actor) ||
-                actor.health<=0 || actor.flashlightOff || !actor.heldItemPoseValid)return;
+                actor.health<=0 || RatForm.Active(actor) || actor.flashlightOff || !actor.heldItemPoseValid)return;
             var item=HeldItemSelection.Selected(actor);
             if(!LightTestItems.IsHandheldTool(item) || InventoryAvailability.Count(actor,item)<=0)return;
             bool pen=item.definition==LightTestItems.Penlight;

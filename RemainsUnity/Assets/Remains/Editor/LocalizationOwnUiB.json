@@ -441,15 +441,16 @@
       "key": "source.KeyboardBindings.f9a8b05f19b36d31",
       "russian": "Аптечка",
       "translations": {
-        "en": "Medical supplies",
+        "en": "Medkit",
         "uk": "Аптечка",
         "zh-Hans": "医疗箱",
         "zh-Hant": "醫療箱",
-        "pl": "Zaopatrzenie medyczne",
-        "de": "Erste-Hilfe Kasten",
-        "es": "Suministros médicos",
-        "ja": "薬箱"
-      }
+        "pl": "Apteczka",
+        "de": "Erste-Hilfe-Set",
+        "es": "Botiquín",
+        "ja": "救急箱"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.UI",
@@ -859,16 +860,16 @@
     {
       "table": "Remains.UI",
       "key": "source.PauseMenu.d7433a4c4029aba9",
-      "russian": "{0} дважды — спуск сквозь настил\n",
+      "russian": "{0}+{1} или {0} дважды — сквозь настил\nВ падении держите {0}, чтобы миновать балки\n",
       "translations": {
-        "en": "Double-tap {0} — drop through platform\n",
-        "uk": "Двічі {0} — спуститися крізь настил\n",
-        "zh-Hans": "连按两次 {0} — 穿过平台下落\n",
-        "zh-Hant": "連按兩次 {0} — 穿過平台下落\n",
-        "pl": "Dwa razy {0} — zejdź przez podest\n",
-        "de": "{0} doppelt drücken — durch Plattform fallen\n",
-        "es": "Pulsa {0} dos veces — bajar a través de la plataforma\n",
-        "ja": "{0} を2回 — 足場をすり抜けて降りる\n"
+        "en": "{0}+{1} or double-tap {0} — drop through\nHold {0} while falling to pass through beams\n",
+        "uk": "{0}+{1} або двічі {0} — крізь настил\nУ падінні тримайте {0}, щоб минати балки\n",
+        "zh-Hans": "{0}+{1} 或连按两次 {0} — 穿过平台下落\n下落时按住 {0} 可穿过横梁\n",
+        "zh-Hant": "{0}+{1} 或連按兩次 {0} — 穿過平台下落\n下落時按住 {0} 可穿過橫樑\n",
+        "pl": "{0}+{1} lub dwa razy {0} — zejdź przez podest\nSpadając, trzymaj {0}, by przenikać przez belki\n",
+        "de": "{0}+{1} oder zweimal {0} — durch Plattform fallen\nIm Fall {0} halten, um Balken zu passieren\n",
+        "es": "{0}+{1} o dos veces {0} — atravesar la plataforma\nAl caer, mantén {0} para atravesar las vigas\n",
+        "ja": "{0}+{1} または {0} を2回 — 足場をすり抜ける\n落下中に {0} を押し続けると梁もすり抜ける\n"
       }
     },
     {
@@ -3064,32 +3065,34 @@
     {
       "table": "Remains.UI",
       "key": "ui.controls.instructions",
-      "russian": "Выберите действие и нажмите клавишу. Esc отменяет выбор и закрывает окно.",
+      "russian": "Выберите действие и нажмите клавишу. Для рывка и броска предмета Delete снимает назначение.",
       "translations": {
-        "en": "Select an action and press a key. Esc cancels the selection and closes the window.",
-        "uk": "Виберіть дію та натисніть клавішу. Esc скасовує вибір і закриває вікно.",
-        "zh-Hans": "选择动作并按下按键。Esc 可取消选择并关闭窗口。",
-        "zh-Hant": "選擇動作並按下按鍵。Esc 可取消選擇並關閉視窗。",
-        "pl": "Wybierz czynność i naciśnij klawisz. Esc anuluje wybór i zamyka okno.",
-        "de": "Wähle eine Aktion und drücke eine Taste. Esc bricht die Auswahl ab und schließt das Fenster.",
-        "es": "Selecciona una acción y pulsa una tecla. Esc cancela la selección y cierra la ventana.",
-        "ja": "動作を選び、キーを押してください。Esc で選択をキャンセルしてウィンドウを閉じます。"
-      }
+        "en": "Select an action and press a key. Press Delete to unbind Dash or Throw held item.",
+        "uk": "Виберіть дію та натисніть клавішу. Для ривка й кидка предмета Delete скасовує призначення.",
+        "zh-Hans": "选择动作后按键。按 Delete 可清除冲刺或投掷手持物品的按键绑定。",
+        "zh-Hant": "選擇動作後按鍵。按 Delete 可清除衝刺或投擲手持物品的按鍵設定。",
+        "pl": "Wybierz czynność i naciśnij klawisz. Delete usuwa przypisanie do zrywu lub rzutu przedmiotem.",
+        "de": "Wähle eine Aktion und drücke eine Taste. Mit Entf kannst du die Belegung für Stürmen oder Werfen löschen.",
+        "es": "Elige una acción y pulsa una tecla. Supr quita la asignación del impulso o del lanzamiento de objetos.",
+        "ja": "動作を選んでキーを押してください。ステップとアイテム投げは Delete で割り当てを解除できます。"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.UI",
       "key": "ui.controls.title",
       "russian": "Управление",
       "translations": {
-        "en": "Control",
+        "en": "Controls",
         "uk": "Управління",
         "zh-Hans": "控制",
         "zh-Hant": "控制",
         "pl": "Sterowanie",
         "de": "Steuerung",
-        "es": "Control",
-        "ja": "ｷｰｺﾝﾌｨｸﾞ"
-      }
+        "es": "Controles",
+        "ja": "キー設定"
+      },
+      "replaceExisting": true
     },
     {
       "table": "Remains.UI",

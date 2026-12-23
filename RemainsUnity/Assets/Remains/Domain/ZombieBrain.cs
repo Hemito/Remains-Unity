@@ -12,11 +12,7 @@ namespace Remains.Domain
     //           ten every 15 frames, drops through platforms to a point 80 px below, jumps to one above (checkJump), a
     //           half jump off a ledge, at a wall jumps or turns;
     //   attack  a seen target within optDistAtt across and 80 px up or down is touched (attKorp);
-    //   super   a glowing ghoul (ss 5) angered for tZlo frames of pursuit prepares (4, tPrepSuper frames) and flares
-    //           (7, tSuper frames: superSila 5), then pursues again.
-    // Stage 1 (user 2026-10-30): the other super powers (jump 1, telekinesis 2, venom 3, ripper 4, soldier 6...), rising
-    // again (isRes), breaking walls (vDestroy), the flare healing other zombies and the buried senses (vision 0.75,
-    // ear 0.2) are not carried over yet.
+    // Pursuit builds anger. Preparation ends with a single cast, followed by recovery.
     public static class ZombieBrain
     {
         // The zombie states other peers must know (NpcCreatureState.mode): hidden in the ground, digging out, flaring.
@@ -41,12 +37,45 @@ namespace Remains.Domain
             return true;
         }
 
-        public static string Mode(RaiderState state)=>state switch
-            {RaiderState.Buried=>BuriedMode,RaiderState.Emerging=>EmergingMode,RaiderState.Super=>FlareMode,_=>null};
+        public const string Necro="weapon:zombinecro:grade:0";
+        public const string Pink="weapon:zombipink:grade:0";
+        public static string Projectile(int power)=>power switch
+            {3=>BloatCombat.Venom,4=>BloatCombat.Acid,7=>Necro,8=>Pink,_=>null};
+
+        public const string SpitReady="spit-ready",QuakeReady="quake-ready",Quake="quake",Hunt="soldier-hunt",Search="soldier-search";
+        public static string ActionPose(ActorState actor)=>actor.creature?.mode switch
+        {
+            ZombieLeap.Ready or SpitReady=>"pre",
+            Quake=>"super",
+            _=>ZombiePull.Casting(actor)?"super":null
+        };
+
+        public static void Resume(RaiderMind mind,NpcCreatureState state,int power)
+        {
+            if(state?.mode==null)return;
+            if(state.mode==Mode(RaiderState.Prepare,power))mind.state=RaiderState.Prepare;
+            else if(power==6 && state.mode==Quake)mind.state=RaiderState.Super;
+            else if(power==6 && state.mode is Hunt or Search)
+            {
+                mind.state=state.mode==Hunt?RaiderState.Pursue:RaiderState.Search;
+                mind.timer=(int)state.timer;
+                mind.alert=state.mode==Hunt?MaxAlert:MaxAlert-1;
+                return;
+            }
+            else return;
+            mind.timer=(int)state.timer;
+            mind.alert=RaiderBrain.MaxAlert;
+        }
+
+        public static string Mode(RaiderState state,int power)=>state switch
+            {RaiderState.Buried=>BuriedMode,RaiderState.Emerging=>EmergingMode,RaiderState.Super when power==5=>FlareMode,
+             RaiderState.Prepare when power is 3 or 4=>SpitReady,RaiderState.Prepare when power==6=>QuakeReady,
+             RaiderState.Super when power==6=>Quake,
+             RaiderState.Search when power==6=>Search,RaiderState.Pursue when power==6=>Hunt,_=>null};
         private const int MaxAlert=RaiderBrain.MaxAlert;
         private const float Px=RaiderBrain.Px;
 
-        public static RaiderIntent Tick(RaiderMind m,RaiderSettings s,ActorState actor,RoomLayout room,RaiderSenses senses,bool wallAhead,System.Random random)
+        public static RaiderIntent Tick(RaiderMind m,RaiderSettings s,ActorState actor,RoomLayout room,RaiderSenses senses,bool wallAhead,System.Random random,string targetId=null)
         {
             var hull=Anatomy.Movement(actor);
             bool stay=ActorTerrainMotion.Supported(room,hull,actor.Position) && actor.vy<=0;
@@ -71,7 +100,12 @@ namespace Remains.Domain
             }
 
             if(m.timer>0) m.timer--;
-            else if(m.state==RaiderState.Prepare) {intent.flare=true;m.state=RaiderState.Super;m.timer=s.superFrames;}
+            else if(m.state==RaiderState.Prepare)
+            {
+                if(s.zombieSuper!=7)intent.spit=Projectile(s.zombieSuper);
+                m.state=RaiderState.Super;m.timer=s.superFrames;
+                if(ZombieLeap.Enabled(s.zombieSuper)) ZombieLeap.Launch(m,s,actor,stay);
+            }
             else if(m.state==RaiderState.Super) {m.state=RaiderState.Pursue;m.timer=Range(50)+50;}
             else
             {
@@ -106,9 +140,21 @@ namespace Remains.Domain
 
             // The super power: tZlo frames of pursuit (or a seen target) make it prepare.
             if(m.state==RaiderState.Pursue && m.anger<s.angerFrames+10) m.anger++;
-            if(s.zombieSuper==5 && m.anger>s.angerFrames && (senses.sees || m.state==RaiderState.Pursue) && m.state is RaiderState.Search or RaiderState.Pursue)
-            {m.anger=0;m.state=RaiderState.Prepare;m.timer=s.prepareFrames;}
+            if(s.zombieSuper!=0 && m.anger>s.angerFrames*(actor.factoryEnemy?.trialHero==true?.6f:1f) && (senses.sees || m.state==RaiderState.Pursue) && m.state is RaiderState.Search or RaiderState.Pursue)
+            {
+                m.anger=0;m.state=RaiderState.Prepare;m.timer=s.prepareFrames;
+                if(ZombieLeap.Enabled(s.zombieSuper))m.leapPoint=ZombieLeap.Lock(actor,room,m.point);
+                if(ZombiePull.Enabled(s.zombieSuper))
+                    ZombiePull.Prepare(m,s.zombieSuper,actor,room,senses.sees?targetId:null,senses.sees?senses.target:m.point);
+            }
 
+            if(ZombiePull.Enabled(s.zombieSuper))
+            {
+                if(m.state==RaiderState.Prepare && senses.sees && m.timer%10==1)m.pullVictim=targetId;
+                if(m.state==RaiderState.Super && m.timer==30)m.pullAnchor=actor.Position;
+            }
+            if(s.zombieSuper==6 && m.state==RaiderState.Super && m.timer%4==1)
+                ZombieQuake.Emit(actor,12,m.timer==s.superFrames);
             float jump=0;
             switch(m.state)
             {
@@ -169,6 +215,8 @@ namespace Remains.Domain
                 {
                     intent.bodyHit=1;
                     if(m.anger>80 && Chance(.2)) m.anger-=25;
+                    // UnitZombie checks the weapon independently of the contact hit and telekinesis.
+                    if(s.zombieSuper==7 && actor.attackCooldown<=0 && Chance(.1))intent.spit=Necro;
                 }
             }
             return intent;

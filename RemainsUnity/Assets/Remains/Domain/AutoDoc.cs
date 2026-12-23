@@ -8,7 +8,10 @@ namespace Remains.Domain
     {
         public const string Prefix="adoc:",Gel="item:gel";
         public static readonly string[] Services={"hp","head","tors","legs","blood","mana","rad","poison"};
-        public static bool Available(CraftingStation point)=>point is {level:"hub",kind:"himlab",Portable:false};
+        public const string Machine="autodoc";
+        // Free play retains the lab services. The campaign uses the separate machine in room_0_0.
+        public static bool Available(CraftingStation point,CampaignState campaign)=>point is {level:"hub"} &&
+            point.kind==(campaign==null?"himlab":Machine);
         public static int Stock(ActorState actor)=>InventoryJournal.Count(actor,Gel,"gel");
         public static (float amount,int cost) Quote(ActorState actor,string service)
         {
@@ -31,10 +34,19 @@ namespace Remains.Domain
 
         public static bool TryCommit(WorldState world,ActorState actor,CraftingStation point,RoomLayout room,string key,string operation)
         {
-            if(!Available(point) || !point.Accessible(actor,room) || !Array.Exists(room.stations,s=>s==point) ||
+            if(!Available(point,world.campaign) || !point.Accessible(actor,room) || !Array.Exists(room.stations,s=>s==point) ||
                string.IsNullOrEmpty(operation) || world.completedTransactions.Contains(operation) ||
                key==null || !key.StartsWith(Prefix,StringComparison.Ordinal))return false;
             string service=key.Substring(Prefix.Length);
+            if(AutoDocRepair.Broken(world.campaign))
+            {
+                if(service!=AutoDocRepair.Service || actor is not {player:true,connected:true,down:false,progression:not null} ||
+                    actor.health<=0 || !AutoDocRepair.TryRepair(world.campaign,actor,operation))return false;
+                actor.lifecycleSequence++;actor.revision++;
+                world.completedTransactions.Add(operation);
+                WorldChanges.Mark(world,actor);
+                return true;
+            }
             var (amount,cost)=Quote(actor,service);
             if(cost<=0 || !InventoryJournal.Consume(actor,Gel,cost,"gel"))return false;
             var organs=actor.organs??=OrganHealth.FromRanks(actor.progression);

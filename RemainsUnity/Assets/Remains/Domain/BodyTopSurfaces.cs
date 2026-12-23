@@ -44,6 +44,7 @@ namespace Remains.Domain
                 else {surface=new RoomSurface();surfaces.Add(surface);}
                 float top=body.y-body.anchorHeight+body.height;
                 surface.x=body.x-body.width*.5f;surface.y=top-Thickness;surface.width=body.width;surface.height=Thickness;
+                surface.supportBody=body;
                 surface.oneWay=true;surface.slopeDirection=0;surface.texture=null;surface.movementSound=null;surface.sourceDoorId=null;surface.shotsPassThrough=true;
                 index.Place(count++,surface);
             }

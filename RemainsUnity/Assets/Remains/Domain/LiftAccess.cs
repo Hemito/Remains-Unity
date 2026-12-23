@@ -7,7 +7,7 @@ namespace Remains.Domain
     public static class LiftAccess
     {
         public const string Card="item:lift-pass";
-        public static int Rank(string level)=>level==WorldFactories.Stable?4:3;
+        public static int Rank(string level)=>WorldFactories.BaseRegion(level)==WorldFactories.Stable?4:3;
         public static bool CanHack(ActorState actor,string level)=>
             Content.ProgressionCatalog.Original.SkillRank(actor.progression,"science")>=Rank(level);
         public static int Difficulty(string level)=>CharacterProgression.StandardRanks[Rank(level)-1];
@@ -19,6 +19,7 @@ namespace Remains.Domain
         public static string Number(string level,int band)
         {
             if(level==WorldFactories.Stable)return "S-"+(band+1);
+            if(WorldFactories.BaseRegion(level)==WorldFactories.Stable)return FormattableString.Invariant($"S{WorldFactories.Stage(level)+1}-{band+1}");
             if(!WorldFactories.TryIndex(level,out int index))throw new ArgumentException("Нет лифта на уровне "+level);
             return FormattableString.Invariant($"F{index}-{band+1}");
         }

@@ -29,7 +29,7 @@ namespace Remains.Networking
             =>NetworkServer.SendToAll(new HazardEventMessage {hazard=id,level=level,kind=noise?Laser:LaserQuiet,x=origin.x,y=origin.y});
 
         public const string Snap="snap",Rearm="rearm",Disarm="disarm",Bite="bite",Break="break",Ring="ring";
-        private readonly List<HazardState> rings=new();
+        private readonly List<HazardState> rings=new(),signals=new(),spent=new();
         private readonly CoopSession session;
         private readonly Dictionary<string,float> senseClocks=new(StringComparer.Ordinal);   // host-local, not saved
         private readonly List<(HazardState trap,ActorState victim)> bites=new();
@@ -117,7 +117,7 @@ namespace Remains.Networking
             if(!HazardRules.MeetsSkillRequirement(actor,requirement.skill,requirement.rank))
             {connection.Send(new HazardActionReply {hazard=request.hazard,skill=requirement.skill,rank=requirement.rank});return;}
             bool levelHazard=hazard.side==MineRules.LevelSide;
-            if(profile.kind==HazardRules.Chime)
+            if(profile.kind==HazardRules.Chime || HazardRules.Sensor(profile.kind))
             {
                 hazard.closed=true;kind=Disarm;senseClocks.Remove(hazard.id);WorldChanges.Mark(world,hazard);
             }
@@ -150,17 +150,27 @@ namespace Remains.Networking
             connection.Send(new HazardActionReply {hazard=hazard.id,accepted=true});
             Announce(hazard,kind);
         }
-        public static List<ContainerState> PrepareDisarmDrops(WorldState world,HazardState hazard,HazardDefinition profile,Func<string,Vector2> sizeForItem=null)
+        public static List<ContainerState> PrepareDisarmDrops(WorldState world,HazardState hazard,HazardDefinition profile,Func<string,Vector2> sizeForItem=null,bool destroyed=false)
         {
             var drops=new List<ContainerState>();
-            for(int i=0;i<profile.disarmCount;i++)
+            int count=profile.disarmCount;
+            string loot=profile.disarmItem,ammo=null;
+            if(profile.kind==HazardRules.Rack){loot=hazard.launcher.profile;count=LinkedTraps.Remaining(hazard);}
+            if(profile.kind==HazardRules.Gun)
+            {
+                loot="item:frag";
+                ammo=destroyed?null:WeaponCatalog.Get(hazard.launcher.profile).ammo;
+                count=!string.IsNullOrEmpty(ammo) && LinkedTraps.Remaining(hazard)>0?2:1;
+            }
+            for(int i=0;i<count;i++)
             {
                 string itemId=$"drop:hazard:{hazard.id}:{i}";
                 if(WorldProps.Find(world,itemId)!=null)throw new InvalidOperationException("Предмет обезвреженной ловушки уже существует: "+itemId);
-                var item=ExportedContentCatalog.Load().CreateFormalItem(profile.disarmItem,0,1);
+                var item=ammo!=null && i==1?ExportedContentCatalog.Load().CreateFormalItem(ammo,0,LinkedTraps.Remaining(hazard)):
+                    ExportedContentCatalog.Load().CreateFormalItem(loot,0,1);
                 var size=sizeForItem==null?DroppedItemTransfer.Size(item.definition):sizeForItem(item.definition);
                 if(!float.IsFinite(size.x)||!float.IsFinite(size.y)||size.x<=0||size.y<=0)throw new InvalidOperationException("Неверный размер добычи ловушки: "+item.definition);
-                float x=hazard.x+(i-(profile.disarmCount-1)*.5f)*size.x;
+                float x=hazard.x+(i-(count-1)*.5f)*size.x;
                 drops.Add(new ContainerState {id=itemId,definition="loose-item",presentationItem=item.definition,level=hazard.level,
                     x=x,y=hazard.y+size.y*.5f,width=size.x,height=size.y,anchorHeight=size.y*.5f,mass=.1f,generation=1,items=new List<ItemStack> {item}});
             }
@@ -174,7 +184,7 @@ namespace Remains.Networking
         {
             var world=session.ServerWorld;
             if(!NetworkServer.active || world==null || world.hazards.Count==0 || dt<=0) return;
-            bool changed=false;rings.Clear();bites.Clear();connected.RefreshActors(session.ServerPlayers);
+            bool changed=false;rings.Clear();bites.Clear();signals.Clear();spent.Clear();connected.RefreshActors(session.ServerPlayers);
             var active=schedule.Select(world.hazards,connected);
             for(int index=0;index<active.Count;index++)
             {
@@ -182,9 +192,32 @@ namespace Remains.Networking
                 if(hazard.closed || session.Pause.IsServerPaused(hazard.level)) continue;
                 var profile=HazardRules.Profile(hazard);
                 if(profile.kind==HazardRules.Charge) continue;
+                if(hazard.launcher!=null)
+                {
+                    if(hazard.launcher.pending<=0)continue;
+                    double now=session.LevelTime.ReadServer(hazard.level);
+                    if(now<hazard.launcher.nextAt)continue;
+                    var owner=NearbySimulationClient.Select(connected.AllPlayers,hazard.level,hazard.Position);
+                    if(LinkedTraps.Fire(world,hazard,now,owner,LaunchShot))
+                    {
+                        changed=true;
+                        if(LinkedTraps.Remaining(hazard)==0)spent.Add(hazard);
+                    }
+                    continue;
+                }
                 senseClocks.TryGetValue(hazard.id,out float clock);clock+=dt;
                 if(clock<HazardRules.TrapSensePeriod) {senseClocks[hazard.id]=clock;continue;}
                 senseClocks[hazard.id]=clock%HazardRules.TrapSensePeriod;
+                if(HazardRules.Sensor(profile.kind))
+                {
+                    var room=profile.kind==HazardRules.Plate?session.CurrentServerInteractionRoom(hazard.level):null;
+                    if(LinkedTraps.Sample(hazard,profile,connected.AllPlayers,room))
+                    {
+                        WorldChanges.Mark(world,hazard);changed=true;
+                        if(hazard.occupied)signals.Add(hazard);
+                    }
+                    continue;
+                }
                 if(profile.kind==HazardRules.Chime)
                 {
                     if(HazardRules.UpdateChime(hazard,profile,connected.AllPlayers))
@@ -200,6 +233,11 @@ namespace Remains.Networking
                     if(HazardRules.Springs(hazard,candidates[i],profile)) {bites.Add((hazard,candidates[i]));break;}
             }
             if(bites.Count==0 && !changed)return;
+            foreach(var device in spent)
+            {
+                if(device.definition=="damshot")world.containers.AddRange(PrepareDisarmDrops(world,device,HazardRules.Profile(device)));
+                world.hazards.Remove(device);schedule.Removed(world.hazards,device);
+            }
             var attacks=new List<AttackEvent>();
             foreach(var (trap,victim) in bites)
             {
@@ -207,7 +245,9 @@ namespace Remains.Networking
                 attacks.Add(HazardRules.Bite(trap,HazardRules.Profile(trap),victim,session.LocalOwner));
                 world.hazards.Remove(trap);schedule.Removed(world.hazards,trap);senseClocks.Remove(trap.id);Bites++;
             }
-            session.CommitWorld();
+            foreach(var sensor in signals)Signal(world,sensor);
+            if(signals.Count>0)Resolve();
+            session.CommitWorldAtFrameEnd();
             foreach(var attack in attacks) NetworkServer.SendToAll(AttackMessage.From(attack));
             foreach(var (trap,_) in bites) Announce(trap,Bite);
             foreach(var chime in rings) Announce(chime,Ring);
@@ -248,6 +288,14 @@ namespace Remains.Networking
                 if(amount>0) damage.Enqueue((hazard,amount));
             }
         }
+        void LaunchShot(AttackEvent attack)=>session.Projectiles.Launch(attack);
+
+        void Signal(WorldState world,HazardState sensor)
+        {
+            if(!string.IsNullOrEmpty(HazardRules.Profile(sensor).snapSound))Announce(sensor,Ring);
+            LinkedTraps.Signal(world,sensor,device=>ResolveCharge(world,device,HazardRules.Profile(device)));
+        }
+
         internal void TriggerScript(HazardState hazard)
         {
             var world=session.ServerWorld;
@@ -264,11 +312,12 @@ namespace Remains.Networking
             var blast=HazardRules.Blast(hazard,profile);
             var hits=world.actors.Where(actor=>!actor.player && AttackScope.Includes(blast,actor) && HitGeometry.Contacts(actor,blast)).Select(actor=>actor.id).ToArray();
             var explosion=HazardRules.Detonate(world,hazard,hits);
-            if(explosion!=null)schedule.Removed(world.hazards,hazard);
+            if(explosion==null)return;
+            schedule.Removed(world.hazards,hazard);
             session.ApplyWallBlockBlast(explosion.attack);
-            FactoryContentSources.Security(world,hazard.level)?.OnHazardEvent(world,hazard.id);
+            FactoryContentSources.Security(world,hazard.level)?.OnHazardEvent(world,hazard);
             Explosions++;
-            session.CommitWorld();
+            session.CommitWorldAtFrameEnd();
             NetworkServer.SendToAll(AttackMessage.From(explosion.attack));
             Enqueue(world,explosion.attack);
         }
@@ -283,9 +332,11 @@ namespace Remains.Networking
                 var profile=HazardRules.Profile(hazard);
                 changed=true;WorldChanges.Mark(world,hazard);
                 if(!HazardRules.Damage(hazard,profile,amount)) continue;
-                if(profile.kind!=HazardRules.Charge)
+                if(profile.kind is not (HazardRules.Charge or HazardRules.Rack))
                 {
                     world.hazards.Remove(hazard);schedule.Removed(world.hazards,hazard);senseClocks.Remove(hazard.id);
+                    if(HazardRules.Sensor(profile.kind) && !hazard.closed && !hazard.occupied)Signal(world,hazard);
+                    if(profile.kind==HazardRules.Gun)world.containers.AddRange(PrepareDisarmDrops(world,hazard,profile,destroyed:true));
                     Announce(hazard,Break);
                     continue;
                 }

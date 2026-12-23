@@ -18,7 +18,11 @@ namespace Remains.Editor
         private static readonly string[] FirstProps={"Assets/Remains/RoomDrafts/woodbox.asset","Assets/Remains/RoomDrafts/FactoryProps/bigbox.asset",
             "Assets/Remains/RoomDrafts/mcrate4.asset","Assets/Remains/Resources/Content/props/box.asset",
             "Assets/Remains/Resources/Content/props/mcrate1.asset","Assets/Remains/Resources/Content/props/mcrate2.asset",
-            "Assets/Remains/Resources/Content/props/mcrate3.asset"};
+            "Assets/Remains/Resources/Content/props/mcrate3.asset",
+            "Assets/Remains/RoomDrafts/FactoryProps/mcrate5.asset",
+            "Assets/Remains/Resources/Content/props/table2.asset",
+            "Assets/Remains/Resources/Content/props/table4.asset",
+            "Assets/Remains/Resources/Content/props/longtable.asset"};
         private static readonly string[] LaterProps={FactoryRadBarrelAuthoring.AssetPath};
         private static PropAsset[] Props(string[] paths)=>paths.Select(path=>AssetDatabase.LoadAssetAtPath<PropAsset>(path)
             ??throw new InvalidOperationException("Нет готового определения физического объекта: "+path)).ToArray();

@@ -68,9 +68,19 @@ namespace Remains.Presentation
         }
         public Sprite Select(ActorState actor,Sprite rest)
         {
+            string key=null;
+            return Select(actor,rest,ref key);
+        }
+        internal Sprite Select(ActorState actor,Sprite rest,ref string key)
+        {
             if(actor==null || !playing.TryGetValue(actor.id,out var effect) || !Matches(actor,effect)) return rest;
             int frame=Mathf.FloorToInt(effect.elapsed*effect.clip.fps);
-            return frame<effect.clip.count?effect.clip.source.Frame(frame)??rest:rest;
+            if(frame>=effect.clip.count)return rest;
+            var source=effect.clip.source;
+            var sprite=source.Frame(frame);
+            if(sprite==null)return rest;
+            key=source.FrameKey(frame);
+            return sprite;
         }
         // Shares the exact selection/time/lifecycle gate with the visible shot, including rejection and pause.
         public bool TryEmission(ActorState actor,Sprite drawn,Matrix4x4 weaponMatrix,out SpriteEmission emission)

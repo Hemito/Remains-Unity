@@ -26,12 +26,19 @@ namespace Remains.Domain
             item=reserved;
             WorldChanges.Mark(world,container.Part);
             world.revision++;
-            world.pendingGrants.Add(new PendingGrant { transaction=transaction,recipient=recipient.id,containerId=containerId,item=item,preparedRevision=world.revision });
+            world.pendingGrants.Add(new PendingGrant
+            {
+                transaction=transaction,recipient=recipient.id,containerId=containerId,item=item,preparedRevision=world.revision,
+                clueLevel=world.campaign!=null && CampaignSearch.IsClue(containerId,item.definition)?container.level:null
+            });
             return true;
         }
 
-        public void CommitGrant(PendingGrant grant)
+        public void CommitGrant(PendingGrant grant)=>CommitGrant(grant,out _);
+
+        internal void CommitGrant(PendingGrant grant,out bool collectedGear)
         {
+            collectedGear=false;
             var recipient=world.Find(grant.recipient);
             if(!world.completedTransactions.Contains(grant.transaction))
             {
@@ -41,7 +48,20 @@ namespace Remains.Domain
                     if(item.requiredLootPerk!=null || item.requiredLootItem!=null)
                     {item=item.Copy();item.requiredLootItem=null;item.requiredLootPerk=null;item.requiredLootPerkRank=0;}
                     item.weaponState?.InitializeCondition(item);
-                    InventoryStacks.Add(recipient,item);recipient.revision++;
+                    collectedGear=GearHunt.Collect(world.campaign,grant.containerId,item);
+                    if(!collectedGear && !CampaignAllies.SubmitDocuments(world,grant.containerId,item.definition))
+                        InventoryStacks.Add(recipient,item);
+                    recipient.revision++;
+                    LostPistol.Found(world.campaign,item.definition);
+                    CryoTrial.Observe(world.campaign,recipient,item.definition);
+                    CampaignSearch.Collect(world,grant);
+                    if(world.campaign!=null)CampaignKeys.Collect(world,grant.containerId,item.definition);
+                    if(world.campaign!=null && item.definition=="item:blackbook" && CampaignKeys.FromBoss(grant.containerId,CampaignProgress.Mchavi,"blackbook"))
+                        CampaignProgress.CollectBlackBook(world);
+                    if(world.campaign!=null && item.definition=="item:amul_al" && CampaignKeys.FromBoss(grant.containerId,CampaignProgress.AlicornBoss,"amul_al"))
+                        CampaignProgress.CollectAmulet(world);
+                    if(world.campaign!=null && item.definition=="item:kogit" && grant.containerId==CampaignProgress.CogitatorSafe)
+                        CampaignProgress.CollectCogitator(world);
                 }
                 else
                 {

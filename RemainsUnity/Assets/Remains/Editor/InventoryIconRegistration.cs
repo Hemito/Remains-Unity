@@ -11,7 +11,18 @@ using UnityEngine;
 namespace Remains.Editor
 {
     [Serializable] public sealed class InventoryIconResource
-    {public string resource,sha256;public int[] size;}
+    {
+        public string resource,sha256;
+        public int[] size,rect;
+        public Rect Bounds()
+        {
+            if(rect==null)return new Rect(0,0,size[0],size[1]);
+            if(rect.Length!=4 || rect[0]<0 || rect[1]<0 || rect[2]<=0 || rect[3]<=0 ||
+               rect[0]>size[0]-rect[2] || rect[1]>size[1]-rect[3])
+                throw new InvalidOperationException("Некорректная область иконки "+resource);
+            return new Rect(rect[0],rect[1],rect[2],rect[3]);
+        }
+    }
     [Serializable] public sealed class InventoryIconBinding
     {public string id,resource;}
     [Serializable] public sealed class InventoryIconManifest
@@ -84,7 +95,7 @@ namespace Remains.Editor
                 importer.filterMode=FilterMode.Bilinear;importer.maxTextureSize=2048;importer.SaveAndReimport();
                 var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(path);CheckTexture(entry,texture);prepared.Add(entry.resource,texture);
                 if(sprites.TryGetValue(SpriteName(entry.resource,spritePrefix),out var existing) &&
-                    (existing.texture!=texture || existing.rect!=new Rect(0,0,texture.width,texture.height) || existing.pixelsPerUnit!=manifest.pixelsPerUnit))
+                    (existing.texture!=texture || existing.rect!=entry.Bounds() || existing.pixelsPerUnit!=manifest.pixelsPerUnit))
                     throw new InvalidOperationException("Уже зарегистрированный спрайт набора иконок отличается от декларации: "+existing.name);
             }
             foreach(var entry in manifest.items)
@@ -98,7 +109,7 @@ namespace Remains.Editor
             {
                 string name=SpriteName(entry.resource,spritePrefix);if(sprites.ContainsKey(name)) continue;
                 var texture=prepared[entry.resource];
-                var sprite=Sprite.Create(texture,new Rect(0,0,texture.width,texture.height),new Vector2(.5f,.5f),manifest.pixelsPerUnit,0,SpriteMeshType.FullRect);
+                var sprite=Sprite.Create(texture,entry.Bounds(),new Vector2(.5f,.5f),manifest.pixelsPerUnit,0,SpriteMeshType.FullRect);
                 sprite.name=name;AssetDatabase.AddObjectToAsset(sprite,catalog);sprites.Add(name,sprite);
             }
             var serialized=new SerializedObject(catalog);var entries=serialized.FindProperty("entries");int added=0;
@@ -121,9 +132,10 @@ namespace Remains.Editor
             foreach(var entry in manifest.resources) CheckTexture(entry,GameAssets.Load<Texture2D>(entry.resource));
             foreach(var entry in manifest.items)
             {
+                var bounds=manifest.resources.Single(r=>r.resource==entry.resource).Bounds();
                 if(!lookup.TryGetValue(entry.id,out var sprite) || sprite.name!=SpriteName(entry.resource,spritePrefix) ||
                     sprite.texture!=GameAssets.Load<Texture2D>(entry.resource) || sprite.pixelsPerUnit!=manifest.pixelsPerUnit ||
-                    sprite.rect!=new Rect(0,0,sprite.texture.width,sprite.texture.height) || sprite.pivot!=new Vector2(sprite.texture.width*.5f,sprite.texture.height*.5f))
+                    sprite.rect!=bounds || sprite.pivot!=bounds.size*.5f)
                     throw new InvalidOperationException("Не зарегистрирована точная иконка: id="+entry.id+", resource="+entry.resource);
             }
         }

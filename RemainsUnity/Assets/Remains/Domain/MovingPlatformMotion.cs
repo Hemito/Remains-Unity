@@ -47,8 +47,8 @@ namespace Remains.Domain
                 progress=!started?0:completed?1:(levelElapsedSeconds-segment.startElapsedSeconds)/segment.durationSeconds;
                 if(state.repeating)
                 {
-                    progress=RoundTrip(levelElapsedSeconds-segment.startElapsedSeconds,segment.durationSeconds,state.waitSeconds,out bool moving);
-                    started=started && moving;
+                    progress=RoundTrip((segment.pausedAt??levelElapsedSeconds)-segment.startElapsedSeconds,segment.durationSeconds,state.waitSeconds,out bool moving);
+                    started=started && moving && !segment.pausedAt.HasValue;
                     completed=false;
                 }
                 var from=segment.fromEndpoint==0?state.Start:state.End;

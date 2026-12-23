@@ -96,7 +96,7 @@ namespace Remains.Presentation
         public void OpenCrafting(CraftingStation point)
         {
             confirmSalvage=null;station=point;
-            tradePage=TradePage.Workshop;
+            tradePage=point.CampaignShop?TradePage.Buy:TradePage.Workshop;
             CloseStatus();
             selectedRecipe=selected=null;
             firstVisibleRow=0;
@@ -121,9 +121,13 @@ namespace Remains.Presentation
             }
             var recipes=CraftingCatalog.Load();
             recipeIds.Clear();
-            if(AutoDoc.Available(station))
-                foreach(string service in AutoDoc.Services)recipeIds.Add(AutoDoc.Prefix+service);
-            string doc=AutoDoc.Available(station)?GameLocalization.UiText("items.autodoc","АвтоДок",nameof(PersonalInventoryPanel)):null;
+            bool clinic=AutoDoc.Available(station,session.World?.campaign);
+            if(clinic)
+            {
+                if(AutoDocRepair.Broken(session.World?.campaign))recipeIds.Add(AutoDoc.Prefix+AutoDocRepair.Service);
+                else foreach(string service in AutoDoc.Services)recipeIds.Add(AutoDoc.Prefix+service);
+            }
+            string doc=clinic?GameLocalization.UiText("items.autodoc","АвтоДок",nameof(PersonalInventoryPanel)):null;
             string Service(string key)=>GameLocalization.Text("pip:"+key+"[0]/n[0]",key switch
             {
                 "hp"=>"Здоровье","head"=>"Голова","tors"=>"Туловище","legs"=>"Ноги","blood"=>"Кровь","mana"=>"Мана",
@@ -166,7 +170,9 @@ namespace Remains.Presentation
                     string service=scheme.Substring(AutoDoc.Prefix.Length);
                     var quote=AutoDoc.Quote(actor,service);
                     artwork.Set(icons[i],AutoDoc.Gel);
-                    SetRowLabel(i,doc+" · ",Service(service),quote.cost>0?" × "+quote.cost:"",AutoDoc.Gel);
+                    if(service==AutoDocRepair.Service)
+                        SetRowLabel(i,"",CampaignText.Read("txt:repairAutoDoc1[0]/n[0]"),"",AutoDoc.Gel);
+                    else SetRowLabel(i,doc+" · ",Service(service),quote.cost>0?" × "+quote.cost:"",AutoDoc.Gel);
                     continue;
                 }
                 if(equipmentRows.TryGetValue(scheme,out var row))
@@ -191,6 +197,22 @@ namespace Remains.Presentation
             if(selectedRecipe?.StartsWith(AutoDoc.Prefix,System.StringComparison.Ordinal)==true)
             {
                 string service=selectedRecipe.Substring(AutoDoc.Prefix.Length);
+                if(service==AutoDocRepair.Service)
+                {
+                    var campaign=session.World.campaign;
+                    string text=CampaignText.Read("txt:repairAutoDoc[0]/info[0]");
+                    if(campaign.conversations.Contains(AutoDocRepair.Inspect))
+                    {
+                        text=CampaignText.Read("txt:repairAutoDoc1[0]/n[0]");
+                        foreach(var part in CampaignCatalog.Load().quests[AutoDocRepair.Id].parts)
+                            text+="\n"+itemName(CampaignOrders.Definition(part))+$" · {CampaignOrders.Available(actor,part)}/{part.count}";
+                    }
+                    description.SetText(text,actor.id,selectedRecipe,true);
+                    actionStatus.text=doc;
+                    ShowCraftAction(use,GameLocalization.Text("pip:work3[0]/n[0]","Ремонт",nameof(PersonalInventoryPanel)),
+                        !campaign.pending.ContainsKey("hub"));
+                    return;
+                }
                 var quote=AutoDoc.Quote(actor,service);
                 string sign=service is "rad" or "poison"?"−":"+";
                 description.SetText(doc+" · "+Service(service)+" "+sign+quote.amount.ToString("0.##")+"\n"+

@@ -45,9 +45,12 @@ namespace Remains.Presentation
             view.hud=hud;view.session=session;view.geometry=geometry;view.worldCamera=camera;
             view.artworkReady=artworkReady;
             view.currentFactory=currentFactory;view.viewpoint=viewpoint;
-            var memoryPrefab=GameAssets.Load<ExplorationMemory>("Presentation/ExplorationMemoryCamera");
-            if(!memoryPrefab)throw new InvalidOperationException("Нет префаба Presentation/ExplorationMemoryCamera.");
-            view.memory=Instantiate(memoryPrefab);
+            if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                var memoryPrefab=GameAssets.Load<ExplorationMemory>("Presentation/ExplorationMemoryCamera");
+                if(!memoryPrefab)throw new InvalidOperationException("Нет префаба Presentation/ExplorationMemoryCamera.");
+                view.memory=Instantiate(memoryPrefab);
+            }
             view.Cover(session.World!=null);
             return view;
         }
@@ -108,7 +111,7 @@ namespace Remains.Presentation
             if(!visible){Cover(true);return;}
             Fog.enabled=fogEnabled;
             Map.enabled=showMap;
-            hud?.SetPipMap(terrain);
+            hud?.SetPipMap(terrain,field,refreshed);
             bool infrared=ready && !actor.down && Stimulants.Add(actor.progression,"infravis")>0;
             Shader.SetGlobalFloat(InfraredId,infrared?1:0);
             if(!fogEnabled){if(memory)memory.Pause();return;}

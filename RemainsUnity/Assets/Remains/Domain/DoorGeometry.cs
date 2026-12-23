@@ -26,7 +26,7 @@ namespace Remains.Domain
         // Inputs have already passed DoorState.Validate. Never mutate a published surface.
         internal static RoomSurface BlockingSurface(DoorState door,RoomSurface previous=null)
         {
-            bool pass=door.definition=="grate";
+            bool pass=door.definition is "grate" or "hgrate";
             bool transparent=pass || door.definition is "window1" or "window2";
             if(previous!=null && previous.sourceDoorId==door.id && previous.texture==door.surfaceTexture &&
                 previous.transparentOpening==transparent && previous.shotsPassThrough==pass && previous.x==door.x && previous.y==door.y &&

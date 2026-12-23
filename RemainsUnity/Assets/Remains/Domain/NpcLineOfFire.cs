@@ -21,7 +21,7 @@ namespace Remains.Domain
             for(int i=0;i<actors.Count;i++)
             {
                 var other=actors[i];
-                if(other.player || other.down || other.level!=shooter.level || ReferenceEquals(other,shooter) || ReferenceEquals(other,target)) continue;
+                if(NpcPost.PlayerSide(other)!=NpcPost.PlayerSide(shooter) || other.down || other.level!=shooter.level || ReferenceEquals(other,shooter) || ReferenceEquals(other,target)) continue;
                 if(ActorPose.IsTacticallyProne(other))
                 {
                     var start=from;var end=to;
@@ -34,7 +34,7 @@ namespace Remains.Domain
                 var center=new Vector2(other.x,other.y+BodyHeight);
                 var offset=center-from;float ahead=Vector2.Dot(offset,along);
                 if(ahead<EndMargin || ahead>length-EndMargin || Mathf.Abs(along.x*offset.y-along.y*offset.x)>BodyRadius) continue;
-                if(ActorPresence.IsPresent(other) && !ActorPresence.Hidden(other) && SapientPonies.Is(other)) return true;
+                if(ActorPresence.IsPresent(other) && !ActorPresence.Hidden(other) && (NpcPost.PlayerSide(other) || SapientPonies.Is(other))) return true;
             }
             return false;
         }
@@ -51,7 +51,7 @@ namespace Remains.Domain
                 var rear=actors[i];
                 float behind=(front.x-rear.x)*forward;
                 if(behind<=EndMargin || rear.player || rear.down || rear.health<=0 || rear.climbing || rear.facing!=forward ||
-                    rear.level!=front.level || (rear.attackBusy?rear.attackTarget:rear.target)!=target.id ||
+                    NpcPost.PlayerSide(rear)!=NpcPost.PlayerSide(front) || rear.level!=front.level || (rear.attackBusy?rear.attackTarget:rear.target)!=target.id ||
                     Mathf.Abs(rear.y-front.y)>height) continue;
                 var type=ActorTypes.Get(rear.actorType);
                 if(type.raider is not {attacker:RaiderAttacker.Ranged,robot:false,zombie:false} || !type.atlasWeaponSocket ||
@@ -90,7 +90,7 @@ namespace Remains.Domain
                 for(int i=0;i<actors.Count;i++)
                 {
                     var actor=actors[i];
-                    if(!AttackScope.CanAffect(shot,actor,friendlyFire) || !LivingAlly(actor)) continue;
+                    if(!AttackScope.CanAffect(shot,actor,friendlyFire) || !LivingAlly(actor,shot.sourcePlayer)) continue;
                     if(Anatomy.Contact(actor,shot,out float entry)==null || entry>=terrain) continue;
                     if(!weapon.stopAtFirstActor) return false;
                     if(entry<distance || entry==distance && string.CompareOrdinal(actor.id,ally?.id)<0)
@@ -105,12 +105,13 @@ namespace Remains.Domain
             for(int i=0;i<actors.Count;i++)
             {
                 var actor=actors[i];
-                if(ReferenceEquals(actor,ally) || !AttackScope.CanAffect(shot,actor,friendlyFire) || LivingAlly(actor)) continue;
+                if(ReferenceEquals(actor,ally) || !AttackScope.CanAffect(shot,actor,friendlyFire) || LivingAlly(actor,shot.sourcePlayer)) continue;
                 if(Anatomy.Contact(actor,shot,out float entry)!=null &&
                     (entry<distance || entry==distance && string.CompareOrdinal(actor.id,ally.id)<0)) return true;
             }
             return false;
         }
-        private static bool LivingAlly(ActorState actor)=>!actor.player && actor.health>0 && SapientPonies.Is(actor);
+        private static bool LivingAlly(ActorState actor,bool playerSide)=>actor.health>0 &&
+            NpcPost.PlayerSide(actor)==playerSide && (playerSide || SapientPonies.Is(actor));
     }
 }

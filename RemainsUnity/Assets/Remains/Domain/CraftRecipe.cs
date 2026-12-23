@@ -54,7 +54,12 @@ namespace Remains.Domain
                     result.armorDurability=ArmorProtectionCatalog.Current.Get(output).MaximumDurability;
             }
             if(!InventoryJournal.Exchange(actor,use,result)) return false;
-            if(implant) actor.progression.installedModules.Add(output);
+            CryoTrial.Observe(world.campaign,actor,output);
+            if(implant)
+            {
+                actor.progression.installedModules.Add(output);
+                CampaignOrders.ObserveData(world.campaign,output);
+            }
             actor.revision++;
             world.completedTransactions.Add(operation);
             WorldChanges.Mark(world,actor);

@@ -34,7 +34,7 @@ namespace Remains.Editor
                 WeaponAmmunition.Reserve(actor,definition)==0 && StateJson.Copy(item).weaponState.variant=="item:p10_1","сохранение варианта");
             Require(AmmoVariants.Select(actor,actor.inventory.First(i=>i.definition==definition.ammo)) &&
                 WeaponAmmunition.Reserve(actor,definition)==initial && InventoryJournal.Count(actor,"item:p10_1")==5,"возврат остатка");
-            Require(!ProgressionCatalog.IsPerkEffectPending("econom") && ProgressionCatalog.IsPerkEffectPending("empathy"),"граница торговли и спутников");
+            Require(!ProgressionCatalog.IsPerkEffectPending("econom") && !ProgressionCatalog.IsPerkEffectPending("empathy"),"граница торговли и спутников");
             Require(AmmoVariants.Find("item:p127_1").retained>0 && AmmoVariants.Find("item:p127_2").retained==0 &&
                 AmmoVariants.Find("item:gren40_9").type==DamageTypes.Emp,"особые свойства");
             var variants=DebugItems.Build().Where(i=>AmmoVariants.Find(i.id)!=null).ToArray();
@@ -58,7 +58,7 @@ namespace Remains.Editor
             Require(path.Position.y<0 && path.Position==new LinearProjectilePath(Vector2.zero,Vector2.right,arc.projectileSpeed,arc.range,
                 path.Traveled,gravity:arc.flightGravity).Position,"восстановление траектории");
             var hub=RoomLayout.Load("hub");
-            var station=hub.stations.First(AutoDoc.Available);
+            var station=hub.stations.First(s=>AutoDoc.Available(s,null));
             var world=new WorldState();world.actors.Add(actor);
             actor.Position=new Vector2(station.x,station.y);actor.health=80;
             InventoryStacks.Add(actor,SharedInventory.Create(AutoDoc.Gel,3));

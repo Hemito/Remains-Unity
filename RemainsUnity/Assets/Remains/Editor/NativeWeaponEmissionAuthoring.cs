@@ -22,10 +22,11 @@ namespace Remains.Editor
             // Unity tuning by calibre/family; these are not original damage or lighting formulae.
             ["p9"]=6,["p10"]=8,["p32"]=6,["p44"]=12,["p556"]=10,["p308"]=14,["p127"]=16,["p50mg"]=18,
             ["p145"]=20,["p20"]=14,["p12"]=12,["p375"]=14,["batt"]=5,["energ"]=6,["bcell"]=6,["crystal"]=8,
-            ["pcryo"]=5,["fuel"]=5,["acid"]=4,["scrap"]=5,["dart"]=3,["spikenail"]=3,["saw"]=3,["not"]=4
+            ["pcryo"]=5,["fuel"]=5,["acid"]=4,["scrap"]=5,["dart"]=3,["spikenail"]=3,["saw"]=3
         };
         private static readonly Dictionary<string,float> WeaponGains=new(StringComparer.Ordinal)
-        {["npc-shot"]=8,["weapon:rech:grade:0"]=6,["weapon:rechr:grade:0"]=6};
+        {["npc-shot"]=8,["weapon:a_energ:grade:0"]=4,["weapon:a_fire:grade:0"]=4,
+            ["weapon:rech:grade:0"]=6,["weapon:rechr:grade:0"]=6};
         public static void RunBatch()
         {try{Run();Check();EditorApplication.Exit(0);}catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);}}
         public static void CheckBatch()

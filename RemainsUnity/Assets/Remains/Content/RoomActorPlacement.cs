@@ -18,10 +18,12 @@ namespace Remains.Content
         [SerializeField,InspectorName("Зомби закопан (zakop)")] private bool buried;
         private bool concealedSlime;
         [NonSerialized] internal float healthMultiplier=1f;
+        [NonSerialized] internal Remains.Domain.NpcOrders orders;
         public void SetConcealedSlime()=>concealedSlime=true;
         public void SetBuried(bool value)=>buried=value;
         [NonSerialized] internal ContainerLootEntry[] placedItems;
-        public ContainerLootTable ReadInventory()
+        public ContainerLootTable ReadInventory()=>Inventory(spawn,placedItems,stableId);
+        internal static ContainerLootTable Inventory(NpcSpawnAsset spawn,ContainerLootEntry[] placedItems,string stableId)
         {
             var table=spawn?.ReadInventory();
             if(placedItems==null || placedItems.Length==0)return table;
@@ -37,6 +39,7 @@ namespace Remains.Content
             if(fixedPlacement || spawn==null) throw new InvalidOperationException("Для NPC нужна обычная расстановка и начальное состояние: "+name);
             var actor=spawn.Create(Read(room),level);
             actor.health*=healthMultiplier;
+            actor.orders=orders;
             if(concealedSlime) Remains.Domain.ConcealedSlime.Initialize(actor);
             if(buried) actor.creature=new Remains.Domain.NpcCreatureState {mode=Remains.Domain.ZombieBrain.BuriedMode};
             return actor;

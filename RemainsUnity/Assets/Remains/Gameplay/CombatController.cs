@@ -90,6 +90,9 @@ namespace Remains.Gameplay
             session.ClientReady+=()=>{damage=new DamageReceiver(session.Rules.Damage,session.Rules.Knockdown,
                 new TypeHitProtectionRule(actor=>DamageTargetContact.InRoom(actor,geometry.Get(actor.level))),session.Rules.NaturalAttackDamage);
                 damage.LevelSeconds=session.LevelTime.ReadLocal;
+                damage.SceneProtection=actor=>TunnelOpening.Protected(session.World?.campaign,actor);
+                damage.GuardReaction=new GuardReaction(id=>session.World.Find(id),level=>geometry.Get(level),new System.Random());
+                damage.ReflectsDamage=id=>Stimulants.Add(session.World?.Find(id)?.progression,"relat")>0;
                 damage.Applied+=result=>DamageApplied?.Invoke(result);AttackerDecidedHits=VictimDecidedHits=0;};
             Reload=new WeaponReloadController(session);
             recharge=new WeaponRechargeController(session);
@@ -234,23 +237,31 @@ namespace Remains.Gameplay
             if(swingSweep.Finished) swingActor=null;
         }
 
+        private void ResolveBlast(ExplosionState explosion)
+        {
+            if(session.World==null || session.LocalOwner==null)return;
+            var world=session.World;
+            foreach(string id in explosion.players.Concat(explosion.enemies).ToArray())
+            {
+                var actor=world.Find(id);
+                if(!ActorPresence.IsPresent(actor) || actor.owner!=session.LocalOwner ||
+                    session.Pause.IsPaused(actor.level) || actor.resolvedExplosions.Contains(explosion.attack.id))continue;
+                var local=explosion.stationary || explosion.hostGrenadeContact
+                    ?explosion.attack.End:LocalExplosionPosition?.Invoke(explosion.attack.id,explosion.generation);
+                if(actor.player && !local.HasValue)
+                    Debug.LogWarning($"Восстановленное решение о взрыве без локального полёта: grenade={explosion.attack.id}, actor={actor.id}, generation={explosion.generation}.");
+                if(GrenadeRules.Resolve(actor,explosion,damage,local ?? explosion.attack.End,
+                    GasPulse.Cloud(explosion.attack) && actor.level==explosion.attack.level ? geometry.Get(actor.level) : null)) session.PublishActor(actor);
+            }
+        }
+
         private void ResolveExplosions()
         {
             if(resolvingExplosions || session.World==null || session.LocalOwner==null) return;
             resolvingExplosions=true;
             try
             {
-                foreach(var explosion in session.World.explosions.ToArray())
-                foreach(var actor in session.World.actors.Where(a=>ActorPresence.IsPresent(a) && a.owner==session.LocalOwner).ToArray())
-                {
-                    if(session.Pause.IsPaused(actor.level) || actor.resolvedExplosions.Contains(explosion.attack.id) ||
-                        !(actor.player?explosion.players:explosion.enemies).Contains(actor.id)) continue;
-                    var local=explosion.stationary || explosion.hostGrenadeContact
-                        ?explosion.attack.End:LocalExplosionPosition?.Invoke(explosion.attack.id,explosion.generation);
-                    if(actor.player && !local.HasValue)
-                        Debug.LogWarning($"Восстановленное решение о взрыве без локального полёта: grenade={explosion.attack.id}, actor={actor.id}, generation={explosion.generation}.");
-                    if(GrenadeRules.Resolve(actor,explosion,damage,local ?? explosion.attack.End)) session.PublishActor(actor);
-                }
+                foreach(var explosion in session.World.explosions.ToArray())ResolveBlast(explosion);
             }
             finally {resolvingExplosions=false;}
         }

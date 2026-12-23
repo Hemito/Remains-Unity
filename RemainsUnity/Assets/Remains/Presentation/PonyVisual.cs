@@ -18,6 +18,9 @@ namespace Remains.Presentation
         [SerializeField,HideInInspector] private bool authoredStructure;
         public void UseAuthoredStructure()=>authoredStructure=true;
         private ActorState state;
+        private SpriteRenderer chain;
+        [SerializeField,InspectorName("Защитное заклинание")] private ActorShield shield;
+        public void SetShield(ActorShield field)=>shield=field;
         private readonly HeldActorAppearance heldAppearance=new();
         private bool cloaked;
         private Color BodyTint(Color color)
@@ -31,7 +34,11 @@ namespace Remains.Presentation
         private int memoryLayer;
         public override void SetMemoryLayer(int layer)
         {
-            if(memoryLayer!=layer){memoryLayer=layer;memoryParts=0;}
+            if(memoryLayer!=layer)
+            {
+                memoryLayer=layer;memoryParts=0;
+                if(shield)ExplorationMemory.SetDetail(shield.Surface,layer);
+            }
             for(;memoryParts<renderers.Count;memoryParts++)
                 ExplorationMemory.SetDetail(renderers[memoryParts],layer);
         }
@@ -172,6 +179,8 @@ namespace Remains.Presentation
             if(string.IsNullOrEmpty(actor?.id) || actor.id!=state?.id)
             {appearance=null;frame=-1;hasDrawnBounds=false;DrawnPartCount=0;drawnParts=null;magicDirty=true;lastDamage=actor?.damageSequence??0;alertRemaining=0;drawnRig=null;lastAmbientClip=-2;cursorY=null;headLook=default;}
             state = actor;
+            if(actor is {player:true} && !chain)chain=FetterView.Create(transform);
+            if(chain)chain.enabled=false;
             if(actor!=null){blink.Bind(actor.id);PonyGaze.Prepare();}
             var prepared=actor==null?null:PonyRenderSelection.PrepareEquipment(actor);
             // Preparing a different wardrobe does not draw it. Keep the published
@@ -236,7 +245,7 @@ namespace Remains.Presentation
         public void AdvanceNestedAnimation(float seconds)
         {
             if(state==null)return;
-            bool awake=!ActorSessionRules.IsPassive(state) && state.health>0 && !state.down;
+            bool awake=!ActorSessionRules.IsPassive(state) && state.health>0 && !state.down && !Waking;
             bool hiding=state.pose?.StartsWith("hide",StringComparison.Ordinal)??false;
             bool allowed=awake && !hiding;
             bool tracking=awake && state.player && !BedRest.Active(state) && !ActorHoldRules.Active(state);
@@ -246,6 +255,7 @@ namespace Remains.Presentation
             blink.Advance(seconds,allowed && !state.attackBusy && alertRemaining<=0);
             ambient.Advance(seconds,AllowsIdle());
         }
+        private bool Waking=>state.player && state.pose is "down" or TunnelOpening.Rise;
         private bool AllowsIdle()=>state!=null && !ActorSessionRules.IsPassive(state) && state.health>0 && !state.down &&
             !BedRest.Active(state) && !ActorHoldRules.Active(state) && ActorPose.Clip(state)=="idle" &&
             Mathf.Abs(state.vx)<.01f && Mathf.Abs(state.vy)<.01f && !state.attackBusy && state.attackRemaining<=0;
@@ -262,6 +272,8 @@ namespace Remains.Presentation
             var body=PonyRenderSelection.ArtworkPosition(state);
             transform.position = new Vector3(body.x, body.y, 0);
             transform.localScale = new Vector3(state.facing, 1, 1);
+            if(chain)FetterView.Draw(chain,state);
+            if(shield)shield.Draw(state,!rawClip,Time.timeAsDouble);
             string next = ActorPose.Clip(state);
             if (!PonyRenderSelection.HasClip(next))
             {
@@ -281,10 +293,15 @@ namespace Remains.Presentation
                 throw new InvalidOperationException($"Внешность снаряжения изменена без подготовки: actor={state.id}, head={nextAppearance.HeadStyleId}, hair={nextAppearance.HairStyle}, eyes={nextAppearance.EyeStyle}, secondary={nextAppearance.SecondaryEnabled}. Вызовите Bind при событии смены формы.");
             // Original-head bare selections retain all 60 precompiled choices.
             // Custom head/style and equipment events prepare their plans in Bind.
-            var expression=Expression(rawClip);bool closed=expression==PonyFacialExpression.Closed;
+            int nextFrame = !rawClip && Waking && pose=="down"?PonyAnimationData.FrameIndex(pose,0,true):
+                rawClip?PonyAnimationData.FrameIndex(pose,sampleTime,ActorPose.HoldsLastFrame(state),ActorPose.StationaryClimb(state)):PonyMotionFrames.Sample(state,sampleTime);
+            var expression=!rawClip && Waking && !ActorSessionRules.IsPassive(state)
+                ?(pose=="down" || TunnelOpening.EyesClosed(nextFrame)
+                    ?PonyFacialExpression.Closed:PonyFacialExpression.Neutral)
+                :Expression(rawClip);
+            bool closed=expression==PonyFacialExpression.Closed;
             var frames = drawPlan.HasEquipment?drawPlan.Frames(pose,expression):PonyRenderSelection.Frames(nextAppearance,pose,expression);
-            int nextFrame = rawClip?PonyAnimationData.FrameIndex(pose,sampleTime,ActorPose.HoldsLastFrame(state),ActorPose.StationaryClimb(state)):PonyMotionFrames.Sample(state,sampleTime);
-            var gaze=!rawClip && expression==PonyFacialExpression.Neutral?new Vector2(blink.GazeX,blink.GazeY):Vector2.zero;
+            var gaze=!rawClip && !Waking && expression==PonyFacialExpression.Neutral?new Vector2(blink.GazeX,blink.GazeY):Vector2.zero;
             if (nextFrame == frame && DrawnExpression==expression && !drawPlanDirty && magicRoleVersion==PonyMagicRenderRoles.Version)
             {
                 if(gaze!=drawnGaze)ApplyGaze(gaze);
@@ -354,7 +371,7 @@ namespace Remains.Presentation
             if(drawnRig==null)return;
             int clip=!raw && AllowsIdle() && ambient.Active?ambient.ClipIndex:-1;
             int motionFrame=clip>=0?ambient.Frame:-1;
-            float pitch=raw?0:headLook.Pitch;
+            float pitch=raw || Waking?0:headLook.Pitch;
             bool refresh=lastAmbientClip!=clip || lastAmbientFrame!=motionFrame;
             if(!refresh && pitch==drawnPitch)return;
             drawnPitch=pitch;

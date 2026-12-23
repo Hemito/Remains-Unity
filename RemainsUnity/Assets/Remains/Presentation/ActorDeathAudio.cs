@@ -76,6 +76,7 @@ namespace Remains.Presentation
             if(!receipts.TryObserve(session.World,result)) return;
             Accepted++;
             DeathObserved?.Invoke(result);
+            if(catalog.IsSilent(result.actorType))return;
             if(!catalog.TrySelect(result.actorType,random.Next(),out var sound))
             {
                 if(missing.Add(result.actorType)) Debug.LogWarning($"Не объявлен голос смерти NPC: type={result.actorType}, actor={result.actor}, world={result.world}, level={result.level}, attack={result.attack}; {ActorDeathAudioCatalog.Resource}. Реплика пропущена без подмены.",this);

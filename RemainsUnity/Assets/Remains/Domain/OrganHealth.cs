@@ -63,7 +63,8 @@ namespace Remains.Domain
 
         public static bool Damage(ActorState actor,string eventId,string type,string region,float amount)
         {
-            if(!actor.player || actor.down || amount<=0 || type==DamageTypes.Internal) return false;
+            // UnitPlayer.damage still deducts ordinary HP in the suit, but skips Pers.damage and bloodDamage.
+            if(!actor.player || actor.down || amount<=0 || type==DamageTypes.Internal || CampaignSuit.Active(actor)) return false;
             var p=actor.progression??=new CharacterProgression();
             var body=actor.organs??=FromRanks(p);
             amount*=ProgressionCatalog.Original.OrganDamageScale(p);

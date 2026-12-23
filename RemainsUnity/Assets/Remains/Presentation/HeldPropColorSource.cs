@@ -66,9 +66,12 @@ namespace Remains.Presentation
         {
             color=default;reason=null;
             if(!ActorHoldRules.Active(body)) return false;
+            bool counter=ZombiePull.Holding(body) && body.player && body.hold.resisting;
+            if(ZombiePull.Holding(body) && !counter){color=new Color(1,0,.6f);return true;}
+            if(AlicornGrip.Holding(body)){color=Color.red;return true;}
             foreach(var holder in holders.Values)
             {
-                if(holder.actor.id!=body.hold.holder) continue;
+                if(holder.actor.id!=(counter?body.id:body.hold.holder)) continue;
                 reason=holder.rejection;
                 if(reason==null && holder.actor.level!=body.level) reason="Держатель тела находится в другом уровне: "+holder.actor.id;
                 if(reason!=null) return false;

@@ -114,32 +114,38 @@ namespace Remains.Editor
             }
             return index;
         }
+        internal const string GradeSuffix=" - II";
+        internal static string WeaponTextKind(XElement parameters)=>(string)parameters.Attribute("spell")=="1"?"item":"weapon";
+        // Alternating table keys and literal separators. The review export uses the same
+        // recipe as the importer, including schemes that have an explicit title of their own.
+        internal static string[] ItemTitle(string id,XElement parameters,bool hasName)
+        {
+            if(parameters.Attribute("base") is {} basis)
+            {
+                string key="item:"+basis.Value;
+                return parameters.Attribute("mod") is {} modifier
+                    ?new[]{key," (","pip:am_"+modifier.Value,")"}:new[]{key};
+            }
+            if(!hasName && (string)parameters.Attribute("tip")=="scheme" && id.StartsWith("s_",StringComparison.Ordinal))
+                return new[]{(string)parameters.Attribute("work")=="work"?"pip:scheme1":"pip:recipe"," «","item:"+id.Substring(2),"»"};
+            return new[]{"item:"+id};
+        }
         internal static string Name(IReadOnlyDictionary<string,XElement> index,string category,string id,XElement parameters,int grade)
         {
-            string Text(string kind,string key)
-            {string value=index.TryGetValue(kind+":"+key,out var entry)?entry.Element("n")?.Value.Trim():null;return string.IsNullOrWhiteSpace(value)?null:value;}
-            bool weapon=category is "weapon" or "weapon1" || (string)parameters.Attribute("tip")=="e";
-            string kind=weapon?"weapon":"item";
-            if(weapon && (string)parameters.Attribute("spell")=="1")kind="item";
-            string name=Text(kind,id);
-            if(weapon && grade>0 && name!=null)return Text(kind,id+"^"+grade)??name+" - II";
-            if(!weapon && parameters.Attribute("base") is {} basis)
+            string Text(string key)
+            {string value=index.TryGetValue(key,out var entry)?entry.Element("n")?.Value.Trim():null;return string.IsNullOrWhiteSpace(value)?null:value;}
+            if(category is "weapon" or "weapon1" || (string)parameters.Attribute("tip")=="e")
             {
-                name=Text("item",basis.Value);
-                if(name!=null && parameters.Attribute("mod") is {} modifier)
-                {string suffix=Text("pip","am_"+modifier.Value);if(suffix==null)throw new InvalidDataException("Нет подписи модификатора патрона: "+id+", mod="+modifier.Value);name+=" ("+suffix+")";}
+                string key=WeaponTextKind(parameters)+":"+id;
+                string name=Text(key);
+                return grade>0 && name!=null?Text(key+"^"+grade)??name+GradeSuffix:name;
             }
-            if(name==null && !weapon && (string)parameters.Attribute("tip")=="scheme" && id.StartsWith("s_",StringComparison.Ordinal))
-            {
-                string target=Text("item",id.Substring(2));
-                if(target!=null)
-                {
-                    string prefix=Text("pip",(string)parameters.Attribute("work")=="work"?"scheme1":"recipe");
-                    if(prefix==null)throw new InvalidDataException("Нет русского типа схемы/рецепта: "+id);
-                    name=prefix+" «"+target+"»";
-                }
-            }
-            return name;
+            var parts=ItemTitle(id,parameters,Text("item:"+id)!=null);
+            if(parts.Length==1)return Text(parts[0]);
+            string first=Text(parts[0]),second=Text(parts[2]);
+            if(parts[0].StartsWith("item:",StringComparison.Ordinal)?first==null:second==null)return null;
+            if(first==null || second==null)throw new InvalidDataException($"Нет подписей для {id}, нужны {parts[0]} и {parts[2]}.");
+            return first+parts[1]+second+parts[3];
         }
         private static string Description(string id,ExportedItemEntry item,XElement parameters)
         {

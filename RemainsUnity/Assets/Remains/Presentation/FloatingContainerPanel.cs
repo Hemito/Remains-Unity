@@ -68,7 +68,7 @@ namespace Remains.Presentation
             if(session.Travel.Pending || Source?.IsLooseItem==true || !ContainerAccess.Accessible(actor,Source,session.Rules.Loot,session.Rules.Deposit))
             {Close();return;}
             visibleItems.Clear();
-            foreach(var stack in Source.items) if(ContainerAccess.VisibleTo(actor,stack)) visibleItems.Add(stack);
+            foreach(var stack in Source.items) if(ContainerAccess.VisibleTo(actor,stack,Source)) visibleItems.Add(stack);
             int rows=RowCount;row=Mathf.Clamp(row,0,rows-3);
             if(view.Scrollbar.gameObject.activeSelf!=(rows>3)) view.Scrollbar.gameObject.SetActive(rows>3);
             float size=3f/rows;if(view.Scrollbar.size!=size) view.Scrollbar.size=size;

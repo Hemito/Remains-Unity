@@ -49,7 +49,7 @@ MonoBehaviour:
     disarmCount: 0
   - id: trigcans
     kind: chime
-    title: "Банки"
+    title: "\u0411\u0430\u043D\u043A\u0438"
     objects:
     - trcans
     width: 0.8
@@ -58,5 +58,77 @@ MonoBehaviour:
     skin: 0
     visibility: 6
     artwork: pfeUI:3126
+    biteWeapon: 
+    blastWeapon: 
     snapSound: sound_unit:60
+    rearmSound: 
+    disarmItem: 
+    disarmCount: 0
+  - id: trigplate
+    kind: plate
+    title: "\u041F\u043B\u0438\u0442\u0430"
+    objects:
+    - trplate
+    width: 0.8
+    height: 0.2
+    health: 10
+    skin: 0
+    visibility: 6
+    artwork: pfeUI:3110
+    biteWeapon: 
+    blastWeapon: 
+    snapSound: sound:94
+    rearmSound: 
+    disarmItem: 
+    disarmCount: 0
+  - id: trigridge
+    kind: wire
+    title: "\u0420\u0430\u0441\u0442\u044F\u0436\u043A\u0430"
+    objects:
+    - trridge
+    width: 0.4
+    height: 0.8
+    health: 10
+    skin: 0
+    visibility: 6
+    artwork: pfeUI:3107
+    biteWeapon: 
+    blastWeapon: 
+    snapSound: 
+    rearmSound: 
+    disarmItem: 
+    disarmCount: 0
+  - id: damgren
+    kind: rack
+    title: "\u0413\u0440\u0430\u043D\u0430\u0442\u044B"
+    objects:
+    - damgren
+    width: 0.4
+    height: 0.4
+    health: 20
+    skin: 0
+    visibility: 6
+    artwork: pfeUI:3135
+    biteWeapon: 
+    blastWeapon: 
+    snapSound: 
+    rearmSound: 
+    disarmItem: 
+    disarmCount: 0
+  - id: damshot
+    kind: gun
+    title: "\u041F\u0443\u0448\u043A\u0430"
+    objects:
+    - damshot
+    width: 0.8
+    height: 1.4
+    health: 30
+    skin: 0
+    visibility: 6
+    artwork: pfeUI:3133
+    biteWeapon: 
+    blastWeapon: 
+    snapSound: 
+    rearmSound: 
+    disarmItem: 
     disarmCount: 0

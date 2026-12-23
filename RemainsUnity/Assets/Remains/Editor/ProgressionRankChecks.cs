@@ -25,6 +25,16 @@ namespace Remains.Editor
                 var thresholds=(string)skill.Attribute("post")=="1"?Advanced:Basic;
                 int cap=thresholds[^1];
                 var p=new CharacterProgression {skillPoints=cap+1};
+                if(thresholds==Advanced)
+                {
+                    // Pers.postPersLevel in 1.04. A point cannot be spent one XP before level 20.
+                    int unlock=checked((int)CharacterProgression.ExperienceForNextLevel(19));
+                    p.experience=unlock-1;
+                    Check(!catalog.VisibleSkillIds(p).Contains(id) && !catalog.IncreaseSkill(p,id,true) &&
+                        p.skillPoints==cap+1 && p.SkillPointsIn(id)==0,id,-1);
+                    p.experience=unlock;
+                    Check(catalog.VisibleSkillIds(p).Contains(id),id,0);
+                }
                 for(int points=0;points<=cap;points++)
                 {
                     int rank=thresholds.Count(x=>x<=points);

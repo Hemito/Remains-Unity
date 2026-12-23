@@ -41,7 +41,7 @@ namespace Remains.Editor
                 bool damagesOnImpact=!string.IsNullOrEmpty(weapon.impactBlast) && WeaponCatalog.IsExplosive(weapon.impactBlast) &&
                     WeaponCatalog.Get(weapon.impactBlast).damage>0;
                 Require(weapon.projectileSpeed>0 && (weapon.damage>0 || damagesOnImpact) && weapon.cooldown>0 && weapon.magazineSize>0 &&
-                    weapon.meleeMotion==null && (weapon.rechargeSeconds>0?string.IsNullOrEmpty(weapon.ammo):weapon.ammo.StartsWith("item:",StringComparison.Ordinal) && exported.TryItem(weapon.ammo,out _)),"числа или патрон "+asset.Id);
+                    weapon.meleeMotion==null && (weapon.rechargeSeconds>0 || weapon.unlimitedReserve?string.IsNullOrEmpty(weapon.ammo):weapon.ammo.StartsWith("item:",StringComparison.Ordinal) && exported.TryItem(weapon.ammo,out _)),"числа или патрон "+asset.Id);
                 var rig=WeaponRigs.Get(asset.Id);
                 Require(rig.HasMuzzle && WeaponRigs.PresentationId(asset.Id)==asset.Id,"нет дула или графики "+asset.Id);
                 asset.ShotAnimation?.ValidateAgainst(asset.Presentation.RestReference);

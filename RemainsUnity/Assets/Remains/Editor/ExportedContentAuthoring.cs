@@ -62,11 +62,12 @@ namespace Remains.Editor
                 if(existing==null || existing.sourceHash!=catalogHash)throw new InvalidDataException("Для дополнения существ требуется тот же пакет.");
                 var installed=existing.items.Select(e=>e.key).ToHashSet(StringComparer.Ordinal);
                 definitions=definitions.Where(row=>IsUnit(row) && !installed.Contains("unit:"+Required(row,"id"))).ToArray();
-                if(definitions.Length==0)return existing;
             }
             var skippedAppearances = new List<string>();
             foreach (var row in definitions.Where(IsUnit))
             {
+                // The campaign encounter uses the session music service. Never bundle a track as an actor sound.
+                row["sounds"]=UnitSounds(row);
                 var skipped = Rows(row["graphics"]).Where(binding => !CreatureSources.Imported(binding, row)).ToArray();
                 foreach (var binding in skipped) skippedAppearances.Add($"{row["id"]}: {binding["role"]} {binding["resource"]}");
                 // Only imported bindings stay on the entry; the skipped ones are recorded as its issues.
@@ -77,6 +78,8 @@ namespace Remains.Editor
             var resourceMap = Rows(source["resources"]).ToDictionary(row => Required(row, "id"), StringComparer.Ordinal);
             var selected = new HashSet<string>(StringComparer.Ordinal);
             foreach (var definition in definitions) CollectBindings(definition, selected);
+            foreach(var name in new[]{"gas_e","acid_e"})
+                selected.Add((string)resourceMap.Values.Single(r=>(string)r["kind"]=="sound" && Strings(r["names"]).Contains(name))["id"]);
             if(!appendUnits) foreach (var resource in resourceMap.Values)
                 if ((string)resource["kind"] == "sound" && Strings(resource["names"]).Any(name => CreatureSources.Sounds.Contains(name) || PlayerSounds.Contains(name))) selected.Add((string)resource["id"]);
             if(!appendUnits) foreach (var weapon in Rows(source["weapons"]))
@@ -92,7 +95,11 @@ namespace Remains.Editor
                     if (resourceMap.ContainsKey(key) && selected.Add(key)) pending.Enqueue(key);
                 }
             }
-            if(appendUnits)selected.ExceptWith(existing.resources.Select(r=>r.id));
+            if(appendUnits)
+            {
+                selected.ExceptWith(existing.resources.Select(r=>r.id));
+                if(definitions.Length==0 && selected.Count==0)return existing;
+            }
             var issues = new List<string>();
             var prepared = new Dictionary<string, PreparedFile>(StringComparer.Ordinal);
             var framesByResource = new Dictionary<string, PreparedFile[]>(StringComparer.Ordinal);
@@ -155,6 +162,7 @@ namespace Remains.Editor
                 importedItems=existing.items.Concat(importedItems).ToArray();
                 importedResources=existing.resources.Concat(importedResources).ToArray();
             }
+            BindQuestPistol(importedItems.Single(e=>e.key=="weapon:wquest1"));
             catalog.Configure(catalogHash, importedItems, importedResources, source["weapons"].ToString(Formatting.None), source["weaponAttachments"].ToString(Formatting.None));
             if (existing == null) AssetDatabase.CreateAsset(catalog, CatalogPath);
             EditorUtility.SetDirty(catalog);
@@ -282,6 +290,18 @@ namespace Remains.Editor
                 throw new InvalidDataException($"Путь выходит за пределы пакета: {relative}.");
             return path;
         }
+        // PipPage uses Weapon.vWeapon unless vico is present. For Верность the explicit vweap is visp308c.
+        internal static void BindQuestPistol(ExportedItemEntry item)
+        {
+            var look=item.graphics.Single(b=>b.role=="appearance-grade-0");
+            if(item.graphics.Any(b=>b.role=="item-image-grade-0"))return;
+            if(item.key!="weapon:wquest1" || (string)System.Xml.Linq.XElement.Parse(item.rawXml).Element("vis")?.Attribute("vweap")!="visp308c")
+                throw new InvalidDataException("Проверьте вид пистолета Рубанка "+item.key);
+            item.graphics=item.graphics.Append(new ExportedBinding {role="item-image-grade-0",resourceId=look.resourceId,
+                rule="PipPage.vWeapon / Weapon.vis.vweap"}).ToArray();
+        }
+
+        internal static JArray UnitSounds(JObject row)=>new JArray(Rows(row["sounds"]).Where(sound=>(string)sound["role"]!="music"));
         private static bool IsUnit(JObject row) => (string)row["category"] == "unit";
         private static void CollectBindings(JObject row, HashSet<string> resources)
         {

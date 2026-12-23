@@ -1,0 +1,496 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34faff539a454139bb47ec6c1589ec09, type: 3}
+  m_Name: DialoguePortraits
+  m_EditorClassIdentifier: 
+  texture: {fileID: 2800000, guid: a721e21b449351643a79690c8601ca63, type: 3}
+  frames:
+  - speaker: lp1
+    sourceFrame: 2
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: lp2
+    sourceFrame: 3
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: lp3
+    sourceFrame: 4
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: lp4
+    sourceFrame: 5
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: lp5
+    sourceFrame: 6
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: lp6
+    sourceFrame: 7
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: lpa
+    sourceFrame: 9
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.0012019231
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: ve
+    sourceFrame: 10
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.0012019231
+      width: 0.08928572
+      height: 0.09375
+  - speaker: vw
+    sourceFrame: 11
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.096754804
+  - speaker: va
+    sourceFrame: 12
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.09735577
+  - speaker: vd
+    sourceFrame: 13
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.09014423
+  - speaker: vm
+    sourceFrame: 14
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.08713942
+  - speaker: vs
+    sourceFrame: 15
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.084134616
+  - speaker: vb
+    sourceFrame: 16
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.09134615
+  - speaker: vc
+    sourceFrame: 17
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.100961536
+  - speaker: zetr
+    sourceFrame: 18
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.12620193
+      width: 0.08928572
+      height: 0.091947116
+  - speaker: vr
+    sourceFrame: 19
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.25120193
+      width: 0.08928572
+      height: 0.08834135
+  - speaker: vf
+    sourceFrame: 20
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.25120193
+      width: 0.08928572
+      height: 0.086538464
+  - speaker: vel
+    sourceFrame: 21
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.25120193
+      width: 0.08928572
+      height: 0.094350964
+  - speaker: calam
+    sourceFrame: 22
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.25120193
+      width: 0.08928572
+      height: 0.096754804
+  - speaker: sh
+    sourceFrame: 23
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.25120193
+      width: 0.12276786
+      height: 0.102463946
+  - speaker: main
+    sourceFrame: 24
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.25120193
+      width: 0.06026786
+      height: 0.075120196
+  - speaker: pip
+    sourceFrame: 25
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.25120193
+      width: 0.08928572
+      height: 0.06670673
+  - speaker: mtn
+    sourceFrame: 26
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.25120193
+      width: 0.04464286
+      height: 0.072115384
+  - speaker: term
+    sourceFrame: 27
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.37620193
+      width: 0.02232143
+      height: 0.024038462
+  - speaker: raider
+    sourceFrame: 28
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.08473558
+  - speaker: capt
+    sourceFrame: 29
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.091947116
+  - speaker: capt2
+    sourceFrame: 30
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.09014423
+  - speaker: hh
+    sourceFrame: 31
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.090745196
+  - speaker: raider2
+    sourceFrame: 32
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.099759616
+  - speaker: slaver1
+    sourceFrame: 33
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.09735577
+  - speaker: slaver2
+    sourceFrame: 34
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.37620193
+      width: 0.08928572
+      height: 0.10036058
+  - speaker: slaver3
+    sourceFrame: 35
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.5012019
+      width: 0.08928572
+      height: 0.09615385
+  - speaker: phoenix
+    sourceFrame: 36
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.5012019
+      width: 0.07003348
+      height: 0.085336536
+  - speaker: spectre
+    sourceFrame: 37
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.5012019
+      width: 0.11104911
+      height: 0.11177885
+  - speaker: ran1
+    sourceFrame: 38
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.5012019
+      width: 0.08928572
+      height: 0.09795673
+  - speaker: ran2
+    sourceFrame: 39
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.5012019
+      width: 0.08956473
+      height: 0.100961536
+  - speaker: al1
+    sourceFrame: 40
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.5012019
+      width: 0.08928572
+      height: 0.09014423
+  - speaker: al2
+    sourceFrame: 41
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.5012019
+      width: 0.08928572
+      height: 0.09014423
+  - speaker: al3
+    sourceFrame: 42
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.5012019
+      width: 0.08928572
+      height: 0.09014423
+  - speaker: bm
+    sourceFrame: 43
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.6262019
+      width: 0.08956473
+      height: 0.120492786
+  - speaker: ze1
+    sourceFrame: 44
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.6262019
+      width: 0.08928572
+      height: 0.099759616
+  - speaker: ze2
+    sourceFrame: 45
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.6262019
+      width: 0.08928572
+      height: 0.08954327
+  - speaker: mch
+    sourceFrame: 46
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.6262019
+      width: 0.08928572
+      height: 0.09795673
+  - speaker: cs
+    sourceFrame: 47
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.6262019
+      width: 0.08928572
+      height: 0.09735577
+  - speaker: zira
+    sourceFrame: 48
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.6262019
+      width: 0.08928572
+      height: 0.08954327
+  - speaker: wat
+    sourceFrame: 49
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.6262019
+      width: 0.05970982
+      height: 0.06490385
+  - speaker: zeb1
+    sourceFrame: 50
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.6262019
+      width: 0.08928572
+      height: 0.09795673
+  - speaker: zeb2
+    sourceFrame: 51
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.08834135
+  - speaker: zeb3
+    sourceFrame: 52
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.09375
+  - speaker: zeb4
+    sourceFrame: 53
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.08954327
+  - speaker: enc1
+    sourceFrame: 54
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.096754804
+  - speaker: enc2
+    sourceFrame: 55
+    uv:
+      serializedVersion: 2
+      x: 0.5011161
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.09615385
+  - speaker: com
+    sourceFrame: 56
+    uv:
+      serializedVersion: 2
+      x: 0.6261161
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.087740384
+  - speaker: men
+    sourceFrame: 57
+    uv:
+      serializedVersion: 2
+      x: 0.7511161
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.098557696
+  - speaker: sc1
+    sourceFrame: 58
+    uv:
+      serializedVersion: 2
+      x: 0.8761161
+      y: 0.7512019
+      width: 0.08928572
+      height: 0.09134615
+  - speaker: sc2
+    sourceFrame: 59
+    uv:
+      serializedVersion: 2
+      x: 0.0011160715
+      y: 0.8762019
+      width: 0.08928572
+      height: 0.08353365
+  - speaker: sc3
+    sourceFrame: 60
+    uv:
+      serializedVersion: 2
+      x: 0.12611607
+      y: 0.8762019
+      width: 0.08928572
+      height: 0.085336536
+  - speaker: sc4
+    sourceFrame: 61
+    uv:
+      serializedVersion: 2
+      x: 0.25111607
+      y: 0.8762019
+      width: 0.08928572
+      height: 0.09615385
+  - speaker: men2
+    sourceFrame: 62
+    uv:
+      serializedVersion: 2
+      x: 0.37611607
+      y: 0.8762019
+      width: 0.09737723
+      height: 0.09615385

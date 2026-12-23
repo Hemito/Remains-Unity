@@ -1,0 +1,128 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ccd87756f68648d428013d6b205d40a5, type: 3}
+  m_Name: turret3-5
+  m_EditorClassIdentifier: 
+  definition:
+    id: turret3-5
+    presentation: atlas
+    artwork: Original/Creatures/turret3/artwork
+    combatAi: 1
+    hasWeapon: 1
+    bodyInventory: 0
+    alicorn: 0
+    atlasWeaponSocket: 1
+    canUseDoors: 0
+    bodyMassKg: 160
+    telekinesisMovable: 0
+    restoreHealthAfterHit: 0
+    damageFactors: []
+    hitProtection: 10
+    perception:
+      weaponConeDegrees: 0
+      sightDistance: 20
+      closeDistance: 0
+      recognitionSeconds: 0.3
+      memorySeconds: 4
+      hearingDistance: 20
+      eyeHeight: 1.1
+      targetHeight: 0.25
+    ram:
+      rid: -2
+    naturalAttack:
+      rid: -2
+    behavior: turret
+    motion:
+      walkSpeed: 0
+      runSpeed: 0
+      acceleration: 0
+      dashRange: 0
+      dashChance: 0
+      jumpSpeed: 0
+    hitMaterial: metal
+    attackSounds: []
+    activateTrap: 1
+    turret:
+      patrolAngles:
+      - 15
+      - -15
+      periodSeconds: 4
+      watchTurnDegreesPerSecond: 17.188734
+      attackTurnDegreesPerSecond: 171.88734
+      alertMinSeconds: 1
+      alertMaxSeconds: 1.3333334
+      searchSeconds: 10
+      fixedFacing: 1
+    raider:
+      attacker: 2
+      walkSpeed: 0
+      jumpSpeed: 0
+      acceleration: 0
+      holdDistance: 20
+      burstFrames: 0
+      swingHeight: 0
+      weaponInTeeth: 1
+      hoverDistance: 0
+      stickyBombs: 0
+      throwSkill: 0
+      gripOffset: {x: 0, y: 0}
+      stroll: 1
+      climbsLadders: 1
+      slowness: 40
+      robot: 0
+      zombie: 0
+      resurrects: 0
+      zombieRun: 0
+      attackReach: 4
+      zombieSuper: 0
+      angerFrames: 120
+      prepareFrames: 30
+      superFrames: 75
+      bodyHit:
+        damageType: 
+        approachSpeed: 0
+        beginDistance: 0
+        verticalDistance: 0
+        preparationSeconds: 0
+        recoverySeconds: 0
+        damage: 0
+        bypassDodge: 0
+        originX: 0
+        originY: 0
+        reach: 0
+        radius: 0
+      pony:
+        shoot: 1
+        melee: 1
+        caution: 1
+        grenade: 1
+        throwError: 24
+        retreatHealth: 0.25
+        healHealth: 0.5
+        commitment: 0.1
+      robotRun: 0
+      hoverDescent: 0
+    deathBlastScale: 0.5
+    deathExplosion: 
+    radiationAura:
+      strength: 0
+      radius: 0
+      flareStrength: 0
+      flareRadius: 0
+    radiationHit: 0
+  presentationSource: 1
+  presentationPrefab: {fileID: 2430848211037772850, guid: cab9a50085bea694c897f44cf7afc190, type: 3}
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }

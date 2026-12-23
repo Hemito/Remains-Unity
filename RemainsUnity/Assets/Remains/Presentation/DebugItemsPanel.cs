@@ -15,7 +15,8 @@ namespace Remains.Presentation
         private DebugItemRow maps,fog,memory,perks,skills;
         private int displayedPerks=-1,displayedSkills=-1;
         public bool FogEnabled {get;private set;}=true;
-        public bool SketchMemory {get;private set;}
+        private readonly MemoryAppearance memoryStyle;
+        public bool SketchMemory=>memoryStyle.IsSketch;
         private string MemoryLabel()=>SketchMemory
             ?Remains.Content.GameLocalization.UiText("debug.memoryImage","Вернуть обычную память",nameof(DebugItemsPanel))
             :Remains.Content.GameLocalization.UiText("debug.memorySketch","Включить контуры памяти",nameof(DebugItemsPanel));
@@ -32,8 +33,9 @@ namespace Remains.Presentation
         private string category,indexedLanguage;
         public bool IsOpen=>view.Panel.activeSelf;
 
-        public DebugItemsPanel(DebugItemsView view,CoopSession session,InventoryArtwork artwork,Func<string,string> itemName,Action changed)
+        public DebugItemsPanel(DebugItemsView view,CoopSession session,InventoryArtwork artwork,Func<string,string> itemName,Action changed,MemoryAppearance memoryStyle)
         {
+            this.memoryStyle=memoryStyle??throw new ArgumentNullException(nameof(memoryStyle));
             this.view=view;this.session=session;this.artwork=artwork;this.itemName=itemName;this.changed=changed;
             view.Validate();view.Row.gameObject.SetActive(false);view.Panel.SetActive(false);
             view.Close.onClick.AddListener(Close);
@@ -69,10 +71,23 @@ namespace Remains.Presentation
             }
             session.Changed-=RefreshPoints;
             session.Changed+=RefreshPoints;
+            memoryStyle.Changed-=RefreshMemory;
+            memoryStyle.Changed+=RefreshMemory;
             RefreshPoints();
             view.Panel.SetActive(true);view.transform.SetAsLastSibling();Filter();changed();
         }
-        public void Close() {session.Changed-=RefreshPoints;view.Panel.SetActive(false);changed();}
+        public void Close()
+        {
+            memoryStyle.Changed-=RefreshMemory;
+            session.Changed-=RefreshPoints;
+            view.Panel.SetActive(false);
+            changed();
+        }
+        private void RefreshMemory()
+        {
+            memory.Name.text=MemoryLabel();
+            Filter();
+        }
 
         private DebugItemRow PointRow(string id)
         {
@@ -118,12 +133,7 @@ namespace Remains.Presentation
             memory.name="ToggleMemorySketch";
             memory.Icon.enabled=false;
             LocalizedUiText.Bind(memory.Name,MemoryLabel);
-            memory.Button.onClick.AddListener(()=>
-            {
-                SketchMemory=!SketchMemory;
-                memory.Name.text=MemoryLabel();
-                Filter();
-            });
+            memory.Button.onClick.AddListener(()=>memoryStyle.Select(SketchMemory?MemoryAppearance.Picture:MemoryAppearance.Sketch));
             maps=UnityEngine.Object.Instantiate(view.Row,view.Content);
             maps.name="OpenRegions";
             maps.Icon.enabled=false;

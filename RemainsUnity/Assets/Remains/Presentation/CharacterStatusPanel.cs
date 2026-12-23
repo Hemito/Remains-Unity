@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Remains.Content;
+using Remains.Gameplay;
 using Remains.Domain;
 using Remains.Networking;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace Remains.Presentation
     public sealed class CharacterStatusPanel
     {
         internal enum Page { Overview,Skills,Perks,Effects,Health }
+        internal KeyboardBindings Bindings {get;set;}=KeyboardBindings.Defaults;
         private readonly CharacterStatusView view;
         private readonly CoopSession session;
         private readonly InventoryPortrait portrait;
@@ -159,11 +161,11 @@ namespace Remains.Presentation
                 labels[i].rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,370);
                 labels[i].text=row.Addiction?$"{row.Name} · {row.Stage}":row.Name;
                 HudElements.Rect(view.Ranks[i].rectTransform,new Vector2(382,0),new Vector2(96,21));
-                view.Ranks[i].text=row.Addiction?"∞":row.Seconds.ToString();
+                view.Ranks[i].text=row.Permanent?"∞":row.Seconds.ToString();
             }
             var detail=effects[index];
             view.Title.text=detail.Name;
-            view.Description.SetText(detail.Description(),actor.id,selected,true);
+            view.Description.SetText(detail.Description(Bindings),actor.id,selected,true);
             view.Summary.text="";
             view.Purchase.interactable=false;
         }
@@ -256,7 +258,7 @@ namespace Remains.Presentation
                         _=>throw new ArgumentOutOfRangeException(nameof(selected),selected,null)
                     },nameof(CharacterStatusPanel))
                     :catalog.FormatDescription(selected,rank,
-                    GameLocalization.Text($"eff:{selected}[0]/info[0]","",nameof(CharacterStatusPanel)));
+                    GameLocalization.Text($"eff:{selected}[0]/info[0]","",nameof(CharacterStatusPanel)),Bindings);
                 if(perk && ProgressionCatalog.IsPerkEffectPending(selected))
                     detail=GameLocalization.UiText("progression.perk.pending",
                         "Эффект ещё не работает. Покупка временно недоступна.",nameof(CharacterStatusPanel))+"\n\n"+detail;

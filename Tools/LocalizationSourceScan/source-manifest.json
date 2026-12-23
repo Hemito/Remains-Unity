@@ -10745,7 +10745,7 @@
     },
     {
       "key": "ui.controls.instructions",
-      "russian": "Выберите действие и нажмите клавишу. Esc отменяет выбор и закрывает окно.",
+      "russian": "Выберите действие и нажмите клавишу. Для рывка и броска предмета Delete снимает назначение.",
       "kind": "text",
       "registered": true,
       "placeholders": [],
@@ -10925,6 +10925,81 @@
           "file": "RemainsUnity/Assets/Remains/Presentation/GraphicsSettingsPanel.cs",
           "line": 52,
           "context": "Graphics settings",
+          "expressions": []
+        }
+      ]
+    },
+    {
+      "key": "ui.mode.story",
+      "russian": "Оригинальный сюжет",
+      "kind": "text",
+      "registered": true,
+      "placeholders": [],
+      "locations": [
+        {
+          "file": "RemainsUnity/Assets/Remains/Presentation/WorldModePanel.cs",
+          "line": 14,
+          "context": "World mode",
+          "expressions": []
+        }
+      ]
+    },
+    {
+      "key": "ui.mode.free",
+      "russian": "Свободная игра",
+      "kind": "text",
+      "registered": true,
+      "placeholders": [],
+      "locations": [
+        {
+          "file": "RemainsUnity/Assets/Remains/Presentation/WorldModePanel.cs",
+          "line": 15,
+          "context": "World mode",
+          "expressions": []
+        }
+      ]
+    },
+    {
+      "key": "ui.mode.title",
+      "russian": "Выберите режим игры",
+      "kind": "text",
+      "registered": true,
+      "placeholders": [],
+      "locations": [
+        {
+          "file": "RemainsUnity/Assets/Remains/Presentation/WorldModePanel.cs",
+          "line": 31,
+          "context": "World mode",
+          "expressions": []
+        }
+      ]
+    },
+    {
+      "key": "ui.mode.storyHint",
+      "russian": "Узнайте, кто такой Наставник, и найдите Избранную-24.",
+      "kind": "text",
+      "registered": true,
+      "placeholders": [],
+      "locations": [
+        {
+          "file": "RemainsUnity/Assets/Remains/Presentation/WorldModePanel.cs",
+          "line": 40,
+          "context": "World mode",
+          "expressions": []
+        }
+      ]
+    },
+    {
+      "key": "ui.mode.freeHint",
+      "russian": "Исследуйте Пустошь в своём темпе и выбирайте цели сами.",
+      "kind": "text",
+      "registered": true,
+      "placeholders": [],
+      "locations": [
+        {
+          "file": "RemainsUnity/Assets/Remains/Presentation/WorldModePanel.cs",
+          "line": 42,
+          "context": "World mode",
           "expressions": []
         }
       ]

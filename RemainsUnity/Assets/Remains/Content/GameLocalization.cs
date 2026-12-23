@@ -27,7 +27,9 @@ namespace Remains.Content
         private static LocalizationSourceIndex manifest;
         private static Exception initializationFailure;
         private static Task preparation;
+#if UNITY_EDITOR
         private static UnityLocalizationModProvider modProvider;
+#endif
         private static Dictionary<string,StringTable> currentTables,russianTables;
         // SelectedLocale changes make Unity's database release its table handles. Keep our own
         // session-lifetime references: cached UnityObject references alone do not retain Addressables assets.
@@ -78,7 +80,6 @@ namespace Remains.Content
                     if(synchronous)localePreload.WaitForCompletion();else await localePreload.Task;
                     if(localePreload.Status!=AsyncOperationStatus.Succeeded)throw new InvalidOperationException("Не загружены языки Unity Localization.");
                 }
-                await InstallModsAsync(prepared,synchronous);
                 Debug.Log("Unity Localization: инициализация Settings.");
                 await Complete(LocalizationSettings.InitializationOperation,synchronous);
                 Debug.Log("Unity Localization: Settings готовы, загрузка русских таблиц.");
@@ -103,6 +104,7 @@ namespace Remains.Content
             if(handle.Status!=AsyncOperationStatus.Succeeded)throw new InvalidOperationException("Ошибка асинхронной операции Unity Localization.",handle.OperationException);
             return result;
         }
+#if UNITY_EDITOR
         private static async Task InstallModsAsync(LocalizationSourceIndex source,bool synchronous)
         {
             var plan=LocalizationMods.Load(Path.Combine(Application.streamingAssetsPath,LocalizationMods.Folder));
@@ -132,6 +134,7 @@ namespace Remains.Content
             }
             finally {foreach(var handle in handles)if(handle.IsValid())Addressables.Release(handle);}
         }
+#endif
         public static string NormalizeCode(string code)=>code switch {"ua"=>"uk","jp"=>"ja","zh"=>"zh-Hans","tw"=>"zh-Hant",_=>code};
         private static void OnLocaleChanged(Locale locale)
         {
@@ -212,10 +215,32 @@ namespace Remains.Content
             }
             return result;
         }
+        // GUI.dialText, World.matFilter defaults to true. Select before inserting player text.
+        internal static string DialogueVariant(string line)
+        {
+            int divider=line.IndexOf('|');
+            return divider>0 && divider<line.Length-1 && divider==line.LastIndexOf('|') ?
+                line.Substring(divider+1):line;
+        }
         public static string Text(string key,string russian,string context)
         {
             Initialize();
             return Resolve(key.StartsWith("unity/",StringComparison.Ordinal)?UiTable:OriginalTable,key,russian,context);
+        }
+        // New UI references carry only a stable key and formatting arguments.
+        public static string Ui(string key,params object[] arguments)=>ReadEntry(UiTable,key,arguments);
+        public static string Original(string key)=>ReadEntry(OriginalTable,key,Array.Empty<object>());
+        private static string ReadEntry(string table,string key,object[] arguments)
+        {
+            Initialize();
+            var entry=currentTables[table].GetEntry(key);
+            if(string.IsNullOrWhiteSpace(entry?.LocalizedValue))
+            {
+                Warn(table+"/"+key,nameof(ReadEntry));
+                entry=russianTables[table].GetEntry(key);
+                if(string.IsNullOrWhiteSpace(entry?.LocalizedValue))return "["+key+"]";
+            }
+            return arguments.Length==0?entry.GetLocalizedString():entry.GetLocalizedString(arguments);
         }
         public static string UiText(string key,string russian,string context)=>Resolve(UiTable,key,russian,context);
         public static string SkillRequirement(string skill,string russianName,int rank,string context)
@@ -252,19 +277,30 @@ namespace Remains.Content
             foreach(char c in russian)if(c>='А' && c<='я' || c is 'ё' or 'Ё'){if(CurrentLanguage!="ru")Warn(russian,context);break;}
             return russian;
         }
-        public static string ItemName(string id,string russian,string context)
+        internal static string OriginalItemNameKey(string id)=>
+            id is Remains.Domain.LostPistol.Pistol or Remains.Domain.LostPistol.TextId?Remains.Domain.LostPistol.TextId+"[0]/n[0]":
+            id?.StartsWith("armor.amul_",StringComparison.Ordinal)==true
+            ?"armor:"+id.Substring(6)+"[0]/n[0]":null;
+
+        internal static string OriginalItemDescriptionKey(string id)
         {
-            return Resolve(ItemsTable,id+"/name",russian,context);
-        }
-        public static string ItemDescription(string id,string russian,string context)
-        {
-            if(id is "item:mod_analis" or "item:mod_target")
-                return Text(id+"[0]/info[0]",russian,context);
+            if(id?.StartsWith("armor.amul_",StringComparison.Ordinal)==true)return "armor:"+id.Substring(6)+"[0]/info[0]";
+            if(id is "item:mod_analis" or "item:mod_target")return id+"[0]/info[0]";
             var source=id.StartsWith("item:",StringComparison.Ordinal)?id.Substring(5):OriginalWeaponIds.SourceId(id);
             if(source is "acidgr" or "cryogr" or "bomb" or "dbomb" or "cryomine" or "balemine" or "arson" or "bfg")
-                return Text("weapon:"+source+"[0]/info[0]",russian,context);
-            return Resolve(ItemsTable,id+"/description",russian,context);
+                return "weapon:"+source+"[0]/info[0]";
+            return null;
         }
+        public static string ItemName(string id,string russian,string context)
+        {
+            string label=OriginalItemNameKey(id) is {} name?Text(name,russian,context):Resolve(ItemsTable,id+"/name",russian,context);
+            // Res.txt selects one spelling for marked names as well as speech. Keep both in the tables.
+            return label==null?null:DialogueVariant(label);
+        }
+
+        public static string ItemDescription(string id,string russian,string context)=>OriginalItemDescriptionKey(id) is {} description
+            ?Text(description,russian,context):Resolve(ItemsTable,id+"/description",russian,context);
+
         private static void Warn(string key,string context)
         {
             if(warned.Add(CurrentLanguage+"|"+key))Debug.LogWarning($"Нет однозначного перевода: language={CurrentLanguage}, key={key}, context={context}. Показан русский исходный текст.");

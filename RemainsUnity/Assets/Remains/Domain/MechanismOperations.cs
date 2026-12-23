@@ -19,7 +19,7 @@ namespace Remains.Domain
     public sealed class MechanismOperations
     {
         private readonly WorldState world;
-        private readonly Dictionary<(string level,string room,string group),List<MovingPlatformState>> cycles=new();
+        private readonly Dictionary<(string level,string room,string group),List<MovingPlatformState>> platformGroups=new();
         private readonly Dictionary<string,List<MechanismButtonState>> areas=new(StringComparer.Ordinal);
         private readonly IButtonRepairRule repairRule;
         private readonly Func<string,bool> supportedRepairState;
@@ -29,14 +29,13 @@ namespace Remains.Domain
             if(world.mechanismVersion!=1) throw new InvalidOperationException("Перед операциями механизмов требуется явная миграция мира "+world.worldId);
             foreach(var platform in world.movingPlatforms)
             {
-                if(!platform.repeating)continue;
                 var key=(platform.level,platform.roomId,platform.groupId);
-                if(!cycles.TryGetValue(key,out var members))cycles.Add(key,members=new List<MovingPlatformState>());
+                if(!platformGroups.TryGetValue(key,out var members))platformGroups.Add(key,members=new List<MovingPlatformState>());
                 members.Add(platform);
             }
             foreach(var area in world.mechanismButtons)
             {
-                if(!area.IsArea || area.pressed || area.removed) continue;
+                if(!area.IsArea || area.RepeatingContact || area.pressed || area.removed) continue;
                 if(!areas.TryGetValue(area.level,out var group)) areas.Add(area.level,group=new List<MechanismButtonState>());
                 group.Add(area);
             }
@@ -57,33 +56,28 @@ namespace Remains.Domain
             // An elapsed segment is still active until Complete explicitly commits its endpoint.
             if(platform.segment!=null) return Rejected("Платформа уже движется или ожидает фиксации прибытия.");
             CanIncrement(world.revision,"world="+world.worldId);CanIncrement(button.revision,"button="+button.id);CanIncrement(platform.revision,"platform="+platform.id);
-            List<MovingPlatformState> group=null;
-            if(platform.repeating)
+            // Validate all members before starting any segment, including paired move3 platforms.
+            var group=platformGroups[(platform.level,platform.roomId,platform.groupId)];
+            foreach(var member in group)
             {
-                group=cycles[(platform.level,platform.roomId,platform.groupId)];
-                foreach(var member in group)
-                {
-                    if(member.removed || member.segment!=null)return Rejected("Платформа уже движется или ожидает фиксации прибытия.");
-                    ValidatePlatform(member,type);
-                    CanIncrement(member.revision,"platform="+member.id);
-                    Start(member).Validate(member.id);
-                }
+                if(member.removed || member.segment!=null)return Rejected("Платформа уже движется или ожидает фиксации прибытия.");
+                ValidatePlatform(member,type);
+                CanIncrement(member.revision,"platform="+member.id);
+                Start(member).Validate(member.id);
             }
-            else Start(platform).Validate(platform.id);
             MovingPlatformSegment Start(MovingPlatformState p)=>new MovingPlatformSegment
             {
                 sequence=p.revision+1,fromEndpoint=p.endpoint,toEndpoint=1-p.endpoint,
                 startElapsedSeconds=elapsed,durationSeconds=p.Duration(type.durationSeconds)
             };
-            button.pressed=!button.pressed;button.revision++;
+            button.pressed=!button.pressed;button.Changed(world);
             if(button.pressed)TrialProgress.Record(world,button.level,button.id,"box");
             void Activate(MovingPlatformState p)
             {
                 p.segment=Start(p);p.revision++;
                 WorldChanges.Mark(world,p);
             }
-            if(group==null)Activate(platform);
-            else foreach(var member in group)Activate(member);
+            foreach(var member in group)Activate(member);
             Finish(operationId);return new MechanismOperationResult(MechanismOperationOutcome.Changed);
         }
         // Interact.command "swap", or "open" from an area: each door of the group turns. Closing is refused where a body
@@ -94,16 +88,29 @@ namespace Remains.Domain
             if(actor==null || !world.actors.Contains(actor)) return Rejected("Персонаж не является текущей записью мира.");
             if(button==null || !world.mechanismButtons.Contains(button) || !button.DirectControl) return Rejected("Кнопка не управляет дверями.");
             button.Validate(supportedRepairState);
-            string reason=MechanismButtonAccess.Rejection(actor,button,accessRadius);
+            string reason=MechanismButtonAccess.Rejection(actor,button,accessRadius,now);
             if(reason!=null) return Rejected(reason);
             if(button.repairState!=MechanismRepairStates.Ready) return Rejected("Кнопка не исправна: требуется завершённый ремонт.");
             if(button.revision!=expectedRevision) return Rejected("Состояние кнопки уже изменилось. Повторите взаимодействие.");
             CanIncrement(world.revision,"world="+world.worldId);CanIncrement(button.revision,"button="+button.id);
-            if(button.trial!=null)TrialSwitch.Press(world,button,now);
+            if(button.trial?.Locked(world,button)==true)return Rejected(TravelNotice.Unavailable);
+            if(button.id==CampaignFinal.Control && world.campaign?.conversations.Contains("dialEncl4")!=true)
+                return Rejected(TravelNotice.Unavailable);
+            if(button.trial!=null)
+            {
+                if(button.trial.disorientSeconds>0 && !actor.player)return Rejected(TravelNotice.Unavailable);
+                TrialSwitch.Press(world,button,now);
+                if(button.trial.disorientSeconds>0)
+                {
+                    PsychicEffects.Apply(actor,"disorient",button.trial.disorientSeconds);
+                    actor.revision++;
+                    WorldChanges.Mark(world,actor);
+                }
+            }
             else
             {
                 ToggleDoors(button,false);
-                button.pressed=!button.pressed;button.revision++;
+                button.pressed=!button.pressed;button.Changed(world);
             }
             Finish(operationId);return new MechanismOperationResult(MechanismOperationOutcome.Changed);
         }
@@ -130,10 +137,20 @@ namespace Remains.Domain
         // An area fires once: true when it did.
         public bool OpenArea(MechanismButtonState area)
         {
-            if(area==null || !area.IsArea || area.pressed || area.removed) return false;
+            if(area==null || !area.IsArea || area.RepeatingContact || area.pressed || area.removed) return false;
             CanIncrement(world.revision,"world="+world.worldId);CanIncrement(area.revision,"button="+area.id);
-            ToggleDoors(area,true);
-            area.pressed=true;area.revision++;world.revision++;
+            if(area.trial?.platform!=null || area.trial?.action=="close")
+            {
+                var clock=world.levelTimes.Find(t=>t.level==area.level) ??
+                    throw new InvalidOperationException("Нет времени уровня для зоны "+area.id);
+                TrialSwitch.Press(world,area,clock.elapsedSeconds);
+            }
+            else
+            {
+                ToggleDoors(area,true);
+                area.pressed=true;area.Changed(world);
+            }
+            world.revision++;
             return true;
         }
         private void ToggleDoors(MechanismButtonState button,bool openOnly)
@@ -164,7 +181,7 @@ namespace Remains.Domain
             string reason=repairRule.Rejection(actor,button,accessRadius);
             if(reason!=null) return Rejected(reason);
             CanIncrement(world.revision,"world="+world.worldId);CanIncrement(button.revision,"button="+button.id);
-            button.repairState=candidate.RepairState;button.revision++;
+            button.repairState=candidate.RepairState;button.Changed(world);
             if(button.trial?.action=="generator")TrialSwitch.PowerGenerator(world,button);
             Finish(operationId);return new MechanismOperationResult(MechanismOperationOutcome.Changed);
         }
@@ -196,6 +213,9 @@ namespace Remains.Domain
                 platform.extensions.Add(archiveKey,archive);
             }
             platform.endpoint=segment.toEndpoint;platform.segment=null;platform.revision++;world.revision++;
+            if(segment.returnHome)
+                platform.segment=new MovingPlatformSegment {fromEndpoint=1,toEndpoint=0,sequence=platform.revision,
+                    startElapsedSeconds=segment.EndElapsedSeconds,durationSeconds=segment.durationSeconds};
             return new MechanismOperationResult(MechanismOperationOutcome.Changed);
         }
         private MechanismOperationResult? Transaction(string id)

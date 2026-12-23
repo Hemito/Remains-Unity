@@ -34,8 +34,13 @@ namespace Remains.Networking
         public bool PauseOnInventory {get;private set;}
         public event Action Changed;
         public SessionPause(CoopSession session)=>this.session=session;
-        public bool IsPaused(string level)=>session.SharedHostWorld?IsServerPaused(level):level!=null && pausedLevels.Contains(level);
-        public bool IsServerPaused(string level)=>coordinator!=null && coordinator.IsPausedForPlayers(session.ServerPlayers,level);
+        // GameData.lp_fall, World.showScene and Land.step. The script continues
+        // while the reactor room is suspended. Menu intent remains independent.
+        public bool IsPaused(string level)=>session.SharedHostWorld?IsServerPaused(level):
+            level!=null && (pausedLevels.Contains(level) || CampaignFinal.FallActive(session.World?.campaign,level));
+        public bool IsServerPaused(string level)=>IsServerPauseRequested(level) ||
+            CampaignFinal.FallActive(session.ServerWorld?.campaign,level);
+        internal bool IsServerPauseRequested(string level)=>coordinator!=null && coordinator.IsPausedForPlayers(session.ServerPlayers,level);
         public void RegisterServer()
         {
             coordinator=new LevelPauseCoordinator(session.Rules.Pause);
@@ -95,9 +100,16 @@ namespace Remains.Networking
         private void Receive(PauseStateMessage message)
         {
             if(message.revision<=revision) return;
+            var local=session.LocalActor;
+            bool wasRunning=local!=null && !IsPaused(local.level);
             Revision=message.revision;PauseOnMenu=message.pauseOnMenu;PauseOnInventory=message.pauseOnInventory;
             pausedLevels.Clear();foreach(string level in message.levels) pausedLevels.Add(level);
             Changed?.Invoke();
+            // Ordinary motion has a send cadence and stops completely on pause. Preserve
+            // the owner's last step even if they disconnect before the next running tick.
+            if(wasRunning && !session.SharedHostWorld && local.connected && local.owner==session.LocalOwner &&
+                ReferenceEquals(local,session.LocalActor) && pausedLevels.Contains(local.level))
+                session.PublishPose(local,final:true);
         }
     }
 }

@@ -18,6 +18,16 @@ namespace Remains.Presentation
         }
         public static ActorVisual Create(ActorState actor)
         {
+            if(RatForm.Active(actor))
+            {
+                var form=ActorTypes.Get("rat");
+                if(!EntityAssetCatalog.Load().TryGetActorPrefab(form,out var asset) || asset is not AtlasActorVisual)
+                    throw new InvalidOperationException("Нет атласа превращения rat для "+actor.id);
+                var body=UnityEngine.Object.Instantiate(asset);
+                body.name=actor.id;
+                body.SmallForm=true;
+                return body;
+            }
             var definition=ActorTypes.Get(actor.actorType);
             if(!registeredOverrides.Contains(definition.presentation) && EntityAssetCatalog.Load().TryGetActorPrefab(definition,out var prefab))
             {var instance=UnityEngine.Object.Instantiate(prefab);instance.name=actor.id;return instance;}

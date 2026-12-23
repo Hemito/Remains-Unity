@@ -9,7 +9,9 @@ namespace Remains.Persistence
     // Join(Split(actor)) is exactly StateJson.ToJson(actor): saves and snapshot IDs keep the same text.
     public static class ActorText
     {
-        public static readonly IReadOnlyList<string> Cold=new[]{"weaponContent","weaponContentHistory","inventory","inventoryUses","inventoryAliases"};
+        public static readonly IReadOnlyList<string> Cold=new[]{"weaponContent","weaponContentHistory","inventory","inventoryUses","inventoryAliases",nameof(ActorState.resolvedAttacks),nameof(ActorState.resolvedExplosions)};
+        public static readonly int Attacks=System.Array.IndexOf(System.Linq.Enumerable.ToArray(Cold),nameof(ActorState.resolvedAttacks));
+        public static readonly int Explosions=System.Array.IndexOf(System.Linq.Enumerable.ToArray(Cold),nameof(ActorState.resolvedExplosions));
         // Cold field texts by Cold index; null: the field is null and written in place in the template.
         public static string Split(ActorState actor,out string[] cold)=>StateJson.ToJsonWithHoles(actor,Cold,out cold);
         public static string Join(string template,IReadOnlyList<string> cold)=>StateJson.FillHoles(template,cold);

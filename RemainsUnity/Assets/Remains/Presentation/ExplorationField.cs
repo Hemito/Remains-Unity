@@ -330,13 +330,21 @@ namespace Remains.Presentation
                 fog[i]=new Color32(0,0,0,(byte)(255-light));
             }
         }
-        private void DrawMap()
+        private void DrawMap()=>DrawMap(Map,origin);
+
+        internal object MapIdentity=>explored;
+        internal Vector2Int MapCenter=>origin;
+        internal Vector2 ClampCenter(Vector2 cell)=>new(
+            Mathf.Clamp(cell.x,Mathf.Min(origin.x,layout.left*Scale),Mathf.Max(origin.x,layout.right*Scale)),
+            Mathf.Clamp(cell.y,Mathf.Min(origin.y,layout.bottom*Scale),Mathf.Max(origin.y,layout.top*Scale)));
+
+        internal void DrawMap(Color32[] pixels,Vector2Int center)
         {
             for(int y=0;y<MapHeight;y++)
             for(int x=0;x<MapWidth;x++)
             {
-                int dx=x-MapWidth/2,dy=y-MapHeight/2;
-                bool visible=Math.Abs(dx)<=Radius && sight[(Center+dy)*Size+Center+dx]>0;
+                int dx=x-MapWidth/2+center.x-origin.x,dy=y-MapHeight/2+center.y-origin.y;
+                bool visible=Math.Abs(dx)<=Radius && Math.Abs(dy)<=Radius && sight[(Center+dy)*Size+Center+dx]>0;
                 var value=visible?terrain[(Center+dy)*Size+Center+dx]:
                     explored[origin.x+dx,origin.y+dy];
                 var color=value switch
@@ -350,7 +358,7 @@ namespace Remains.Presentation
                 };
                 if(!visible){color.r/=2;color.g/=2;color.b/=2;}
                 if(Math.Abs(dx)+Math.Abs(dy)<=2)color=new Color32(245,255,225,255);
-                Map[y*MapWidth+x]=color;
+                pixels[y*MapWidth+x]=color;
             }
         }
     }

@@ -18,6 +18,7 @@ namespace Remains.Editor
                 var hud=new CombatHud(root.transform,id=>{selected=id;calls++;},null,slot=>{selected=slot;calls++;});
                 var view=root.GetComponentInChildren<CombatHudView>();
                 var normal=view.Health.sprite;
+                CheckBoss(hud,view);
                 CheckGrenadeSelection(hud,view);
                 CheckHealing(hud,view);
                 var actor=new ActorState {id="hud-check",character="Проверка",weapon="pistol",health=19,mana=36};WeaponAmmunition.Initialize(actor,true);
@@ -85,6 +86,42 @@ namespace Remains.Editor
                 Debug.Log("Префаб HUD: PASS — показатели, предупреждение/лечение, кнопки, бессознательное состояние, видимость.");
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+        private static void CheckBoss(CombatHud hud,CombatHudView view)
+        {
+            var meter=new CampaignBossMeter();
+            var index=new ActorFrameIndex();
+            var viewer=new ActorState{id="pilot",player=true,connected=true,level="thunder"};
+            var ship=new ActorState{id=CampaignFinal.ShipId,actorType="thunderhead",health=50000,level=viewer.level};
+            var room=new RoomLayout{openSky=true};
+            var world=new WorldState {actors={ship}};
+            index.Reconcile(world);
+            meter.Observe(ship);
+            float Fraction()=>meter.Fraction(index,viewer,room);
+            Require(Fraction()==.25f,"Здоровье корабля");
+            hud.Refresh(viewer,true,bossFraction:Fraction());
+            Require(view.BossFrame.enabled && view.BossFill.enabled && view.BossFill.rectTransform.localScale.x==.25f,
+                "Заполнение шкалы корабля");
+            room.openSky=false;
+            Require(Fraction()==0,"Видимость за пределами воздушной арены");
+            room.openSky=true;
+            var next=ship.Copy();
+            next.health=0;next.down=true;world.actors[0]=next;
+            index.Reconcile(world);
+            Require(Fraction()==0,"Уничтоженный корабль");
+            hud.Refresh(viewer,true,bossFraction:Fraction());
+            Require(!view.BossFrame.enabled && !view.BossFill.enabled,"Рамка уничтоженного корабля");
+            var chief=new ActorState{id=CampaignKeys.Chief,actorType=ChiefCombat.Flamer,level="nio:back:1",
+                health=1200,factoryEnemy=new FactoryEnemyScaleState{maxHealth=2400}};
+            room.templateBounds=_=>new Rect(-2,-2,4,4);
+            world.actors.Add(chief);
+            meter.Observe(chief);index.Reconcile(world);
+            Require(Fraction()==0,"Чужой уровень");
+            viewer.level=chief.level;
+            Require(Fraction()==.5f,"Здоровье главаря с учётом уровня");
+            chief.x=6;
+            Require(Fraction()==0,"Соседняя комната");
+            Debug.Log("Boss meter PASS, Тандерхед, смена снимка, главарь и границы арены.");
         }
         private static void CheckHealing(CombatHud hud,CombatHudView view)
         {

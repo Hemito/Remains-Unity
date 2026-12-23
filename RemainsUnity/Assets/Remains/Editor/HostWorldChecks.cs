@@ -104,18 +104,15 @@ namespace Remains.Editor
         {
             Remains.Content.WeaponCatalog.Load();
             var catalog=Remains.Content.ProgressionCatalog.Original;
-            var progress=new CharacterProgression {perkPoints=2,experience=100000};
+            var progress=new CharacterProgression {perkPoints=2,experience=(int)CharacterProgression.ExperienceForNextLevel(9)};
             foreach(string skill in catalog.SkillIds) progress.skills[skill]=catalog.MaxSkillPoints(skill);
             var pending=catalog.VisiblePerkIds(progress).Where(Remains.Content.ProgressionCatalog.IsPerkEffectPending).ToArray();
-            Require(pending.Length==1 && pending[0]=="empathy","Изменился список видимых перков без эффекта.");
-            foreach(string id in pending)
-                Require(!catalog.CanBuyPerk(progress,id) && !catalog.BuyPerk(progress,id) && !progress.perks.ContainsKey(id),
-                    $"Доступна покупка перка без эффекта {id}.");
+            Require(pending.Length==0,"Изменился список видимых перков без эффекта.");
             progress.perks["empathy"]=1;
             progress=Remains.Serialization.StateJson.Copy(progress);
-            Require(!catalog.BuyPerk(progress,"empathy") && progress.perks["empathy"]==1 && progress.perkPoints==2,
-                "Изменились старый ранг или очки.");
-            Require(catalog.BuyPerk(progress,"levitation") && progress.perkPoints==1,"Заблокирован действующий перк.");
+            Require(catalog.BuyPerk(progress,"empathy") && progress.perks["empathy"]==2 && progress.perkPoints==1,
+                "Не удалось улучшить прежний ранг Эмпатии.");
+            Require(catalog.BuyPerk(progress,"levitation") && progress.perkPoints==0,"Заблокирован действующий перк.");
             WorldCatalogUiAuthoring.RegisterStrings();
             LocalizationOwnAuthoring.Apply("progression.perk.pending");
             AssetDatabase.SaveAssets();

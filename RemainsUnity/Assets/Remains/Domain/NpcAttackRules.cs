@@ -8,15 +8,25 @@ namespace Remains.Domain
         public const float PreparationSeconds=.8f;
         public const float CooldownSeconds=2;
         private static readonly INpcWeaponTimingRule standardTiming=new GuardWeaponTiming();
+        // Arena sight is bounded by the room. Projectile paths still respect walls.
+        internal static bool SeesTarget(ActorState actor,ActorState target,RoomLayout room,Vector2 origin,float height)=>
+            NpcCreatureBehaviours.AbsoluteSight(actor)?room.BoundsAt(actor.Position).Contains(target.Position):
+                RoomVisibility.Clear(room,origin,target.BodyPosition+Vector2.up*height);
+
+        // connected относится только к сетевым игрокам.
+        internal static bool ActiveTarget(ActorState target)=>target!=null && (!target.player || target.connected) &&
+            !target.down && target.health>0;
         public static void Begin(ActorState actor,ActorState target)=>TryBegin(actor,target);
         public static bool TryBegin(ActorState actor,ActorState target,INpcWeaponTimingRule timing=null)
         {
-            if(actor.down || actor.attackBusy || actor.attackCooldown>0 || target==null) return false;
+            if(actor.down || actor.attackBusy || actor.attackCooldown>0 || target==null || actor.turretControl==TurretControl.Offline ||
+                NpcPost.Guard(actor) && !NpcPost.HostileNpc(target))return false;
             if(Remains.Content.ActorTypes.Get(actor.actorType).naturalAttack!=null) return NpcNaturalAttack.Begin(actor,target);
             var action=NpcWeaponActions.Prepare(actor);if(action==null) return false;
             var weapon=Remains.Content.WeaponCatalog.Get(action.weapon);timing ??=standardTiming;
             // A swing (WClub) starts at once and lasts the weapon's rapid; its owner sweeps it meanwhile (NpcMeleeSwings).
             float duration=action.kind==NpcWeaponActions.Reload?weapon.reloadSeconds:action.kind==NpcWeaponActions.Swing?weapon.cooldown:timing.Preparation(actor,weapon);
+            if(action.kind==NpcWeaponActions.Reload && EnclaveWing.Rocket(actor.id,weapon.id))duration=1;
             NpcWeaponActions.ValidSeconds(duration,$"actor={actor.id}, kind={action.kind}, weapon={weapon.id}");
             actor.attackId=Guid.NewGuid().ToString("N");actor.attackTarget=target.id;
             actor.npcWeaponAction=action;actor.attackBusy=true;actor.attackRemaining=duration;actor.revision++;return true;
@@ -45,9 +55,14 @@ namespace Remains.Domain
             var weapon=Remains.Content.WeaponCatalog.Get(action.weapon);timing ??=standardTiming;
             float cooldown=NpcWeaponActions.ValidSeconds(timing.Recovery(actor,weapon),$"actor={actor.id}, recovery, weapon={weapon.id}");
             AttackEvent result=null;
-            if(action.kind==NpcWeaponActions.Reload) WeaponAmmunition.CompleteReload(actor,weapon);
+            if(action.kind==NpcWeaponActions.Reload)
+            {
+                WeaponAmmunition.CompleteReload(actor,weapon);
+                if(EnclaveWing.Supplies(actor,weapon.id))cooldown=0;
+            }
             else if(target!=null && target.id==actor.attackTarget && ActorPresence.IsPresent(target) && target.level==actor.level &&
-                (room==null || RoomVisibility.Clear(room,Remains.Gameplay.WeaponPose.RangedAnchor(actor),target.BodyPosition+Vector2.up*.55f)))
+                (!NpcPost.Guard(actor) || NpcPost.HostileNpc(target) && ActiveTarget(target)) &&
+                (room==null || SeesTarget(actor,target,room,Remains.Gameplay.WeaponPose.RangedAnchor(actor),.55f)))
             {
                 var end=target.BodyPosition+new Vector2(0,.55f);
                 // A turret fires where its gun points (NpcTurret turns it at a limited rate); others aim at the shot.

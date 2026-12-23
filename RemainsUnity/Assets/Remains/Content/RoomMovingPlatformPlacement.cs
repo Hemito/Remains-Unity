@@ -12,8 +12,9 @@ namespace Remains.Content
         [SerializeField,InspectorName("Смещение второго конца маршрута")] private Vector2 routeDelta;
         double travelSeconds,waitSeconds;
         bool repeating;
-        internal void Timing(double travel,double wait,bool cycle)
-        {travelSeconds=travel;waitSeconds=wait;repeating=cycle;}
+        internal bool Automatic {get;private set;}
+        internal void Timing(double travel,double wait,bool cycle,bool automatic=false)
+        {travelSeconds=travel;waitSeconds=wait;repeating=cycle;Automatic=automatic;}
         public MovingPlatformAsset Definition=>definition;
         public void Configure(string id,string room,string group,MovingPlatformAsset type,Vector2 delta)
         {stableId=id;roomId=room;groupId=group;definition=type;routeDelta=delta;}

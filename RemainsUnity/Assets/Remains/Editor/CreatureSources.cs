@@ -31,7 +31,7 @@ namespace Remains.Editor
             // UnitRaider: tr = the cid (Location.randomCid by danger) or floor(random × kolTrs 9 + 1); id = "raider" + tr.
             {"raider",new[]{"raider1","raider2","raider3","raider4","raider5","raider6","raider7","raider8","raider9"}},
             // UnitZombie: tr = the cid (Location.randomCid by danger and biome); id = "zombie" + tr.
-            {"zombie",new[]{"zombie0","zombie1","zombie2","zombie3","zombie4","zombie5","zombie6"}}};
+            {"zombie",new[]{"zombie0","zombie1","zombie2","zombie3","zombie4","zombie5","zombie6","zombie7","zombie8","zombie9"}}};
 
         public sealed class TemplateObject
         {
@@ -80,8 +80,14 @@ namespace Remains.Editor
             var parents=((JArray)catalog["definitions"]).OfType<JObject>().Where(r=>(string)r["category"]=="unit" && (string)r["parent"]!=null)
                 .ToDictionary(r=>(string)r["id"],r=>(string)r["parent"],StringComparer.Ordinal);
             var result=FactoryObjects(catalog).SelectMany(o=>o.units).ToHashSet(StringComparer.Ordinal);
+            result.UnionWith(Enumerable.Range(5,6).Select(n=>"bloat"+n));
+            result.UnionWith(new[]{"bloodwing2","scorp3"});
             result.UnionWith(Enumerable.Range(1,6).Select(n=>"slaver"+n));
-            result.UnionWith(new[]{"ant1","ant2","ant3","turret2","eant","ebloat","protect","protect1","eqd","gutsy","sentinel","cryoslime","trigcans","vortex"});
+            result.UnionWith(Enumerable.Range(1,5).Select(n=>"zebra"+n));
+            result.UnionWith(Enumerable.Range(1,4).Select(n=>"encl"+n));
+            result.UnionWith(Enumerable.Range(1,5).Select(n=>"merc"+n));
+            result.UnionWith(new[]{"necros","fish1","fish2","fish3","ranger1","ranger2","ranger3","alicorn1","alicorn2","alicorn3","bossalicorn","bossraider","bossnecr","bossultra","bossencl","bossdron","dron1","dron2","dron3","dront","hellhound1","roller2","thunderhead","destr1","scythe","transmitter"});
+            result.UnionWith(new[]{"ant1","ant2","ant3","turret2","turret5","eant","ebloat","protect","protect1","eqd","gutsy","gutsy1","sentinel","cryoslime","trigcans","trigplate","trigridge","damgren","damshot","vortex"});
             foreach(string id in result.ToArray()) if(parents.TryGetValue(id,out string parent)) result.Add(parent);
             return result;
         }

@@ -49,6 +49,47 @@ namespace Remains.Editor
             Check();
         }
 
+        // Change the active locale without writing the player's language preference.
+        public static void CheckLanguages()
+        {
+            GameLocalization.Initialize();
+            string previous=GameLocalization.CurrentLanguage;
+            var apply=typeof(GameLocalization).GetMethod("Apply",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)
+                ??throw new MissingMethodException(nameof(GameLocalization),"Apply");
+            int count=0;
+            try
+            {
+                foreach(var language in GameLocalization.Languages)
+                {
+                    apply.Invoke(null,new object[]{language.code});
+                    Check();
+                    foreach(var trial in RoomTrialCatalog.Load().Trials)
+                    {
+                        var entrance=new TravelPoint{trialId=trial.id,kind=TravelPointKind.Interior};
+                        var state=new TrialProgress{id=trial.id};
+                        var room=new RoomLayout{levitationDisabled=true,spatialMagicDisabled=true};
+                        string title=InteractionHint.TravelTitle(entrance,false);
+                        string text=TrialInstructions.Read(state,room,Vector2.zero);
+                        string goal=TrialInstructions.Goal(trial);
+                        string expected=title+"\n"+goal;
+                        if(TrialInstructions.HintKey(trial.id) is string hint)expected+="\n"+GameLocalization.Original(hint);
+                        if(TrialInstructions.ClueKey(trial.id) is string clue)expected+="\n"+GameLocalization.Original(clue);
+                        expected+="\n"+GameLocalization.Original("gui:restr_levit[0]/n[0]")+
+                            "\n"+GameLocalization.Original("gui:restr_port[0]/n[0]");
+                        state.completed=true;
+                        string done=InteractionHint.TravelTitle(entrance,true);
+                        if(string.IsNullOrWhiteSpace(title) || title==trial.id || string.IsNullOrWhiteSpace(goal) ||
+                            text!=expected || text.Contains("map:") || text.Contains("trial.goal.") ||
+                            done!=TrialInstructions.Read(state,room,Vector2.zero) || done.Contains("@1") || !done.Contains(title))
+                            throw new InvalidOperationException($"Подписи испытания {trial.id}/{language.code}");
+                        count++;
+                    }
+                }
+            }
+            finally {apply.Invoke(null,new object[]{previous});}
+            Debug.Log($"TRIAL_LANGUAGES_PASS {count}");
+        }
+
         public static void Check()
         {
             var notices=new HudNotices();

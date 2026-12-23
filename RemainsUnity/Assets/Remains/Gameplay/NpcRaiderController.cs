@@ -9,6 +9,7 @@ namespace Remains.Gameplay
     // What a raider's brain wants of its owner this frame: a weapon action (a shot or a swing) and a touch.
     public readonly struct RaiderActions
     {
+        public readonly string spit;
         public readonly bool weapon;public readonly float bodyHit;
         // changed: a state other peers must see (a zombie's buried, digging or flaring mode) — publish the actor.
         public readonly bool changed;
@@ -18,8 +19,8 @@ namespace Remains.Gameplay
         public readonly bool heal;
         // grenade: the throw the raider lets go now (GrenadeAim) — the owner asks the host (CoopSession.RequestNpcThrow).
         public readonly GrenadeThrow grenade;
-        public RaiderActions(bool weapon,float bodyHit,bool changed=false,ActorState revive=null,bool heal=false,GrenadeThrow grenade=default)
-        {this.weapon=weapon;this.bodyHit=bodyHit;this.changed=changed;this.revive=revive;this.heal=heal;this.grenade=grenade;}
+        public RaiderActions(bool weapon,float bodyHit,bool changed=false,ActorState revive=null,bool heal=false,GrenadeThrow grenade=default,string spit=null)
+        {this.weapon=weapon;this.bodyHit=bodyHit;this.changed=changed;this.revive=revive;this.heal=heal;this.grenade=grenade;this.spit=spit;}
     }
 
     // Raiders this peer owns: PonyBrain (sapient raiders), RaiderBrain (the robobrain) or ZombieBrain decides at the
@@ -41,6 +42,8 @@ namespace Remains.Gameplay
             public readonly RevivalProgress revival=new();public float revivalPending,healPending;
             public int generation;public float clock;public int seen;
             public int firingStanceFrames;
+            public int heldShock;
+            public string holdToken;
             public RaiderIntent intent;
             public string swingAttack;public MeleeSweep swing;
             public float touchReady;
@@ -63,21 +66,55 @@ namespace Remains.Gameplay
         // The raider's own controller (also for the frames of an attack already begun).
         public MovementController Movement(ActorState actor,ActorTypeDefinition type,RoomLayout room)=>Get(actor,type,room).movement;
 
+        static int AdvanceClock(Entry entry,float dt)
+        {
+            entry.clock+=dt;
+            int frames=Mathf.Min(MaxFramesPerStep,Mathf.FloorToInt(entry.clock/RaiderBrain.FrameSeconds));
+            entry.clock=frames==MaxFramesPerStep?0:entry.clock-frames*RaiderBrain.FrameSeconds;
+            return frames;
+        }
+
+        // Movement, doors, melee and grenades remain under the hold restriction.
+        public bool HeldShot(ActorState actor,ActorTypeDefinition type,RoomLayout room,float dt,bool ready)
+        {
+            var entry=Get(actor,type,room);
+            if(entry.holdToken!=actor.hold.token)
+            {
+                entry.holdToken=actor.hold.token;
+                entry.heldShock=entry.mind.alert==0 && !actor.perception.hasKnownPosition?45:0;
+                entry.intent=default;
+            }
+            int frames=AdvanceClock(entry,dt);
+            bool shoot=false;
+            for(int i=0;i<frames;i++)
+            {
+                if(ready)shoot|=RaiderLegs.RangedAttempt(entry.mind,type.raider,random,true,entry.heldShock>0);
+                if(entry.heldShock>0)entry.heldShock--;
+            }
+            return shoot;
+        }
+
         // One frame of a raider that is awake and not attacking. `ally`: the nearest downed sapient ally the caller found.
         public RaiderActions Step(ActorState actor,ActorTypeDefinition type,ActorState target,bool visible,RoomLayout room,float dt,ActorState ally=null,IReadOnlyList<ActorState> actors=null)
         {
             var entry=Get(actor,type,room);var settings=type.raider;
-            entry.clock+=dt;
-            int frames=Mathf.Min(MaxFramesPerStep,Mathf.FloorToInt(entry.clock/RaiderBrain.FrameSeconds));
-            entry.clock=frames==MaxFramesPerStep?0:entry.clock-frames*RaiderBrain.FrameSeconds;
-            bool sees=visible && target!=null && target.connected && !target.down;
+            int quakeBefore=actor.creature?.quakeSerial??0;
+            int frames=AdvanceClock(entry,dt);
+            bool sees=visible && NpcAttackRules.ActiveTarget(target);
             var memory=actor.perception;
             var senses=new RaiderSenses(sees,sees?target.Position+Vector2.up*type.perception.targetHeight:default,
                 memory.hasKnownPosition,memory.KnownPosition+Vector2.up*type.perception.targetHeight);
             // A shooter with nothing left to shoot or reload with fights with its body (the port's rule, user 2026-10-29).
             var attacker=settings.attacker==RaiderAttacker.Ranged && settings.Touches && NpcWeaponActions.Spent(actor)?RaiderAttacker.Teeth:settings.attacker;
-            bool weapon=false;float bodyHit=0;
-            bool sapient=!settings.zombie && SapientPonies.Is(actor);
+            bool weapon=false;float bodyHit=0;string spit=null;
+            ChiefCombat chief=null;
+            if(ChiefCombat.IsChief(actor.actorType))
+            {
+                actor.creature??=new NpcCreatureState();
+                chief=actor.creature.chief??=new ChiefCombat();
+            }
+            var phase=chief?.phase;int drones=chief?.drones??0,quakes=chief?.quakes??0;
+            bool sapient=chief==null && !settings.zombie && SapientPonies.Is(actor);
             bool robotHit=settings.robot && entry.damageSeen>=0 && actor.damageSequence>entry.damageSeen;
             if(settings.robot) entry.damageSeen=actor.damageSequence;
             var friend=sapient && ally!=null?new PonyAlly(true,ally.Position,InventoryJournal.Count(actor,"heal")>0):PonyAlly.None;
@@ -98,9 +135,17 @@ namespace Remains.Gameplay
                 var hull=Anatomy.Movement(actor);
                 // A wall ahead (turnX): the body one probe further along its way, above the step height, does not fit.
                 bool wall=!ActorTerrainMotion.IsClear(room,hull,actor.Position+new Vector2(entry.mind.direction*.05f,entry.settings.stepHeight+.02f));
-                var intent=settings.zombie?ZombieBrain.Tick(entry.mind,settings,actor,room,senses,wall,random):
+                var intent=chief!=null?chief.Decide(actor,settings,senses,target?.vx??0,wall,
+                    RaiderLegs.Standing(room,actor),random,attacker!=RaiderAttacker.Ranged):
+                    settings.zombie?ZombieBrain.Tick(entry.mind,settings,actor,room,senses,wall,random,target?.id):
                     sapient?PonyBrain.Tick(entry.pony,entry.mind,settings,actor,room,senses,wall,random,attacker,friend):
                     RaiderBrain.Tick(entry.mind,settings,actor,room,senses,wall,random,attacker);
+                if(chief!=null)
+                {
+                    entry.mind.direction=entry.mind.facing=chief.direction;
+                    entry.mind.alert=sees?RaiderBrain.MaxAlert:0;
+                }
+                spit??=intent.spit;
                 weapon|=intent.shoot || intent.swing;bodyHit=Mathf.Max(bodyHit,intent.bodyHit);
                 // One boost per AI frame. The imported speed is already one quarter of move.jump.
                 if(settings.hoverDescent && intent.jump>0)
@@ -114,7 +159,23 @@ namespace Remains.Gameplay
                 entry.intent=intent;
             }
             var decided=entry.intent;
-            bool changed=sapient && UpdateFiringStance(entry,actor,target,sees,attacker,room,actors,frames);
+            bool changed=sapient && settings.hoverDistance<=0 && UpdateFiringStance(entry,actor,target,sees,attacker,room,actors,frames);
+            if(sapient && settings.stickyBombs>0)
+            {
+                var flight=(actor.creature??=new NpcCreatureState()).griffon??=new GriffonFlight();
+                bool holding=entry.pony.intent==PonyIntentKind.Shoot;
+                bool attacking=holding || entry.pony.intent is PonyIntentKind.Approach or PonyIntentKind.Melee;
+                if(flight.attacking!=attacking || flight.holding!=holding || flight.visibleTarget!=sees)
+                {
+                    flight.attacking=attacking;
+                    flight.holding=holding;
+                    flight.visibleTarget=sees;
+                    actor.revision++;
+                    changed=true;
+                }
+            }
+            if(chief!=null && (phase!=chief.phase || drones!=chief.drones || quakes!=chief.quakes))
+            {actor.revision++;changed=true;}
             if(!settings.zombie && (frames>0 || robotHit))
             {
                 bool alarm=robotHit || entry.mind.alert>=RaiderBrain.MaxAlert ||
@@ -136,7 +197,11 @@ namespace Remains.Gameplay
             }
             if(settings.zombie)
             {
-                string mode=ZombieBrain.Mode(entry.mind.state);
+                string mode=ZombieBrain.Mode(entry.mind.state,settings.zombieSuper);
+                if(mode is ZombieBrain.SpitReady or ZombieBrain.QuakeReady or ZombieBrain.Quake or ZombieBrain.Hunt or ZombieBrain.Search)
+                    (actor.creature??=new NpcCreatureState()).timer=entry.mind.timer;
+                if(mode==null && ZombieLeap.Enabled(settings.zombieSuper))mode=ZombieLeap.Record(entry.mind,actor);
+                if(mode==null && ZombiePull.Enabled(settings.zombieSuper))mode=ZombiePull.Record(entry.mind,actor);
                 if(actor.creature?.mode!=mode) {actor.creature??=new NpcCreatureState();actor.creature.mode=mode;actor.revision++;changed=true;}
                 // Buried or digging out it does not move at all (fixed).
                 if(entry.mind.state is RaiderState.Buried or RaiderState.Emerging)
@@ -147,19 +212,30 @@ namespace Remains.Gameplay
             }
             if(decided.pushX!=0) actor.vx=decided.pushX;
             entry.settings.jumpSpeed=settings.jumpSpeed*Mathf.Max(decided.jump,.01f);
-            entry.settings.runSpeed=settings.RunSpeed*(decided.charge?1.5f:decided.slowRun?.6f:1);
+            entry.settings.runSpeed=chief!=null?settings.walkSpeed*6:settings.RunSpeed*(decided.charge?1.5f:decided.slowRun?.6f:1);
             bool launch=decided.jump>0;
-            entry.movement.Step(actor,new Vector2(decided.move,decided.climb),launch,dt,sprint:decided.run,
-                lookAtX:actor.climbing?(float?)null:actor.x+entry.mind.facing,dropThrough:decided.dropThrough,
-                trot:settings.zombie && entry.mind.state==RaiderState.Search);
+            bool airborne=settings.zombie && ZombieLeap.Move(actor,room,dt) ||
+                GriffonFlight.Move(actor,settings,room,sees?senses.target:null,dt);
+            if(!airborne)
+                entry.movement.Step(actor,new Vector2(decided.move,decided.climb),launch,dt,sprint:decided.run && settings.hoverDistance<=0,
+                    lookAtX:actor.climbing?(float?)null:actor.x+entry.mind.facing,dropThrough:decided.dropThrough,
+                    trot:settings.zombie && entry.mind.state==RaiderState.Search);
+            if(settings.zombieSuper==6)
+            {
+                float fall=-entry.movement.ImpactVelocity.y;
+                if(!airborne && fall>3 && actor.vy==0 && ActorTerrainMotion.Supported(room,Anatomy.Movement(actor),actor.Position) &&
+                    quakeBefore==(actor.creature?.quakeSerial??0) && random.NextDouble()<.2)
+                    ZombieQuake.Emit(actor,fall/.6f,false);
+                if(quakeBefore!=(actor.creature?.quakeSerial??0)) {actor.revision++;changed=true;}
+            }
             if(settings.hoverDescent && actor.vy<0)actor.vy*=Mathf.Pow(.9f,dt*30);
-            if(launch && decided.jumpPush!=0 && actor.vy>0) actor.vx+=decided.jumpPush;
+            if(!airborne && launch && decided.jumpPush!=0 && actor.vy>0) actor.vx+=decided.jumpPush;
             entry.intent.jump=0;entry.intent.jumpPush=0;entry.intent.pushX=0;
             if(Levitated(actor)) WeaponPose.HoldAt(actor,WeaponPose.Origin(actor)+Vector2.right*(entry.mind.facing*HoldAhead));
             else NpcWeaponAim.Apply(actor,sees?target.BodyPosition+Vector2.up*.55f:memory.hasKnownPosition?memory.KnownPosition+Vector2.up*.55f:null,room);
             return new RaiderActions(weapon,bodyHit,changed,Revive(entry,actor,ally,decided.revive,dt,room),Heal(entry,actor,decided.heal),
                 decided.grenade && sees && GrenadeItems.Next(actor) is { } grenade?
-                    GrenadeAim.Plan(room,actor.BodyPosition+Vector2.up*ThrowLift,actor.BodyPosition,target.BodyPosition,decided.grenadeError,random,grenade.definition):default);
+                    GrenadeAim.Plan(room,actor.BodyPosition+Vector2.up*ThrowLift,actor.BodyPosition,target.BodyPosition,decided.grenadeError,random,grenade.definition):default,spit);
         }
 
         private bool UpdateFiringStance(Entry entry,ActorState actor,ActorState target,bool sees,RaiderAttacker attacker,
@@ -293,7 +369,7 @@ namespace Remains.Gameplay
         public static MovementSettings Movement(MovementSettings player,ActorTypeDefinition type)
         {
             var settings=Remains.Serialization.StateJson.Copy(player);
-            settings.walkSpeed=type.raider.walkSpeed;settings.runSpeed=type.raider.RunSpeed;
+            settings.walkSpeed=type.raider.walkSpeed;settings.runSpeed=ChiefCombat.IsChief(type.id)?type.raider.walkSpeed*6:type.raider.RunSpeed;
             if(type.raider.jumpSpeed>0) settings.jumpSpeed=type.raider.jumpSpeed;
             settings.groundAcceleration=type.raider.acceleration*30;   // px per frame² → m/s²
             return settings;
@@ -309,6 +385,9 @@ namespace Remains.Gameplay
                 // A new owner keeps a buried or digging zombie so; a flare in progress ends (pursuit).
                 if(actor.creature?.mode==ZombieBrain.BuriedMode) entry.mind.state=RaiderState.Buried;
                 else if(actor.creature?.mode==ZombieBrain.EmergingMode) {entry.mind.state=RaiderState.Emerging;entry.mind.timer=24;}
+                else if(ZombieLeap.Enabled(type.raider.zombieSuper))ZombieLeap.Resume(entry.mind,actor.creature);
+                else if(ZombiePull.Enabled(type.raider.zombieSuper))ZombiePull.Resume(entry.mind,actor.creature);
+                else if(type.raider.zombie)ZombieBrain.Resume(entry.mind,actor.creature,type.raider.zombieSuper);
                 entries[actor.id]=entry;
             }
             entry.actor=actor;

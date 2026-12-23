@@ -80,20 +80,34 @@ namespace Remains.Content
     public static class FactoryMineAdapter
     {
         public const string PatchV1="base:factory-generated:mines-v1",Patch="base:factory-generated:mines-v2";
+        public const string TypedPatch="base:factory-generated:mines-v3";
         public const string LevelMine="hmine";
+
+        // Mine.as selects the weapon by tr only for template objects.
+        static string Variant(string tr)=>tr switch
+        {
+            "1"=>LevelMine,"2"=>"mine","3"=>"plamine","4"=>"impmine","5"=>"zebmine","6"=>"balemine",
+            _=>null
+        };
+
         public static int Install(FactoryLevelRoot root,IReadOnlyList<FactoryRandomEncounters.Encounter> plan)
         {
             if(root==null || root.Prepared==null) throw new InvalidOperationException("Мины завода: нужен подготовленный корень.");
             if(root.GetComponent<RoomMineContent>()!=null) throw new InvalidOperationException("Мины завода: повторная установка запрещена.");
             WeaponCatalog.Get(LevelMine);
             int count=0;
+            var typed=new List<string>();
             foreach(var placement in root.Objects.OrderBy(value=>value.Id,StringComparer.Ordinal))
             {
                 string type=placement.Source.Type;
                 int mines=type=="remains:obj:mine"?1:type=="remains:obj:mines"?3:0;
                 if(mines==0) continue;
-                if(placement.Source.Params.Count>0 || placement.Source.Items.Count>0 || placement.Source.Links.Count>0 || placement.Source.Extra!=null)
-                {Debug.LogWarning($"Мина завода с параметрами или связями пока не поддержана и пропущена: {placement.Id} ({type}).");continue;}
+                var parameters=placement.Source.Params;
+                bool hasVariant=parameters.TryGetValue("tr",out string tr);
+                string weapon=hasVariant?Variant(tr):LevelMine;
+                if(weapon==null || parameters.Count>(hasVariant?1:0) || placement.Source.Items.Count>0 ||
+                    placement.Source.Links.Count>0 || placement.Source.Extra!=null)
+                {Debug.LogWarning($"Пропущена мина {placement.Id} ({type}): неизвестный вариант tr={tr}, параметры ({string.Join(",",parameters.Keys)}) или связи.");continue;}
                 float cell=(float)placement.Room.Template.Cell;
                 float step=(placement.Room.Cell.Mirror?-2:2)*cell;
                 string localId=$"{placement.Room.Cell.X},{placement.Room.Cell.Y}:{placement.Source.Id}";
@@ -101,7 +115,9 @@ namespace Remains.Content
                 {
                     var node=new GameObject("Мина: "+placement.Id+(mines>1?"/"+i:""));
                     node.transform.SetParent(root.transform,false);node.transform.localPosition=placement.Position+Vector2.right*(step*i);
-                    node.AddComponent<RoomMinePlacement>().Configure(mines>1?localId+"/"+i:localId,LevelMine);
+                    string id=mines>1?localId+"/"+i:localId;
+                    node.AddComponent<RoomMinePlacement>().Configure(id,weapon);
+                    if(hasVariant)typed.Add(id);
                     count++;
                 }
                 root.HideObjectArtwork(placement);
@@ -116,9 +132,17 @@ namespace Remains.Content
                 node.AddComponent<RoomMinePlacement>().Configure(encounter.LocalId,definition);
                 random.Add(encounter.LocalId);count++;
             }
-            // A world of v1 gets only the random mines; without any, the layout is v1 as before.
-            var content=GeneratedRoomComponent.Add<RoomMineContent>(root.gameObject);content.Configure(random.Count>0?Patch:PatchV1);
-            if(random.Count>0) content.ConfigureExpansion(new ContentExpansion {previousPatch=PatchV1,additions=random.ToArray()});
+            // Only advance a level when it actually contains additions. Never restore spent template mines.
+            var content=GeneratedRoomComponent.Add<RoomMineContent>(root.gameObject);
+            string patch=random.Count>0?Patch:PatchV1;
+            var expansion=random.Count>0?ContentExpansionRules.Append(PatchV1,null,random.ToArray()):null;
+            if(typed.Count>0)
+            {
+                expansion=ContentExpansionRules.Append(patch,expansion,typed.ToArray());
+                patch=TypedPatch;
+            }
+            content.Configure(patch);
+            if(expansion!=null)content.ConfigureExpansion(expansion);
             Debug.Log($"Завод {root.Prepared.Physics.id}: случайных мин поставлено {random.Count}.");
             return count;
         }

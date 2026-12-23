@@ -125,7 +125,7 @@ namespace Remains.Presentation
             }
 
             // Room backdrop (original drawBackWall): the room's own backwall or its land default;
-            // "sky" = no backdrop (far background is a separate layer, not drawn yet). backform
+            // "sky" skips the wall and uses a separate horizon when available. backform
             // keeps only parts of the room: 1 side strips, 2 lower part from row 16, 3 from row 24.
             public void Backdrop(RoomLandCatalog lands,RoomFile room,Vector2 offset)
             {
@@ -133,7 +133,23 @@ namespace Remains.Presentation
                 string name=lands.Option(room,"backwall",issues);
                 foreach(string issue in issues) Debug.LogWarning(issue);
                 if(name==null) {Debug.LogWarning($"{room.Template}: нет фона комнаты ни в комнате, ни у земли.");return;}
-                if(name=="sky") return;
+                if(name=="sky")
+                {
+                    issues.Clear();
+                    string sky=SkyLight.Horizon(room,lands,issues);
+                    foreach(string issue in issues)Debug.LogWarning(issue);
+                    if(sky!=null)
+                    {
+                        var template=GameAssets.Load<SpriteRenderer>("Presentation/CampaignSkies/"+sky);
+                        if(template==null || template.sprite==null)
+                            throw new InvalidOperationException($"Нет дальнего плана {sky} для {room.Template}.");
+                        var horizon=UnityEngine.Object.Instantiate(template,root,false);
+                        var size=new Vector2(room.Width,room.Height)*(float)room.Cell;
+                        horizon.transform.localScale=new Vector3(size.x/template.sprite.bounds.size.x,size.y/template.sprite.bounds.size.y,1);
+                        horizon.transform.localPosition=offset+size*.5f;
+                    }
+                    return;
+                }
                 // Original rule: a present but empty backwall overrides the land default and draws tBackWall.
                 string textureId=TileManifest.TextureId(name.Length==0?"tBackWall":name);
                 if(!art.Manifest.Art.ContainsKey(textureId))
@@ -348,11 +364,9 @@ namespace Remains.Presentation
                     material.SetFloat("_EdgeCell",(float)room.Cell);
                     material.SetVector("_EdgeOrigin",new Vector4(origin.x,origin.y,0,0));
                 }
-                material.SetTexture("_MaterialTex",art.Texture(textureId));
                 // Original bitmap fill starts at the room's top-left corner.
-                material.SetVector("_MaterialOrigin",new Vector4(origin.x,origin.y+room.Height*(float)room.Cell,0,0));
-                material.SetFloat("_TexelsPerMeter",(float)(art.Manifest.CellPixels/room.Cell));
-                lifetime.BindTerrain(material,textureId);
+                var topLeft=new Vector4(origin.x,origin.y+room.Height*(float)room.Cell,0,0);
+                lifetime.BindTerrain(material,textureId,art.Texture(textureId),topLeft,(float)(art.Manifest.CellPixels/room.Cell));
                 lifetime.Materials.Add(key,material);
                 return material;
             }

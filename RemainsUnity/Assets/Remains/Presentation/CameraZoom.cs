@@ -7,11 +7,12 @@ namespace Remains.Presentation
     public sealed class CameraZoom
     {
         internal const string Key="Remains.CameraZoomPercent";
-        private static readonly int[] Steps={75,85,100,115,125};
-        public const int DefaultPercent=100;
+        private static readonly int[] Steps={50,60,75,85,100,115,125};
+        public const int DefaultPercent=60;
         private readonly Camera camera;
         private readonly float baseline;
         private readonly Action<int> persist;
+        private float airspaceBaseline,sceneMinimum;
         public int Percent {get;private set;}
 
         public CameraZoom(Camera camera):this(camera,PlayerPrefs.GetInt(Key,DefaultPercent),
@@ -22,7 +23,13 @@ namespace Remains.Presentation
             this.camera=CameraFollower.RequireCamera(camera);
             baseline=camera.orthographicSize;
             this.persist=persist??throw new ArgumentNullException(nameof(persist));
-            if(Array.IndexOf(Steps,saved)<0)
+            if(saved==40)
+            {
+                saved=Steps[0];
+                Debug.LogWarning($"Камера {camera.name}: прежний масштаб {Key}=40% заменён на новый предел {saved}%.",camera);
+                persist(saved);
+            }
+            else if(Array.IndexOf(Steps,saved)<0)
             {
                 Debug.LogWarning($"Камера {camera.name}: неверный {Key}={saved}, применён масштаб {DefaultPercent}%.",camera);
                 saved=DefaultPercent;
@@ -50,10 +57,23 @@ namespace Remains.Presentation
             Apply(percent);
         }
 
+        // Camera.setZoom(2) fits both axes of the zoom=3 arena. Retain the user's
+        // normal percentage and change only its reference size while flying.
+        internal void Frame(Rect? sky,float minimum=0)
+        {
+            float reference=sky.HasValue
+                ?.5f*Mathf.Max(sky.Value.height,sky.Value.width/camera.aspect)*(DefaultPercent/100f)
+                :0;
+            if(airspaceBaseline==reference && sceneMinimum==minimum)return;
+            sceneMinimum=minimum;
+            airspaceBaseline=reference;
+            Apply(Percent);
+        }
+
         private void Apply(int percent)
         {
             Percent=percent;
-            camera.orthographicSize=baseline*(100f/percent);
+            camera.orthographicSize=Mathf.Max(sceneMinimum,(airspaceBaseline>0?airspaceBaseline:baseline)*(100f/percent));
         }
     }
 }

@@ -6,8 +6,15 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+if (args.Length==3 && args[0] is "--guard" or "--strict")
+{
+    Console.OutputEncoding=Encoding.UTF8;
+    Environment.ExitCode=PlayerTextGuard.Run(Path.GetFullPath(args[1]),args[2]);
+    return;
+}
 if (args.Contains("--self-test"))
 {
+    PlayerTextGuard.Test();
     var sample = Scan("Presentation/Sample.cs", "class C { void M() { label.text = $\"Мана {mana:0} / {max}\"; Debug.LogWarning(\"Ошибка\"); const string id = \"Имя\"; } }");
     if (sample.Count != 3 || sample.Single(x => x.Kind == "template").Placeholders.Count != 2 || sample.Count(x => x.Exclusion != null) != 2)
         throw new Exception("Source scanner self-test failed.");

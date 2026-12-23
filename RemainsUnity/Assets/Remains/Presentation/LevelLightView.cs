@@ -27,7 +27,17 @@ namespace Remains.Presentation
         public int WorldLightBuilds=>worldFields?.Builds??0;
         public long WorldLightBytes=>worldFields?.Bytes??0;
         public const int DetailScale=8; // 1.25cm output texels; scene/transport stay at 10cm.
-        private int Scale=>polar==null?1:DetailScale;
+        // Front, back, shadow mask, polar sum and both pre-flash copies cost 72 bytes
+        // per output pixel. Reserve at most a third of the shared pool for this window.
+        private int Scale {get;set;}=1;
+        public static int WindowScale(int width,int height,int maxSize)
+        {
+            for(int density=DetailScale;density>=1;density/=2)
+                if(width<=maxSize/density && height<=maxSize/density &&
+                    (long)width*height*density*density<=LightTextureBudget.MaximumBytes/3/72)
+                    return density;
+            throw new InvalidOperationException($"Область освещения камеры {width}×{height} превышает бюджет или предел текстуры {maxSize}.");
+        }
         private float ViewMargin=>polar==null?Margin:2;
         public int DetailBuilds=>detailed?.Builds??0;
         public int DetailSourceUpdates=>detailed?.SourceUpdates??0;
@@ -64,7 +74,7 @@ namespace Remains.Presentation
             this.light=light??throw new ArgumentNullException(nameof(light));
             this.shader=shader??throw new ArgumentNullException(nameof(shader));
             polar=light.Direct as PolarDirectLight;
-            if(polar!=null){detailed=new PolarLightWindow(polar);worldFields=new WorldLightFields(light,Scale);}
+            if(polar!=null){detailed=new PolarLightWindow(polar);worldFields=new WorldLightFields(light,DetailScale);}
             try
             {
                 compute=GameAssets.Load<ComputeShader>(ComputeResource)??throw new InvalidOperationException("Нет compute-шейдера "+ComputeResource);
@@ -175,7 +185,12 @@ namespace Remains.Presentation
         {
             var scene=light.Scene;float texel=scene.Texel;
             int w=Mathf.Min(scene.Width,Mathf.CeilToInt((view.width+2*ViewMargin)/texel)+2),h=Mathf.Min(scene.Height,Mathf.CeilToInt((view.height+2*ViewMargin)/texel)+2);
-            if(front==null || front.width<w*Scale || front.height<h*Scale) Allocate(Math.Max(w,front==null?0:front.width/Scale),Math.Max(h,front==null?0:front.height/Scale));
+            int density=polar==null?1:WindowScale(w,h,SystemInfo.maxTextureSize);
+            if(front==null || density!=Scale || front.width<w*density || front.height<h*density)
+            {
+                Scale=density;
+                Allocate(w,h);
+            }
             w=front.width/Scale;h=front.height/Scale;   // the area fills the textures: the published rectangle has no stale border
             if(hasArea && area.width>=w && area.height>=h)
             {
@@ -191,6 +206,7 @@ namespace Remains.Presentation
         private void Allocate(int width,int height)
         {
             width*=Scale;height*=Scale;
+            detailed?.Dispose();
             LightTextureBudget.Release(front);LightTextureBudget.Release(back);LightTextureBudget.Release(mask);front=back=mask=null;
             LightTextureBudget.Release(staticFront);LightTextureBudget.Release(staticBack);staticFront=staticBack=null;hasFlashBaseline=false;
             front=Target(width,height,"Свет над камерой: актёры");back=Target(width,height,"Свет над камерой: фон с тенями",polar!=null);

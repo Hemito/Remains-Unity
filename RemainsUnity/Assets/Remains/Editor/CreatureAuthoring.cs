@@ -39,7 +39,7 @@ namespace Remains.Editor
             {{"UnitVortex",NpcCreatureBehaviours.Vortex},{"UnitMonstrik",NpcCreatureBehaviours.Crawler},{"UnitBat",NpcCreatureBehaviours.Bat},{"UnitBloat",NpcCreatureBehaviours.Bloat},{"UnitSlime",NpcCreatureBehaviours.Slime}};
         // Vector creatures drawn into animation sheets by Tools/build_creature_sheets.py (rows per state, cells at the
         // unit's registration), newest set first; the raster ones use the original blit sheets.
-        private static readonly string[] VectorSheets={"../../.reference/creature-sheets-v9","../../.reference/creature-sheets-v6","../../.reference/creature-sheets-v5","../../.reference/creature-sheets-v4","../../.reference/creature-sheets-v3","../../.reference/creature-sheets-v2","../../.reference/creature-sheets-v1"};
+        private static readonly string[] VectorSheets={"../../.reference/creature-sheets-undead20-v2","../../.reference/creature-sheets-fish20","../../.reference/creature-sheets-rollers20","../../.reference/creature-sheets-spark20","../../.reference/creature-sheets-drone20","../../.reference/creature-sheets-bloat20","../../.reference/creature-sheets-chiefs","../../.reference/creature-sheets-mchavi-v1","../../.reference/creature-sheets-v9","../../.reference/creature-sheets-v6","../../.reference/creature-sheets-v5","../../.reference/creature-sheets-v4","../../.reference/creature-sheets-v3","../../.reference/creature-sheets-v2","../../.reference/creature-sheets-v1"};
 
         // Only the raiders (CreatureAuthoringRaiders) over the existing catalog: the other creatures, their anatomy and
         // death voices stay as the last full pass wrote them.
@@ -49,10 +49,14 @@ namespace Remains.Editor
             try {RunRaiders();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
-        public static void RunRaiders()=>RunHumanoids(false);
-        public static void RunSlavers()=>RunHumanoids(true);
+        public static void RunRaiders()=>RunHumanoids("raider");
+        public static void RunSlavers()=>RunHumanoids("slaver");
 
-        static void RunHumanoids(bool slavers)
+        public static void RunRangers()=>RunHumanoids("ranger");
+        public static void RunGriffons()=>RunHumanoids("merc");
+        public static void RunEnclave()=>RunHumanoids("encl");
+        public static void RunZebras()=>RunHumanoids("zebra");
+        static void RunHumanoids(string family)
         {
             ExportedContentAuthoring.AppendMissingUnits();
             string package=ContentPackage.Directory;
@@ -61,9 +65,9 @@ namespace Remains.Editor
             var resources=((JArray)catalog["resources"]).OfType<JObject>().ToDictionary(r=>(string)r["id"],StringComparer.Ordinal);
             var previous=AssetDatabase.LoadAssetAtPath<CreatureCatalog>(CatalogPath)??throw new InvalidOperationException("Нет каталога существ: сначала полная генерация.");
             var owned=new HashSet<string>(previous.Creatures.Select(c=>c.actorType),StringComparer.Ordinal);
-            var template=slavers?new CreatureSources.TemplateObject {objectId="slaver"}:CreatureSources.FactoryObjects(catalog).Single(o=>o.className==RaiderClass && o.problem==null);
+            var template=family!="raider"?new CreatureSources.TemplateObject {objectId=family}:CreatureSources.FactoryObjects(catalog).Single(o=>o.className==RaiderClass && o.problem==null);
             var raiders=new List<CreatureEntry>();
-            var rule=Raiders(template,rows,resources,package,owned,raiders);
+            var rule=family=="bossraider"?Chiefs(rows,owned,raiders):Raiders(template,rows,resources,package,owned,raiders);
             var entries=previous.Creatures.Where(c=>c.family!=NpcCreatureBehaviours.Raider || !c.sourceId.StartsWith(template.objectId,StringComparison.Ordinal)).Concat(raiders).ToArray();
             var rules=previous.Objects.Where(r=>r.objectId!=template.objectId).Append(rule).ToArray();
             var gaps=previous.Gaps.Where(g=>g.sourceId!=template.objectId).ToArray();
@@ -125,10 +129,27 @@ namespace Remains.Editor
                 else rules.Add(new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray()});
             }
             rules.Add(Raiders(new CreatureSources.TemplateObject {objectId="slaver"},rows,resources,package,owned,entries));
+            rules.Add(Raiders(new CreatureSources.TemplateObject {objectId="ranger"},rows,resources,package,owned,entries));
+            rules.Add(Raiders(new CreatureSources.TemplateObject {objectId="zebra"},rows,resources,package,owned,entries));
+            rules.Add(Raiders(new CreatureSources.TemplateObject {objectId="merc"},rows,resources,package,owned,entries));
+            rules.Add(Raiders(new CreatureSources.TemplateObject {objectId="encl"},rows,resources,package,owned,entries));
+            rules.Add(Chiefs(rows,owned,entries));
+            gaps.RemoveAll(g=>g.sourceId is "bossraider" or "ranger" or "zebra" or "encl" or "merc");
             AddNests(rows,resources,owned,entries,rules,gaps);
             AddCryoSlime(rows,resources,owned,entries,rules,gaps);
             AddVortex(rows,resources,owned,entries,rules,gaps);
+            AddMinistryUnit("bossnecr",rows,resources,owned,entries,rules,gaps);
+            AddAlicorns(rows,resources,owned,entries,rules,gaps);
             AddGroundRobots(rows,resources,owned,entries,rules,gaps);
+            AddUltra(rows,owned,entries,rules,gaps);
+            AddBloatKing(rows,resources,owned,entries,rules);
+            AddUndeadWaves(rows,resources,owned,entries,rules);
+            AddDrones(rows,resources,owned,entries,rules);
+            AddMinistryUnit(NpcCreatureBehaviours.Necros,rows,resources,owned,entries,rules,gaps);
+            AddFish(rows,resources,owned,entries,rules);
+            AddHellhounds(rows,resources,owned,entries,rules);
+            AddEnclave(rows,owned,entries,rules,gaps);
+            gaps.RemoveAll(g=>g.sourceId=="megadron");
             WriteAnatomy(entries.Select(e=>e.actorType).ToHashSet(StringComparer.Ordinal),owned);
             WriteDeathAudio(entries,owned);
             var asset=previous??ScriptableObject.CreateInstance<CreatureCatalog>();
@@ -152,10 +173,16 @@ namespace Remains.Editor
             string family=familyOverride;
             if(family==null && !families.TryGetValue(cls,out family)) return $"поведение класса оригинала {cls} ещё не реализовано";
             // Unit.getXmlParam reads the parent unit first (UnitBloat: "bloat"), then the unit's own values over it.
-            var parentRow=(string)unit["parent"] is {} parentId?rows.FirstOrDefault(r=>(string)r["category"]=="unit" && (string)r["id"]==parentId):null;
+            // UnitBloat.getXmlParam always loads bloat, even for variants 7–9 with no XML parent attribute.
+            string parentId=BloatFamily.Royal(id)?"bloat":(string)unit["parent"];
+            var parentRow=parentId==null?null:rows.Single(r=>(string)r["category"]=="unit" && (string)r["id"]==parentId);
             var xml=Inherit(XElement.Parse((string)unit["rawXml"]),parentRow==null?null:XElement.Parse((string)parentRow["rawXml"]));
             var dies=new[]{unit,parentRow}.Where(r=>r!=null).SelectMany(r=>((JArray)r["sounds"]).OfType<JObject>())
-                .Where(s=>((string)s["role"]??"").StartsWith("die",StringComparison.Ordinal)).Select(s=>"exported:"+(string)s["resource"]).Distinct().ToArray();
+                .Where(s=>((string)s["role"]??"").StartsWith("die",StringComparison.Ordinal))
+                .Select(s=>(string)s["resource"]).Distinct().ToArray();
+            if(dies.Any(string.IsNullOrWhiteSpace))
+                Debug.LogWarning($"Не найден ID звука гибели unit:{id}, die={xml.Element("snd")?.Attribute("die")?.Value}. Вариант пропущен.");
+            dies=dies.Where(key=>!string.IsNullOrWhiteSpace(key)).Select(key=>AudioClipSource.ExportedPrefix+key).ToArray();
             source=new Source {id=id,family=family,className=cls,unit=xml,definition=unit,dieSounds=dies};
             var sheet=((JArray)unit["graphics"]).OfType<JObject>().FirstOrDefault(g=>(string)g["role"]=="animation-sheet");
             if(sheet!=null)
@@ -172,7 +199,8 @@ namespace Remains.Editor
                 source.sheet=resources[(string)image["resource"]];
                 return null;
             }
-            var built=VectorSheet(id,out string sheets);
+            // UnitDron(100) uses visualMegaDron at 150%, with separate dront stats.
+            var built=VectorSheet(id=="dront"?"bossdron":id,out string sheets);
             if(built==null) {source=null;return "векторный вид не собран в лист (Tools/build_creature_sheets.py)";}
             source.vector=built;source.vectorFolder=sheets;
             return null;
@@ -203,7 +231,7 @@ namespace Remains.Editor
             {
                 cellX=(int)source.vector["cellWidth"];cellY=(int)source.vector["cellHeight"];
                 dx=(float)source.vector["registrationX"];dy=(float)source.vector["registrationY"];
-                pixelsPerUnit=PixelsPerMetre*(float)source.vector["pixelsPerSourcePixel"];
+                pixelsPerUnit=PixelsPerMetre*(float)source.vector["pixelsPerSourcePixel"]/(id=="dront"?1.5f:1);
                 clips=VectorClips(source,notes,out lyingFrame);
             }
             else if(nest || vortex)
@@ -230,9 +258,11 @@ namespace Remains.Editor
             var definition=new ActorTypeDefinition
             {
                 id=id,presentation="atlas",artwork=art.resource.Substring(0,art.resource.Length-"sheet".Length)+"artwork",
-                combatAi=true,hasWeapon=false,bodyInventory=!NpcCreatureBehaviours.DropsLootOnDeath(source.family),canUseDoors=false,bodyMassKg=mass,telekinesisMovable=!nest,
+                combatAi=true,hasWeapon=false,alicorn=source.family==NpcCreatureBehaviours.Alicorn,bodyInventory=!BloatFamily.Vanishes(id) && !NpcCreatureBehaviours.DropsLootOnDeath(source.family),canUseDoors=false,bodyMassKg=mass,telekinesisMovable=!nest,
                 // Unit vision: a target is noticed within vision × 1000 px (Unit.as); close range and timings: crawler family.
-                perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=width*2,recognitionSeconds=.3f,
+                perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=source.family==NpcCreatureBehaviours.Hellhound?8:width*2,recognitionSeconds=.3f,
+                    // Unit.findCel / look. Обзор во все стороны сохраняет проверку света, дистанции и стен.
+                    weaponConeDegrees=id=="bossnecr" && Num(source.unit.Element("param"),"overlook",0)>0?360:0,
                     memorySeconds=4,hearingDistance=(vortex?Num(comb,"ear"):1)*vision*1000/PixelsPerMetre,eyeHeight=height*(vortex?.5f:.67f),targetHeight=.25f},
                 naturalAttack=ground
                     // Bite geometry scaled from the crawler family (CRAWLER_SPEC, radroach); damage and speed are AllData.
@@ -240,11 +270,11 @@ namespace Remains.Editor
                         preparationSeconds=.3f,recoverySeconds=1,damage=damage,originX=width*.33f,originY=height*.53f,reach=width*1.25f,radius=Mathf.Max(.08f,height*.4f)}
                     // Touch (attKorp → udarUnit): no preparation; the pause is the victim's 30-frame window between touches.
                     :new NaturalAttackDefinition {damageType=DamageTypes.FromOriginal((int)Num(comb,"tipdam",2)),approachSpeed=walk,beginDistance=width*.5f+.4f,verticalDistance=height+1f,
-                        preparationSeconds=0,recoverySeconds=1,damage=damage,originX=0,originY=height*.5f,reach=width*.5f+.3f,radius=Mathf.Max(.1f,height*.4f)},
+                        preparationSeconds=0,recoverySeconds=1,damage=damage,bypassDodge=id==DroneCombat.Boss?1:0,originX=0,originY=height*.5f,reach=width*.5f+.3f,radius=Mathf.Max(.1f,height*.4f)},
                 behavior=source.family==NpcCreatureBehaviours.Crawler?null:source.family,
                 activateTrap=(int)Num(source.unit.Element("param"),"acttrap",2),
-                hitProtection=vortex?Num(comb,"armor"):id=="ant3"?Num(comb,"skin"):0,
-                damageFactors=id=="ant3"?DamageFactors(source.unit):null,
+                hitProtection=id is "dron3" or "dront"?0:vortex || source.family==NpcCreatureBehaviours.Drone?Num(comb,"armor"):id=="ant3" || id is "scorp3" or "bloat6" or "bloat8" or "bloat9" or "bloat10"?Num(comb,"skin"):0,
+                damageFactors=source.family==NpcCreatureBehaviours.Drone || id is "ant3" or "bossnecr" or "necros" or "bloat5" or "bloat6" or "bloodwing2" or "scorp3" || BloatFamily.Royal(id) || source.family==NpcCreatureBehaviours.Alicorn?DamageFactors(source.unit):null,
                 hitMaterial=MetalClasses.Contains(source.className)?"metal":source.className=="UnitSlime"?"slime":"flesh",
                 attackSounds=TouchSounds(Num(comb,"tipdam",0)),
                 motion=ground || nest?null:Motion(source,walk)
@@ -268,11 +298,17 @@ namespace Remains.Editor
             EditorUtility.SetDirty(spawn);
             string inventoryPath=SpawnFolder+"/"+id+"-inventory.asset";Guard(inventoryPath,id,owned);
             if(definition.bodyInventory) CreatureLootAuthoring.Install(inventoryPath,id,source.unit,spawn);
-            if(source.dieSounds.Length==0) notes.Add("нет голоса смерти в AllData");
+            if(source.dieSounds.Length==0) notes.Add(source.unit.Element("snd")?.Attribute("die") is {} death
+                ?$"звук гибели {death.Value} не найден в банках Snd":"нет голоса смерти в AllData");
             pendingAnatomy[id]=Anatomy(id,art,width,height);
+            if(source.family==NpcCreatureBehaviours.Hellhound)
+                pendingAnatomy[id].crouchingMovement=new MovementHull {
+                    width=Num(phis,"sitX",width*PixelsPerMetre)/PixelsPerMetre,height=Num(phis,"sitY")/PixelsPerMetre};
             sounds[id]=source.dieSounds;
-            return new CreatureEntry {sourceId=id,actorType=id,family=source.family,spawn=spawn,
+            var generated=new CreatureEntry {sourceId=id,actorType=id,family=source.family,spawn=spawn,
                 deathLoot=definition.bodyInventory?null:CreatureDeathLootAuthoring.Install(id,source.unit),deathLootHeight=definition.bodyInventory?0:height,notes=notes.ToArray()};
+            CreatureDeathLootAuthoring.StoryDrops(generated,source.unit);
+            return generated;
         }
 
         // The sheet (the original raster or a built vector sheet), hash-checked, as the creature's own texture.
@@ -309,6 +345,8 @@ namespace Remains.Editor
             {
                 var renderer=root.AddComponent<SpriteRenderer>();renderer.sprite=atlas.Frames("idle")[0];renderer.sortingOrder=20;renderer.sharedMaterial=material;
                 var visual=root.AddComponent<AtlasActorVisual>();visual.SetRenderer(renderer);
+                ShieldAuthoring.Attach(id,visual,renderer);
+                if(id=="thunderhead")ThunderBatteryAuthoring.Attach(visual,renderer);
                 // A lying pose that is the standing frame (no die/death row) is drawn turned over and greyed, as the radroach.
                 visual.ConfigureDeadPresentation(lyingFrame,0);visual.ConfigureRolling(rolls);
                 return PrefabUtility.SaveAsPrefabAsset(root,prefabPath).GetComponent<AtlasActorVisual>();
@@ -328,7 +366,7 @@ namespace Remains.Editor
         }
 
         // Unit classes that set mat = 1 (metal) in their constructors; UnitSlime sets 12.
-        private static readonly HashSet<string> MetalClasses=new(StringComparer.Ordinal) {"UnitVortex","UnitMsp","UnitDamager","UnitAIRobot","UnitDestr","UnitDron"};
+        private static readonly HashSet<string> MetalClasses=new(StringComparer.Ordinal) {"UnitVortex","UnitMsp","UnitDamager","UnitAIRobot","UnitDestr","UnitBossDron","UnitDron"};
         // Unit.udarUnit: the touch sound by the attacker's damage type.
         private static string[] TouchSounds(float damageType)
         {
@@ -347,7 +385,7 @@ namespace Remains.Editor
         {
             var move=source.unit.Element("move");var un=source.unit.Element("un");
             float run=source.family==NpcCreatureBehaviours.Vortex?walk*3:move?.Attribute("run")!=null?Num(move,"run")*FramesPerSecond/PixelsPerMetre:walk*2;   // UnitBat/UnitBloat: runSpeed = 2 × speed
-            return new CreatureMotionSettings {walkSpeed=walk,runSpeed=Mathf.Max(run,walk),acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre,
+            return new CreatureMotionSettings {jumpSpeed=source.family is NpcCreatureBehaviours.Fish or NpcCreatureBehaviours.Hellhound?Num(move,"jump")*FramesPerSecond/PixelsPerMetre:0,walkSpeed=walk,runSpeed=Mathf.Max(run,walk),acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre,
                 dashRange=Num(un,"attr",400)/PixelsPerMetre,dashChance=Num(un,"attch",.4f)};
         }
         private static XElement Inherit(XElement unit,XElement parent)
@@ -371,6 +409,13 @@ namespace Remains.Editor
                 framesPerSecond=FramesPerSecond,loop=loop && r.frames>1,loopStartFrame=0};
             var byLabel=rows.ToDictionary(r=>r.label,StringComparer.Ordinal);
             lyingFrame=false;
+            if(source.id=="bossnecr")
+                return new[]{Clip("idle",(label:"stay",frames:1,row:byLabel["stay"].row),false),Clip("walk",byLabel["walk"],true),
+                    Clip("run",byLabel["run"],true),Clip("jump",byLabel["jump"],false),Clip("attack",byLabel["punch"],false),Clip("down",byLabel["die"],false)};
+            if(source.family==NpcCreatureBehaviours.Fish)
+                return new[]{Clip("idle",byLabel["plav"],true),Clip("walk",byLabel["plav"],true),
+                    Clip("run",byLabel["run"],true),Clip("jump",byLabel["stay"],false),
+                    Clip("attack",byLabel["attack"],true),Clip("down",byLabel["die"],false)};
             if(byLabel.TryGetValue("fly",out var fly))
             {
                 var stay=byLabel.TryGetValue("stay",out var s)?s:fly;
@@ -392,7 +437,24 @@ namespace Remains.Editor
             var blits=source.blits.ToDictionary(b=>(string)b.Attribute("id"),StringComparer.Ordinal);
             AtlasActorClip Clip(string pose,XElement blit,bool? loop=null)=>BlitClip(pose,blit,loop);
             if(!blits.TryGetValue("stay",out var stay)) throw new InvalidDataException($"Существо {source.id}: нет анимации stay.");
+            if(source.family==NpcCreatureBehaviours.Necros)
+            {
+                lyingFrame=false;
+                return new[]{"idle","walk","run","jump","attack","down"}.Select(pose=>Clip(pose,stay,true)).ToArray();
+            }
+            if(source.family==NpcCreatureBehaviours.Alicorn)
+            {
+                lyingFrame=false;
+                var flight=blits["fly"];
+                return new[]{Clip("idle",stay),Clip("walk",flight),Clip("run",flight),Clip("jump",flight),Clip("attack",flight),Clip("down",blits["die"],false)};
+            }
             var clips=new List<AtlasActorClip> {Clip("idle",stay,false)};
+            if(source.family==NpcCreatureBehaviours.Hellhound)
+            {
+                clips.Add(Clip("climb",blits["laz"]));
+                clips.Add(Clip("crawl",blits["polz"]));
+                clips.Add(Clip("crouch",blits["sit"],false));
+            }
             clips.Add(blits.TryGetValue("walk",out var walk)?Clip("walk",walk):Rename(Clip("idle",stay,false),"walk",notes,"шаг"));
             clips.Add(blits.TryGetValue("run",out var run)?Clip("run",run):Rename(clips[1],"run",notes,"бег"));
             clips.Add(blits.TryGetValue("jump",out var jump)?Clip("jump",jump,false):Rename(clips[0],"jump",notes,"прыжок"));
@@ -479,9 +541,12 @@ namespace Remains.Editor
         static ActorTypeDefinition.DamageFactor[] DamageFactors(XElement unit)
         {
             var node=unit.Element("vulner")??throw new InvalidDataException($"Нет уязвимостей существа {unit.Attribute("id")}.");
+            // UnitNecros дополняет таблицу иммунитетом к некротическому урону.
+            if((string)unit.Attribute("id")=="necros")
+                node=new XElement(node.Name,node.Attributes(),new XAttribute("necro",0));
             return node.Attributes().Select(attr=>new ActorTypeDefinition.DamageFactor
             {
-                type=attr.Name.LocalName=="spark"?DamageTypes.Electric:attr.Name.LocalName,
+                type=attr.Name.LocalName switch {"phis"=>DamageTypes.Physical,"necro"=>DamageTypes.Necrotic,"bul"=>DamageTypes.Bullet,"spark"=>DamageTypes.Electric,"expl"=>DamageTypes.Explosion,_=>attr.Name.LocalName},
                 factor=(float)attr
             }).ToArray();
         }

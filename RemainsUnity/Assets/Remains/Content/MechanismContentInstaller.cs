@@ -39,6 +39,9 @@ namespace Remains.Content
                 platform.Validate(type);
             }
             var platforms=layout.movingPlatforms.ToDictionary(p=>p.id,StringComparer.Ordinal);
+            foreach(string id in layout.automaticPlatforms)
+                if(!platforms.TryGetValue(id,out var route) || !route.repeating)
+                    throw new InvalidOperationException($"Нет циклического маршрута для автоматической платформы {id} в {layout.patch}.");
             foreach(var button in layout.mechanismButtons)
             {
                 MovingPlatformState platform=null;
@@ -83,7 +86,18 @@ namespace Remains.Content
                     saved.Validate(layout.platformDefinitions.Single(d=>d.id==initial.definition));
                     continue; // Preserve removed, endpoint, segment, revision, routes and extension fields byte-for-byte.
                 }
-                additions.Add(StateJson.Copy(initial));
+                var installed=StateJson.Copy(initial);
+                if(layout.automaticPlatforms.Contains(initial.id))
+                {
+                    installed.segment=new MovingPlatformSegment
+                    {
+                        sequence=++installed.revision,fromEndpoint=0,toEndpoint=1,
+                        startElapsedSeconds=world.levelTimes.SingleOrDefault(t=>t.level==initial.level)?.elapsedSeconds??0,
+                        durationSeconds=installed.travelSeconds
+                    };
+                    installed.Validate();
+                }
+                additions.Add(installed);
             }
             foreach(var initial in layout.mechanismButtons.Where(b=>selected==null || selected.Contains(b.id)))
             {

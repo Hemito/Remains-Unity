@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace Remains.Presentation
 {
-    // Read-only. Never use a travel command, or read unobserved actors out of the world.
+    // Read-only. Use confirmed world counters and local observations, never enumerate live actors.
     public sealed class PipInformation
     {
         private readonly CoopSession session;
@@ -16,10 +16,18 @@ namespace Remains.Presentation
         private readonly Text[] labels;
         private readonly List<(string name,string text)> entries=new();
         private readonly Dictionary<string,string> sightings=new();
+        private readonly HashSet<string> listed=new(StringComparer.Ordinal);
+        private readonly OpponentJournal opponents=OpponentJournal.Original;
+        private readonly HashSet<string> unknownOpponents=new(StringComparer.Ordinal);
+        private Dictionary<string,int> shownDefeats;
+        private bool opponentsShown;
         private string world,branch,player,language;
         private readonly Dictionary<string,string> noteTexts=new();
         private readonly HashSet<string> documents=new();
         private string requestedNote;
+        internal Remains.Gameplay.KeyboardBindings Bindings {get;set;}=Remains.Gameplay.KeyboardBindings.Defaults;
+        internal Action<string> OpenDialogue;
+        private readonly Dictionary<int,string> dialogueRows=new();
         private int page,first,selection;
         public bool Active=>view.Info.activeSelf;
         public static string Pip(string id,string source)=>
@@ -28,6 +36,8 @@ namespace Remains.Presentation
         public PipInformation(PipDeviceView device,CoopSession session,Action sound)
         {
             view=device;this.session=session;
+            viewport=view.Map.gameObject.AddComponent<PipMapViewport>();
+            viewport.Initialize(view.Map);
             string[] titles={"Карта","Задания","Мир","Записи","Противники"};
             for(int i=0;i<titles.Length;i++)
             {
@@ -41,7 +51,11 @@ namespace Remains.Presentation
                 int row=i;
                 labels[i]=view.Rows[i].GetComponentInChildren<Text>(true);
                 LocalizedUiText.Bind(labels[i],()=>labels[row].text);
-                view.Rows[i].onClick.AddListener(()=>{selection=first+row;Draw();sound?.Invoke();});
+                view.Rows[i].onClick.AddListener(()=>
+                {
+                    selection=first+row;Draw();sound?.Invoke();
+                    if(dialogueRows.TryGetValue(selection,out string dialogue))OpenDialogue?.Invoke(dialogue);
+                });
             }
             LocalizedUiText.Bind(view.Message,()=>view.Message.text);
             LocalizedUiText.Bind(view.Body.Content,()=>view.Body.Content.text);
@@ -53,23 +67,27 @@ namespace Remains.Presentation
                 player==session.LocalActor?.id && language==GameLocalization.CurrentLanguage)return;
             world=session.World?.worldId;branch=session.World?.branchId;
             player=session.LocalActor?.id;language=GameLocalization.CurrentLanguage;
+            opponentsShown=false;
             sightings.Clear();noteTexts.Clear();first=selection=0;
         }
-        public void Observe(ActorState actor,string analysis)
+        public void Observe(ActorState actor,string analysis)=>Observe(actor,actor.character,analysis);
+        internal void Observe(ActorState actor,string title,string analysis)
         {
-            if(actor.player || string.IsNullOrWhiteSpace(actor.character))return;
+            if(actor.player || string.IsNullOrWhiteSpace(title))return;
             CheckIdentity();
-            sightings[actor.character]=analysis.Trim();
+            opponentsShown=false;
+            sightings[title]=analysis.Trim();
         }
-        public void SetMap(Texture map)
+        private readonly PipMapViewport viewport;
+        internal void SetMap(Texture map,ExplorationField field,bool refreshed)
         {
-            if(view.Map.texture==map)return;
-            view.Map.texture=map;
-            if(Active && page==0)Draw();
+            bool changed=viewport.Bind(map,field,refreshed);
+            if(changed && Active && page==0)Draw();
         }
         public void Open(int tab=0,string note=null)
         {
             requestedNote=note;
+            opponentsShown=false;
             page=tab;first=selection=0;
             view.Info.SetActive(true);Refresh();
         }
@@ -84,10 +102,25 @@ namespace Remains.Presentation
         public void Refresh()
         {
             CheckIdentity();
-            entries.Clear();
             var state=session.World;
+            if(page==4 && opponentsShown && ReferenceEquals(shownDefeats,state?.opponentDefeats))return;
+            entries.Clear();dialogueRows.Clear();
             if(page==1 || page==3)
             {
+                if(state?.campaign is {} story)
+                {
+                    void Conversation(string id,bool pending)
+                    {
+                        dialogueRows.Add(entries.Count,id);
+                        entries.Add(((pending?"▶ ":"")+CampaignText.Title(id),
+                            CampaignText.Line(id,0,session.LocalActor.character,Bindings)));
+                    }
+                    if(page==1 && CampaignProgress.Pending(story,session.LocalActor.level) is {} next)Conversation(next,true);
+                    foreach(var id in PowerArmorOrder.Journal(story))
+                        if(Hydroponics.Visible(story,id) && story.completed.Contains(id)==(page==3))
+                            entries.Add((CampaignText.Read($"txt:{id}[0]/n[0]"),CampaignText.Quest(id,story,session.LocalActor)));
+                    if(page==3)foreach(var id in story.conversations)Conversation(id,false);
+                }
                 if(page==3 && session.LocalActor is {} reader)
                 {
                     documents.Clear();
@@ -121,14 +154,48 @@ namespace Remains.Presentation
                 }
             }
             else if(page==4)
-                foreach(var entry in sightings) entries.Add((entry.Key,entry.Value));
+            {
+                AppendOpponents(state);
+                shownDefeats=state?.opponentDefeats;
+                opponentsShown=true;
+                if(selection>=entries.Count)selection=Math.Max(0,entries.Count-1);
+                first=Math.Min(first,Last);
+            }
             Draw();
+        }
+        private void AppendOpponents(WorldState state)
+        {
+            listed.Clear();
+            if(state?.opponentDefeats!=null)
+            {
+                string counter=GameLocalization.Original("pip:frag[0]/n[0]");
+                foreach(var pair in state.opponentDefeats)
+                {
+                    if(!opponents.HasEntry(pair.Key))
+                    {
+                        if(unknownOpponents.Add(pair.Key))
+                            Debug.LogWarning($"Неизвестный вид в справочнике противников {pair.Key}, мир {state.worldId}. Запись пропущена.");
+                        continue;
+                    }
+                    string name=GameLocalization.Text($"unit:{pair.Key}[0]/n[0]",null,nameof(PipInformation));
+                    if(string.IsNullOrEmpty(name))continue;
+                    string details=counter+" "+pair.Value;
+                    if(OpponentJournal.DescriptionKey(pair.Key) is {} key)
+                        details+="\n\n"+GameLocalization.Text(key,null,nameof(PipInformation));
+                    if(sightings.TryGetValue(name,out var analysis))details+="\n\n"+analysis;
+                    listed.Add(name);
+                    entries.Add((name,details));
+                }
+            }
+            foreach(var entry in sightings)
+                if(!listed.Contains(entry.Key))entries.Add((entry.Key,entry.Value));
         }
         private void Draw()
         {
             for(int i=0;i<view.Tabs.Length;i++)OriginalButtonStyle.SetSelected(view.Tabs[i],i==page);
             view.World.gameObject.SetActive(page==2);
             view.Map.enabled=page==0 && view.Map.texture;
+            if(page!=0)viewport.Recenter();
             view.Message.text=page==0 && !view.Map.enabled?Pip("emptymap","Карта недоступна"):
                 page==1 && entries.Count==0?Pip("emptytasks","Пока никаких заданий нет"):
                 entries.Count==0 && page>=3?"—":"";

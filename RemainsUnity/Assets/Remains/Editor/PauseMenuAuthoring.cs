@@ -34,22 +34,9 @@ namespace Remains.Editor
                 HudElements.Rect(side,new Vector2(-370,0),new Vector2(350,490));
                 HudElements.Rect(view.Close.GetComponent<RectTransform>(),new Vector2(350,-369),new Vector2(310,44));
                 HudElements.Rect(view.Controls.rectTransform,new Vector2(12,-250),new Vector2(326,230));
-                view.Controls.fontSize=14;view.Controls.resizeTextForBestFit=false;
+                view.Controls.fontSize=14;
                 view.Controls.alignment=TextAnchor.UpperLeft;view.Controls.raycastTarget=false;
-                view.Controls.text="A/D — ходьба · Shift — бег\n"+
-                    "W/S — лестница · S/W — присесть/встать\n"+
-                    "S дважды — спуск сквозь настил\n"+
-                    "Пробел — прыжок (держать — выше)\n"+
-                    "Мышь — прицел · ЛКМ — атака/бросок\n"+
-                    "Q держать — телекинез; отпустить — сброс\n"+
-                    "E по курсору — открыть/подобрать\n"+
-                    "E держать — поднять союзника/ремонт\n"+
-                    "R — перезарядка · H — аптечка себе\n"+
-                    "G — быстрый бросок гранаты\n"+
-                    "1234567890-= — выбрать предмет\n"+
-                    "Tab: выбрать вещь → ячейка клавиши\n"+
-                    "Shift+ЛКМ — стопка обычной вещи\n"+
-                    "Esc — закрыть окно / открыть меню";
+                PauseMenu.SetControls(view.Controls,Remains.Gameplay.KeyboardBindings.Defaults);
                 view.Validate();PrefabUtility.SaveAsPrefabAsset(root,path);AssetDatabase.SaveAssets();
             }
             finally {PrefabUtility.UnloadPrefabContents(root);}

@@ -85,7 +85,7 @@ namespace Remains.Presentation
                 if(!visible) continue;
                 var entry=catalog.entries[index];var summary=entry.summary;
                 string relation=catalog.selected==null?Remains.Content.GameLocalization.UiText("source.WorldPickerPanel.212cbcfc7cf1ad8b", "Сохранённая копия", "RemainsUnity/Assets/Remains/Presentation/WorldPickerPanel.cs"):WorldHistory.Description(summary.CompareTo(catalog.selected));
-                view.ShowChoice(row,WorldLibrary.DisplayName(names,summary.worldId),labels.Branch(summary.branchId),labels.Snapshot(summary.snapshot),
+                view.ShowChoice(row,WorldModePanel.WithMode(WorldLibrary.DisplayName(names,summary.worldId),summary.campaign),labels.Branch(summary.branchId),labels.Snapshot(summary.snapshot),
                     summary.revision,relation,catalog.selected?.snapshot==summary.snapshot);
                 choice.interactable=!catalog.needsRebuild;manage.interactable=!catalog.needsRebuild;
                 if(!catalog.needsRebuild) choices[summary.snapshot]=choice.GetComponent<RectTransform>();

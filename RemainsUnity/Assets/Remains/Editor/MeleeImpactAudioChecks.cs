@@ -114,7 +114,7 @@ namespace Remains.Editor
                 Require(Remains.Serialization.StateJson.ToJson(world)==beforeProps,"Косметический контакт изменил мир или содержимое контейнера.");
                 // Use registered factory dimensions and definitions, rather than legacy hub-only fixtures.
                 PropCatalog.Load();world.props.Clear();world.containers.Clear();
-                foreach(string definition in new[]{"woodbox","chest","ammobox","bigbox","mcrate4","filecab","case"})
+                foreach(string definition in new[]{"woodbox","chest","ammobox","bigbox","mcrate4","mcrate5","table2","table4","longtable","filecab","case"})
                 foreach(string weapon in new[]{"crowbar","spear"})
                 {
                     var prop=PropCatalog.Create("factory-contact",definition,"hub",new Vector2(2,1));

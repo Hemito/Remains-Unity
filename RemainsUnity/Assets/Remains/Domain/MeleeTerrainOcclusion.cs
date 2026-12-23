@@ -44,7 +44,7 @@ namespace Remains.Domain
             if(attacker is not {player:true}) return true;
             // A swing samples its stance at launch. The standing limit admits a swing that began before climbing.
             float hold=weapon.holdingArea.radius*(attacker.progression==null?1f:
-                ProgressionCatalog.Original.MeleeReachScale(attacker.progression));
+                ProgressionCatalog.Original.MeleeReachScale(attacker.progression)*CampaignSuit.Factor(attacker,"meleeR"));
             float tip=0f;
             foreach(var key in weapon.meleeMotion) tip=Mathf.Max(tip,Mathf.Abs(key.reach*weapon.range));
             float reach=(weapon.meleeAroundHold?hold+tip:Mathf.Max(hold,tip))+.001f;

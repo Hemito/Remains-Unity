@@ -30,6 +30,15 @@ namespace Remains.Content
                 {
                     if(picture.Kind!=RoomSpriteKind.Decor || !table.Lamps.ContainsKey(picture.Definition)) continue;
                     var decor=room.Template.Decor[picture.Index];
+                    // Empty source frames have neither a light mask nor a breakable body.
+                    var definition=level.Definitions.Require(picture.Definition,"лампа");
+                    string frame=TileManifest.DecorFrameId(definition.Art,picture.Frame);
+                    if(level.Art.Manifest.Art.TryGetValue(frame,out var tile) &&
+                        tile.Source?.EndsWith("(empty frame)",StringComparison.Ordinal)==true)
+                    {
+                        Debug.LogWarning($"Лампа {level.Level}/{room.Template.Template}/{decor.Id}: кадр {frame} пуст в исходнике, излучатель и коллизия пропущены.");
+                        continue;
+                    }
                     if(string.IsNullOrWhiteSpace(decor.Id)) throw new InvalidOperationException($"Лампа без ID: {level.Level}, {room.Template.Template}, декор {picture.Index}.");
                     var renderer=picture.GetComponent<SpriteRenderer>();
                     if(renderer.sprite==null) throw new InvalidOperationException($"Нет изображения лампы: {picture.Definition}, {decor.Id}.");

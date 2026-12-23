@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -115,8 +114,10 @@ namespace Remains.Content
         public float PatchSeconds=>pulses*pulseSeconds;
     }
     [Serializable] public sealed class WeaponList { public WeaponDefinition[] weapons; }
+#if UNITY_EDITOR
     [Serializable] public sealed class ModOrder { public string[] mods; }
     [Serializable] public sealed class ModManifest { public string id,version; public string[] dependencies; public WeaponOverride[] weaponOverrides; public CodeModEntry code; public CosmeticPackEntry cosmetics; }
+#endif
     [Serializable] public sealed class WeaponOverride { public string id,source; }
 
     public static class WeaponCatalog
@@ -151,12 +152,10 @@ namespace Remains.Content
             if(asset==null) throw new InvalidOperationException("Не найден каталог оружия Content/WeaponCatalog.");
             CasingEffectCatalog.Load();
             FootSupportCatalog.Load();
-            var loaded=WeaponCatalogLoader.Load(asset.CreateJson(),Path.Combine(Application.streamingAssetsPath,"Mods"),deferDamageTypeReferences:true);
-            CosmeticContentMods.Prepare(loaded);
-            // Code mods may register additional visuals/definitions during Configure, before first queries freeze the registries.
-            var rules=Rules??GameplayCodeMods.Compose(loaded.codeMods);
-            // Resolve cross-content references only after code packs can register their damage categories.
-            foreach(var definition in loaded.definitions.Values) WeaponCatalogLoader.Validate(definition,"собранный каталог после Configure");
+            var loaded=WeaponCatalogLoader.LoadBuiltIn(asset.CreateJson());
+            CosmeticCatalog.Load();
+            WearableRenderCatalog.Prepare();
+            var rules=Rules??Remains.Domain.GameplayRuleSet.CreateDefault();
             ArmorProtectionCatalog.Load();
             var inputs=new SortedDictionary<string,string>(StringComparer.Ordinal);
             inputs.Add(ExportedContentCatalog.ResourcePath,ExportedContentCatalog.Load().sourceHash);

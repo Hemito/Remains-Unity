@@ -87,6 +87,8 @@ namespace Remains.Presentation
         // Called by the explicit launch event, not by frame drawing. Only the selected effect is resolved.
         public static bool TryGet(string weapon,out ShotArtwork artwork)
         {
+            // Body strikes use the common attack event but have no projectile or tracer.
+            if(WeaponCatalog.IsStrike(weapon)){artwork=null;return false;}
             if(loaded==null) throw new InvalidOperationException("Графика выстрелов ещё не подготовлена.");
             if(loaded.TryGetValue(weapon,out artwork)) {artwork.PrepareMaterials();return true;}
             if(warned.Add(weapon)) Debug.LogWarning($"Нет графики выстрела для оружия {weapon}; эффект пропущен.");

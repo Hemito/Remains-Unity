@@ -6,23 +6,38 @@ namespace Remains.Presentation
     public sealed class CameraFollower
     {
         private readonly Camera camera;
+        private readonly CameraZoom zoom;
         private readonly CameraFollowMotion motion=new();
+        readonly ChiefQuake quake=new();
+        Vector3 lastShake;
         private bool oversizedWarning;
         private RoomLayout room;
         private string actorId,actorLevel;
         private int actorGeneration;
         private long actorLifecycle;
         private float previousHalfWidth,previousHalfHeight;
-        private bool hasContext;
+        private bool hasContext,framedSky;
+        private float sceneWeight;
+        private Vector2 sceneTarget;
+
+        // A shared host can complete travel after Update, before the fog pass.
+        // Do not mix the previous viewport with the new room's eyes.
+        public bool Framed(ActorState actor,RoomLayout layout)=>
+            hasContext && actor!=null && layout!=null && ReferenceEquals(room,layout) &&
+            actorLevel==actor.level && actorId==actor.id && actorGeneration==actor.generation &&
+            actorLifecycle==actor.lifecycleSequence &&
+            framedSky==(actor.level=="thunder" && layout.IsOpenSkyAt(actor.Position));
         public RoomLayout Room
         {
             get=>room;
             set {if(!ReferenceEquals(room,value)) {room=value;ResetMotion();}}
         }
-        public CameraFollower(Camera camera,RoomLayout room) {this.camera=RequireCamera(camera);Room=room;}
+        public CameraFollower(Camera camera,RoomLayout room,CameraZoom zoom=null)
+        {this.camera=RequireCamera(camera);this.zoom=zoom;Room=room;}
         // Explicit same-level teleports/recovery repairs must discard target history.
         // No distance/speed heuristic: fast continuous gameplay remains continuous.
-        public void ResetMotion() {motion.Reset();hasContext=false;}
+        public void Pulse(float strength)=>quake.Pulse(strength);
+        public void ResetMotion() {motion.Reset();hasContext=false;quake.Reset();lastShake=default;}
         public const float AnimationMargin=4;
         public Rect AnimationArea(ActorState actor)=>AnimationArea(PonyVisual.CameraBounds(actor),
             camera.orthographicSize*camera.aspect,camera.orthographicSize,camera.transform.position,
@@ -55,8 +70,23 @@ namespace Remains.Presentation
             return new Vector2(Mathf.Clamp(delta.x/pixels.width,-.5f,.5f)*halfWidth,
                 Mathf.Clamp(delta.y/pixels.height,-.5f,.5f)*halfHeight);
         }
-        public void Step(ActorState actor,float dt,Vector2? lookPointer=null)
+        public void Step(ActorState actor,float dt,Vector2? lookPointer=null,WorldState world=null,Vector2? focus=null)
         {
+            Rect? sky=actor.level=="thunder" && room!=null && room.IsOpenSkyAt(actor.Position)
+                ?room.BoundsAt(actor.Position):null;
+            // Camera.showOn blends in/out in five original ticks. Keep the player in frame
+            // even when a close gameplay zoom would put the boss beyond the edge.
+            if(!hasContext || actorId!=actor.id || actorLevel!=actor.level || actorGeneration!=actor.generation ||
+                actorLifecycle!=actor.lifecycleSequence || sky.HasValue)sceneWeight=0;
+            if(focus.HasValue)sceneTarget=focus.Value;
+            sceneWeight=Mathf.MoveTowards(sceneWeight,focus.HasValue?1:0,dt*6);
+            float minimum=0;
+            if(sceneWeight>0)
+            {
+                var delta=sceneTarget-actor.Position;
+                minimum=.5f*sceneWeight*Mathf.Max((Mathf.Abs(delta.x)+5)/camera.aspect,Mathf.Abs(delta.y)+5);
+            }
+            zoom?.Frame(sky,minimum);
             float halfWidth=camera.orthographicSize*camera.aspect;
             if(!hasContext || actorId!=actor.id || actorLevel!=actor.level || actorGeneration!=actor.generation ||
                 actorLifecycle!=actor.lifecycleSequence || previousHalfWidth!=halfWidth || previousHalfHeight!=camera.orthographicSize)
@@ -72,7 +102,11 @@ namespace Remains.Presentation
             var target=new Vector3(actor.x,actor.y+1,-10);
             if(lookPointer.HasValue)
                 target+=(Vector3)LookOffset(lookPointer.Value,camera.pixelRect,halfWidth,camera.orthographicSize);
-            var position=motion.Step(camera.transform.position,target,dt);
+            if(sceneWeight>0)
+                target=Vector3.Lerp(target,new Vector3(sceneTarget.x,sceneTarget.y+1,-10),sceneWeight);
+            var position=motion.Step(camera.transform.position-lastShake,target,dt);
+            var unshaken=position;
+            position+=(Vector3)quake.Sample(world,actor.level,dt);
             var bounds=PonyVisual.CameraBounds(actor);
             bool oversized=bounds.size.x>halfWidth*2-.3f || bounds.size.y>camera.orthographicSize*2-.3f;
             if(oversized && !oversizedWarning)
@@ -80,8 +114,21 @@ namespace Remains.Presentation
             oversizedWarning=oversized;
             position.x=FrameAxis(position.x,bounds.min.x,bounds.max.x,halfWidth);
             position.y=FrameAxis(position.y,bounds.min.y,bounds.max.y,camera.orthographicSize);
+            lastShake=position-new Vector3(FrameAxis(unshaken.x,bounds.min.x,bounds.max.x,halfWidth),
+                FrameAxis(unshaken.y,bounds.min.y,bounds.max.y,camera.orthographicSize),position.z);
+            if(sky.HasValue)
+            {
+                var arena=sky.Value;
+                position.x=SkyAxis(position.x,arena.xMin,arena.xMax,halfWidth);
+                position.y=SkyAxis(position.y,arena.yMin,arena.yMax,camera.orthographicSize);
+                lastShake=default;
+            }
             camera.transform.position=position;
+            framedSky=sky.HasValue;
         }
+        private static float SkyAxis(float value,float min,float max,float extent)=>
+            max-min<=2*extent?(min+max)*.5f:Mathf.Clamp(value,min+extent,max-extent);
+
         // Keep the local character visible without constraining the view to room limits.
         // The complete animation envelope is compiled once with the visible meshes;
         // individual limb frames must never push the camera back and forth.

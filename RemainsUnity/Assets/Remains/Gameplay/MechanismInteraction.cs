@@ -17,7 +17,7 @@ namespace Remains.Gameplay
         private InteractionAttempt repairContext;
         public double ProgressFor(InteractionTarget target)
         {
-            if(target.kind==InteractionKind.Panel)return terminal.ProgressFor(target.id);
+            if(target.kind is InteractionKind.Panel or InteractionKind.Exit or InteractionKind.Door)return terminal.ProgressFor(target.id);
             return target.kind==InteractionKind.Mechanism && target.id==repairingButton &&
                 repairContext.Current(session.World,session.LocalActor)?repair.Progress:0;
         }
@@ -46,20 +46,42 @@ namespace Remains.Gameplay
                 points.Add(new MechanismInteractionPoint(button,button.trial?.action=="generator"?
                     new Rect(button.x-3*button.trial.size,button.y,6*button.trial.size,4*button.trial.size):
                     new Rect(button.x+type.graphicOffsetX,button.y+type.graphicOffsetY,
-                    type.graphicWidth,type.graphicHeight),type.interactionRadius));
+                    type.graphicWidth,type.graphicHeight),type.interactionRadius,button.trial?.motion==null?null:ReadClock));
             }
             if(session.LocalActor is {} local && FactoryContentSources.Security(world,local.level) is {} layout)
                     foreach(var panel in layout.Panels) points.Add(new MechanismInteractionPoint(panel));
+            if(boundLevel=="hub" && world.campaign!=null)
+                foreach(var panel in CampResidents.Load(world).Panels)points.Add(new MechanismInteractionPoint(panel));
             Points=points.ToArray();
         }
+        private double? ReadClock(string level)=>session.LevelTime.HasLocal(level)?session.LevelTime.ReadLocal(level):null;
         public void Step(InteractionTarget target,bool pressed,bool held,bool allowed,double simulationDelta)
         {
             var actor=session.LocalActor;
+            if(allowed && actor!=null && !repair.Active && !Pending && (target.kind is InteractionKind.Exit or InteractionKind.Door) && target.holdSeconds>0)
+            {
+                var door=target.kind==InteractionKind.Door?session.World.FindDoor(target.id):null;
+                if(target.kind==InteractionKind.Door && (door==null || session.Doors.Pending))
+                {terminal.Cancel();return;}
+                if(terminal.Step(session.World,actor,target.id,door?.revision??0,target.holdSeconds,pressed,held,session.Pause.IsPaused(actor.level),
+                    simulationDelta,out double duration))
+                {
+                    if(door!=null)session.Doors.Request(target.id,!door.open,duration);
+                    else session.Travel.RequestVia(target.id,duration);
+                }
+                return;
+            }
             if(allowed && actor!=null && !repair.Active && !Pending && target.kind==InteractionKind.Panel)
             {
                 var world=session.World;
                 var panel=target.panel ?? throw new InvalidOperationException($"Не передана выбранная панель {target.id}, уровень {actor.level}.");
                 bool frozen=session.Pause.IsPaused(actor.level);
+                if(panel.Mechanical && panel.RequiresHold && !LockSkillRules.HasTool(actor,panel.LockKind))
+                {
+                    terminal.Cancel();
+                    if(pressed && !frozen)session.ShowNotice(LockSkillRules.ToolNotice());
+                    return;
+                }
                 if(panel.kind==PanelKind.Lift && !LiftAccess.CanHack(actor,panel.level))
                 {
                     terminal.Cancel();

@@ -37,6 +37,10 @@ namespace Remains.Domain
         public long sequence;
         public int fromEndpoint,toEndpoint;
         public double startElapsedSeconds,durationSeconds;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public double? pausedAt;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)]
+        public bool returnHome;
         // Computed properties are not fields in StateJson; no wall/network time is persisted.
         public double EndElapsedSeconds=>startElapsedSeconds+durationSeconds;
         public void Validate(string platformId)
@@ -81,6 +85,9 @@ namespace Remains.Domain
             if(segment!=null)
             {
                 segment.Validate(id);
+                MechanismStateValidation.Require(!segment.pausedAt.HasValue || repeating &&
+                    double.IsFinite(segment.pausedAt.Value) && segment.pausedAt.Value>=segment.startElapsedSeconds,"segment.pausedAt",id);
+                MechanismStateValidation.Require(!segment.returnHome || !repeating && segment.toEndpoint==1,"segment.returnHome",id);
                 MechanismStateValidation.Require(segment.fromEndpoint==endpoint,"segment.fromEndpoint != last committed endpoint",id);
             }
             // Removed records may retain their last segment for history. Sampling them is forbidden.

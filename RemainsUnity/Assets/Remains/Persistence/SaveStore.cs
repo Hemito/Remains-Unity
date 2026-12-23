@@ -19,6 +19,8 @@ namespace Remains.Persistence
         private sealed class KnownWorldFile {public string path;public RecoverySnapshot snapshot;public long length,ticks;}
         // Access is serialized by the same cross-process library gate as publication.
         private KnownWorldFile knownActive,knownFlat; // At most two immutable payloads; not a growing history cache.
+        // Batch diagnostics on this store only. Runs on the writer thread while both files are locked.
+        internal Action<RecoverySnapshot> GuestProfileFlushedProbe {get;set;}
         public int ReusedWorldPayloads {get;private set;}
         public IReadOnlyList<string> LibraryWarnings=>migration?.Warnings??Array.Empty<string>();
         public SaveStore(string directory):this(directory,directory) {}
@@ -267,6 +269,7 @@ namespace Remains.Persistence
             Remains.Content.PonyAppearance.ValidateSettings(actor.appearance,actor.id);
             actor.progression?.Validate();
             var saved=actor.Copy();
+            if(CampaignSuit.Active(saved))CampaignArmory.Remove(saved);
             CosmeticEquipment.Validate(saved);
             ContentProvenance.Record(ref saved.weaponContent,ref saved.weaponContentHistory);
             string json=JsonUtility.ToJson(saved,true);

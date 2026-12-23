@@ -17,7 +17,12 @@ namespace Remains.Networking
             =>RegisterServerHandler<T>((connection,message,channel)=>handler(connection,message),requireAuthentication);
         internal void RegisterServerHandler<T>(Action<NetworkConnectionToClient,T,int> handler,bool requireAuthentication=true) where T:struct,NetworkMessage
         {
-            NetworkServer.RegisterHandler(handler,requireAuthentication);
+            // The final recovery point closes gameplay input until shutdown. Only receipts can follow it.
+            NetworkServer.RegisterHandler<T>((connection,message,channel)=>
+            {
+                if(!Handoff.Closing || typeof(T)==typeof(BackupAckMessage) || typeof(T)==typeof(HostGrantAck))
+                    handler(connection,message,channel);
+            },requireAuthentication);
             localServerHandlers[typeof(T)]=(connection,message,channel)=>
             {
                 if(requireAuthentication && !connection.isAuthenticated) throw new InvalidOperationException("Unauthenticated local host request.");
@@ -81,12 +86,15 @@ namespace Remains.Networking
             hostChangePending=hostUnknownParts=false;hostChangeKind=WorldChangeKind.None;hostChangeParts.Clear();
             if(SharedHostWorld && World!=null && LocalActorId!=null) DeliverChanged(kind,parts);
         }
-        private readonly Dictionary<string,(int life,bool standing,bool alive)> hostActorLives=new(StringComparer.Ordinal);
+        private static (int life,bool standing,bool alive,bool flaring,bool pulling,int quake) ObservedLife(ActorState actor)=>
+            (actor.lifecycleSequence,!actor.down && actor.health>0,TrialProgress.AwaitingDefeat(actor),ZombieFlare.Active(actor),ZombiePull.Casting(actor),actor.creature?.quakeSerial??0);
+
+        private readonly Dictionary<string,(int life,bool standing,bool alive,bool flaring,bool pulling,int quake)> hostActorLives=new(StringComparer.Ordinal);
         private void ObserveHostLives()
         {
             hostActorLives.Clear();
             if(ServerWorld!=null) foreach(var actor in ServerWorld.actors)
-                hostActorLives[actor.id]=(actor.lifecycleSequence,!actor.down && actor.health>0,actor.health>0);
+                hostActorLives[actor.id]=ObservedLife(actor);
         }
         private void WelcomeSharedHost(RecoverySnapshot snapshot,string owner,string actorId)
         {
@@ -117,7 +125,7 @@ namespace Remains.Networking
                 foreach(string id in hostActorLives.Keys.Where(id=>!ids.Contains(id)).ToArray()) hostActorLives.Remove(id);
                 foreach(var actor in World.actors)
                     if(!hostActorLives.TryGetValue(actor.id,out var previous) || previous.life!=actor.lifecycleSequence || actor.owner!=LocalOwner)
-                        hostActorLives[actor.id]=(actor.lifecycleSequence,!actor.down && actor.health>0,actor.health>0);
+                        hostActorLives[actor.id]=ObservedLife(actor);
             }
             RaiseChanged(WorldTickReceiver.Changes(tick),WorldTickReceiver.ChangedParts(tick));
         }
@@ -127,21 +135,27 @@ namespace Remains.Networking
                 throw new InvalidOperationException("Local host may publish only its current authoritative actor.");
             WeaponRecoilReplication.Normalize(actor,Pause.ServerRevision,Pause.IsServerPaused(actor.level),"хост / один мир");
             CosmeticEquipment.Validate(actor,CosmeticCatalog.Current);
+            AcceptCurseHit(null,actor,CurseEffects.TakeHit(actor));
+            AcceptGuardBlast(actor);
             bool sameLife=hostActorLives.TryGetValue(actor.id,out var previous) && previous.life==actor.lifecycleSequence;
+            PublishFlare(actor,sameLife && previous.flaring);
+            PublishQuake(actor,sameLife?previous.quake:0);
             bool wasAlive=sameLife && previous.alive;
             bool wasStanding=sameLife && previous.standing;
             if(wasStanding && Reanimation.TryRecover(actor)) QueueProgressionRecovery();
-            var loot=CreatureDeathLoot.PrepareSharedHost(World,actor,wasStanding);
-            var before=new ActorState {id=actor.id,player=actor.player,health=wasStanding?1:0,down=!wasStanding,lifecycleSequence=actor.lifecycleSequence};
+            var loot=CreatureDeathLoot.PrepareSharedHost(World,actor,wasStanding || wasAlive && MachineDestruction.Applies(actor));
+            var before=new ActorState {id=actor.id,player=actor.player,health=wasAlive?1:0,down=!wasAlive,lifecycleSequence=actor.lifecycleSequence};
             var blast=SessionDeathBlasts.Blast(before,actor);
             loot?.ApplyAccepted(World);
-            if (wasAlive && actor.health==0) AwardDefeatExperience(actor);
-            hostActorLives[actor.id]=(actor.lifecycleSequence,!actor.down && actor.health>0,actor.health>0);
+            if (wasAlive && !TrialProgress.AwaitingDefeat(actor)) AwardDefeatExperience(actor);
+            hostActorLives[actor.id]=ObservedLife(actor);
             actor.motionSequence=unchecked(actor.motionSequence+1);StampMotion(actor);
             WorldChanges.Mark(World,actor);
             // Match UpdateActor's authoritative handoff point: a completed NPC attack must publish its cooldown
             // before the ordinary periodic ownership pass could see it expired.
-            bool checkpoint=!actor.player && (wasStanding && actor.down || wasAlive && actor.health<=0);
+            bool checkpoint=!actor.player && (wasStanding!=(!actor.down && actor.health>0) || wasAlive && !TrialProgress.AwaitingDefeat(actor));
+            checkpoint|=AcquirePull(actor,sameLife && previous.pulling);
+            if(!actor.player)checkpoint|=Mechanisms.Trials?.OnActorChanged(actor)==true;
             if(!actor.player && !actor.attackBusy) checkpoint|=ownership.ReassignAndReportChanges(World,owners.Values.ToArray());
             World.revision++;
             if(blast!=null) DeathBlasts.Detonate(blast);

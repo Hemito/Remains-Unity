@@ -34,15 +34,17 @@ namespace Remains.Gameplay
                 // Before any step: a body first seen here gets its received pose as the publication baseline.
                 observe?.Invoke(prop);
                 var room=context.Room(prop.level,roomForLevel);
-                if(context.Sleeping(prop,room,dt)) {sleeping++;publish?.Invoke(prop);continue;}
+                bool suspended=context.Lifted.TryGetValue(prop.id,out string caster);
+                if(!suspended && context.Sleeping(prop,room,dt)) {sleeping++;publish?.Invoke(prop);continue;}
                 var passenger=room.dynamicSurfaces?.Count>0?passengers?.ForProp(prop):null;
                 float previousX=prop.x,previousY=prop.y;
-                PropMotion.Step(prop,room,dt,null,context.Support,passenger,context.Hull,out var origin,out var corner);
+                ActorState lifter=suspended?world.Find(caster):null;
+                PropMotion.Step(prop,room,dt,null,context.Support,passenger,context.Hull,out var origin,out var corner,lifter:lifter);
                 var velocity=new Vector2(prop.vx,prop.vy);
                 if(PropImpactRules.IsBox(prop) && PropImpactRules.Dangerous(velocity))
                     context.AddImpactSource((prop,origin,corner,prop.Position,velocity,dt));
                 context.Support.Moved(prop,previousX);
-                bool fellAsleep=context.Settle(prop,room,previousX,previousY,passenger);
+                bool fellAsleep=!suspended && context.Settle(prop,room,previousX,previousY,passenger);
                 moved?.Invoke(prop,new Vector2(previousX,previousY));
                 stepped++;
                 publish?.Invoke(prop);
@@ -192,6 +194,7 @@ namespace Remains.Gameplay
             if(rest.TryGetValue(prop,out var state) && state.asleep && Disturbed(prop,state)) Wake(prop,state);
             WakeAbove(prop,Mathf.Min(previous.y,prop.y),previous.x);
         }
+        internal readonly Dictionary<string,string> Lifted=new();
         internal void Prepare(WorldState world,string localOwner,Func<string,bool> isPaused,IReadOnlyList<ActorState> connectedPlayers)
         {
             impactSources.Clear();
@@ -212,7 +215,18 @@ namespace Remains.Gameplay
                 if(trackSupport) RebuildSchedule(localOwner);
                 supportDirty=false;
             }
+            Lifted.Clear();
+            if(world.campaign?.grip is {active:true,box:not null} grip && Running(CampaignProgress.AlicornHall))
+                Lifted.Add(grip.box,CampaignProgress.AlicornBoss);
+            if(AlicornFight.Practice.CurrentGrip(world) is {active:true,box:not null} arena && Running(AlicornFight.Arena))
+                Lifted.Add(arena.box,AlicornFight.ArenaBoss);
+            if(world.campaign?.guardMagic is {} guards)
+                foreach(var pair in guards)
+                    if(pair.Value.grip is {active:true,box:not null} hand && world.Find(pair.Key) is {} actor && Running(actor.level))
+                        Lifted.Add(hand.box,pair.Key);
             if(!trackSupport) return;
+            foreach(string id in Lifted.Keys)
+                if(Support.Find(id) is {} lifted)WakeImpulse(lifted);
             scheduled.Clear();
             int slot=(int)(Frame%VerifyEvery);
             foreach(var level in levels)

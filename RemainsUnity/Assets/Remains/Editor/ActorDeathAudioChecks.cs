@@ -79,7 +79,7 @@ namespace Remains.Editor
             var freshBind=new ActorDeathReceipts();freshBind.Bind(past);
             Require(!freshBind.TryObserve(past,death),"Новое подключение воспроизвело исторический outcome живого mod NPC.");
         }
-        private static void CheckCatalog()
+        internal static void CheckCatalog()
         {
             var catalog=ActorDeathAudioCatalog.Load();
             foreach(var item in new[]{("raider","rm",6),("radroach","bloat",4)})
@@ -87,7 +87,16 @@ namespace Remains.Editor
                 Require(catalog.TrySelect(item.Item1,i,out var sound) && sound.Resource=="Original/Audio/ActorDeath/"+item.Item2+(i+1) &&
                     sound.Clip!=null && sound.Clip.samples>0 && sound.Gain==1,"Изменён исходный voice bank: "+item.Item1+"/"+i);
             Require(!catalog.TrySelect("not-declared",0,out _),"Необъявленный тип получил подставной голос.");
-            foreach(int fault in Enumerable.Range(0,7))
+            Require(catalog.IsSilent("scythe") && !catalog.TrySelect("scythe",0,out _) && !catalog.IsSilent("not-declared"),
+                "Не различаются лезвие без звука и неизвестный тип.");
+            foreach(string machine in new[]{"bossultra",DroneCombat.Boss})
+                Require(catalog.IsSilent(machine) && !catalog.TrySelect(machine,0,out _),
+                    "Разрушение механического босса не должно добавлять голос смерти "+machine);
+            Require(catalog.IsSilent("bossnecr") && !catalog.TrySelect("bossnecr",0,out _) &&
+                AudioClipSource.Load("Original/Audio/unreal").samples==293026,"Звук гибели Мчави.");
+            Require(catalog.IsSilent("bossalicorn") && !catalog.TrySelect("bossalicorn",0,out _) &&
+                AudioClipSource.Load("Original/Audio/bale_e").samples>0,"Звук выдачи добычи в зале МТН.");
+            foreach(int fault in Enumerable.Range(0,12))
             {
                 var data=new ActorDeathAudioCatalog.Settings {schema=1,entries=new[]{new ActorDeathAudioCatalog.Entry {actorType="mod:npc",sourceBank="mod",gain=1,clips=new[]{"mod/clip"}}}};
                 if(fault==0)data.schema=0;
@@ -97,6 +106,11 @@ namespace Remains.Editor
                 if(fault==4)data.entries=new[]{data.entries[0],data.entries[0]};
                 if(fault==5)data.entries[0].clips=new[]{"mod/clip","mod/clip"};
                 if(fault==6)data.entries[0].sourceBank="";
+                if(fault==7)data.entries[0].clips=new[]{"exported:"};
+                if(fault==8)data.entries[0].clips=new[]{"exported:  "};
+                if(fault==9)data.silentTypes=new[]{"mod:npc"};
+                if(fault==10)data.silentTypes=new[]{" "};
+                if(fault==11)data.silentTypes=new[]{"mod:blade","mod:blade"};
                 int lookups=0;bool rejected=false;
                 try {ActorDeathAudioCatalog.Create(data,key=>{lookups++;return null;});}catch(InvalidOperationException){rejected=true;}
                 Require(rejected && lookups==0,"Неверный модовый банк дошёл до asset lookup: case="+fault);

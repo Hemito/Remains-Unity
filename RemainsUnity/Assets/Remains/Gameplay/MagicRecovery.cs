@@ -30,6 +30,7 @@ namespace Remains.Gameplay
             float previous=actor.mana;
             float floor=actor is {player:true,progression:not null}
                 ? ProgressionCatalog.Original.ManaRecoveryFloor(actor.progression) : 0f;
+            if(CampaignSuit.Active(actor))floor+=CampaignCatalog.Load().suit["recManaMin"]*30f/10f;
             float timeBelowFloor=Mathf.Clamp((floor-speed)/acceleration,0f,dt);
             float floorBonus=timeBelowFloor*(floor-speed-.5f*acceleration*timeBelowFloor);
             actor.mana=Mathf.Min(ActorState.MaxMana,actor.mana+speed*dt+.5f*acceleration*dt*dt+floorBonus);

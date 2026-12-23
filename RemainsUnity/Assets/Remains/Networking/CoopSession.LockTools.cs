@@ -60,7 +60,7 @@ namespace Remains.Networking
             else if(message.kind==InteractionKind.Panel)
             {
                 var layout=FactoryContentSources.Security(world,actor.level);
-                var panel=layout?.Panel(message.target);
+                var panel=layout?.Panel(message.target)?.ForWorld(world);
                 if(LockTools.TryTerminal(world,actor,panel,CurrentServerInteractionRoom(actor.level),
                     message.interaction.attempt,message.item,message.operation))
                 {

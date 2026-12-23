@@ -37,7 +37,7 @@ namespace Remains.RoomFormat
         public static int BandOfRow(int row) => row < FirstBandRows ? 0 : 1 + (row - FirstBandRows) / BandRows;
         public static bool BandBottom(int row, int depth) => row == depth - 1 || (row >= FirstBandRows - 1 && (row - (FirstBandRows - 1)) % BandRows == 0);
 
-        public static FactoryLayout Generate(IReadOnlyList<RoomFile> rooms, string land, ulong worldSeed, int index, int width, int depth)
+        public static FactoryLayout Generate(IReadOnlyList<RoomFile> rooms, string land, ulong worldSeed, int index, int width, int depth, bool campaign=false)
         {
             if (rooms == null || rooms.Count == 0) throw new ArgumentException("Нет комнат для генерации завода.");
             if (width < 1 || depth < 1) throw new ArgumentException($"Неверный размер завода {width}×{depth}.");
@@ -47,16 +47,16 @@ namespace Remains.RoomFormat
             FactoryLayout best = null; int fewestLost = int.MaxValue;
             for (int attempt = 0; attempt < MaxAttempts; attempt++)
             {
-                var layout = Attempt(rooms, land, worldSeed, index, width, depth, random, out int lost);
+                var layout = Attempt(rooms, land, worldSeed, index, width, depth, random, land is "sewer" or "stable" && (campaign || index>0), out int lost);
                 if (lost < fewestLost) { best = layout; fewestLost = lost; }
                 if (lost == 0) return layout;
             }
             return best;   // Its issues name the cut cells; the warning goes out when the factory is prepared.
         }
 
-        private static FactoryLayout Attempt(IReadOnlyList<RoomFile> rooms, string land, ulong worldSeed, int index, int width, int depth, LayoutRandom random, out int lost)
+        private static FactoryLayout Attempt(IReadOnlyList<RoomFile> rooms, string land, ulong worldSeed, int index, int width, int depth, LayoutRandom random, bool stagedUnderground, out int lost)
         {
-            var layout = new FactoryLayout { GeneratorVersion = GeneratorVersion, Land = land, Seed = worldSeed, Index = index, Width = width, Depth = depth };
+            var layout = new FactoryLayout { WaterEncounters = land is "sewer" or "canter", GeneratorVersion = GeneratorVersion, Land = land, Seed = worldSeed, Index = index, Width = width, Depth = depth };
             var all = rooms.Select(r => Describe(r, layout.Issues)).OrderBy(c => c.Room.Template, StringComparer.Ordinal).ToList();
             var bySource = all.Where(c => c.Room.Source?.Room != null).GroupBy(c => c.Room.Source.Room, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
@@ -64,26 +64,48 @@ namespace Remains.RoomFormat
             var connectors = new int[width, depth][];
             var budget = new Dictionary<Candidate, int>();
             var used = new HashSet<Candidate>();
+            bool defense=land=="pi_atk";
+            if(defense && (width!=6 || depth!=2))throw new ArgumentException("Для обороны Стойла Пи нужна сетка 6×2.");
+            bool home=land=="pi";
+            if(home && (width!=4 || depth!=6))throw new ArgumentException("Для Стойла Пи нужна сетка 4×6.");
+            bool enclave=land=="encl";
+            if(enclave && (width!=3 || depth!=8))throw new ArgumentException("Для базы Анклава нужна сетка 3×8.");
+            bool bunker=land=="bunker";
+            bool military=bunker || land=="mbase";
+            bool canter=land=="canter";
+            bool towers=land=="mane";
+            if(towers && (width!=5 || depth!=5))throw new ArgumentException("Для Мэйнхэттена нужна сетка 5×5.");
             int currentBand = -1;
             for (int y = 0; y < depth; y++)
             {
                 for (int x = 0; x < width; x++)
                 {
-                    int band = land=="sewer"?x*4/width:land=="stable"?y*4/depth:BandOfRow(y);
+                    // In free play the sewer still unlocks templates from left to right.
+                    int band = (towers || canter || enclave || stagedUnderground)?index:land=="sewer"?x*4/width:land=="stable"?y*4/depth:BandOfRow(y);
                     int budgetBand = land=="sewer"?0:band;
                     if (budgetBand != currentBand) { currentBand = budgetBand; budget.Clear(); foreach (var c in all) budget[c] = c.Budget; }
-                    int maxLevel = Math.Min(band, MaxRoomLevel);
+                    int maxLevel = bunker?1:home || defense?MaxRoomLevel:Math.Min(band, MaxRoomLevel);
                     var cell = new FactoryCell { X = x, Y = y, MaxLevel = maxLevel, Band = band };
                     Candidate chosen = null;
-                    if (y == 0 && x == 0) chosen = all.FirstOrDefault(c => c.Tip == "beg0");
-                    if (chosen != null) { cell.Start = true; budget[chosen]--; }
+                    bool homeRoom=home && x==1 && y==1;
+                    if(homeRoom)chosen=all.Single(c=>c.Tip=="roof");
+                    bool lastHall=defense && x==width-1 && y==0;
+                    if(lastHall)chosen=all.Single(c=>c.Tip=="pass");
+                    if (!defense && !(stagedUnderground && index>0) && (home?x==width-1 && y==depth-1:!towers && y == 0 && x == 0)) chosen = all.FirstOrDefault(c => c.Tip == (bunker?"beg1":"beg0"));
+                    bool commandPost=military && x==width-1 && y==depth-1;
+                    if(commandPost)chosen=all.Single(c=>c.Tip==(bunker?"end1":"end"));
+                    if (chosen != null) { cell.Start = !commandPost && !homeRoom && !lastHall; budget[chosen]--; }
                     else
                     {
                         var left = x > 0 ? grid[x - 1, y] : null; var up = y > 0 ? grid[x, y - 1] : null;
+                        // Original conf 3 has two towers joined by a central column of open bridges.
+                        string tip=military?(x==0 || x==width-1?"vert":null):canter?(y==0?"surf":null):x==2?(y==0?"passroof":"pass"):(y==0?"roof":null);
+                        bool Eligible(Candidate c)=>c!=left && c!=up && ((towers || canter || military) && tip!=null ?
+                            c.Tip==tip && (!military || c.Level<=maxLevel) : c.Random && (!canter || c.Tip!="surf") && c.Level<=maxLevel);
                         var pool = new List<(Candidate room, int weight)>();
                         foreach (var c in all)
                         {
-                            if (!c.Random || c.Level > maxLevel || budget[c] <= 0 || c == left || c == up) continue;
+                            if (!Eligible(c) || budget[c] <= 0) continue;
                             int weight = budget[c] * budget[c];
                             if (weight == 4 && c.Level == 0 && maxLevel > 1) weight = 2;
                             if (!used.Contains(c)) weight *= UnseenPriority;
@@ -92,16 +114,18 @@ namespace Remains.RoomFormat
                         if (pool.Count == 0)
                         {
                             // Budget exhausted: repeat a room of the allowed level (user decision: repeats are fine).
-                            foreach (var c in all) if (c.Random && c.Level <= maxLevel && c != left && c != up) pool.Add((c, 1));
+                            foreach (var c in all) if (Eligible(c)) pool.Add((c, 1));
                             cell.Repeat = true;
                         }
                         if (pool.Count == 0) throw new InvalidOperationException($"Нет ни одной комнаты уровня ≤ {maxLevel} для клетки {x},{y}.");
                         chosen = Pick(pool, random);
                         budget[chosen]--;
                     }
+                    if(defense || stagedUnderground)cell.Start=x==0 && y==0;
+                    if(towers || enclave)cell.Start=x==0 && y==depth-1;
                     used.Add(chosen);
                     cell.Template = chosen.Room.Template; cell.Level = chosen.Level;
-                    cell.Mirror = !cell.Start && random.Unit() < 0.5;
+                    cell.Mirror = !cell.Start && !commandPost && !homeRoom && !lastHall && random.Unit() < 0.5;
                     if (chosen.Room.Options.TryGetValue("back", out string back))
                     {
                         if (bySource.TryGetValue(back, out var behind)) cell.Back = behind.Room.Template;
@@ -145,18 +169,58 @@ namespace Remains.RoomFormat
                 for (int x = 0; x < width; x++)
                 {
                     var cell = layout.Cell(x, y);
+                    if(home || defense)
+                    {
+                        if(cell.Start)cell.Role=FactoryCellRole.Checkpoint;
+                        continue;
+                    }
+                    if(enclave)
+                    {
+                        if(y==0 && x!=1)cell.Role=FactoryCellRole.Exit;
+                        else if(y==0) {cell.Role=FactoryCellRole.Trial;cell.RoleRequired=true;}
+                        else if(cell.Start || x==(depth-1-y)%width)cell.Role=FactoryCellRole.Checkpoint;
+                        else if(random.Unit()<.25)cell.Role=FactoryCellRole.Trial;
+                        continue;
+                    }
+                    if(military)
+                    {
+                        if(cell.Start || !bunker && x==3 && grid[x,y].Room.Objects.Any(o=>o.Type=="remains:obj:player"))
+                            cell.Role=FactoryCellRole.Checkpoint;
+                        continue;
+                    }
+                    if(canter)
+                    {
+                        if(x==width-1 && y==0)cell.Role=FactoryCellRole.Exit;
+                        else if((x+y)%2==0 && (x==0 || y>0))cell.Role=FactoryCellRole.Checkpoint;
+                        else if(y>1 && x<width-1 && (x+y)%2==1)cell.Role=FactoryCellRole.Trial;
+                        continue;
+                    }
+                    if(towers)
+                    {
+                        if(x==2)continue;
+                        if((x+y)%2==0)cell.Role=y==0?FactoryCellRole.Exit:FactoryCellRole.Checkpoint;
+                        else if(y==0 || index>=1 && x==1 && y==depth-1)
+                        {cell.Role=FactoryCellRole.Trial;cell.RoleRequired=true;}
+                        else if(y!=depth-1 && random.Unit()<.25)cell.Role=FactoryCellRole.Trial;
+                        continue;
+                    }
                     if(land=="sewer")
                     {
                         if(x==width-1)cell.Role=FactoryCellRole.Exit;
                         else if((x+y)%2==0 && y<2)cell.Role=FactoryCellRole.Checkpoint;
-                        else if((x+y)%2==1 && (y!=1 || random.Unit()<.25))
+                        else if((x+y)%2==1)
                         {
-                            cell.Role=FactoryCellRole.Trial;
-                            cell.RoleRequired=x==3 && y==0;
+                            bool required=x==3 && y==0;
+                            bool guaranteed=stagedUnderground?y>1 || required:y!=1;
+                            if(guaranteed || random.Unit()<.25)
+                            {
+                                cell.Role=FactoryCellRole.Trial;
+                                cell.RoleRequired=required;
+                            }
                         }
                         continue;
                     }
-                    if(land=="stable")
+                    if(land=="stable" && !stagedUnderground)
                     {
                         if((x+y)%2==0)cell.Role=y==depth-1?FactoryCellRole.Exit:FactoryCellRole.Checkpoint;
                         else
@@ -166,7 +230,7 @@ namespace Remains.RoomFormat
                         }
                         continue;
                     }
-                    bool bottom = BandBottom(y, depth);
+                    bool bottom = land=="stable" ? y==depth-1 : BandBottom(y, depth);
                     if ((x + y) % 2 == 0) cell.Role = bottom ? FactoryCellRole.Exit : FactoryCellRole.Checkpoint;
                     else if (bottom) { cell.Role = FactoryCellRole.Trial; cell.RoleRequired = true; }
                     else if (random.Unit() < 0.3) cell.Role = FactoryCellRole.Trial;

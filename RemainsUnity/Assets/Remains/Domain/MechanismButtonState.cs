@@ -18,7 +18,7 @@ namespace Remains.Domain
         public float x,y;
         public bool pressed,removed;
         // Instead of a platform: a door group it swaps (Location.allAct), or with an area size the group that opens when a
-        // player walks in (Area.as). An area has no picture and no use key; pressed stays on, as the original's fires once.
+        // player walks in (Area.as). Reusable contacts persist pressed only while a visitor stays inside.
         public List<string> doors=new();
         public float areaWidth,areaHeight;
         public int objectiveExperience;
@@ -29,6 +29,13 @@ namespace Remains.Domain
         public bool DirectControl=>trial!=null || DrivesDoors;
         public bool DrivesDoors=>doors?.Count>0;
         public bool IsArea=>areaWidth>0;
+        internal bool RepeatingContact=>IsArea && trial?.action=="open";
+        internal void Changed(WorldState world)
+        {
+            revision++;
+            WorldChanges.Mark(world,this);
+        }
+
         public void Validate()=>Validate(MechanismRepairStates.BuiltIn);
         // Mods may supply their registered state predicate. Acceptance here does not
         // implement a repair rule, decide success, choose a duration or consume items.
@@ -44,7 +51,7 @@ namespace Remains.Domain
             }
             else MechanismStateValidation.Require(MechanismStateValidation.ScopedId(platformId,level),"platformId не принадлежит level",id);
             MechanismStateValidation.Require(float.IsFinite(areaWidth) && float.IsFinite(areaHeight) && areaWidth>=0 && areaHeight>=0 &&
-                (areaWidth>0)==(areaHeight>0) && (areaWidth==0 || DrivesDoors),"area",id);
+                (areaWidth>0)==(areaHeight>0) && (areaWidth==0 || DrivesDoors || trial?.platform!=null),"area",id);
             MechanismStateValidation.Require(objectiveExperience>=0 && (objectiveExperience==0 || IsArea),"objectiveExperience",id);
             MechanismStateValidation.Require(float.IsFinite(x) && float.IsFinite(y),"button position",id);
             if(string.IsNullOrWhiteSpace(repairState) || !supportedRepairState(repairState))

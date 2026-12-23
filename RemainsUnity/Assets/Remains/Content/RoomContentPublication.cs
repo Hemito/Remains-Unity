@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Remains.Domain;
 using Remains.Diagnostics;
-using Remains.Serialization;
 
 namespace Remains.Content
 {
@@ -13,7 +12,7 @@ namespace Remains.Content
     public sealed class RoomContentPublication
     {
         private readonly WorldState live,staged;
-        private readonly string baseline;
+        private readonly string[] baseline;
         private readonly long initialRevision;
         private readonly AppendTail[] lists;
         private readonly Dictionary<string,int> liveLimits,initialLimits;
@@ -27,7 +26,7 @@ namespace Remains.Content
         {
             if(live==null) throw new ArgumentNullException(nameof(live));
             WorldState staged;
-            using(TransitionTiming.Measure("content.stage-copy",context)) staged=StateJson.Copy(live);
+            using(TransitionTiming.Measure("content.stage-copy",context)) staged=RoomContentSnapshot.Copy(live);
             using(TransitionTiming.Measure("content.stage-baseline",context)) return new RoomContentPublication(live,staged);
         }
         public WorldState Staged=>stage==Stage.Captured?staged:
@@ -55,7 +54,7 @@ namespace Remains.Content
                 new AppendTail<string>(live.contentPatches,staged.contentPatches,()=>live.contentPatches,()=>staged.contentPatches,"contentPatches")
             };
             // Compare normalized staging JSON, never the pre-copy live JSON.
-            baseline=StateJson.ToJson(staged);
+            baseline=RoomContentSnapshot.Text(staged).ToArray();
         }
 
         public void Prepare()
@@ -74,7 +73,7 @@ namespace Remains.Content
             staged.factoryLootLimits=new Dictionary<string,int>(initialLimits,StringComparer.Ordinal);
             foreach(var list in lists) list.DetachTail();
             staged.revision=initialRevision;
-            if(!string.Equals(baseline,StateJson.ToJson(staged),StringComparison.Ordinal))
+            if(!baseline.SequenceEqual(RoomContentSnapshot.Text(staged),StringComparer.Ordinal))
                 throw new InvalidOperationException("Установка содержимого изменила прежние данные мира вместо добавления: "+live.worldId);
             stage=Stage.Prepared;
         }

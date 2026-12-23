@@ -3,7 +3,6 @@ using Remains.Content;
 using Remains.Domain;
 using UnityEngine;
 using UnityEngine.UI;
-using static Remains.Presentation.PipInformation;
 
 namespace Remains.Presentation
 {
@@ -26,9 +25,9 @@ namespace Remains.Presentation
         private string StationLabel(TradePage page)=>page switch
         {
             TradePage.Workshop=>station.Title,
-            TradePage.Buy=>Pip("vend1","Купить"),
-            TradePage.Sell=>Pip("vend2","Продать"),
-            TradePage.Orders=>Pip("vend4","Задания"),
+            TradePage.Buy=>GameLocalization.Original("pip:vend1[0]/n[0]"),
+            TradePage.Sell=>GameLocalization.Original("pip:vend2[0]/n[0]"),
+            TradePage.Orders=>GameLocalization.Original("pip:vend4[0]/n[0]"),
             _=>throw new System.ArgumentOutOfRangeException(nameof(page))
         };
 
@@ -39,7 +38,7 @@ namespace Remains.Presentation
             {
                 var page=StationPage((InventoryCategory)i);
                 var button=categories[i];
-                button.gameObject.SetActive(!crafting || trading && page!=0);
+                button.gameObject.SetActive(!crafting || trading && page!=0 && station.OffersPage(page));
                 if(page==0)continue;
                 if(showingTrade!=trading)button.GetComponentInChildren<Text>(true).SetVerticesDirty();
                 if(trading)OriginalButtonStyle.SetSelected(button,tradePage==page);
@@ -49,14 +48,15 @@ namespace Remains.Presentation
 
         private void RefreshTrade(ActorState actor)
         {
-            string previousId=selectedRecipe==null?null:quotes.GetValueOrDefault(selectedRecipe)?.id;
+            var previous=selectedRecipe==null?null:quotes.GetValueOrDefault(selectedRecipe);
+            string previousId=previous?.quest??previous?.id;
             quotes.Clear();
             recipeIds.Clear();
-            foreach(var offer in HubTrade.Offers(actor,tradePage))
+            foreach(var offer in HubTrade.Offers(actor,tradePage,session.World,station))
             {
                 quotes.Add(offer.key,offer);
                 recipeIds.Add(offer.key);
-                if(previousId==offer.id)selectedRecipe=offer.key;
+                if(previousId==(offer.quest??offer.id))selectedRecipe=offer.key;
             }
             if(selectedRecipe==null && recipeIds.Count!=0)selectedRecipe=recipeIds[0];
             int count=PrepareCraftingList();
@@ -72,41 +72,75 @@ namespace Remains.Presentation
                 artwork.Set(icons[i],row.id);
                 rows[i].interactable=true;
                 OriginalButtonStyle.SetSelected(rows[i],key==selectedRecipe);
+                if(orders && row.id==CampaignOrders.PaintKey)
+                {
+                    SetRowLabel(i,"",CampaignText.Title(CampaignOrders.PaintPickup),"",row.id);
+                    continue;
+                }
                 string suffix=orders?$" · {row.delivered}/{row.required}":
                     buying?$" · {row.caps}":$" × {row.amount} → {row.caps}";
-                SetRowLabel(i,"",itemName(row.id),suffix,row.id);
+                SetRowLabel(i,"",row.quest!=null?CampaignText.Read($"txt:{row.quest}[0]/n[0]"):row.id==LostPistol.Pistol?CampaignText.Read("txt:retPistol[0]/n[0]"):itemName(row.id),suffix,row.id);
             }
-            string caps=Pip("caps","Крышки");
+            string caps=GameLocalization.Original("pip:caps[0]/n[0]");
             actionStatus.text=caps+" · "+HubTrade.Caps(actor);
             var choice=selectedRecipe==null?null:quotes.GetValueOrDefault(selectedRecipe);
             use.gameObject.SetActive(choice!=null);
             if(choice==null)
             {
                 // A sold-out row must not redirect a second click to a different item.
-                string empty=count>0?"":buying?Pip("emptybuy","Нет ничего на продажу"):
-                    orders?Pip("emptytasks","Пока никаких заданий нет"):Pip("emptysell","У вас нет ценных вещей на продажу");
+                string empty=count>0?"":buying?GameLocalization.Original("pip:emptybuy[0]/n[0]"):
+                    orders?GameLocalization.Original("pip:emptytasks[0]/n[0]"):GameLocalization.Original("pip:emptysell[0]/n[0]");
                 description.SetText(empty,actor.id,selectedRecipe,true);
                 return;
             }
 
-            string detail=itemName(choice.id)+"\n"+Pip("iv4","в наличии")+" · "+choice.held;
+            string detail=itemName(choice.id)+"\n"+GameLocalization.Original("pip:iv4[0]/n[0]")+" · "+choice.held;
             if(orders)detail+="\n"+StationLabel(tradePage)+$" · {choice.delivered}/{choice.required}";
             if(buying)
             {
+                if(choice.id==CampaignKeys.CellarItem)
+                    detail+="\n"+itemText.Description(choice.id,nameof(PersonalInventoryPanel),actor.progression,keys);
                 detail+="\n"+StationLabel(tradePage)+" × 1 · "+choice.caps+" "+caps;
-                detail+="\n"+GameLocalization.UiText("trade.stock","Остаток у торговца",nameof(PersonalInventoryPanel))+" · "+choice.stock;
+                detail+="\n"+GameLocalization.Ui("trade.stock")+" · "+choice.stock;
             }
             else if(choice.allowed)
             {
                 if(choice.caps>0)detail+="\n× "+choice.amount+" → "+choice.caps+" "+caps;
                 if(choice.reward!=null)detail+="\n+ "+itemName(choice.reward)+" × "+choice.rewardAmount;
-                if(choice.experience>0)detail+="\n"+GameLocalization.UiText("trade.xp","Опыт",nameof(PersonalInventoryPanel))+
-                    " +"+choice.experience+"\n"+Pip("skillpoint","Свободных очков навыков")+" +"+choice.points;
+                if(choice.experience>0)detail+="\n"+GameLocalization.Ui("trade.xp")+
+                    " +"+choice.experience+"\n"+GameLocalization.Original("pip:skillpoint[0]/n[0]")+" +"+choice.points;
             }
+            bool accepting=orders && (choice.quest!=null || choice.id==LostPistol.Pistol) && choice.amount==0;
+            if(choice.quest!=null)
+            {
+                var task=CampaignCatalog.Load().quests[choice.quest];
+                bool stages=task.hunt!=null || task.visit!=null || choice.quest is AutoDocRepair.Id or CryoTrial.Id;
+                detail=stages?CampaignText.Quest(choice.quest,session.World.campaign,actor):
+                    CampaignText.Read($"txt:{choice.quest}[0]/info[0]");
+                if(!stages)
+                foreach(var step in task.steps)
+                {
+                    if(step.collect==null)continue;
+                    int given=CampaignOrders.Given(session.World.campaign,choice.quest,step);
+                    int ready=CampaignOrders.Available(actor,step,null,given);
+                    if(step.concealed && ready+given==0)continue;
+                    detail+="\n"+itemName(CampaignOrders.Definition(step));
+                    detail+=task.delivery?$" · {given}/{step.count} (+{ready})":$" · {ready}/{step.count}";
+                }
+                if(task.delivery && !accepting && choice.caps>0)detail+="\n"+caps+" +"+choice.caps;
+                foreach(var reward in task.rewards)
+                    detail+="\n+ "+itemName(reward.Definition)+" × "+reward.count;
+            }
+            else if(orders && choice.id==CampaignOrders.PaintKey)
+            {
+                accepting=true;
+                detail=CampaignText.Title(CampaignOrders.PaintPickup)+"\n"+CampaignText.Line(CampaignOrders.PaintPickup,0,actor.character);
+            }
+            else if(accepting)detail=CampaignText.Read("txt:retPistol[0]/info[0]");
             description.SetText(detail,actor.id,choice.key,true);
             use.interactable=choice.allowed && !actor.down && actor.health>0;
             var caption=use.GetComponentInChildren<Text>();
-            caption.text=orders?GameLocalization.UiText("trade.deliver","Сдать",nameof(PersonalInventoryPanel)):StationLabel(tradePage);
+            caption.text=accepting?GameLocalization.Original("pip:accept[0]/n[0]"):orders?GameLocalization.Ui("trade.deliver"):StationLabel(tradePage);
             caption.color=use.interactable?new Color(.65f,1,.75f):new Color(.3f,.4f,.34f);
         }
     }

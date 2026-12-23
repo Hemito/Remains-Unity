@@ -14,7 +14,11 @@ namespace Remains.Content
         public void Configure(string id,bool open,string surface)
         {stableId=id;initiallyOpen=open;surfaceTexture=surface;GetComponent<DoorView>().Show(open);}
         public string StableId=>stableId;
+        private bool requiresSignal;
+        internal void RequireSignal()=>requiresSignal=true;
         private int alarmLevel;
+        private double closeDelay;
+        internal void ConfigureCloseDelay(double seconds)=>closeDelay=seconds;
         internal void ConfigureAlarm(int difficulty)=>alarmLevel=difficulty;
         public void ConfigureSkillLock(DoorSkillLock value)=>skillLock=value;
         public DoorState Read(RoomAuthoring room,string level)
@@ -22,7 +26,7 @@ namespace Remains.Content
             var view=GetComponent<DoorView>();
             if(view==null || view.Definition==null) throw new InvalidOperationException($"Размещение проёма {name}: нет DoorView или определения.");
             var rect=RoomAuthoring.ReadRect(transform,room.transform);var size=view.Definition.Size;view.Definition.Validate();
-            var result=new DoorState {id=stableId,alarmLevel=alarmLevel,definition=view.Definition.Id,level=level,
+            var result=new DoorState {id=stableId,switchLocked=requiresSignal,alarmLevel=alarmLevel,closeDelay=closeDelay,definition=view.Definition.Id,level=level,
                 x=rect.x-size.x*rect.width*.5f,y=rect.y,width=size.x*rect.width,height=size.y*rect.height,
                 surfaceTexture=surfaceTexture,open=initiallyOpen,interactive=view.Definition.Interactive};
             if(view.Definition.MaxHealth>0)
@@ -35,7 +39,7 @@ namespace Remains.Content
             }
             if(skillLock!=null && skillLock.difficulty>0)
                 result.skillLock=new DoorSkillLock {kind=skillLock.kind,difficulty=skillLock.difficulty,
-                    masterRank=skillLock.masterRank,unlocked=initiallyOpen || skillLock.unlocked,lockHealth=skillLock.lockHealth};
+                    masterRank=skillLock.masterRank,blocksRune=skillLock.blocksRune,unlocked=initiallyOpen || skillLock.unlocked,lockHealth=skillLock.lockHealth};
             result.Validate();return result;
         }
         private void OnValidate()

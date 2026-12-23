@@ -47,6 +47,7 @@ namespace Remains.Content
             var maximumBySlot=new Dictionary<string,int>(StringComparer.Ordinal);
             foreach(var definition in CosmeticCatalog.Current.Definitions)
             {
+                if(definition.InventoryOnly)continue;
                 if(!profiles.TryGetValue(definition.Visual,out var asset))
                     throw new InvalidOperationException($"Нет зарегистрированного рисунка снаряжения: definition={definition.Id}, slot={definition.Slot}, visual={definition.Visual}. Завершите регистрацию ресурсов модов до Freeze.");
                 if(asset.Anatomy!=definition.Anatomy) throw new InvalidOperationException($"Несовместимая графика снаряжения: definition={definition.Id}, visual={definition.Visual}, anatomy={definition.Anatomy}/{asset.Anatomy}.");

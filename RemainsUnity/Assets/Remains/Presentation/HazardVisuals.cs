@@ -83,6 +83,7 @@ namespace Remains.Presentation
             // Exported frames keep the original scale; their pivot is the unit's registration point (its feet).
             var renderer=body.AddComponent<SpriteRenderer>();SpriteArtworkMaterial.Apply(renderer,frames[0]);
             root.AddComponent<WorldVisualOrderBinding>().Initialize(orders,WorldVisualKind.Hazard,hazard.id,null,renderer);
+            renderer.flipX=hazard.launcher?.direction<0;
             return new Entry {state=hazard,profile=profile,frames=frames,renderer=renderer};
         }
         private Sprite[] Prepare(HazardDefinition profile)
@@ -90,7 +91,7 @@ namespace Remains.Presentation
             if(arts.TryGetValue(profile.id,out var frames)) return frames;
             var all=exported.Resource(profile.artwork).frames??Array.Empty<ExportedFrame>();
             frames=all.OrderBy(f=>f.frame).Select(exported.FrameSprite).ToArray();
-            if(frames.Length==0 || profile.kind==HazardRules.Chime && frames.Length!=3 || frames.Any(f=>f==null) || profile.kind==HazardRules.Trap && frames.Length<=RearmFirst)
+            if(frames.Length==0 || (profile.kind==HazardRules.Chime || HazardRules.Sensor(profile.kind)) && frames.Length!=3 || frames.Any(f=>f==null) || profile.kind==HazardRules.Trap && frames.Length<=RearmFirst)
                 throw new InvalidOperationException($"Ловушка {profile.id}: нет кадров изображения {profile.artwork} (капкан: 1 открыт, 2–4 захлопывается, 5+ взводится).");
             foreach(var frame in frames) SpriteArtworkMaterial.Prepare(frame);
             arts.Add(profile.id,frames);
@@ -103,11 +104,11 @@ namespace Remains.Presentation
             return clip;
         }
 
-        private int Rest(Entry entry)=>entry.profile.kind==HazardRules.Chime?
+        private int Rest(Entry entry)=>entry.profile.kind==HazardRules.Chime || HazardRules.Sensor(entry.profile.kind)?
             (entry.state.closed?2:entry.state.occupied?1:0):entry.profile.kind==HazardRules.Trap && entry.state.closed?ShutFrame:0;
         private void Show(Entry entry)
         {
-            if(entry.profile.kind==HazardRules.Chime && (entry.state.occupied || entry.state.closed)) spotted.Add(entry.state.id);
+            if(entry.state.launcher?.fired>0 || entry.state.launcher?.pending>0 || (entry.profile.kind==HazardRules.Chime || HazardRules.Sensor(entry.profile.kind)) && (entry.state.occupied || entry.state.closed)) spotted.Add(entry.state.id);
             entry.renderer.enabled=entry.state.side==MineRules.PlayerSide || spotted.Contains(entry.state.id);
             if(entry.from<0) SpriteArtworkMaterial.Apply(entry.renderer,entry.frames[Rest(entry)]);
         }

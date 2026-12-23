@@ -17,7 +17,7 @@ namespace Remains.Editor
             var p=new CharacterProgression {experience=1000000,perkPoints=3};
             foreach(string skill in catalog.SkillIds) p.skills[skill]=catalog.MaxSkillPoints(skill);
             var actor=new ActorState {id="user",connected=true,player=true,progression=p};
-            Check(KeyboardBindings.Defaults.KeyFor(PlayerBinding.Sats)==Key.V,"клавиша");
+            Check(KeyboardBindings.Defaults.KeyFor(PlayerBinding.Sats)==Key.None,"З.П.С. временно отключена");
             Check(SatsPoints.Available(actor)==75,"начальный запас");
             Check(catalog.PlanPrice(p,"pistol",out float price,out int count) && price>0 && count>0,"цена");
             Check(catalog.BuyPerk(p,"mathlogic") && catalog.BuyPerk(p,"action") && catalog.BuyPerk(p,"pistol"),"покупка");

@@ -8,11 +8,12 @@ namespace Remains.Presentation
         [InspectorName("Двор у костра")] public RawImage Background;
         readonly CampAnimation camp = new CampAnimation();
         Material lighting;
+        static bool HasGraphics => SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
 
         void Awake()
         {
             // В лабораторной сцене фон префаба отключён, её светом управляет стенд.
-            if (!Background || !Background.gameObject.activeSelf) return;
+            if (!HasGraphics || !Background || !Background.gameObject.activeSelf) return;
             lighting = camp.CreateMaterial(Background.material);
             Background.material = lighting;
         }
@@ -34,6 +35,7 @@ namespace Remains.Presentation
         [InspectorName("Создать сессию")] public Button Host;
         [InspectorName("Сравнение копий перед совместной игрой")] public Button CompareCopies;
         [InspectorName("Сохранённые миры")] public Button Worlds;
+        [InspectorName("Комната сбора группы")] public Button Lobby;
         [InspectorName("Подключиться")] public Button Join;
         [InspectorName("Настройки звука")] public Button Settings;
         [InspectorName("Новая игра")] public Button NewGame;
@@ -43,9 +45,9 @@ namespace Remains.Presentation
         public void Validate()
         {
             if(!Background || !Background.gameObject.activeSelf || Background.raycastTarget ||
-                !Background.texture || !Background.material.HasProperty("_Power"))
+                !Background.texture || !Background.material || (HasGraphics && !Background.material.HasProperty("_Power")))
                 throw new InvalidOperationException($"Главное меню {name}: проверьте фон двора, его материал и обработку кликов.");
-            if(Controls==null || Character==null || Characters==null || Address==null || Host==null || CompareCopies==null || Worlds==null || Join==null || Settings==null ||
+            if(Controls==null || Character==null || Characters==null || Address==null || Host==null || CompareCopies==null || Worlds==null || Lobby==null || Lobby==Join || Join==null || Settings==null ||
                 NewGame==null || Exit==null || World==null || Notice==null)
                 throw new InvalidOperationException($"Главное меню {name}: отсутствуют ссылки на элементы интерфейса.");
         }

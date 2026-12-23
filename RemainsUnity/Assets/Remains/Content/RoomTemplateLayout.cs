@@ -24,9 +24,10 @@ namespace Remains.Content
             return new RoomLayout
             {
                 id=room.Template,left=0,right=(float)geometry.Width,bottom=0,top=(float)geometry.Height,
-                water=room.Layers.TryGetValue(RoomLayers.Water,out var rows)?RoomWater.Create(rows,(float)room.Cell):null,
+                water=RoomLayers.WaterRows(room) is {} rows?RoomWater.Create(rows,(float)room.Cell):null,
                 spatialMagicDisabled=room.Options.ContainsKey("portoff"),
                 levitationDisabled=room.Options.ContainsKey("levitoff"),
+                companionsDisabled=room.Options.ContainsKey("petoff"),
                 openSky=room.Options.ContainsKey("sky"),
                 platforms=geometry.Surfaces.Select(s=>new RoomSurface
                 {

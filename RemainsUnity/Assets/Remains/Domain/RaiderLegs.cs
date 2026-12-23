@@ -108,6 +108,29 @@ namespace Remains.Domain
             if(stay || climbing) {intent.jump=jump;if(stay) intent.jumpPush=m.facing*s.acceleration*2;}
         }
 
+        // A failed levitation roll must not consume a frame of the burst.
+        internal static bool RangedAttempt(RaiderMind mind,RaiderSettings settings,System.Random random,
+            bool held=false,bool startled=false)
+        {
+            if(held && settings.heldShotChance<1 &&
+                (settings.heldShotChance<=0 || random.NextDouble()>settings.heldShotChance))return false;
+            int frames=settings.burstFrames;
+            if(frames==0)return !startled && random.NextDouble()<.1;
+            if(mind.burst<=0)mind.burst=Mathf.RoundToInt(((float)random.NextDouble()*.4f+.8f)*frames);
+            bool shoot=mind.burst>frames*.25f;
+            mind.burst--;
+            return shoot;
+        }
+
+        public static float HeldAimHalfAngle(ActorState actor)
+        {
+            if(!ActorHoldRules.Active(actor) || !SapientPonies.Is(actor))return 0;
+            var settings=Remains.Content.ActorTypes.Get(actor.actorType).raider;
+            if(settings.heldShotChance<=0)return 0;
+            // UnitRaider.mazil=25. Override classes retain their moving attack angle (16).
+            return settings.independentHeldFire?(NpcPost.Sniper(actor)?0:8f):12.5f;
+        }
+
         // attack() at a seen target (celUnit), by attack way. The touch lands only in reach (attKorp: the bodies overlap),
         // its factor 1 when the raider moves faster than 8 px per frame.
         public static void Attack(RaiderMind m,RaiderSettings s,RaiderAttacker attacker,ActorState actor,bool climbing,System.Random random,ref RaiderIntent intent)
@@ -122,14 +145,11 @@ namespace Remains.Domain
                     intent.swing=Mathf.Abs(d.x)<120*Px && Mathf.Abs(d.y)<s.swingHeight && Chance(.3);
                     if(Chance(.1)) intent.bodyHit=.5f;
                     break;
+                case RaiderAttacker.Ranged when !climbing && GutsyAttack.Armed(actor):
+                    GutsyAttack.Choose(m,s.burstFrames,actor,random,ref intent);
+                    break;
                 case RaiderAttacker.Ranged when !climbing:
-                    if(s.burstFrames==0) intent.shoot=Chance(.1);
-                    else
-                    {
-                        if(m.burst<=0) m.burst=Mathf.RoundToInt(((float)random.NextDouble()*.4f+.8f)*s.burstFrames);
-                        intent.shoot=m.burst>s.burstFrames*.25f;
-                        m.burst--;
-                    }
+                    intent.shoot=RangedAttempt(m,s,random);
                     if(close && s.Touches && Chance(.1)) intent.bodyHit=.5f;
                     break;
                 case RaiderAttacker.Thrower:

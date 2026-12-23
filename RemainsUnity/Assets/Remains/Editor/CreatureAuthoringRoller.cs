@@ -27,11 +27,15 @@ namespace Remains.Editor
             try {RunRollers();EditorApplication.Exit(0);}
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
-        public static void RunRollers()=>RunFamily(RollerClass,NpcCreatureBehaviours.Roller,"Роллер",Rollers);
+        public static void RunRollers()
+        {
+            ExportedContentAuthoring.AppendMissingUnits();
+            RunFamily(RollerClass,NpcCreatureBehaviours.Roller,"Роллер",Rollers);
+        }
 
         private static string Rollers(CreatureSources.TemplateObject template,JObject[] rows,HashSet<string> owned,List<CreatureEntry> entries,List<string> types)
         {
-            foreach(string unitId in template.units)
+            foreach(string unitId in template.units.Append("roller2").Distinct())
             {
                 var made=entries.FirstOrDefault(e=>e.sourceId==unitId);
                 if(made!=null) {types.Add(made.actorType);continue;}
@@ -56,6 +60,22 @@ namespace Remains.Editor
             float hp=Num(comb,"hp"),armor=Num(comb,"armor",0),damage=Num(comb,"damage"),vision=Num(comb,"vision",1),ear=Num(comb,"ear",1);
             float speed=Num(move,"speed")*FramesPerSecond/PixelsPerMetre,tipdam=Num(comb,"tipdam",2);
 
+            // UnitRoller.dropLoot → Unit.explosion. Only the plasma variant detonates.
+            string blast=null;
+            if(id=="roller2")
+            {
+                blast=id+"-blast";
+                var catalog=AssetDatabase.LoadAssetAtPath<WeaponAssetCatalog>(MineContentAuthoring.CatalogAsset)
+                    ??throw new InvalidOperationException("Нет каталога оружия для взрыва роллера.");
+                var serialized=new SerializedObject(catalog);
+                MineContentAuthoring.Store(new WeaponDefinition {id=blast,damageType=DamageTypes.Plasma,explosive=true,
+                    damage=damage*4,range=150/PixelsPerMetre,wallBlockDamage=30,cooldown=1,holdingArea=new HoldingArea()},
+                    serialized.FindProperty("weapons"));
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(catalog);
+                HazardAuthoring.WriteAudio(new List<JObject> {new() {["weapon"]=blast,["clip"]="grenade-explosion",
+                    ["kind"]="explosion",["minGain"]=1,["maxGain"]=1}});
+            }
             var texture=CopySheet(id,Path.Combine(folder,(string)sheet["sheet"]),(string)sheet["sheetSha256"],true,owned);
             int cellX=(int)sheet["cellWidth"],cellY=(int)sheet["cellHeight"];
             float scale=(float)sheet["pixelsPerSourcePixel"],regX=(float)sheet["registrationX"],regY=(float)sheet["registrationY"];
@@ -80,7 +100,7 @@ namespace Remains.Editor
                 // Touch (attKorp → udarUnit), as the touch families: no preparation, the victim's 30-frame window as the pause.
                 naturalAttack=new NaturalAttackDefinition {damageType=DamageTypes.FromOriginal((int)tipdam),approachSpeed=speed,beginDistance=width*.5f+.4f,verticalDistance=height+1f,
                     preparationSeconds=0,recoverySeconds=1,damage=damage,originX=0,originY=height*.5f,reach=width*.5f+.3f,radius=Mathf.Max(.1f,height*.4f)},
-                behavior=NpcCreatureBehaviours.Roller,hitMaterial="metal",hitProtection=armor,deathBlastScale=.5f,attackSounds=TouchSounds(tipdam),
+                behavior=NpcCreatureBehaviours.Roller,hitMaterial="metal",hitProtection=armor,deathBlastScale=.5f,deathExplosion=blast,attackSounds=TouchSounds(tipdam),
                 activateTrap=(int)Num(unit.Element("param"),"acttrap",2),
                 motion=new CreatureMotionSettings {walkSpeed=speed,runSpeed=speed,acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre,
                     jumpSpeed=Num(move,"jump",0)*FramesPerSecond/PixelsPerMetre}

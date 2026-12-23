@@ -17,7 +17,8 @@ namespace Remains.Presentation
         private readonly Action refresh;
         private bool disposed;
         private GameObject root;
-        private int page;
+        private int page,roomPage;
+        internal Button ReadyButton {get;private set;}
         private readonly Dictionary<string,RectTransform> choices=new();
         public RectTransform StartButtonRect {get;private set;}
         public RectTransform ContentConfirmRect {get;private set;}
@@ -40,12 +41,21 @@ namespace Remains.Presentation
         private void Render()
         {
             if(root!=null) {root.SetActive(false);UnityEngine.Object.Destroy(root);}
-            choices.Clear();StartButtonRect=null;ContentConfirmRect=ContentCancelRect=null;CopyPickerVisible=false;
+            choices.Clear();ReadyButton=null;StartButtonRect=null;ContentConfirmRect=ContentCancelRect=null;CopyPickerVisible=false;
             var lobby=session.Lobby;
-            if(!lobby.ClientWaiting) return;
+            if(!lobby.ClientWaiting) {roomPage=0;return;}
             bool content=lobby.ClientContentPending && NetworkServer.active && lobby.ContentDifferences.Count>0;
             var view=WorldLobbyView.Create(parent,lobby.ClientChoosingCopies && !content);root=view.gameObject;
             if(content) {RenderContent();return;}
+            if(lobby.ClientRoom is ReadyRoomMessage room && !lobby.ClientContentPending)
+            {
+                view.Contents.SetActive(true);
+                ReadyRoomPanel.Draw(view,room,lobby,ref roomPage,next=>{roomPage=next;Render();});
+                ReadyButton=view.NewWorld;
+                if(NetworkServer.active) StartButtonRect=(RectTransform)view.StartGame.transform;
+                view.Disconnect.onClick.AddListener(()=>{if(NetworkServer.active) session.StopHost();else session.StopClient();});
+                return;
+            }
             if(!lobby.ClientChoosingCopies)
             {
                 view.ShowWaiting(lobby.ClientContentPending?Remains.Content.GameLocalization.UiText("source.WorldLobbyPanel.570a95f92d9814e2", "Хост сравнивает содержимое выбранного мира. Дождитесь его решения.", "RemainsUnity/Assets/Remains/Presentation/WorldLobbyPanel.cs"):

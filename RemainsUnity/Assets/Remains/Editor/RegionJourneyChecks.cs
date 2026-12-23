@@ -91,7 +91,7 @@ namespace Remains.Editor
                 var view=DebugItemsView.Create(root.transform);
                 var catalog=ItemTextCatalog.Load();
                 string Title(string id)=>catalog.Name(id,nameof(RegionJourneyChecks));
-                var panel=new DebugItemsPanel(view,session,new InventoryArtwork(),Title,()=>{});
+                var panel=new DebugItemsPanel(view,session,new InventoryArtwork(),Title,()=>{},new MemoryAppearance());
                 foreach(string code in new[]{"ru","en","ja","ru"})
                 {
                     GameLocalization.Select(code);

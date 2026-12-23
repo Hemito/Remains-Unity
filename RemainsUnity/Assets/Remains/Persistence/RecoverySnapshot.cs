@@ -159,6 +159,11 @@ namespace Remains.Persistence
         {
             if (world == null || world.schema != 1 || !Guid.TryParseExact(world.worldId, "N", out _))
                 throw new System.IO.InvalidDataException("Некорректный восстановительный снимок мира.");
+            world.campaign?.Validate();
+            if(world.opponentDefeats!=null)
+                foreach(var pair in world.opponentDefeats)
+                    if(string.IsNullOrWhiteSpace(pair.Key) || pair.Value<=0)
+                        throw new System.IO.InvalidDataException($"Некорректный счётчик противника {pair.Key} в мире {world.worldId}: {pair.Value}.");
             try {LevelTimeMigration.ValidateWorld(world);}
             catch(InvalidOperationException error)
             {

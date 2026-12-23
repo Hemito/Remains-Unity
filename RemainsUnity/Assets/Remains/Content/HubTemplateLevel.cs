@@ -37,7 +37,7 @@ namespace Remains.Content
             catalog=data;templates=roomTemplates;prefabs=roomPrefabs;roomInstances=container;
         }
 
-        public CraftingStation[] ReadStations(string level)
+        public CraftingStation[] ReadStations(string level,bool campaign)
         {
             var result=new List<CraftingStation>();
             int column=0;
@@ -55,10 +55,16 @@ namespace Remains.Content
                 }
                 column+=room.Width;
             }
+            if(campaign)result.Add(Residents.Clinic);
             return result.ToArray();
         }
 
-        public void Build(RoomLayout layout)
+        internal RoomFile Camp=>templates[0].Room;
+        internal RoomFile Hall=>templates[1].Room;
+        private CampResidents residents;
+        internal CampResidents Residents=>residents??=new CampResidents(this);
+        internal readonly Dictionary<string,SpriteRenderer> campDoors=new();
+        public void Build(RoomLayout layout,bool campaign=false)
         {
             if(grid!=null) throw new InvalidOperationException("Хаб из шаблонов уже собран.");
             if(layout==null) throw new ArgumentNullException(nameof(layout));
@@ -91,7 +97,22 @@ namespace Remains.Content
                 // would draw them twice. The previous hub import did not draw them either; decor stays.
                 int hidden=0;
                 foreach(var picture in instance.GetComponentsInChildren<RoomSpriteAuthoring>(true))
-                    if(picture.Kind==RoomSpriteKind.Object && !CraftingStation.Supports(picture.Definition)) {picture.gameObject.SetActive(false);hidden++;}
+                {
+                    if(picture.Kind!=RoomSpriteKind.Object || CraftingStation.Supports(picture.Definition))continue;
+                    if(campaign && i==0 && CampPassages.Front(room.Objects[picture.Index]) is {} key)
+                    {
+                        campDoors.TryAdd(key,picture.GetComponent<SpriteRenderer>());
+                        continue;
+                    }
+                    if(campaign && i==1 && CampPassages.Arena(room.Objects[picture.Index]) is {} arena)
+                    {
+                        campDoors.Add(arena+":entrance",picture.GetComponent<SpriteRenderer>());
+                        continue;
+                    }
+                    picture.gameObject.SetActive(false);
+                    hidden++;
+                }
+                if(campaign && i==0)Residents.Place(instance.transform);
                 if(hidden>0) Debug.Log($"Хаб, {room.Template}: скрыто картинок объектов шаблона {hidden} — объекты хаба задаёт его игровой префаб.",this);
                 column+=room.Width;
             }

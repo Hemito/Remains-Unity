@@ -5,6 +5,7 @@ namespace Remains.Presentation
 {
     public abstract class ActorVisual : MonoBehaviour
     {
+        internal bool SmallForm {get;set;}
         private System.Func<ActorState,ActorState> projection;
         public void ConfigurePresentationProjection(System.Func<ActorState,ActorState> value)=>projection=value;
         protected ActorState ProjectState(ActorState actor)=>projection?.Invoke(actor)??actor;

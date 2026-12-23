@@ -25,8 +25,10 @@ MonoBehaviour:
     bodyMassKg: 105
     telekinesisMovable: 1
     restoreHealthAfterHit: 0
+    damageFactors: []
     hitProtection: 12
     perception:
+      weaponConeDegrees: 0
       sightDistance: 20
       closeDistance: 1.6
       recognitionSeconds: 0.3
@@ -34,6 +36,8 @@ MonoBehaviour:
       hearingDistance: 20
       eyeHeight: 0.8
       targetHeight: 0.7
+    ram:
+      rid: -2
     naturalAttack:
       rid: -2
     behavior: robobrain
@@ -65,11 +69,16 @@ MonoBehaviour:
       burstFrames: 100
       swingHeight: 0
       weaponInTeeth: 1
+      hoverDistance: 0
+      stickyBombs: 0
+      throwSkill: 0
+      gripOffset: {x: 0, y: 0}
       stroll: 1
       climbsLadders: 0
       slowness: 0
       robot: 1
       zombie: 0
+      resurrects: 0
       zombieRun: 0
       attackReach: 4
       zombieSuper: 0
@@ -77,18 +86,18 @@ MonoBehaviour:
       prepareFrames: 30
       superFrames: 75
       bodyHit:
-        damageType: 
-        approachSpeed: 0
-        beginDistance: 0
-        verticalDistance: 0
+        damageType: blade
+        approachSpeed: 2.4
+        beginDistance: 1
+        verticalDistance: 2.5
         preparationSeconds: 0
-        recoverySeconds: 0
-        damage: 0
+        recoverySeconds: 1
+        damage: 18
         bypassDodge: 0
         originX: 0
-        originY: 0
-        reach: 0
-        radius: 0
+        originY: 0.75
+        reach: 0.90000004
+        radius: 0.6
       pony:
         shoot: 1
         melee: 1

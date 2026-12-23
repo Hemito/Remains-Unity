@@ -211,7 +211,7 @@ namespace Remains.Domain
                         {
                             var other=entry.Actor;
                             if(!other.player && other.id!=observer.id && !other.down && other.health>0 &&
-                                other.turretControl==TurretControl.Normal && !ActorPresence.Hidden(other) &&
+                                NpcPost.HostileNpc(other) && !ActorPresence.Hidden(other) &&
                                 Remains.Content.ActorTypes.Get(other.actorType).combatAi) output.Add(other);
                         }
         }
@@ -238,7 +238,7 @@ namespace Remains.Domain
         private void UpdateAlways(Entry entry)
         {
             var actor=entry.Actor;
-            if(actor.player || actor.attackBusy || ActorSessionRules.IsPassive(actor) || ActorHoldRules.Active(actor))
+            if(actor.player || actor.attackBusy || actor.id==CampaignFinal.ShipId || ActorSessionRules.IsPassive(actor) || ActorHoldRules.Active(actor))
             {
                 if(!always.TryGetValue(actor.level,out var required))always.Add(actor.level,required=new());
                 required.Add(entry);

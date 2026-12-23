@@ -18,13 +18,16 @@ namespace Remains.Content
         [NonSerialized] private string travelLevel;
 
         // A newly prepared factory owns a new source, even if its level ID was used in another world.
-        public TravelPoint[] TravelPoints(string level)
+        [NonSerialized] private TravelPoint[] campaignHub;
+        public TravelPoint[] TravelPoints(string level,WorldState world=null)
         {
             if(travelPoints==null || travelLevel!=level)
             {
                 travelPoints=RoomTravelPointAuthoring.ReadAll(this,level);
                 travelLevel=level;
             }
+            if(level=="hub" && world?.campaign!=null && TryGetComponent<HubTemplateLevel>(out var hub))
+                return campaignHub??=travelPoints.Concat(CampPassages.Hub(hub)).ToArray();
             return travelPoints;
         }
 
@@ -78,7 +81,7 @@ namespace Remains.Content
             settings.platforms=null;settings.ladders=null;
             if(authoredArtwork) settings.artwork=null;
         }
-        public RoomLayout CreateLayout(bool includeArtwork=true)
+        public RoomLayout CreateLayout(bool includeArtwork=true,bool campaign=false)
         {
             if(preparedLayout!=null)
             {
@@ -87,22 +90,33 @@ namespace Remains.Content
                 {
                     layout.lifts=mechanisms.CreateLifts();
                     layout.portals=mechanisms.CreatePortals();
+                    mechanisms.AddFixedPlatforms(layout);
                 }
                 if(TryGetComponent<FactoryLevelRoot>(out var factory))
                 {
                     layout.terrain=factory.Prepared.Physics.terrain;
                     layout.water=factory.Prepared.Physics.water;
                     layout.wakeAfterDefeat=factory.Prepared.Physics.wakeAfterDefeat;
+                    layout.alicornArena=factory.Prepared.Physics.alicornArena;
+                    layout.ultraArenas=factory.Prepared.Physics.ultraArenas;
                     layout.stationaryWhenCalm=factory.Prepared.Physics.stationaryWhenCalm;
+                    layout.observationOffsets=factory.Prepared.Physics.observationOffsets;
                     layout.ignoresBroadcast=factory.Prepared.Physics.ignoresBroadcast;
                     layout.wallPatrol=factory.Prepared.Physics.wallPatrol;
                     layout.concealedSight=factory.Prepared.Physics.concealedSight;
                     layout.radiationAt=factory.Prepared.Physics.radiationAt;
+                    layout.waterDamageAt=factory.Prepared.Physics.waterDamageAt;
+                    layout.sightAt=factory.Prepared.Physics.sightAt;
+                    layout.pinkClouds=factory.Prepared.Physics.pinkClouds;
                     layout.templateOptionAt=factory.Prepared.Physics.templateOptionAt;
-                    layout.stations=factory.Objects.Where(o=>CraftingStation.Supports(o.Source.Type)).Select(o=>
+                    layout.templateBounds=factory.Prepared.Physics.templateBounds;
+                    string Vendor(FactoryPlacedObject o)=>CampaignCast.VendorAt(o,factory.Prepared.Level);
+                    layout.stations=factory.Objects.Where(o=>CraftingStation.Supports(o.Source.Type) || Vendor(o)!=null).Select(o=>
                     {
-                        var shape=factory.Catalog.Definitions.Require(o.Source.Type,o.Id);
                         float cell=(float)factory.Prepared.Grid.Level.Cell;
+                        if(Vendor(o) is {} vendor)return new CraftingStation{id=o.Id,level=factory.Prepared.Level,kind=vendor,
+                            x=o.Position.x,y=o.Position.y,width=2*cell,height=2*cell};
+                        var shape=factory.Catalog.Definitions.Require(o.Source.Type,o.Id);
                         return new CraftingStation {id=o.Id,level=factory.Prepared.Level,kind=o.Source.Type.Substring(12),
                             x=o.Position.x,y=o.Position.y,width=shape.ObjectSize*cell,height=shape.ObjectWidth*cell};
                     }).ToArray();
@@ -128,7 +142,7 @@ namespace Remains.Content
                 result.spikes=GetComponentsInChildren<RoomSpikeAuthoring>(true).Where(item=>Included(item)).Select(item=>item.Read(this)).ToArray();
             result.beds=GetComponentsInChildren<RoomRestAuthoring>(true).Where(item=>Included(item)).Select(item=>item.Read(this)).ToArray();
             if(result.platforms.Length==0 || result.left>=result.right) throw new InvalidOperationException($"Комната {name}: некорректные границы или нет поверхностей.");
-            if(TryGetComponent<HubTemplateLevel>(out var hub)) result.stations=hub.ReadStations("hub");
+            if(TryGetComponent<HubTemplateLevel>(out var hub)) result.stations=hub.ReadStations("hub",campaign);
             RoomWallBlock.ValidateLayout(result);
             return result;
         }

@@ -18,11 +18,11 @@ namespace Remains.Content
         {
             SavedLevels=world.actors.Select(a=>a.level).Concat(world.containers.Select(c=>c.level))
                 .Concat(world.props.Select(p=>p.level)).Concat(world.doors.Select(d=>d.level))
-                .Append("hub").Distinct().ToArray();
+                .Append("hub").Append(CampaignState.EntryLevel(world)).Distinct().ToArray();
             // Custom recovery rules can move players directly to a different room without travel.
             if(defeat is HubPartyDefeatRule)
             {
-                var required=new HashSet<string>(world.actors.Where(a=>a.player).Select(a=>a.level)){"hub"};
+                var required=new HashSet<string>(world.actors.Where(a=>a.player).Select(a=>a.level)){"hub",CampaignState.EntryLevel(world)};
                 foreach(var level in SavedLevels)
                     if(!required.Contains(level) && FactoryContentSources.IsGenerated(world,level))
                         deferred.Add(level);

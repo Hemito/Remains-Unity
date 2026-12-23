@@ -21,6 +21,34 @@ namespace Remains.Gameplay
     public sealed class NpcCreatureController
     {
         public event Action<ActorState,Vector2,int> VortexContact;
+        public event Action<ActorState,Vector2,Vector2> TerrainContact;
+        // UnitHellhound.control uses a 30–79 tick jump delay and drops through when pursuing below.
+        private bool Hunt(ActorState actor,NpcCreatureState state,CreatureMotionSettings motion,ActorState target,
+            Vector2? known,RoomLayout room,MovementController ground,float dt)
+        {
+            var timers=state.hound??=new HellhoundTimers();
+            // До протокола 182 задержку прыжка хранил общий таймер семейства.
+            if(state.timer>0) {timers.jump=state.timer;state.timer=0;}
+            else timers.jump=Mathf.Max(0,timers.jump-dt);
+            if(HellhoundClimb.Step(actor,timers,motion,room,target,known,dt))return false;
+            if(!known.HasValue)
+            {
+                state.mode=Resting;
+                ground.Step(actor,Vector2.zero,false,dt);
+                return false;
+            }
+            state.mode=Running;
+            var delta=known.Value-actor.Position;
+            var hull=Anatomy.Movement(actor);
+            float horizontal=Mathf.Abs(delta.x)>.35f?Mathf.Sign(delta.x):0;
+            bool jump=delta.y>.8f && timers.jump<=0 && ActorTerrainMotion.Supported(room,hull,actor.Position) &&
+                ActorTerrainMotion.IsClear(room,hull,actor.Position+new Vector2(horizontal*.8f,1.2f));
+            ground.Step(actor,new Vector2(horizontal,0),jump,dt,sprint:true,dropThrough:delta.y< -1.6f);
+            NpcTerrainImpact.Report(actor,ground.ImpactCorner,ground.ImpactVelocity,TerrainContact);
+            if(jump && actor.vy>0)timers.jump=Range(30,80);
+            return Mathf.Abs(delta.x)<2 && Mathf.Abs(delta.y)<1.6f;
+        }
+
         private const float Frame=1f/30;
         // UnitSpriteBot: calm (green eye, vision 0.3) until zlo turns it hostile for good (red eye, the pose of that name).
         public const string Calm="calm",Hostile="hostile";
@@ -43,13 +71,35 @@ namespace Remains.Gameplay
             switch(type.behavior)
             {
                 case NpcCreatureBehaviours.Vortex: Vortex(actor,type.motion,state,known,room,dt);return known.HasValue;
+                case NpcCreatureBehaviours.Necros: return NecrosMotion.Step(actor,type.motion,state,target,known,room,dt,random);
+                case NpcCreatureBehaviours.Fish: return FishMotion.Step(actor,type.motion,state,target,known,room,dt,random);
                 case NpcCreatureBehaviours.Bat: Bat(actor,type,state,known,room,dt);return true;
-                case NpcCreatureBehaviours.Bloat: Bloat(actor,type,state,known,room,dt);return true;
+                case NpcCreatureBehaviours.Alicorn:
+                    var delta=known.HasValue?known.Value+Vector2.up*.7f-Center(actor):Vector2.zero;
+                    if(Mathf.Abs(delta.x)>.05f)actor.facing=delta.x>0?1:-1;
+                    var spell=state.alicorn??=new AlicornCombat();
+                    var passage=spell.passage??=new AlicornPhase();
+                    if(!passage.crossing && target!=null && known.HasValue && known.Value==target.Position && delta.sqrMagnitude<100 &&
+                        RoomVisibility.Clear(room,Center(actor),target.BodyPosition+Vector2.up*type.perception.targetHeight))
+                    {
+                        passage.blocked=0;
+                        spell.Hover(actor,room,dt,false);
+                        ActorPose.Select(actor,"jump");
+                        return true;
+                    }
+                    bool crossing=passage.Move(actor,spell,room,known,target==null,type.motion.runSpeed,type.motion.acceleration,dt);
+                    ActorPose.Select(actor,crossing || delta.sqrMagnitude>.001f?"jump":"idle");
+                    return !crossing && known.HasValue;
+                case NpcCreatureBehaviours.Bloat:
+                    if(BloatCombat.Follow(actor,target,room,dt))ActorPose.Select(actor,"walk");
+                    else Bloat(actor,type,state,known,room,dt);
+                    return true;
                 case NpcCreatureBehaviours.Slime:
                     if(ConcealedSlime.Stationary(actor))return false;
                     Slime(actor,state,room,ground,dt);return true;
                 case NpcCreatureBehaviours.SpriteBot: return SpriteBot(actor,type,state,known,room,dt);
                 case NpcCreatureBehaviours.SpiderMine: SpiderMine(actor,state,known,room,ground,dt);return false;
+                case NpcCreatureBehaviours.Hellhound: return Hunt(actor,state,type.motion,target,known,room,ground,dt);
                 case NpcCreatureBehaviours.Roller: return Roller(actor,type,state,known,room,ground,dt);
                 default: throw new InvalidOperationException($"Неизвестное поведение существа {type.behavior}: actor={actor.id}.");
             }
@@ -62,7 +112,7 @@ namespace Remains.Gameplay
         private NpcCreatureState Initial(ActorState actor,ActorTypeDefinition type,RoomLayout room)
         {
             var hull=Anatomy.Movement(actor);
-            if(type.behavior==NpcCreatureBehaviours.Vortex)return new NpcCreatureState {mode=Calm};
+            if(type.behavior is NpcCreatureBehaviours.Vortex or NpcCreatureBehaviours.Necros)return new NpcCreatureState {mode=Calm};
             if(type.behavior==NpcCreatureBehaviours.Slime)
             {
                 // UnitSlime.putLoc: on a floor it crawls; with solid ground 1 m above and none below it hangs.
@@ -70,8 +120,10 @@ namespace Remains.Gameplay
                 bool ceiling=HasSlimeCeiling(room,actor.Position);
                 return new NpcCreatureState {mode=!floor && ceiling?"hang":"crawl",inverted=!floor && ceiling,directionX=actor.facing};
             }
+            if(type.behavior==NpcCreatureBehaviours.Fish)return new NpcCreatureState {mode="idle",timer=Range(5,15),directionX=actor.facing};
             if(type.behavior==NpcCreatureBehaviours.Bat) return new NpcCreatureState {mode="hang",timer=Range(5,15)};
             // UnitRoller.setNull: resting, its first decision within 40–90 frames.
+            if(type.behavior==NpcCreatureBehaviours.Hellhound)return new NpcCreatureState {mode=Resting};
             if(type.behavior==NpcCreatureBehaviours.Roller) return new NpcCreatureState {mode=Resting,timer=Range(40,90),directionX=actor.facing};
             if(type.behavior==NpcCreatureBehaviours.SpiderMine) return new NpcCreatureState {mode=Asleep,cling=Cling(actor,room),directionX=actor.facing};
             // UnitSpriteBot.setNull: calm, the first decision in 5–55 frames.

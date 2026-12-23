@@ -11,7 +11,9 @@ namespace Remains.Domain
                !WorldFactories.IsMainLevel(WorldFactories.ParentLevel(actor.level)))return TravelNotice.Unavailable;
             var stack=InventoryStacks.Find(actor,itemId);
             if(stack==null || !IsRune(stack.definition) || InventoryAvailability.Count(actor,stack)<1)return TravelNotice.Changed;
-            return world.IsTargeted(actor)?TravelNotice.Combat:null;
+            return world.IsTargeted(actor) || world.campaign?.fallsAlarm?.BlocksDeparture(world,actor)==true ||
+                world.campaign?.post?.alarm?.BlocksDeparture(world,actor,EnclavePostState.Level)==true
+                ?TravelNotice.Combat:null;
         }
 
         // Called synchronously after the host has prepared and validated the destination.

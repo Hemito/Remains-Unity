@@ -21,6 +21,24 @@ namespace Remains.Editor
             if(fresh)AssetDatabase.CreateAsset(asset,path);else EditorUtility.SetDirty(asset);
             return asset;
         }
+        internal static void StoryDrops(CreatureEntry entry,XElement unit)
+        {
+            if(!CampaignBossLife.HasSecondPhase(entry.actorType))return;
+            if((int?)unit.Element("param")?.Attribute("trup")!=0)
+                throw new InvalidOperationException("Не совпадает правило исчезновения "+entry.actorType);
+            entry.deathLoot=Install(entry.actorType,unit);
+            entry.deathLootHeight=(float)unit.Element("phis").Attribute("sY")/50;
+        }
+
+        public static void UpdateStoryDrops()
+        {
+            var catalog=CreatureCatalog.Load();
+            foreach(var entry in catalog.Creatures.Where(c=>CampaignBossLife.HasSecondPhase(c.actorType)))
+                StoryDrops(entry,XElement.Parse(ExportedContentCatalog.Load().Require("unit:"+entry.sourceId).rawXml));
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssets();
+        }
+
         public static void RunBatch()
         {
             try

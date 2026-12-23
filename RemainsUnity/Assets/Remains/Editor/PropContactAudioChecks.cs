@@ -14,6 +14,14 @@ namespace Remains.Editor
             RunMotion();
             PropCatalog.Load();
             var settings=JsonUtility.FromJson<PropContactAudio.Settings>(GameAssets.Load<TextAsset>("Presentation/prop-audio").text);
+            var floor=new RoomLayout {left=-10,right=10,bottom=0,top=10,ladders=Array.Empty<RoomLadder>(),
+                platforms=new[]{new RoomSurface {x=-10,y=-1,width=20,height=1}}};
+            var heavy=PropCatalog.Create("heavy-drop","mcrate5","hub",new Vector2(0,3));
+            var bodies=new[]{heavy};
+            var contact=new PropContactObservation();
+            Require(contact.Sample(heavy,floor,bodies,false,3)==MotionContact.None &&
+                Advance(heavy,floor,bodies,contact,60)==1 && Mathf.Abs(heavy.y-heavy.anchorHeight)<.001f,
+                "Тяжёлый ящик mcrate5 должен один раз удариться о пол.");
             foreach(var definition in PropCatalog.All.Where(d=>d.hasPhysicalBody && d.movable))
             {
                 var entry=settings.entries.SingleOrDefault(e=>e.definition==definition.id);
@@ -21,7 +29,8 @@ namespace Remains.Editor
             }
             foreach(var expected in new[]{("woodbox","crate-wood-fall"),("case","crate-metal-small-fall"),
                 ("chest","crate-metal-fall"),("ammobox","crate-metal-small-fall"),("bigbox","crate-metal-fall"),
-                ("mcrate4","crate-metal-safe-fall"),("explbox","crate-metal-small-fall"),
+                ("mcrate4","crate-metal-safe-fall"),("mcrate5","crate-metal-safe-fall"),
+                ("table2","crate-metal-small-fall"),("table4","crate-metal-small-fall"),("longtable","crate-metal-small-fall"),("explbox","crate-metal-small-fall"),
                 ("weapbox","crate-metal-fall"),("instr1","crate-wood-fall")})
                 Require(settings.entries.Single(e=>e.definition==expected.Item1).clip=="Original/Audio/"+expected.Item2,
                     "Банк заводского объекта расходится с подтверждённым назначением: "+expected.Item1);

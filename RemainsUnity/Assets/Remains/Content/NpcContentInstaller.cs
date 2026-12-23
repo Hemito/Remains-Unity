@@ -28,7 +28,7 @@ namespace Remains.Content
                 binding.table.Validate();
                 var targets=layout.actors.Where(a=>a!=null && a.id==binding.actor).ToArray();
                 if(targets.Length!=1 || targets[0].inventory==null) throw new InvalidOperationException("Нет единственного NPC таблицы лута: "+binding.actor);
-                if(world.Find(binding.actor)!=null) continue;
+                if(world.Find(binding.actor)!=null || NpcPost.PreplacedBody(targets[0])) continue;
                 var target=targets[0];target.inventory.AddRange(binding.table.Generate(world.worldId,target.id));
                 InventoryStacks.Consolidate(target.inventory,target.inventoryAliases);
                 if(!string.IsNullOrEmpty(target.weapon))
@@ -58,7 +58,13 @@ namespace Remains.Content
                             item.count<=0 || item.weaponState!=null && (item.count!=1 || item.weaponState.rounds<0 || item.weaponState.revision<0) ||
                             world.actors.Any(a=>a.inventory.Any(i=>i.id==item.id)) || world.containers.Any(c=>c.items.Any(i=>i.id==item.id)))
                             throw new InvalidOperationException("Начальный предмет NPC уже существует или неверен: "+actor.id+", item="+item?.id);
-                    var added=actor.Copy();InventoryStacks.Consolidate(added.inventory,added.inventoryAliases);additions.Add(added);
+                    var added=actor.Copy();
+                    if(NpcPost.PreplacedBody(added))
+                    {
+                        if(added.inventory.Count!=0)throw new InvalidOperationException("Начальная добыча у погибшего до входа NPC "+added.id);
+                        added.down=true;added.health=0;added.weaponInventoryVersion=1;added.weapon=null;added.equippedWeaponItem=null;
+                    }
+                    InventoryStacks.Consolidate(added.inventory,added.inventoryAliases);additions.Add(added);
                 }
             }
             if(world.revision==long.MaxValue) throw new InvalidOperationException("Исчерпан счётчик мира при установке NPC.");

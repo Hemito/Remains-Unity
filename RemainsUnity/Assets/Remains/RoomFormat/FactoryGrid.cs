@@ -29,6 +29,9 @@ namespace Remains.RoomFormat
     public sealed class FactoryGrid
     {
         public RoomFile Level;
+        public FactoryRoomPlacement Arena {get;internal set;}
+        internal FactoryRoomPlacement Padding;
+        internal int PaddingRows;
         public int StepX, StepY;
         public FactoryLayout Layout;
         public readonly List<FactoryRoomPlacement> Rooms = new List<FactoryRoomPlacement>();
@@ -36,9 +39,23 @@ namespace Remains.RoomFormat
         public readonly List<string> Issues = new List<string>();
         public bool[,] Border;                 // [x, row]: room edge wall turned into the land border (indestructible)
 
+        public FactoryRoomPlacement At(float worldX,float worldY)
+        {
+            float cell=(float)Level.Cell;
+            int x=(int)Math.Floor(worldX/cell);
+            int row=Level.Height-1-(int)Math.Floor(worldY/cell);
+            return x<0 || row<0 || x>=Level.Width || row>=Level.Height?null:Owner(x,row);
+        }
+
         // §4.4: a shared column belongs to the left room, a shared row to the lower one, a corner to the lower left.
         public FactoryRoomPlacement Owner(int x, int row)
         {
+            if(Arena!=null)
+            {
+                if(x>=Arena.Column)return Arena;
+                row-=PaddingRows;
+                if(row<0 || row<StepY && x<=StepX)return Padding;
+            }
             int cx = x == 0 ? 0 : (x - 1) / StepX, cy = Math.Min(row / StepY, Layout.Depth - 1);
             return Rooms[cx * Layout.Depth + cy];
         }
@@ -53,7 +70,7 @@ namespace Remains.RoomFormat
         // original code); its BackForm is the border's back wall. closeOuter: the outer edge of the factory becomes border wall too (our rule: the
         // original's openings at the land edge led nowhere); transitions are objects, not edge openings.
         public static FactoryGrid Build(FactoryLayout layout, IReadOnlyDictionary<string, RoomFile> templates, RoomDefinitionCatalog definitions,
-            string borderSolid, bool closeOuter)
+            string borderSolid, bool closeOuter,bool separateInteriors=false)
         {
             if (layout == null) throw new ArgumentNullException(nameof(layout));
             var border = definitions.Require(borderSolid, "граница земли");
@@ -74,10 +91,16 @@ namespace Remains.RoomFormat
                     var room = Template(templates, cell);
                     if (room.Width != w || room.Height != h) throw new FormatException($"{room.Template}: размер {room.Width}×{room.Height}, у завода {w}×{h}.");
                     if (Math.Abs(room.Cell - first.Cell) > 1e-9) throw new FormatException($"{room.Template}: клетка {room.Cell}, у завода {first.Cell}.");
-                    if (cell.Back != null) grid.Issues.Add($"Клетка {cx},{cy} ({room.Template}): комната заднего слоя {cell.Back} в сетку уровня пока не входит.");
+                    if (!separateInteriors && cell.Back != null) grid.Issues.Add($"Клетка {cx},{cy} ({room.Template}): комната заднего слоя {cell.Back} в сетку уровня пока не входит.");
                     grid.Rooms.Add(new FactoryRoomPlacement { Cell = cell, Template = room, Column = cx * grid.StepX, Row = cy * grid.StepY });
                     placed.Add(Place(room, cell.Mirror, definitions));
-                    fixedLayers.Add(PlaceFixed(room, cell.Mirror));
+                    int? waterLevel = layout.Depth <= 1 ? null : layout.Land switch
+                    {
+                        "sewer" when cy >= 1 => cy == 1 ? 17 : 0,
+                        "canter" when cy >= 2 => cy == 2 ? 21 : 0,
+                        _ => null
+                    };
+                    fixedLayers.Add(PlaceFixed(room, cell.Mirror, waterLevel));
                 }
 
             // Level layers as IDs; each level cell is covered by 1, 2 (seam) or 4 (corner) rooms.
@@ -271,13 +294,14 @@ namespace Remains.RoomFormat
             return result;
         }
 
-        private static Dictionary<string, char[,]> PlaceFixed(RoomFile room, bool mirror)
+        private static Dictionary<string, char[,]> PlaceFixed(RoomFile room, bool mirror, int? waterLevel)
         {
             var result = new Dictionary<string, char[,]>(StringComparer.Ordinal);
             foreach (string layer in new[] { RoomLayers.Height, RoomLayers.Water })
             {
                 var cells = new char[room.Width, room.Height];
                 room.Layers.TryGetValue(layer, out var rows);
+                if (layer == RoomLayers.Water) rows = RoomLayers.WaterRows(room, waterLevel);
                 for (int row = 0; row < room.Height; row++)
                     for (int sx = 0; sx < room.Width; sx++)
                         cells[mirror ? room.Width - 1 - sx : sx, row] = rows == null ? RoomFile.Empty : rows[row][sx];

@@ -27,6 +27,7 @@ namespace Remains.Networking
         private readonly Dictionary<string,MovingPlatformDefinition> types=new(StringComparer.Ordinal);
         private MechanismOperations serverOperations;
         TrialNestPlan nests;
+        private ThunderEscort escort;
         internal TrialControls Trials {get;private set;}
         private string pending,pendingButton;
         private InteractionAttempt pendingContext;
@@ -65,14 +66,16 @@ namespace Remains.Networking
             }));
         }
         public void ResetClient()=>pending=null;
-        public void ResetServer() {types.Clear();serverOperations=null;Trials=null;nests=null;}
+        public void ResetServer() {types.Clear();serverOperations=null;Trials=null;nests=null;escort=null;}
         public void ReconcileServer()
         {
             if(session.ServerWorld==null) {ResetServer();return;}
+            if(session.ServerWorld.campaign!=null)escort??=new ThunderEscort(CreatureCatalog.Load());
             var catalog=MechanismCatalogAsset.Load();
             foreach(var platform in session.ServerWorld.movingPlatforms)
                 if(!types.ContainsKey(platform.definition)) types.Add(platform.definition,catalog.Platform(platform.definition).CreateDefinition());
             MechanismPersistence.ValidateWorld(session.ServerWorld,id=>types[id]);
+            foreach(var actor in session.ServerWorld.actors)GriffonOrdnance.Register(session.ServerWorld,actor);
             nests=new TrialNestPlan(session.ServerWorld);
             Trials=FactoryContentSources.CreateTrialControls(session.ServerWorld);
             Trials.LaserTriggered+=SessionHazards.EmitLaser;
@@ -95,6 +98,8 @@ namespace Remains.Networking
                 throw new InvalidOperationException("Не подготовлены волны уровня "+level);
             return plan.Advance(session.ServerWorld,state,now);
         }
+        readonly System.Random bladeRandom=new();
+        readonly HashSet<string> activeBattles=new(StringComparer.Ordinal);
         public void Step()
         {
             if(Pending && !pendingContext.Current(session.World,session.LocalActor))ResetClient();
@@ -106,7 +111,77 @@ namespace Remains.Networking
                 Finished?.Invoke(new MechanismReply {operation=operation,reason="Время ожидания подтверждения истекло."});
             }
             if(!NetworkServer.active || session.ServerWorld==null) return;
-            bool changed=Trials!=null && Trials.Step(session.ServerPlayers,session.LevelTime.ReadServer,AdvanceWave,AdvanceNests);
+            bool changed=Trials!=null && Trials.Step(session.ServerPlayers,session.LevelTime.ReadServer,AdvanceWave,AdvanceNests,session.CurrentServerInteractionRoom);
+            if(session.ServerWorld.campaign!=null)
+            {
+                if(Trials?.Relief!=null)changed|=Trials.Relief.Step(session.ServerWorld,Trials.GuardMagic,session.ServerPlayers,session.Pause.IsServerPaused);
+                if(Trials!=null)changed|=Trials.GuardMagic.Step(session.ServerWorld,session.ServerPlayers,
+                    session.CurrentServerInteractionRoom,session.LevelTime.ReadServer,session.Pause.IsServerPaused,bladeRandom);
+                if(session.ServerWorld.campaign.rescue is {landed:false} encounter &&
+                    FactoryContentSources.Rescue(session.ServerWorld) is { } rescue &&
+                    !session.Pause.IsServerPaused("surf"))
+                    foreach(var player in session.ServerPlayers)
+                    {
+                        if(!rescue.Nearby(player))continue;
+                        double now=session.LevelTime.ReadServer("surf");
+                        if(now>=encounter.nextShot)
+                            changed|=rescue.Step(session.ServerWorld,session.CurrentServerInteractionRoom("surf"),now,
+                                player.owner,shot=>session.Projectiles.Launch(shot));
+                        break;
+                    }
+                if(escort!=null && !session.Pause.IsServerPaused("thunder"))
+                    changed|=escort.Step(session.ServerWorld,session.ServerPlayers,bladeRandom);
+                if(Trials?.Drones is {} drones && !session.Pause.IsServerPaused("mbase"))
+                    changed|=drones.Step(session.ServerWorld,session.ServerPlayers,session.LevelTime.ReadServer,
+                        shot=>session.Projectiles.Launch(shot));
+                if(Trials?.ArenaDrones is {} arenaDrones && !session.Pause.IsServerPaused(DroneEncounter.Arena))
+                    changed|=arenaDrones.Step(session.ServerWorld,session.ServerPlayers,session.LevelTime.ReadServer,
+                        shot=>session.Projectiles.Launch(shot));
+                if(Trials?.Wing is {} wing && !session.Pause.IsServerPaused(EnclaveEncounter.Level))
+                    changed|=wing.Step(session.ServerWorld,session.ServerPlayers,session.LevelTime.ReadServer(EnclaveEncounter.Level));
+                if(Trials?.ArenaWing is {} arenaWing && !session.Pause.IsServerPaused(EnclaveBattle.Arena))
+                    changed|=arenaWing.Step(session.ServerWorld,session.ServerPlayers,session.LevelTime.ReadServer(EnclaveBattle.Arena));
+                activeBattles.Clear();
+                foreach(var player in session.ServerPlayers)
+                {
+                    string level=player.level;
+                    if(!player.connected || !activeBattles.Add(level))continue;
+                    if(AlicornFight.At(level) is {} alicorn)
+                    {
+                        var world=session.ServerWorld;
+                        if(session.Pause.IsServerPaused(level) ||
+                            !AlicornBlades.Due(world,alicorn) && !AlicornGrip.Due(world,alicorn))continue;
+                        var room=session.CurrentServerInteractionRoom(level);
+                        double now=session.LevelTime.ReadServer(level);
+                        changed|=AlicornBlades.Step(world,alicorn,session.ServerPlayers,room,now,bladeRandom);
+                        changed|=AlicornGrip.Step(world,alicorn,session.ServerPlayers,room,Trials?.AlicornProps[level],now,bladeRandom);
+                    }
+                    else if(MinistryFight.At(level) is {} fight)
+                    {
+                        if(Trials?.MinistryMarkers.TryGetValue(level,out var markers)!=true || session.Pause.IsServerPaused(level))continue;
+                        var world=session.ServerWorld;
+                        changed|=MinistrySummons.Step(world,fight,markers);
+                        bool casting=MinistryGlyphs.Casting(world,fight);
+                        if(casting || fight.Glyphs(world)?.marks.Count>0)
+                            changed|=MinistryGlyphs.Step(world,fight,session.ServerPlayers,
+                                casting?session.CurrentServerInteractionRoom(level):null,session.LevelTime.ReadServer(level));
+                        continue;
+                    }
+                    if(level is UltraOrdnance.Level or UltraOrdnance.Arena)
+                    {
+                        if(!session.Pause.IsServerPaused(level))
+                            changed|=UltraOrdnance.Step(session.ServerWorld,level,session.LevelTime.ReadServer(level),
+                                shot=>session.Projectiles.Launch(shot),bladeRandom);
+                        continue;
+                    }
+                    if(ChiefCombat.Encounter(level) is not { } id || session.Pause.IsServerPaused(level))continue;
+                    if(id==CampaignSearch.Butch && Trials?.Falls is {} alarm)
+                        changed|=alarm.Step(session.ServerWorld,session.ServerPlayers,session.LevelTime.ReadServer(player.level));
+                    changed|=FactoryContentSources.Reinforcements(session.ServerWorld,player.level)?.Step(session.ServerWorld)==true;
+                }
+            }
+            if(session.ServerWorld.griffonOrdnance!=null)
+                changed|=GriffonOrdnance.Step(session.ServerWorld,session.ServerPlayers,session.LevelTime.ReadServer,bladeRandom);
             if(nests!=null && session.ServerWorld.factoryNests!=null)
                 changed|=nests.StepFactories(session.ServerPlayers,session.LevelTime.ReadServer,Visible);
             foreach(var platform in session.ServerWorld.movingPlatforms)

@@ -12,7 +12,7 @@ namespace Remains.Content
         public const string Resource="Presentation/actor-death-audio";
         public const string ExportedPrefix=AudioClipSource.ExportedPrefix;
         [Serializable] public sealed class Entry {public string actorType,sourceBank;public string[] clips;public float gain;}
-        [Serializable] public sealed class Settings {public int schema;public Entry[] entries;}
+        [Serializable] public sealed class Settings {public int schema;public Entry[] entries;public string[] silentTypes;}
         public readonly struct Sound
         {
             public readonly AudioClip Clip;
@@ -21,6 +21,8 @@ namespace Remains.Content
             public Sound(AudioClip clip,string resource,float gain) {Clip=clip;Resource=resource;Gain=gain;}
         }
         private readonly Dictionary<string,Sound[]> sounds=new(StringComparer.Ordinal);
+        private readonly HashSet<string> silent=new(StringComparer.Ordinal);
+        public bool IsSilent(string actorType)=>silent.Contains(actorType);
         public int Count=>sounds.Count;
         private ActorDeathAudioCatalog() { }
         public static ActorDeathAudioCatalog Load()
@@ -35,6 +37,9 @@ namespace Remains.Content
             if(settings?.schema!=1 || settings.entries==null)
                 throw new InvalidOperationException("Некорректная версия/содержимое каталога голосов смерти NPC.");
             var types=new HashSet<string>(StringComparer.Ordinal);
+            foreach(string type in settings.silentTypes??Array.Empty<string>())
+                if(string.IsNullOrWhiteSpace(type) || !types.Add(type))
+                    throw new InvalidOperationException($"Некорректный или повторный тип NPC без звука смерти: {type}.");
             foreach(var entry in settings.entries)
             {
                 if(entry==null || string.IsNullOrWhiteSpace(entry.actorType) || string.IsNullOrWhiteSpace(entry.sourceBank) ||
@@ -43,7 +48,8 @@ namespace Remains.Content
                     throw new InvalidOperationException($"Некорректный/повторный голос смерти: type={entry?.actorType}, bank={entry?.sourceBank}.");
                 var clips=new HashSet<string>(StringComparer.Ordinal);
                 foreach(string clip in entry.clips)
-                    if(string.IsNullOrWhiteSpace(clip) || !clips.Add(clip))
+                    if(string.IsNullOrWhiteSpace(clip) || !clips.Add(clip) ||
+                        clip.StartsWith(ExportedPrefix,StringComparison.Ordinal) && string.IsNullOrWhiteSpace(clip.Substring(ExportedPrefix.Length)))
                         throw new InvalidOperationException($"Пустой/повторный вариант голоса смерти: type={entry.actorType}, clip={clip}.");
             }
         }
@@ -51,7 +57,9 @@ namespace Remains.Content
         {
             Validate(settings);
             if(loadClip==null) throw new ArgumentNullException(nameof(loadClip));
-            var result=new ActorDeathAudioCatalog();var loaded=new Dictionary<string,AudioClip>(StringComparer.Ordinal);
+            var result=new ActorDeathAudioCatalog();
+            if(settings.silentTypes!=null)result.silent.UnionWith(settings.silentTypes);
+            var loaded=new Dictionary<string,AudioClip>(StringComparer.Ordinal);
             foreach(var entry in settings.entries)
             {
                 var bank=new Sound[entry.clips.Length];

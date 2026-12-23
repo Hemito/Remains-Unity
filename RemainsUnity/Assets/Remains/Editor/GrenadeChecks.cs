@@ -96,7 +96,10 @@ namespace Remains.Editor
             CheckOriginalGrenades();
             var world=new WorldState();
             var source=new ActorState {id="source",owner="a",player=true,connected=true};
-            var survivor=new ActorState {id="survivor",owner="b",player=true,connected=true,x=1,health=300};
+            // The original test ID deterministically takes a lethal head injury. Preserve that
+            // case and use a second victim with a leg hit to verify the exact HP subtraction.
+            var headHit=new ActorState {id="survivor",owner="c",player=true,connected=true,x=1,health=300};
+            var survivor=new ActorState {id="survivor2",owner="b",player=true,connected=true,x=1,health=300};
             world.actors.Add(source);world.actors.Add(survivor);
             var grenade=new GrenadeState {id="g",attacker=source.id,sourcePlayer=true,level=source.level,owner="a",generation=1,x=1,remaining=1.4f};
             world.grenades.Add(grenade);source.connected=false;
@@ -110,11 +113,16 @@ namespace Remains.Editor
             {
                 var store=new SaveStore(path);store.SaveWorld(world);var loaded=store.LoadWorld();
                 Require(loaded.grenades.Count==1 && loaded.grenades[0].remaining==1.4f && loaded.grenades[0].attacker==source.id,"Активная граната переживает сохранение без повторной выдачи предмета");
+                world.actors.Add(headHit);
                 grenade.remaining=0;var explosion=GrenadeRules.Detonate(world,grenade,Array.Empty<string>());
                 Require(explosion!=null && GrenadeRules.Detonate(world,grenade,Array.Empty<string>())==null,"Один ID даёт один взрыв");
                 var damage=new DamageReceiver(new PrototypeDamageRule());
                 // The original's blast (ExplosionRules.Damage): its damage, spread and fall-off at the survivor's distance.
                 var blast=WeaponCatalog.Get("grenade");
+                Require(GrenadeRules.Resolve(headHit,explosion,damage,grenade.Position) &&
+                    headHit.organs is {head:0} && headHit.down && headHit.health==0 &&
+                    !GrenadeRules.Resolve(headHit.Copy(),explosion,damage,grenade.Position),
+                    "Истощение здоровья головы и защита от повторного взрыва.");
                 float hurt=300-ExplosionRules.Damage(blast.damage,blast.range,Anatomy.BlastDistance(survivor,grenade.Position),explosion.attack.id,survivor.id);
                 Require(hurt<300-blast.damage*.7f+.01f && GrenadeRules.Resolve(survivor,explosion,damage,grenade.Position) && Mathf.Approximately(survivor.health,hurt),
                     $"Пострадавший применяет собственное решение с уроном взрыва оригинала: {300-survivor.health:0.0} (ожидалось {300-hurt:0.0})");
@@ -732,7 +740,13 @@ namespace Remains.Editor
                 Require(catalog.TryItem("weapon:"+parts[1],out var entry),weapon.id);
                 var rows=System.Xml.Linq.XElement.Parse(entry.rawXml).Elements("char").ToArray();
                 var value=rows.ElementAtOrDefault(int.Parse(parts[3]))?.Attribute("destroy")??rows[0].Attribute("destroy");
-                Require(value!=null && WeaponCatalog.Get(weapon.impactBlast).wallBlockDamage==(float)value,weapon.impactBlast);
+                // AllData 1.04: both Thunderhead rockets specify damexpl and expl but no destroy.
+                if(parts[1] is "ttweap4" or "ttweap5")
+                {
+                    Require(value==null && WeaponCatalog.Get(weapon.impactBlast).wallBlockDamage==0,
+                        "Ракета Тандерхеда не должна разрушать блоки: "+weapon.impactBlast);
+                }
+                else Require(value!=null && WeaponCatalog.Get(weapon.impactBlast).wallBlockDamage==(float)value,weapon.impactBlast);
                 checkedCount++;
             }
             Require(checkedCount>=13,"Не проверены все варианты взрывных снарядов.");

@@ -21,12 +21,13 @@ namespace Remains.Content
             if(DoorContentInstaller.NeedsInstall(preview,pending?.doors))DoorContentInstaller.Apply(preview,pending.doors);
             pending?.wallBlocks?.Install(preview);
             var time=world.levelTimes.SingleOrDefault(t=>t.level==level);
+            if(time!=null)preview.levelTimes.Add(time);
             if(time==null && preview.movingPlatforms.Exists(p=>!p.removed))
                 throw new System.InvalidOperationException("Нет часов для проверки движущихся опор уровня "+level);
             if(MechanismContentInstaller.NeedsInstall(preview,pending?.mechanisms))
                 MechanismContentInstaller.Apply(preview,pending.mechanisms);
-            var room=new RoomLayout {id=source.id,left=source.left,right=source.right,bottom=source.bottom,top=source.top,
-                spawnX=source.spawnX,spawnY=source.spawnY,platforms=source.platforms,ladders=source.ladders,wallBlocks=source.wallBlocks,terrain=source.terrain};
+            // The preview replaces support geometry but must retain the room options at the landing.
+            var room=source.ForContentInstallation();
             // The first installation starts the new level's clock at zero (LevelTimeMigration.Prepare).
             StartupRoomPlan.PreparePlacement(preview,level,room,time?.elapsedSeconds??0);
             return room;

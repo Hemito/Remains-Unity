@@ -47,7 +47,11 @@ namespace Remains.Domain
             }
             var armor=wear?EquippedArmorProtection.DamageEquippedPiece(target,type,incomingDamage,out float conditionProtection):
                 EquippedArmorProtection.ReadEquippedPiece(target,out conditionProtection);
-            float intrinsic=BaseProtection(target);
+            // Pers.armorParameters multiplies vulnerabilities before flat protection. Only the suit wears.
+            if(target.player)incomingDamage*=EquippedArmorProtection.AmuletMultiplier(target,type);
+            float intrinsic=BaseProtection(target)+EnclaveWing.Armor(target.actorType,type);
+            if(target.actorType=="dron3" && DamageTypes.Channel(type)==DamageArmorChannel.Energy)
+                intrinsic+=10*FactoryEnemyScaling.Protection(target.factoryEnemy);
             float multiplier=target.player?1:ActorTypes.Get(target.actorType).DamageMultiplier(type);
             if(target.player && target.progression!=null)
             {
@@ -57,6 +61,33 @@ namespace Remains.Domain
                 intrinsic+=protection.skin;
                 if(type is not (DamageTypes.Poison or DamageTypes.Bleed or DamageTypes.Internal))
                     multiplier=protection.multiplier;
+            }
+            if(target.creature?.alicorn is {shield:>0} magic)
+            {
+                bool green=target.actorType=="alicorn3";
+                intrinsic+=green?50:25;
+                multiplier*=green?.4f:.6f;
+                if(type==DamageTypes.Emp)multiplier*=.2f;
+                if(wear)magic.shield=Mathf.Max(0,magic.shield-incomingDamage);
+            }
+            if(target.creature?.ultra is {shield:>0} field)
+            {
+                intrinsic+=15;
+                if(type==DamageTypes.Emp)multiplier*=.2f;
+                if(wear)field.shield=Mathf.Max(0,field.shield-incomingDamage);
+            }
+            if(CampaignSuit.Active(target))
+            {
+                intrinsic+=CampaignSuit.Bonus(target,"alicornSkin");
+                if(type is not (DamageTypes.Poison or DamageTypes.Bleed or DamageTypes.Internal))
+                {
+                    multiplier*=CampaignSuit.Bonus(target,"alicornVulner");
+                    if(target.shieldHealth>0)
+                    {
+                        intrinsic+=100+CampaignCatalog.Load().suit["shitArmor"];
+                        if(wear)target.shieldHealth=Mathf.Max(0,target.shieldHealth-incomingDamage);
+                    }
+                }
             }
             return EquippedArmorProtection.Resolve(armor,type,incomingDamage,intrinsic,attackId,target.id,armorPiercing+(variant?.pierce??0),conditionProtection,variant?.armor??1)*multiplier;
         }

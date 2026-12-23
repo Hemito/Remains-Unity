@@ -27,6 +27,13 @@ namespace Remains.Content
             expansion=Remains.Serialization.StateJson.Copy(new PhysicalExpansion
                 {previousPatch=previous,additions=additions,earlierVersions=earlierVersions});
         }
+        internal void AppendExpansion(string nextPatch,string[] additions)
+        {
+            var previous=string.IsNullOrEmpty(expansion?.previousPatch)?null:expansion;
+            var chain=ContentExpansionRules.Append(patch,previous,additions);
+            ConfigureExpansion(chain.previousPatch,chain.additions,chain.earlierVersions);
+            Configure(nextPatch);
+        }
         public static PhysicalLayout Read(RoomAuthoring room,string level)
         {
             var content=room.GetComponent<RoomPhysicalContent>();
@@ -44,7 +51,7 @@ namespace Remains.Content
                 {
                     if(generated.id!=state.id||generated.level!=state.level)throw new InvalidOperationException("Не совпадает идентичность исходного контейнера: "+state.id);
                     state.items=generated.items;state.extensions=generated.extensions;state.lockLevel=generated.lockLevel;state.mineLevel=generated.mineLevel;
-                    state.signalTrap=generated.signalTrap;
+                    state.signalTrap=generated.signalTrap;state.retreat=generated.retreat;
                     state.lootCategory=generated.lootCategory;state.lootGenerationVersion=generated.lootGenerationVersion;
                     state.perkLootVersion=generated.perkLootVersion;return state;
                 }

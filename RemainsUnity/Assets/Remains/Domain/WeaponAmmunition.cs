@@ -124,11 +124,11 @@ namespace Remains.Domain
         }
 
         public static float ShotMagicCost(ActorState actor,WeaponDefinition definition)
-            => definition.manaHealthCost*ProgressionCatalog.Original.WeaponManaMultiplier(actor.progression,definition.id);
+            => definition.manaHealthCost*ProgressionCatalog.Original.WeaponManaMultiplier(actor.progression,definition.id)*CampaignSuit.Factor(actor,"allDManaMult");
 
         public static float ShotManaCost(ActorState actor,WeaponDefinition definition)
             => definition.manaCost>0 && actor is {player:true,progression:not null}
-                ? definition.manaCost*ProgressionCatalog.Original.WeaponManaMultiplier(actor.progression,definition.id)
+                ? definition.manaCost*ProgressionCatalog.Original.WeaponManaMultiplier(actor.progression,definition.id)*CampaignSuit.Factor(actor,"allDManaMult")
                 : definition.manaCost;
 
         public static int ReloadAmount(ActorState actor,WeaponDefinition definition)
@@ -136,18 +136,39 @@ namespace Remains.Domain
             if(actor.weaponInventoryVersion!=0 && !WeaponInventory.Available(actor,definition.id)) return 0;
             var magazine=Magazine(actor,definition.id);
             if(magazine==null || !definition.UsesMagazine || definition.rechargeSeconds>0) return 0;
-            if(definition.unlimitedReserve) return Math.Max(0,definition.magazineSize-magazine.rounds);
+            if(definition.unlimitedReserve || EnclaveWing.Supplies(actor,definition.id)) return Math.Max(0,definition.magazineSize-magazine.rounds);
             return Math.Max(0,Math.Min(definition.magazineSize-magazine.rounds,Reserve(actor,definition)));
         }
 
-        public static bool CompleteReload(ActorState actor,WeaponDefinition definition)
+        // The host can advance the actor revision (e.g. combat XP) while the owner
+        // finishes reloading. Replay just this transaction, never the older actor.
+        public static bool AcceptLateReload(ActorState host,ActorState owner)
+        {
+            if(!host.player || host.down || !owner.player || owner.down || host.id!=owner.id || host.level!=owner.level ||
+                host.generation!=owner.generation || host.lifecycleSequence!=owner.lifecycleSequence ||
+                host.weaponInventoryVersion!=1 || owner.weaponInventoryVersion!=1 ||
+                host.weaponSelectionRevision!=owner.weaponSelectionRevision || host.equippedWeaponItem!=owner.equippedWeaponItem ||
+                WeaponInventory.Selected(host) is not {weaponState:{} current} item ||
+                WeaponInventory.Selected(owner) is not {weaponState:{} next} proposed ||
+                item.definition!=proposed.definition || next.rounds<=current.rounds ||
+                current.revision==long.MaxValue || next.revision!=current.revision+1 ||
+                next.SelectedVariant!=current.SelectedVariant || owner.inventoryUses is not {Count:>0} ledger ||
+                ledger[ledger.Count-1] is not {} receipt)return false;
+            var definition=WeaponCatalog.Get(item.definition);
+            if(definition.unlimitedReserve || EnclaveWing.Supplies(host,item.definition) ||
+                next.rounds-current.rounds!=ReloadAmount(host,definition))return false;
+            return CompleteReload(host,definition,receipt);
+        }
+
+        public static bool CompleteReload(ActorState actor,WeaponDefinition definition)=>CompleteReload(actor,definition,null);
+        private static bool CompleteReload(ActorState actor,WeaponDefinition definition,InventoryUse expected)
         {
             int count=ReloadAmount(actor,definition);
             if(count==0) return false;
             var magazine=Magazine(actor,definition.id);
             if(magazine.revision==long.MaxValue) throw new InvalidOperationException("Исчерпан номер состояния магазина.");
             string id=magazine.SelectedVariant??definition.ammo;
-            if(!AmmoVariants.Matches(magazine.SelectedVariant,definition.ammo) || !definition.unlimitedReserve && !InventoryJournal.Consume(actor,id,count,CompatibleAmmo(id))) return false;
+            if(!AmmoVariants.Matches(magazine.SelectedVariant,definition.ammo) || !definition.unlimitedReserve && !EnclaveWing.Supplies(actor,definition.id) && !InventoryJournal.Consume(actor,id,count,CompatibleAmmo(id),expected)) return false;
             magazine.rounds+=count;magazine.revision++;
             actor.revision++;
             return true;

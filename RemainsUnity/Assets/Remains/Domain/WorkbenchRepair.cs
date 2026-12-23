@@ -57,7 +57,7 @@ namespace Remains.Domain
 
         public static WorkbenchRepair Preview(ActorState actor,ItemStack target)
         {
-            if(target==null || target.count<=0 || InventoryAvailability.Count(actor,target)!=target.count) return null;
+            if(target==null || CampaignArmory.Issued(target.id) || target.count<=0 || InventoryAvailability.Count(actor,target)!=target.count) return null;
             if(target.armorDurability is int hp)
             {
                 if(!ArmorProtectionCatalog.Current.TryGet(ArmorProtectionCatalog.Key(target.definition,target.armorGrade),out var armor) ||

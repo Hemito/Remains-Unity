@@ -9,9 +9,33 @@ namespace Remains.Editor
 {
     public static class TrialCatalogChecks
     {
+        private static void CheckCampArenas(RoomTrialCatalog rules,FactoryCatalogAsset prob)
+        {
+            var hall=FactoryCatalogAsset.ForLand("rbl").Templates["remains:rbl:room_1_0"];
+            var gates=hall.Objects.Where(o=>o.Type=="remains:obj:doorboss" &&
+                !o.Code.StartsWith("cheat_",StringComparison.Ordinal) && o.Params.ContainsKey("prob"))
+                .ToDictionary(o=>o.Params["prob"],StringComparer.Ordinal);
+            var arenas=rules.Trials.Where(t=>t.land=="rbl").ToArray();
+            if(gates.Count!=7 || arenas.Length!=gates.Count || gates.Values.Select(o=>o.Params["key"]).Distinct().Count()!=7)
+                throw new InvalidOperationException("Расходятся двери, ключи и арены тира.");
+            foreach(var arena in arenas)
+            {
+                var room=prob.Templates[arena.template];
+                if(!gates.TryGetValue(arena.id,out var door) || door.Params["lock"]!="1" ||
+                    !arena.boss || RoomTrialCatalog.CanAssign(arena) || arena.targets.Length!=(arena.id=="bossencl"?3:1) ||
+                    arena.targets.Any(t=>t.kind!="unit") || arena.unlocked || arena.prizes.Length!=1 ||
+                    !room.Objects.Any(o=>o.Id==arena.prizes[0] && o.Type is "remains:obj:safe" or "remains:obj:wallsafe") ||
+                    room.Objects.Any(o=>o.Items.Count!=0) ||
+                    prob.Prefab(arena.template,false)==null || prob.Prefab(arena.template,true)==null)
+                    throw new InvalidOperationException("Ошибка арены "+arena.id+
+                        $", дверь {door?.Code}, целей {arena.targets.Length}, наград {arena.prizes.Length}, открыта {arena.unlocked}");
+            }
+            Debug.Log("Проверены семь арен тира, девять целей и четырнадцать префабов.");
+        }
+
         private static void CheckLairLocks(WorldState source,DoorLayout layout)
         {
-            var doors=layout.doors.Where(d=>d.Locked).OrderByDescending(d=>d.skillLock.lockHealth).ToArray();
+            var doors=layout.doors.Where(d=>d.definition=="door2" && d.Locked).OrderByDescending(d=>d.skillLock.lockHealth).ToArray();
             if(doors.Length!=6 || doors.Any(d=>d.skillLock.kind!=LockSkillRules.Mechanical || d.skillLock.difficulty!=1) ||
                 doors.Count(d=>d.skillLock.lockHealth==10000)!=2)
                 throw new InvalidOperationException($"Логово: проверьте шесть замков, включая два усиленных. Найдено {doors.Length}.");
@@ -268,12 +292,14 @@ namespace Remains.Editor
             TrialHudChecks.Check();
             var rules=RoomTrialCatalog.Load();
             var prob=FactoryCatalogAsset.ForLand("prob");
-            foreach(var land in new[]{"plant","sewer","stable"})
+            foreach(var land in new[]{"plant","sewer","stable","mane","canter","encl"})
             {
                 var catalog=FactoryCatalogAsset.ForLand(land);
-                if(catalog.Templates.Count==0 || !prob.Templates.ContainsKey(rules.ExitTemplate(land)))
+                if(catalog.Templates.Count==0 || !prob.Templates.ContainsKey(rules.ExitTemplate(land)) ||
+                    land!="sewer" && !prob.Templates.ContainsKey(rules.ExitTemplate(land,true)))
                     throw new InvalidOperationException("Нет комнат или выхода "+land);
             }
+            CheckCampArenas(rules,prob);
             foreach(var t in rules.Trials)
             {
                 var room=prob.Templates[t.template];

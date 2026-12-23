@@ -9,6 +9,8 @@ namespace Remains.Domain
     {
         public static bool Repair(ActorState actor,RoomLayout room,string context)
         {
+            if(actor.id==CampaignFinal.ShipId && ThunderFlight.Of(actor) is {} orbit)
+                return orbit.RestorePlacement(actor,room,context);
             bool repaired=ActorPositionRecovery.Repair(actor,room,context);
             var hull=Anatomy.Movement(actor);
             if(ActorTerrainMotion.IsClear(room,hull,actor.Position)) return repaired;

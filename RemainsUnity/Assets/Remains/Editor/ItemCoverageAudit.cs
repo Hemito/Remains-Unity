@@ -12,6 +12,7 @@ using Remains.Serialization;
 using UnityEditor;
 using UnityEditor.Localization;
 using UnityEngine;
+using Key=UnityEngine.InputSystem.Key;
 using UnityEngine.Localization.Tables;
 
 namespace Remains.Editor
@@ -88,6 +89,135 @@ namespace Remains.Editor
             catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
+        // Exercise the runtime text routes including aliases and substitutions, without saving a language preference.
+        private static void CheckEffectText(KeyboardBindings bindings,string language,ItemTextCatalog texts)
+        {
+            void Check(string id,string actual,params string[] expected)
+            {
+                if(string.IsNullOrWhiteSpace(actual) || System.Text.RegularExpressions.Regex.IsMatch(actual,@"[#@]\d+|\[br\]") ||
+                    expected.Any(fragment=>!actual.Contains(fragment)))
+                    throw new InvalidDataException($"Описание эффекта {language} / {id} / {actual}");
+            }
+            string Perk(string id)=>ProgressionCatalog.Original.FormatDescription(id,1,
+                GameLocalization.Original($"eff:{id}[0]/info[0]"),bindings);
+            Check("grenader",Perk("grenader"),"[F6]");
+            Check("selflevit",Perk("selflevit"),"[F8]","[F2][F12][F3][F1]");
+            Check("spell_port",Perk("spell_port"),"[F9]","[F10]");
+            Check("telethrow",Perk("telethrow"),"[F11]");
+            Check("magic",Perk("magic").Replace("[br]","\n"),"5%","10%");
+            Check("sapper",Perk("sapper"),"100%");
+            Check("radchild",Perk("radchild"),"80%");
+            string Status(string id,int rank,bool addiction=false)=>
+                new StatusEffects.Row(id,rank,0,addiction).Description(bindings);
+            Check(RatForm.Item,Status(RatForm.Effect,1),"[F4]");
+            Check("post_dash",Status("post_dash",1),"10%");
+            Check("post_dash_ad",Status("post_dash",3,true),"25%","30");
+            Check("post_medx",Status("post_medx",2),"20%");
+            Check("drunk",Status("drunk",1),"+10%");
+            Check("drunk",Status("drunk",2),"+20%");
+            Check("drunk",Status("drunk",3),"+50%");
+            string poisoning=Status("drunk",4);
+            Check("drunk",poisoning,"-50%","+200%");
+            Check("item:spirt",texts.Description("item:spirt",nameof(CheckEffectText),new CharacterProgression(),bindings),poisoning);
+        }
+
+        public static void CheckLocalizedCards()
+        {
+            GameLocalization.Initialize();
+            WeaponCatalog.Load();Anatomy.Load();ActorTypes.Load();CosmeticCatalog.Load();
+            var texts=ItemTextCatalog.Load();
+            var items=DebugItems.Build();
+            var exported=ExportedContentCatalog.Load();
+            var original=GameLocalization.CurrentLanguage;
+            var apply=typeof(GameLocalization).GetMethod("Apply",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)
+                ??throw new MissingMethodException(nameof(GameLocalization),"Apply");
+            var marker=new System.Text.RegularExpressions.Regex(@"[#@]\d+|\[br\]|\{\d+\}");
+            var bindings=KeyboardBindings.Defaults;
+            foreach(var (action,key) in new[]{(PlayerBinding.Reload,Key.F7),(PlayerBinding.Jump,Key.F8),
+                (PlayerBinding.Up,Key.F2),(PlayerBinding.Down,Key.F3),(PlayerBinding.Strike,Key.F4),
+                (PlayerBinding.Sprint,Key.F6),(PlayerBinding.Teleport,Key.F9),(PlayerBinding.Telekinesis,Key.F10),
+                (PlayerBinding.Interact,Key.F11),(PlayerBinding.Left,Key.F12),(PlayerBinding.Right,Key.F1)})
+            {
+                if(!bindings.TryAssign(action,key,out var updated,out var reason))throw new InvalidDataException(reason);
+                bindings=updated;
+            }
+            int checkedCards=0;
+            try
+            {
+                foreach(var language in GameLocalization.Languages)
+                {
+                    apply.Invoke(null,new object[]{language.code});
+                    var progress=new CharacterProgression();
+                    const string context=nameof(CheckLocalizedCards);
+                    CheckEffectText(bindings,language.code,texts);
+                    foreach(string id in new[]{"item:amul_al","item:impl_intel","item:impl_skin","item:kogit",
+                        "item:mod_hacker","item:mod_holo","item:tal_ether","item:tal_moon","item:tal_star","item:tal_sun","item:titansd"})
+                    {
+                        string template=GameLocalization.Original(id+"[0]/info[0]");
+                        string expected=id switch
+                        {
+                            "item:mod_hacker"=>template.Replace("#1",LockSkillRules.HackerModuleBonus.ToString()),
+                            "item:mod_holo"=>template.Replace("#1",ProgressionCatalog.HologramPercent+"%"),
+                            _=>ItemUseDetails.FormatCarried(id,template)
+                        };
+                        if(expected==template || marker.IsMatch(expected) ||
+                            !texts.Description(id,context,progress,bindings).Contains(expected))
+                            throw new InvalidDataException($"Бонус в карточке {language.code} / {id} / {expected}");
+                    }
+                    foreach(string id in new[]{"item:s_rollup","s_rollup"})
+                        if(texts.Name(id,context)!=GameLocalization.Original("pip:recipe[0]/n[0]")+" «"+texts.Name("item:rollup",context)+"»")
+                            throw new InvalidDataException($"Не совпадает рецепт самокрутки {language.code} / {id}");
+                    foreach(string model in new[]{"bfg","arson"})
+                    {
+                        string expected=GameLocalization.Original("weapon:"+model+"[0]/n[0]").Split('|').Last();
+                        foreach(string id in new[]{model,"weapon:"+model,"weapon:"+model+":grade:0"})
+                            if(texts.Name(id,context)!=expected)
+                                throw new InvalidDataException($"Неверный вариант названия {language.code} / {id}");
+                        if(model=="arson" && texts.Name("weapon:arson:grade:1",context)!=expected+OriginalItemTextAuthoring.GradeSuffix)
+                            throw new InvalidDataException($"Неверное название второй модели {language.code} / {model}");
+                    }
+                    if(texts.Name("grenade",context).EndsWith("!",StringComparison.Ordinal) ||
+                        texts.Name("grenade",context).EndsWith("！",StringComparison.Ordinal))
+                        throw new InvalidDataException($"Вместо названия гранаты показана реплика / {language.code}");
+                    foreach(var item in items)
+                    {
+                        string id=item.id,name=texts.Name(id,context),description=texts.Description(id,context,progress,bindings);
+                        if(string.IsNullOrWhiteSpace(name) || name=="["+id+"]" || string.IsNullOrWhiteSpace(description) || description=="["+id+"]" ||
+                            name.Contains('|') || marker.IsMatch(name) || marker.IsMatch(description))
+                            throw new InvalidDataException($"Неполная карточка {language.code} / {id} / {name} / {description}");
+                        if(id is "p10" or "batt" or "item:x37" || AmmoVariants.Find(id)!=null)
+                            CheckKey(PlayerBinding.Reload);
+                        if(id==RatForm.Item)CheckKey(PlayerBinding.Strike);
+                        if(id=="item:potion_fly")
+                        {
+                            CheckKey(PlayerBinding.Jump);CheckKey(PlayerBinding.Up);CheckKey(PlayerBinding.Down);
+                        }
+                        void CheckKey(PlayerBinding action)
+                        {
+                            var label=bindings.Label(action);
+                            if(description.IndexOf(label,StringComparison.Ordinal)<0 ||
+                                description.IndexOf(label,StringComparison.Ordinal)!=description.LastIndexOf(label,StringComparison.Ordinal))
+                                throw new InvalidDataException($"Привязка {action} / {label} в карточке {language.code} / {id} / {description}");
+                        }
+                        if(exported.TryItem(id,out var entry) && entry.key==id &&
+                            (entry.ItemType=="spec" || id is CampaignPatient.Vaccine or HubTrade.PulseBomb or "item:secret_doc" or "item:rollup" or "item:key_raiders"))
+                        {
+                            var key=HubTradeCatalog.InfoKey(id)??(id=="item:rollup"?"unity/items/smoke_order":id+"[0]/info[0]");
+                            var expected=GameLocalization.Text(key,null,context).Replace("[br]","\n");
+                            if(item.category==DebugItems.Formal || string.IsNullOrWhiteSpace(expected) || !description.StartsWith(expected,StringComparison.Ordinal)
+                                || texts.Description(entry.sourceId,context,progress,bindings)!=description || texts.Name(entry.sourceId,context)!=name)
+                                throw new InvalidDataException($"Карточка задания {language.code} / {id} / {entry.sourceId} / {key} / {description}");
+                        }
+                        checkedCards++;
+                    }
+                    if(texts.Name("energy",context)==texts.Name("item:energy",context))
+                        throw new InvalidDataException($"Совпали названия пистолета и книги {language.code} / energy");
+                }
+            }
+            finally {apply.Invoke(null,new object[]{original});}
+            Debug.Log($"ITEM_CARDS_PASS {items.Count} × {GameLocalization.Languages.Count} = {checkedCards}");
+        }
+
         public static void Run()
         {
             WeaponCatalog.Load();
@@ -110,6 +240,7 @@ namespace Remains.Editor
                 .StringTables.Cast<StringTable>().ToArray();
             if(ui.Length!=9)throw new InvalidOperationException("Неполный набор языков интерфейса.");
             var original=source.items.Where(e=>e.category=="item").ToDictionary(e=>e.key,StringComparer.Ordinal);
+            CheckLocalizedCards();
             CheckTransfer();
             CheckLockTools();
             CheckLastChance();
@@ -173,7 +304,8 @@ namespace Remains.Editor
                     key=null;
                 if(key!=null)covered.Add(key);
                 var recipe=recipes.Find(id);
-                var info=ItemUseDetails.InfoKey(id);
+                var info=ItemUseDetails.InfoKey(id)??GameLocalization.OriginalItemDescriptionKey(id);
+                var originalName=GameLocalization.OriginalItemNameKey(id);
                 if(info!=null && info.EndsWith("_pending",StringComparison.Ordinal) && entry.category!=DebugItems.Formal && !recipes.IsIngredient(id))
                     throw new InvalidOperationException($"Работающий предмет помечен недоступным: {id}, {info}.");
                 var descriptions=info==null?tables:info.StartsWith("unity/",StringComparison.Ordinal)?ui:old;
@@ -217,13 +349,14 @@ namespace Remains.Editor
                 if(StimulantCatalog.Original.Find(id,out var timed) && timed.TimedOnly)
                 {
                     if(action!=StandardItemActions.Consume) throw new InvalidOperationException("Не назначен приём "+id);
-                    CheckMeal(mealWorld,diner,id,timed);
+                    if(id==RatForm.Item)TransformationChecks.CheckDose();
+                    else CheckMeal(mealWorld,diner,id,timed);
                     foreach(var table in old)
                     {
                         string name=(timed.food?id:"eff:"+timed.id)+"[0]/n[0]";
                         var descriptionTable=timed.InfoKey.StartsWith("unity/",StringComparison.Ordinal)
                             ?ui.Single(t=>t.LocaleIdentifier==table.LocaleIdentifier):table;
-                        string text=timed.FormatDescription(1,descriptionTable.GetEntry(timed.InfoKey)?.LocalizedValue??"");
+                        string text=timed.FormatDescription(1,descriptionTable.GetEntry(timed.InfoKey)?.LocalizedValue??"",KeyboardBindings.Defaults);
                         if(string.IsNullOrWhiteSpace(table.GetEntry(name)?.LocalizedValue) ||
                            string.IsNullOrWhiteSpace(text) ||
                            System.Text.RegularExpressions.Regex.IsMatch(text,@"#\d"))
@@ -240,8 +373,9 @@ namespace Remains.Editor
                     station=recipe?.station,output=recipe?.output,uses=recipes.Uses(id).Count,repair=ArmorProtectionCatalog.Current.IsRepairPart(id),
                     madeBy=outputs[id].ToArray(),sample=sample[id].Concat(entry.category==DebugItems.Ammo?
                         sample[WeaponAmmunition.CompatibleAmmo(id)]:Array.Empty<string>()).Distinct().OrderBy(x=>x,StringComparer.Ordinal).ToArray(),
-                    name=ru.GetEntry(id+"/name")?.LocalizedValue,
-                    description=ru.GetEntry(id+"/description")?.LocalizedValue,
+                    name=originalName==null?ru.GetEntry(id+"/name")?.LocalizedValue:
+                        old.Single(t=>t.LocaleIdentifier.Code=="ru").GetEntry(originalName)?.LocalizedValue,
+                    description=descriptions.Single(t=>t.LocaleIdentifier.Code=="ru").GetEntry(info??id+"/description")?.LocalizedValue,
                     missing
                 });
             }

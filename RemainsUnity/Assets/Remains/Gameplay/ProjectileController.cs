@@ -14,6 +14,8 @@ namespace Remains.Gameplay
         public AttackEvent segment;
         public bool contact,cancelled,awaitingConfirmation;
         public float finishedAge;
+        internal uint phoenixSample;
+        internal float phoenixAt;
         public readonly ReplicationCadence progressCadence=new(.05);
         public readonly HashSet<string> hit=new();
         internal readonly HashSet<string> missed=new();
@@ -27,6 +29,7 @@ namespace Remains.Gameplay
         private readonly Action<AttackEvent,AttackTargetSnapshot,string> apply;
         private readonly Dictionary<string,ProjectileFlight> flights=new();
         private readonly List<string> expired=new();
+        private readonly ThunderHullTrace hullTrace=new();
         public IEnumerable<ProjectileFlight> Flights=>flights.Values;
         public event Action<ProjectileFlight> Created;
         public event Action<ProjectileContact> ContactObserved;
@@ -40,7 +43,7 @@ namespace Remains.Gameplay
         }
         private void Reconcile()
         {
-            if(session.World==null) {flights.Clear();return;}
+            if(session.World==null) {flights.Clear();hullTrace.Reset();return;}
             foreach(var state in session.World.projectiles)
             {
                 if(NpcNaturalAttack.IsNatural(state.launch)) throw new InvalidOperationException("Естественная атака не может быть снарядом: "+state.launch.id);
@@ -53,6 +56,7 @@ namespace Remains.Gameplay
                         // owning its decision. Re-evaluate from canonical progress; the target's
                         // durable attack receipts, not this visual cache, prevent double damage.
                         existing.hit.Clear();
+                        existing.phoenixSample=0;
                         existing.missed.Clear();
                         existing.pendingContacts.Clear();existing.awaitingConfirmation=false;
                     }
@@ -120,10 +124,18 @@ namespace Remains.Gameplay
                     if(flight.finishedAge>1 && session.World.projectiles.Find(p=>p.launch.id==pair.Key)?.finished!=false) expired.Add(pair.Key);
                     continue;
                 }
-                var result=flight.path.Advance(dt,(start,end)=>Resolve(flight,start,end));
+                Vector2? target=null;
+                if(flight.path.Course!=null && session.World.Find(state.launch.guidedTarget) is {player:true} pilot &&
+                    pilot.level==state.launch.level)
+                    target=pilot.Position+Vector2.up*(Anatomy.Movement(pilot).height*.5f);
+                var result=flight.path.Advance(dt,(start,end)=>Resolve(flight,start,end),target);
                 flight.contact|=result.contact;
-                if(state.owner==session.LocalOwner && (flight.path.Finished || flight.progressCadence.TryAdvance(Time.unscaledTimeAsDouble)))
-                    session.Projectiles.Publish(state,flight.path.Traveled,flight.path.Finished);
+                if(state.owner==session.LocalOwner && (flight.phoenixSample!=0 || flight.path.Finished || flight.progressCadence.TryAdvance(Time.unscaledTimeAsDouble)))
+                {
+                    session.Projectiles.Publish(state,flight.path.Traveled,flight.path.Finished,flight.path.Course?.Capture(),
+                        flight.phoenixSample,flight.phoenixAt);
+                    flight.phoenixSample=0;
+                }
             }
             foreach(string id in expired) flights.Remove(id);
         }
@@ -133,10 +145,10 @@ namespace Remains.Gameplay
             var attack=flight.segment;
             // Saved launch.speed in older worlds was a hitscan estimate. The actual
             // restored trajectory is the source of contact speed for damage rules.
-            attack.speed=flight.path.Speed;
+            attack.speed=flight.path.Course?.Speed??flight.path.Speed;
             attack.originX=start.x;attack.originY=start.y;attack.endX=end.x;attack.endY=end.y;
             var definition=WeaponCatalog.Get(attack.weapon);
-            if(definition.flightGravity>0)
+            if(definition.flightGravity>0 || flight.path.Flame.HasValue)
             {attack.curveFrom=flight.path.Traveled;attack.curveTo=flight.path.StepEnd;}
             RoomSurface surface=null;
             float? terrain=definition.stopAtTerrain?ShotObstacles.FirstContact(geometry.Get(attack.level),start,end,out surface):null;
@@ -144,6 +156,18 @@ namespace Remains.Gameplay
                 MineRules.FirstProjectileContact(session.World.mines,attack,terrain??float.PositiveInfinity,out _,AcceptMineContact):null;
             float? stop=mineStop??terrain;
             bool through=AmmoVariants.Find(attack.ammoVariant)?.retained>0;
+            var pose=session.PhoenixSample;
+            float? bird=null;
+            if(!attack.sourcePlayer && !flight.state.phoenixHit && pose.Matches(session.World,attack.level) &&
+                PhoenixHealth.Hostile(session.World,attack) && session.World.Find(pose.friend) is {connected:true,down:false} owner &&
+                PhoenixCompanion.CanFollow(owner,geometry.Get(attack.level)))
+            {
+                bird=SurfaceContact.Entry(PhoenixHealth.Bounds(pose.position),start,end);
+                if(bird>=(stop??float.PositiveInfinity))bird=null;
+                if(bird.HasValue && definition.stopAtFirstActor && !through)stop=bird;
+            }
+            bool skyShot=attack.sourcePlayer && attack.level=="thunder" && !definition.explosive;
+            if(skyShot)hullTrace.Prepare(session.World.Find(CampaignFinal.ShipId),attack,flight.path);
             var contacts=AttackContacts.Capture(session.World.actors,attack,session.World.friendlyFire,definition.stopAtFirstActor && !through,
                 stop??float.PositiveInfinity,AcceptContact);
             if(through && contacts.Count>1)
@@ -173,6 +197,16 @@ namespace Remains.Gameplay
                 }
                 Observe(flight,"actor:"+target.id,Vector2.Lerp(start,end,entry),target.id,actor.actorType,null);
             }
+            if(bird.HasValue && !stoppedAtActor)
+            {
+                flight.state.phoenixHit=true;
+                if(flight.state.owner==session.LocalOwner)
+                {
+                    flight.phoenixSample=pose.sequence;
+                    flight.phoenixAt=Mathf.Lerp(flight.path.Traveled,flight.path.StepEnd,bird.Value);
+                }
+                stoppedAtActor=definition.stopAtFirstActor && !through;
+            }
             if(terrain.HasValue && !stoppedAtActor && !mineStop.HasValue)
             {
                 var point=Vector2.Lerp(start,end,terrain.Value);
@@ -192,6 +226,7 @@ namespace Remains.Gameplay
             if(flight.state.owner==session.LocalOwner) session.Lamps.ReportContacts(attack,stop??1,flight.state.generation);
             if(flight.state.owner==session.LocalOwner)
                 session.Hazards.ReportContacts(attack,stop??1,flight.state.generation,acceptMine:AcceptMineContact);
+            if(skyShot)hullTrace.Finish(attack,stop??1);
             return stop;
 
             bool AcceptContact(ActorState actor,float entry)

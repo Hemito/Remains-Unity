@@ -17,7 +17,7 @@ namespace Remains.Presentation
         // a frozen copy of their own face or held equipment in a remembered room.
         public static int LayerForActor(ActorState actor,string observerId=null) =>
             !string.IsNullOrEmpty(observerId) && actor.id==observerId ? 0 :
-            actor.player || (actor.turretControl==TurretControl.Normal && Content.ActorTypes.Get(actor.actorType).combatAi)
+            actor.player || (NpcPost.HostileNpc(actor) && Content.ActorTypes.Get(actor.actorType).combatAi)
                 ?ActorLayer:DetailLayer;
 
         // Only change the artwork, leaving glows, selection bars and other children on their own layers.

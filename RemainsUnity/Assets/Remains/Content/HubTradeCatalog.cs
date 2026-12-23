@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Remains.Content
 {
-    // One terminal, no NPC or story triggers. Prices and stock come from the imported definitions.
+    // The hub and Amaranth share the imported price and stock rules.
     public sealed class HubTradeCatalog
     {
         internal sealed class Product
@@ -14,12 +14,13 @@ namespace Remains.Content
             public string id;
             public int level,barter;
             public decimal price,sell,stock;
-            public bool unique,fixedPrice;
+            public bool unique,fixedPrice,equipment;
         }
 
         private static HubTradeCatalog loaded;
         internal static HubTradeCatalog Load()=>loaded??=new HubTradeCatalog();
         internal readonly List<Product> products=new();
+        internal readonly List<Product> rangerSupplies=new(),zebraSupplies=new(),mapSupplies=new();
         internal readonly Dictionary<string,int> valuables=new(StringComparer.Ordinal);
 
         public static string InfoKey(string id)
@@ -54,18 +55,65 @@ namespace Remains.Content
             foreach(var vendor in XElement.Parse(source.text).Elements("vendor"))
             foreach(var buy in vendor.Elements("buy"))
             {
+                if((string)vendor.Attribute("id")=="vendor_armor" && (string)buy.Attribute("id") is "power" or "sapper")
+                {
+                    // Prices from AllData 1.04. Stock, level and multiplier come from the individual vendor.
+                    bool power=(string)buy.Attribute("id")=="power";
+                    if((string)buy.Attribute("trigger")!=(power?"power_armor":"pro_armor"))
+                        throw new InvalidOperationException("Неизвестное условие продажи брони "+buy);
+                    products.Add(new Product{id=power?PowerArmorOrder.Armor:CampaignOrders.SapperArmor,
+                        equipment=true,price=(power?40000m:3500m)*((decimal?)buy.Attribute("pmult")??1m),
+                        stock=(decimal)buy.Attribute("n"),level=(int)buy.Attribute("lvl")});
+                    continue;
+                }
+                if((string)vendor.Attribute("id")=="vendor_medic" && (string)buy.Attribute("id")=="vaccine")
+                {
+                    var vaccine=Read(content.Require(CampaignPatient.Vaccine),buy);
+                    if((string)buy.Attribute("trigger")!="patient_tr1" || !vaccine.fixedPrice || !vaccine.unique || vaccine.stock!=1)
+                        throw new InvalidOperationException("Проверьте продажу вакцины от пыльной лихорадки "+buy);
+                    products.Add(vaccine);
+                    continue;
+                }
+                if((string)buy.Attribute("trigger")=="test_cryo")
+                {
+                    var supply=Read(content.Require("item:"+(string)buy.Attribute("id")),buy);
+                    // The price comes from the item, but the deployed mine needs the same ID as the workbench output.
+                    if(supply.id=="item:cryomine")supply.id=recipes.Find("item:s_cryomine")?.output;
+                    if(!CryoTrial.Supply(supply.id) || (string)vendor.Attribute("id")!="vendor_expl" || !registered.Add(supply.id))
+                        throw new InvalidOperationException("Проверьте продажу криооружия "+buy);
+                    products.Add(supply);
+                    continue;
+                }
                 if(buy.Attribute("trigger")!=null || buy.Attribute("hardinv")!=null)continue;
                 string id="item:"+(string)buy.Attribute("id");
-                if(!content.TryItem(id,out var entry) || registered.Contains(id))continue;
+                if((string)vendor.Attribute("id")==CampRooms.Maps)
+                {
+                    // The five difficulty cards require a separate rule for a shared world.
+                    if(id==CampaignKeys.CellarItem)mapSupplies.Add(Read(content.Require(id),buy));
+                    continue;
+                }
+                if(!content.TryItem(id,out var entry))continue;
+                if(id is HubTrade.PulseBomb or HubTrade.PulseScheme)
+                {
+                    if((string)vendor.Attribute("id")=="vendor_sr")rangerSupplies.Add(Read(entry,buy));
+                    continue;
+                }
+                bool zebra=(string)vendor.Attribute("id")==CraftingStation.Zambezi;
+                if(!zebra && registered.Contains(id))continue;
                 // Only supplies with a consumer. Equipment needs separate instance authoring.
                 if(!(entry.ItemType=="scheme"?recipes.Find(id)!=null:
                     recipes.IsIngredient(id) || ProgressionCatalog.IsProgressionPotion(id) || ItemRadiationCures.Amount(id)>0 ||
                     CarriedItemCatalog.Original.Find(id)!=null || CraftingStation.PortableKind(id)!=null ||
                     ProgressionCatalog.IsSkillSphere(id) || LockTools.Kind(id)!=0 || ReturnRune.IsRune(id) ||
                     id is "item:pin" or "item:rep" or "item:stealth"))continue;
-                products.Add(Read(entry,buy));
-                registered.Add(id);
+                var product=Read(entry,buy);
+                if(zebra)zebraSupplies.Add(product);
+                if(registered.Add(id))products.Add(product);
             }
+            if(mapSupplies.Count!=1 || !mapSupplies[0].unique || mapSupplies[0].stock!=1)
+                throw new InvalidOperationException("Проверьте единственный невозобновляемый key_rar у vendor_maps.");
+            if(rangerSupplies.Count!=2 || recipes.Find(HubTrade.PulseScheme)?.output!=HubTrade.PulseBomb)
+                throw new InvalidOperationException("Проверьте импульсную бомбу и её схему у Амаранты.");
         }
 
         private static Product Read(ExportedItemEntry entry,XElement buy)
@@ -77,6 +125,7 @@ namespace Remains.Content
                 stock=buy==null?1:(decimal?)buy.Attribute("n")??0,
                 barter=(int?)buy?.Attribute("barter")??0,level=(int?)buy?.Attribute("lvl")??1,
                 fixedPrice=(int?)buy?.Attribute("nocheap")==1,
+                equipment=entry.ItemType is "armor" or "weapon" or "uniq",
                 unique=(int?)buy?.Attribute("noref")==1 || entry.ItemType is "scheme" or "impl"
             };
             if(result.price<=0 || result.stock<=0)

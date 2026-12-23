@@ -26,7 +26,7 @@ namespace Remains.Content
         private static PonyRenderAsset baseline;
         private static PonyHeadRenderResolver headResolver;
         private sealed class Binding
-        {public PonyAppearanceKey appearance;public CosmeticEquipmentState equipment;public long revision;public WearableDrawPlan plan;}
+        {public PonyAppearanceKey appearance;public CosmeticEquipmentState equipment;public long revision;public bool suit;public WearableDrawPlan plan;}
         private static ConditionalWeakTable<ActorState,Binding> bindings=new();
         private static readonly Dictionary<(int,int,bool,string,string),WeakReference<WearableDrawPlan>> plans=new();
         private static readonly Queue<(int,int,bool,string,string)> planOrder=new();
@@ -163,16 +163,26 @@ namespace Remains.Content
             var appearance=PonyAppearance.Snapshot(actor);var equipment=actor.cosmeticEquipment;
             PrepareShape(appearance);
             var binding=bindings.GetValue(actor,_=>new Binding());
-            if(binding.plan!=null && binding.appearance.Equals(appearance) && ReferenceEquals(binding.equipment,equipment) && binding.revision==(equipment?.revision??0)) return binding.plan;
+            bool suit=CampaignSuit.Active(actor);
+            if(binding.plan!=null && binding.suit==suit && binding.appearance.Equals(appearance) && ReferenceEquals(binding.equipment,equipment) && binding.revision==(equipment?.revision??0)) return binding.plan;
             CosmeticEquipment.Validate(actor);
             var selected=new List<(string slot,WearableRenderAsset asset)>();
             if(equipment!=null && equipment.version!=1)
                 Warn(actor,"Не поддержана версия визуальной экипировки "+equipment.version,null,null);
-            if(equipment?.version==1) foreach(var entry in equipment.entries)
+            // Obj.setArmor uses the "ali" frame while the suit is active. The saved wardrobe stays intact.
+            if(suit)
+            {
+                var armor=CosmeticCatalog.Current.Get("armor.ali");
+                if(!WearableRenderCatalog.TryGet(armor.Visual,out var layer) || layer.Anatomy!=actor.anatomy)
+                    Warn(actor,"Нет подходящего рисунка сюжетной брони",armor.Visual,armor.Id);
+                else selected.Add((armor.Slot,layer));
+            }
+            else if(equipment?.version==1) foreach(var entry in equipment.entries)
             {
                 if(entry.item==null) continue;
                 if(!CosmeticEquipment.TryResolve(actor,entry,out var definition,out var reason))
                 {if(reason!=null) Warn(actor,reason,entry.definition,entry.item);continue;}
+                if(definition.InventoryOnly)continue;
                 if(!WearableRenderCatalog.TryGet(definition.Visual,out var asset))
                 {Warn(actor,"Нет рисунка выбранного снаряжения",definition.Visual,entry.item);continue;}
                 if(asset.Anatomy!=actor.anatomy) throw new InvalidOperationException($"Рисунок не подходит анатомии: actor={actor.id}, anatomy={actor.anatomy}, visual={definition.Visual}, profileAnatomy={asset.Anatomy}.");
@@ -189,14 +199,14 @@ namespace Remains.Content
                 while(plans.Count>128) plans.Remove(planOrder.Dequeue());
             }
             PonyRigDrawPlan.Prepare(plan);
-            binding.appearance=appearance;binding.equipment=equipment;binding.revision=equipment?.revision??0;binding.plan=plan;return plan;
+            binding.suit=suit;binding.appearance=appearance;binding.equipment=equipment;binding.revision=equipment?.revision??0;binding.plan=plan;return plan;
         }
         public static bool TryGetPrepared(ActorState actor,out WearableDrawPlan plan)
-        {plan=null;if(actor==null || !bindings.TryGetValue(actor,out var binding)) return false;plan=binding.plan;return plan!=null;}
+        {plan=null;if(actor==null || !bindings.TryGetValue(actor,out var binding) || binding.suit!=CampaignSuit.Active(actor)) return false;plan=binding.plan;return plan!=null;}
         private static WearableDrawPlan Prepared(ActorState actor)
         {
             if(TryGetPrepared(actor,out var plan)) return plan;
-            if(actor.cosmeticEquipment is {version:1} equipment && equipment.entries.Exists(entry=>entry.item!=null))
+            if(CampaignSuit.Active(actor) || actor.cosmeticEquipment is {version:1} equipment && equipment.entries.Exists(entry=>entry.item!=null))
                 Warn(actor,"Границы снаряжения запрошены до Bind/подготовки",null,null);
             return null;
         }
