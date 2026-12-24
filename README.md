@@ -1,6 +1,6 @@
 # Remains: Unity
 
-**[Скачать игру для Windows x64 (ZIP)](https://github.com/Hemito/Remains-Unity/releases/download/test-2026-12-24/Remains-Unity-2026-12-24-windows.zip)** · Тестовая сборка от 24 декабря 2026 года · [Все выпуски](https://github.com/Hemito/Remains-Unity/releases)
+**[Скачать игру для Windows x64 (ZIP)](https://github.com/Hemito/Remains-Unity/releases/download/test-2026-12-25/Remains-Unity-2026-12-25-windows.zip)** · Тестовая сборка от 25 декабря 2026 года · [Все выпуски](https://github.com/Hemito/Remains-Unity/releases)
 
 Распакуйте архив целиком в новую папку и запустите `Remains.exe`. Для совместной игры всем участникам нужна одна версия.
 
