@@ -1,6 +1,6 @@
 # Remains: Unity
 
-**[Download the game for Windows x64 (ZIP)](https://github.com/Hemito/Remains-Unity/releases/download/test-2026-12-19/Remains-Unity-2026-12-19-windows.zip)** · Test build, 19 December 2026 · [All releases](https://github.com/Hemito/Remains-Unity/releases)
+**[Download the game for Windows x64 (ZIP)](https://github.com/Hemito/Remains-Unity/releases/download/test-2026-12-24/Remains-Unity-2026-12-24-windows.zip)** · Test build, 24 December 2026 · [All releases](https://github.com/Hemito/Remains-Unity/releases)
 
 Extract the entire archive into a new folder and run `Remains.exe`. All players need the same build for co-op.
 
@@ -26,8 +26,8 @@ yet claimed to be verified.
 
 [Build and verify the Windows release](RemainsUnity/Tests/ReviewBuild.md).
 Install the .NET 8 SDK and keep Tools/LocalizationSourceScan for the localization
-check. Use PowerShell 7 for verification scripts. This source revision uses
-protocol 217. The December 19 ZIP uses protocol 161. Use matching builds for co-op.
+check. Use PowerShell 7 for verification scripts. Network protocol 217.
+Install the same archive on all PCs for co-op.
 
 You need Windows and **Unity 6000.0.39f1** with Windows Build support.
 Open the **RemainsUnity** directory. Mirror **96.11.3** is included in Assets
@@ -47,13 +47,13 @@ Unity must receive the complete game asset, rather than a text LFS pointer.
 After importing the project, build for Windows x86-64 with the single starting
 scene `Assets/Remains/Scenes/Remains.unity` enabled in Build Settings.
 
-To build the existing prepared assets in the background, use the existing method:
+Run this command to build a Windows x64 release in the background.
 
 ```powershell
-& '<path to Unity.exe>' -batchmode -quit -projectPath './RemainsUnity' -executeMethod Remains.Editor.ActorProjectedShadowChecks.BuildVerifiedPlayer -logFile './build.log'
+& '<path to Unity.exe>' -batchmode -quit -projectPath './RemainsUnity' -buildTarget Win64 -executeMethod Remains.Editor.CloudGoalAcceptanceChecks.BuildWindowsReleaseBatch -logFile './build.log'
 ```
 
-The output is `RemainsUnity/Builds/Windows/Remains.exe` together with the full
+The output is `RemainsUnity/Builds/WindowsRelease/Remains.exe` together with the full
 build directory. The built game does not require Git LFS. This distribution
 lets you build the existing game; some Editor re-export commands and extended
 checks require source materials that are not distributed with the game project.

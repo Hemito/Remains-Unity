@@ -1,6 +1,6 @@
 # Remains: Unity
 
-**[Скачать игру для Windows x64 (ZIP)](https://github.com/Hemito/Remains-Unity/releases/download/test-2026-12-19/Remains-Unity-2026-12-19-windows.zip)** · Тестовая сборка от 19 декабря 2026 года · [Все выпуски](https://github.com/Hemito/Remains-Unity/releases)
+**[Скачать игру для Windows x64 (ZIP)](https://github.com/Hemito/Remains-Unity/releases/download/test-2026-12-24/Remains-Unity-2026-12-24-windows.zip)** · Тестовая сборка от 24 декабря 2026 года · [Все выпуски](https://github.com/Hemito/Remains-Unity/releases)
 
 Распакуйте архив целиком в новую папку и запустите `Remains.exe`. Для совместной игры всем участникам нужна одна версия.
 
@@ -24,8 +24,8 @@
 
 [Инструкция для сборки и проверки Windows Release](RemainsUnity/Tests/ReviewBuild.md).
 Для проверки локализации нужны .NET 8 SDK и каталог Tools/LocalizationSourceScan.
-Для проверочных сценариев установите PowerShell 7. У исходников протокол 217,
-у ZIP от 19 декабря протокол 161. Для совместной игры используйте одинаковые сборки.
+Для проверочных сценариев установите PowerShell 7. Сетевой протокол 217.
+Для совместной игры установите один и тот же архив у всех участников.
 
 Нужны Windows и **Unity 6000.0.39f1** с поддержкой Windows Build.
 Открывайте каталог **RemainsUnity**. Mirror **96.11.3** включён в Assets с
@@ -45,13 +45,13 @@ git lfs pull
 После импорта проекта собирайте платформу Windows x86-64 с единственной
 стартовой сценой `Assets/Remains/Scenes/Remains.unity`, включённой в Build Settings.
 
-Для фоновой сборки уже подготовленных ресурсов можно вызвать существующий метод:
+Для сборки Windows x64 Release в фоновом режиме выполните команду ниже.
 
 ```powershell
-& '<путь к Unity.exe>' -batchmode -quit -projectPath './RemainsUnity' -executeMethod Remains.Editor.ActorProjectedShadowChecks.BuildVerifiedPlayer -logFile './build.log'
+& '<путь к Unity.exe>' -batchmode -quit -projectPath './RemainsUnity' -buildTarget Win64 -executeMethod Remains.Editor.CloudGoalAcceptanceChecks.BuildWindowsReleaseBatch -logFile './build.log'
 ```
 
-Результат — `RemainsUnity/Builds/Windows/Remains.exe` с полным каталогом сборки.
+Результат — `RemainsUnity/Builds/WindowsRelease/Remains.exe` с полным каталогом сборки.
 Готовому игроку Git LFS не нужен. Эта поставка позволяет собрать существующую игру;
 часть Editor-команд переэкспорта и расширенных проверок требует исходных материалов,
 которые не распространяются вместе с игровым проектом. Для обычной сборки их не запускают.
@@ -63,7 +63,7 @@ git lfs pull
 ## Режим хоста
 
 В Release-сборке (так собраны выпуски на GitHub) у хоста один мир: сервер и локальный игрок хоста работают с одним графом
-состояния, свои тики хост себе не отправляет. В Development-сборке, в том числе собранной командой выше, и в Editor по
+состояния, свои тики хост себе не отправляет. В Development-сборке и в Editor по
 умолчанию включена проверочная «самоотправка»: хост разбирает собственные тики как клиент. Параметр запуска
 `--host-self-ticks on|off` выбирает режим явно. Выбранный режим пишется в журнал при запуске хоста.
 
