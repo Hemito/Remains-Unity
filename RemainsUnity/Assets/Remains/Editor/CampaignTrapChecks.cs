@@ -16,10 +16,10 @@ namespace Remains.Editor
             if(!ok)throw new InvalidOperationException("Ловушки кампании: "+context);
         }
 
-        public static void Run(WorldState world,HazardLayout layout,RoomLayout room)
+        public static void Run(WorldState world,HazardLayout layout,RoomLayout room,int? expectedWires=null)
         {
             string level=layout.level;
-            int count=level=="hql"?12:level=="art"?4:2;
+            int count=expectedWires.HasValue?2*expectedWires.Value:level=="hql"?12:level=="art"?4:2;
             var old=new WorldState {seed=world.seed,worldId="cleared-"+level};
             if(level=="hql")
             {
@@ -56,7 +56,8 @@ namespace Remains.Editor
                 players[1].x+=2;
                 Require(Sample()==plate && sensor.occupied!=plate,"Сброс датчика "+sensor.id);
                 var targets=sensor.targets.Select(id=>old.hazards.Single(h=>h.id==id)).ToArray();
-                Require(targets.Length==(plate?2:1) && targets.All(t=>t.id.Split(':')[1]==sensor.id.Split(':')[1] &&
+                string roomPrefix=sensor.id.Substring(0,sensor.id.IndexOf(':',level.Length+1)+1);
+                Require(targets.Length==(plate?2:1) && targets.All(t=>t.id.StartsWith(roomPrefix,StringComparison.Ordinal) &&
                     t.definition==targets[0].definition),"Устройства соседней комнаты "+sensor.id);
                 if(targets[0].definition=="damshot")
                     foreach(string variant in new[]{"lshot","hunt","assr","dartgun","flamer"})

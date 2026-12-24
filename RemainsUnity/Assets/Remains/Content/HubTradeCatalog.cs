@@ -11,16 +11,27 @@ namespace Remains.Content
     {
         internal sealed class Product
         {
-            public string id;
+            public string id,vendor;
+            public string StockKey=>vendor==null?id:vendor+"/"+id;
             public int level,barter;
             public decimal price,sell,stock;
-            public bool unique,fixedPrice,equipment;
+            public bool unique,fixedPrice,equipment,worn;
+            public int maxDurability;
         }
 
         private static HubTradeCatalog loaded;
         internal static HubTradeCatalog Load()=>loaded??=new HubTradeCatalog();
         internal readonly List<Product> products=new();
-        internal readonly List<Product> rangerSupplies=new(),zebraSupplies=new(),mapSupplies=new();
+        private readonly Dictionary<string,List<Product>> shops=new(StringComparer.Ordinal);
+        internal List<Product> Supplies(string vendor)=>shops.TryGetValue(vendor,out var list)?list:
+            throw new InvalidOperationException("Не задан ассортимент "+vendor);
+
+        void Stock(string vendor,Product product)
+        {
+            if(!shops.TryGetValue(vendor,out var list))shops.Add(vendor,list=new());
+            if(list.Exists(p=>p.id==product.id))throw new InvalidOperationException("Повтор товара "+vendor+" "+product.id);
+            list.Add(product);
+        }
         internal readonly Dictionary<string,int> valuables=new(StringComparer.Ordinal);
 
         public static string InfoKey(string id)
@@ -52,18 +63,43 @@ namespace Remains.Content
             if(source==null)throw new InvalidOperationException("Нет списка товаров Content/vendors-original.");
             var registered=new HashSet<string>(StringComparer.Ordinal);
             var recipes=CraftingCatalog.Load();
+            var armor=ArmorProtectionCatalog.Load();
             foreach(var vendor in XElement.Parse(source.text).Elements("vendor"))
             foreach(var buy in vendor.Elements("buy"))
             {
-                if((string)vendor.Attribute("id")=="vendor_armor" && (string)buy.Attribute("id") is "power" or "sapper")
+                string seller=(string)vendor.Attribute("id");
+                if(seller==CampDialogue.Armourer)
                 {
-                    // Prices from AllData 1.04. Stock, level and multiplier come from the individual vendor.
-                    bool power=(string)buy.Attribute("id")=="power";
-                    if((string)buy.Attribute("trigger")!=(power?"power_armor":"pro_armor"))
+                    string key=(string)buy.Attribute("id");
+                    string trigger=key switch{"power"=>"power_armor","sapper"=>"pro_armor",_=>null};
+                    if((string)buy.Attribute("trigger")!=trigger)
                         throw new InvalidOperationException("Неизвестное условие продажи брони "+buy);
-                    products.Add(new Product{id=power?PowerArmorOrder.Armor:CampaignOrders.SapperArmor,
-                        equipment=true,price=(power?40000m:3500m)*((decimal?)buy.Attribute("pmult")??1m),
-                        stock=(decimal)buy.Attribute("n"),level=(int)buy.Attribute("lvl")});
+                    Product offer;
+                    if(buy.Attribute("armorPrice") is {} price)
+                    {
+                        string suit="armor."+key;
+                        if(!armor.TryGet(suit,out var profile))
+                            throw new InvalidOperationException("Нет защиты в каталоге для "+suit);
+                        // Item.as interprets n as the condition class for armour, not a stack count.
+                        offer=ReadOffer(suit,buy,(decimal)price,0,true,true);
+                        if(offer.stock is not (1 or 2))throw new InvalidOperationException("Неизвестный класс состояния "+buy);
+                        offer.worn=offer.stock==1 && !profile.Indestructible;
+                        offer.maxDurability=profile.MaximumDurability;
+                        offer.stock=1;
+                    }
+                    else
+                    {
+                        var part=content.Require("item:"+key);
+                        if(!armor.IsRepairPart(part.key) && recipes.Find(part.key)==null)
+                            throw new InvalidOperationException("Неизвестный материал или чертёж бронника "+part.key);
+                        offer=Read(part,buy);
+                    }
+                    offer.vendor=seller;
+                    Stock(seller,offer);
+                    if(!registered.Add(offer.id))throw new InvalidOperationException("Повтор товара бронника "+offer.id);
+                    // Preserve the existing workshop list in free play.
+                    if(!offer.equipment && (recipes.IsIngredient(offer.id) || recipes.Find(offer.id)!=null))
+                        products.Add(offer);
                     continue;
                 }
                 if((string)vendor.Attribute("id")=="vendor_medic" && (string)buy.Attribute("id")=="vaccine")
@@ -89,13 +125,13 @@ namespace Remains.Content
                 if((string)vendor.Attribute("id")==CampRooms.Maps)
                 {
                     // The five difficulty cards require a separate rule for a shared world.
-                    if(id==CampaignKeys.CellarItem)mapSupplies.Add(Read(content.Require(id),buy));
+                    if(id==CampaignKeys.CellarItem)Stock(seller,Read(content.Require(id),buy));
                     continue;
                 }
                 if(!content.TryItem(id,out var entry))continue;
                 if(id is HubTrade.PulseBomb or HubTrade.PulseScheme)
                 {
-                    if((string)vendor.Attribute("id")=="vendor_sr")rangerSupplies.Add(Read(entry,buy));
+                    if((string)vendor.Attribute("id")=="vendor_sr")Stock(seller,Read(entry,buy));
                     continue;
                 }
                 bool zebra=(string)vendor.Attribute("id")==CraftingStation.Zambezi;
@@ -107,26 +143,34 @@ namespace Remains.Content
                     ProgressionCatalog.IsSkillSphere(id) || LockTools.Kind(id)!=0 || ReturnRune.IsRune(id) ||
                     id is "item:pin" or "item:rep" or "item:stealth"))continue;
                 var product=Read(entry,buy);
-                if(zebra)zebraSupplies.Add(product);
+                if(seller is CampRooms.Bartender or CampRooms.Cook)product.vendor=seller;
+                if(zebra || product.vendor!=null)Stock(seller,product);
                 if(registered.Add(id))products.Add(product);
             }
+            var mapSupplies=Supplies(CampRooms.Maps);
             if(mapSupplies.Count!=1 || !mapSupplies[0].unique || mapSupplies[0].stock!=1)
                 throw new InvalidOperationException("Проверьте единственный невозобновляемый key_rar у vendor_maps.");
-            if(rangerSupplies.Count!=2 || recipes.Find(HubTrade.PulseScheme)?.output!=HubTrade.PulseBomb)
+            if(Supplies(RangerOrders.Vendor).Count!=2 || recipes.Find(HubTrade.PulseScheme)?.output!=HubTrade.PulseBomb)
                 throw new InvalidOperationException("Проверьте импульсную бомбу и её схему у Амаранты.");
         }
 
         private static Product Read(ExportedItemEntry entry,XElement buy)
         {
             var xml=XElement.Parse(entry.rawXml);
+            return ReadOffer(entry.key,buy,(decimal?)xml.Attribute("price")??0,(decimal?)xml.Attribute("sell")??0,
+                entry.ItemType is "armor" or "weapon" or "uniq",entry.ItemType is "scheme" or "impl");
+        }
+
+        static Product ReadOffer(string id,XElement buy,decimal price,decimal sell,bool equipment,bool unique)
+        {
             var result=new Product
             {
-                id=entry.key,price=(decimal?)xml.Attribute("price")??0,sell=(decimal?)xml.Attribute("sell")??0,
+                id=id,price=price*((decimal?)buy?.Attribute("pmult")??1m),sell=sell,
                 stock=buy==null?1:(decimal?)buy.Attribute("n")??0,
                 barter=(int?)buy?.Attribute("barter")??0,level=(int?)buy?.Attribute("lvl")??1,
                 fixedPrice=(int?)buy?.Attribute("nocheap")==1,
-                equipment=entry.ItemType is "armor" or "weapon" or "uniq",
-                unique=(int?)buy?.Attribute("noref")==1 || entry.ItemType is "scheme" or "impl"
+                equipment=equipment,
+                unique=unique || (int?)buy?.Attribute("noref")==1
             };
             if(result.price<=0 || result.stock<=0)
                 throw new InvalidOperationException($"Некорректный товар {result.id}, цена={result.price}, запас={result.stock}.");

@@ -72,7 +72,13 @@ namespace Remains.Editor
             GenerateCatalog(true);
         }
 
-        public static void ImportPhoenix()=>GenerateCatalog(true,spellsOnly:true,phoenixOnly:true);
+        public static void ImportSlimeDrops()
+        {
+            GenerateCatalog(true,spellsOnly:true,singleSpell:"slime");
+            GenerateCatalog(true,spellsOnly:true,singleSpell:"pinkslime");
+        }
+        public static void ImportPhoenix()=>GenerateCatalog(true,spellsOnly:true,singleSpell:"phoenix");
+        public static void ImportSentinelRocket()=>GenerateCatalog(true,spellsOnly:true,singleSpell:"robomlau");
         public static void ImportCreatureSpells()=>GenerateCatalog(true,spellsOnly:true);
         public static void ImportThunderGuns()=>GenerateCatalog(true,thunderOnly:true);
         internal static void ImportWorkshopGun()=>GenerateCatalog(true,workshopOnly:true);
@@ -100,7 +106,7 @@ namespace Remains.Editor
             catch(Exception error) {Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
-        private static void GenerateCatalog(bool craftedOnly,bool regionalRobots=false,bool trialOnly=false,bool itemSprint=false,bool magicOnly=false,bool antOnly=false,bool ultraOnly=false,bool spellsOnly=false,bool thunderOnly=false,bool phoenixOnly=false,bool workshopOnly=false)
+        private static void GenerateCatalog(bool craftedOnly,bool regionalRobots=false,bool trialOnly=false,bool itemSprint=false,bool magicOnly=false,bool antOnly=false,bool ultraOnly=false,bool spellsOnly=false,bool thunderOnly=false,string singleSpell=null,bool workshopOnly=false)
         {
             var catalog=JObject.Parse(File.ReadAllText(ContentPackage.Catalog));
             var resources=((JArray)catalog["resources"]).OfType<JObject>().ToDictionary(r=>(string)r["id"],StringComparer.Ordinal);
@@ -148,7 +154,7 @@ namespace Remains.Editor
 
             // Hand grenades with a plain blast (tip 4, FirearmAuthoringGrenades).
             var baseGrenade=weapons.AllAssets().Single(a=>a.Id=="grenade").CreateDefinition();int grenades=0;
-            foreach(string wid in workshopOnly || phoenixOnly?Array.Empty<string>():spellsOnly?new[]{"drongr","mercgr","roboplagr"}:itemSprint?ExtraGrenades:antOnly || ultraOnly || thunderOnly || regionalRobots || trialOnly || magicOnly?Array.Empty<string>():craftedOnly?CraftedGrenades:PlainGrenades.Concat(FireGrenades).Concat(CraftedGrenades).Concat(ExtraGrenades).Append("drongr").Append("mercgr").Append("roboplagr"))
+            foreach(string wid in workshopOnly || singleSpell!=null?Array.Empty<string>():spellsOnly?new[]{"drongr","mercgr","roboplagr"}:itemSprint?ExtraGrenades:antOnly || ultraOnly || thunderOnly || regionalRobots || trialOnly || magicOnly?Array.Empty<string>():craftedOnly?CraftedGrenades:PlainGrenades.Concat(FireGrenades).Concat(CraftedGrenades).Concat(ExtraGrenades).Append("drongr").Append("mercgr").Append("roboplagr"))
             {
                 var row=((JArray)catalog["definitions"]).OfType<JObject>().Single(r=>(string)r["category"]=="weapon" && (string)r["id"]==wid);
                 string reason=Grenade(wid,XElement.Parse((string)row["rawXml"]),((JArray)row["graphics"]).OfType<JObject>().ToArray(),exported,baseGrenade,list,audio,assets);
@@ -169,7 +175,7 @@ namespace Remains.Editor
                 if(reason==null) generated.Add(id);else gaps.Add($"{id}: {reason}");
             }
             // Guns of creatures with a picture of their own (tip 0, CreatureGuns).
-            if(!craftedOnly || regionalRobots || antOnly || spellsOnly || ultraOnly || thunderOnly) foreach(string wid in phoenixOnly?new[]{"phoenix"}:thunderOnly?ThunderGuns:spellsOnly?CreatureSpells:ultraOnly?UltraGuns:antOnly?new[]{"antfire","robofire"}:regionalRobots?RegionalGuns:CreatureGuns)
+            if(!craftedOnly || regionalRobots || antOnly || spellsOnly || ultraOnly || thunderOnly) foreach(string wid in singleSpell!=null?new[]{singleSpell}:thunderOnly?ThunderGuns:spellsOnly?CreatureSpells:ultraOnly?UltraGuns:antOnly?new[]{"antfire","robofire"}:regionalRobots?RegionalGuns:CreatureGuns)
             {
                 var row=((JArray)catalog["definitions"]).OfType<JObject>().Single(r=>(string)r["category"]=="weapon" && (string)r["id"]==wid);
                 string id=$"weapon:{wid}:grade:0";
@@ -425,7 +431,7 @@ namespace Remains.Editor
         // Guns that creatures hold with a picture of their own (vweap: the drawn gun with its emit point): UnitSpriteBot's
         // new Weapon(this, "robolaser"), the robobrain's robolaser or robospark (getXmlWeapon). Tip 0, no ammunition: it fires at its rapid for as long as its holder lives.
         private static readonly string[] RegionalGuns={"robogatl","robominigun","roboplasma","roboplasma2","robolaser2","robospark2","robonova","robosparkl","roboplam"};
-        private static readonly string[] CreatureSpells={"phoenix","alilight","alilight2","aliblade","alipsy","alipsy2","alimray","necrbullet","zombinecro","zombiacid","zombivenom","zombipink","bloat","pinkbloat","dronmlau","dronlaser","dronplasma","dronpspark","robomlau2","robogas"};
+        private static readonly string[] CreatureSpells={"phoenix","alilight","alilight2","aliblade","alipsy","alipsy2","alimray","necrbullet","zombinecro","zombiacid","zombivenom","zombipink","bloat","pinkbloat","slime","pinkslime","dronmlau","dronlaser","dronplasma","dronpspark","robomlau","robomlau2","robogas"};
         private static readonly string[] ThunderGuns={"ttweap1","ttweap2","ttweap3","ttweap4","ttweap5","ttweap6"};
         private static readonly string[] UltraGuns={"robogatp","robogatp2"};
         internal static readonly string[] CreatureGuns=new[]{"robolaser","robospark","antfire","robofire"}.Concat(RegionalGuns).Concat(UltraGuns).Concat(ThunderGuns).Concat(CreatureSpells).ToArray();
@@ -453,12 +459,13 @@ namespace Remains.Editor
             bool gas=wid is "zombiacid" or "zombivenom" or "zombipink" or "robogas";
             bool battery=ThunderGuns.Contains(wid);
             float pixels=PixelsPerMetre;
-            bool rocket=wid is "dronmlau" or "robomlau2" or "robogas" or "ttweap4" or "ttweap5";
-            if(!gas && !rocket && Num(character,"damexpl",0)>0 || Num(character,"kol",1)!=(wid is "ttweap2" or "zombinecro"?5:1) || phis.Attribute("grav")!=null) return "взрыв, дробь или навесной снаряд";
+            bool rocket=wid is "dronmlau" or "robomlau" or "robomlau2" or "robogas" or "ttweap4" or "ttweap5";
+            bool drop=wid is "slime" or "pinkslime";
+            if(!gas && !rocket && Num(character,"damexpl",0)>0 || Num(character,"kol",1)!=(wid is "ttweap2" or "zombinecro"?5:1) || !drop && phis.Attribute("grav")!=null) return "взрыв, дробь или навесной снаряд";
             bool breath=wid is "antfire" or "robofire",spell=CreatureSpells.Contains(wid);
             bool innate=breath || spell;
             // UnitBossAlicorn alipsy2 has an empty snd tag. Weapon.getSndParam ignores dop@shoot.
-            bool silent=(gas || wid is "alipsy2" or "bloat" or "pinkbloat") && root.Element("snd")?.Attribute("shoot")==null;
+            bool silent=(drop || gas || wid is "alipsy2" or "bloat" or "pinkbloat") && root.Element("snd")?.Attribute("shoot")==null;
             string marker=Binding(graphics,"appearance-grade-0"),projectile=Binding(graphics,"projectile-grade-0"),shoot=Binding(sounds,breath || wid=="phoenix" || wid=="dronlaser" || wid=="alimray" || wid=="robominigun" || UltraGuns.Contains(wid)?"prep":"shoot");
             // UnitTurret.setWeaponPos and Weapon.getBulXY fire turret10 from the swivel. It has no vweap.
             bool pivotShot=wid=="turret10" && marker==null;
@@ -475,7 +482,7 @@ namespace Remains.Editor
             {
                 id=id,damageType=DamageTypes.FromOriginal((int)Num(character,"tipdam",0)),damage=Num(character,"damage"),cooldown=Num(character,"rapid")/FramesPerSecond,
                 pellets=battery || wid=="zombinecro"?(int)Num(character,"kol",1):0,
-                projectileSpeed=speed,projectileSpeedVariation=wid=="ttweap2"?0:SpeedVariation,projectileLifetime=lifetime,range=speed*lifetime,
+                projectileSpeed=speed,projectileSpeedVariation=drop || wid=="ttweap2"?0:SpeedVariation,projectileLifetime=lifetime,range=speed*lifetime,
                 shotSpreadHalfAngleDegrees=Mathf.Min(90,Num(phis,"deviation",0)*.5f),recoil=WeaponRecoilProfile.Disabled(),
                 holdingArea=new HoldingArea(),stopAtFirstActor=true,stopAtTerrain=true
             };
@@ -495,6 +502,7 @@ namespace Remains.Editor
                 definition.wallBlockDamage=Num(character,"destroy");
             }
             if(spell)definition.wallBlockDamage=Num(character,"destroy");
+            if(drop)definition.flightGravity=Num(phis,"grav")*FramesPerSecond*FramesPerSecond/pixels;
             if(wid=="phoenix")
             {
                 if(Num(phis,"flame")!=2 || Num(character,"pier")!=5)
@@ -525,6 +533,12 @@ namespace Remains.Editor
             for(int i=0;i<list.arraySize;i++) listed|=list.GetArrayElementAtIndex(i).objectReferenceValue==asset;
             if(!listed) {list.arraySize++;list.GetArrayElementAtIndex(list.arraySize-1).objectReferenceValue=asset;}
             if(!silent)audio.Add(new JObject {["weapon"]=id,["clip"]=AudioClipSource.ExportedPrefix+shoot,["kind"]="shot",["minGain"]=1,["maxGain"]=1});
+            if(UltraGuns.Contains(wid))
+            {
+                string reload=Binding(sounds,"reload");
+                if(string.IsNullOrEmpty(reload))throw new InvalidDataException("Нет звука перезарядки "+wid);
+                audio.Add(new JObject {["weapon"]=id,["clip"]=AudioClipSource.ExportedPrefix+reload,["kind"]="reload",["minGain"]=1,["maxGain"]=1});
+            }
             return null;
         }
 

@@ -27,6 +27,8 @@ namespace Remains.Editor
             public double[] freePropTickMilliseconds;
             // Steady state with body sleep: after 120 settling ticks, the mean of 60 ticks and the bodies still stepped.
             public double steadyFreePropTickMilliseconds;public int steadySteppedPerTick,steadySleepingPerTick;
+            public double trackedSteadyMilliseconds;
+            public int trackedSteadySteps,trackedSteadyMarks;
             public long freePropChecksum;
             public int steppedPerTick;
         }
@@ -94,6 +96,7 @@ namespace Remains.Editor
                     timer.Stop();
                     report.steadyFreePropTickMilliseconds=timer.Elapsed.TotalMilliseconds/60;report.steadySteppedPerTick=stepped/60;report.steadySleepingPerTick=sleeping/60;
                 }
+                MeasureHostMotion(world,room,report);
                 var propSorted=(double[])report.freePropTickMilliseconds.Clone();Array.Sort(propSorted);
                 report.medianFreePropTickMilliseconds=propSorted[propSorted.Length/2];
                 int eligible=0;foreach(var prop in WorldProps.All(world)) if(prop.movable && prop.hasPhysicalBody && !prop.held) eligible++;
@@ -108,6 +111,36 @@ namespace Remains.Editor
                 Debug.Log($"Физика завода: {report.detail}, surfaces={report.surfaces}, props={report.props}, median={report.medianMilliseconds:F3} ms, checksum={report.checksum}.");
                 EditorApplication.Exit(report.success?0:1);
             }
+        }
+        // Same active-body scheduling as FreePropSimulation. Check marks outside
+        // the timed region, without serializing an entire factory on each step.
+        static void MeasureHostMotion(WorldState world,RoomLayout room,Report report)
+        {
+            var host=StateJson.Copy(world);
+            WorldChanges.Track(host);
+            var context=new FreePropMotionContext(trackSupport:true);
+            var timer=new Stopwatch();
+            int steps=0,marks=0;
+            const int warmup=120,samples=60;
+            for(int i=0;i<warmup+samples;i++)
+            {
+                WorldChanges.ClearState(host);
+                if(i>=warmup)timer.Start();
+                int count=FreePropMotion.Step(host,"benchmark-owner",1f/60,_=>room,_=>false,null,null,context);
+                if(i>=warmup)timer.Stop();
+                if(count+context.LastSleeping!=report.steppedPerTick || i==0 && count!=report.steppedPerTick)
+                    throw new InvalidOperationException($"На кадре {i} обработано {count} тел, спит {context.LastSleeping}, ожидалось {report.steppedPerTick}.");
+                if(i<warmup)continue;
+                int changed=0;
+                foreach(var prop in WorldProps.All(host))if(WorldChanges.IsMarked(host,prop))changed++;
+                if(changed>count)throw new InvalidOperationException($"В журнале {changed} тел за {count} шагов.");
+                steps+=count;
+                marks+=changed;
+            }
+            report.trackedSteadyMilliseconds=timer.Elapsed.TotalMilliseconds/samples;
+            report.trackedSteadySteps=steps;
+            report.trackedSteadyMarks=marks;
+            Debug.Log($"TrackedMotion PASS, {samples} кадров, шагов {steps}, отметок {marks}, в среднем {report.trackedSteadyMilliseconds:F3} мс.");
         }
         private static long Work(RoomLayout room,PropState[] props,int repeats)
         {

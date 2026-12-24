@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Remains.Content;
 using Remains.Domain;
+using Remains.Gameplay;
 using Remains.Serialization;
 using UnityEditor;
 using UnityEngine;
@@ -72,7 +73,7 @@ namespace Remains.Editor
         public static void Run()
         {
             Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();
-            CheckFloors();CheckMigration();CheckDamage();CheckTurrets();CheckProvenance();
+            CheckFloors();CheckRanks();CheckMigration();CheckDamage();CheckTurrets();CheckProvenance();
             Debug.Log("Уровни противников завода: PASS — ряды 0–20, исходные множители, seed/ID, раненые/мёртвые/удалённые, повтор установки, независимые каталоги и исторические атаки.");
         }
         private static void CheckFloors()
@@ -103,6 +104,69 @@ namespace Remains.Editor
             for(int level=0;level<=11;level++)
                 Require(trap.health*FactoryEnemyScaling.HealthFactor(level)<35,"Капкан переживает исходный внутренний урон 35 на текущей глубине");
             Reject(()=>FactoryEnemyScaling.PlacementFloor("factory:0:2,21:bad","factory:0"),"Принят ряд за пределами мегазавода");
+        }
+        private static void CheckRanks()
+        {
+            const string id="hql:5,1:rank";
+            var unit=new ActorState{id=id,actorType="tarakan"};
+            var protection=new TypeHitProtectionRule();
+            var health=new[]{100f,250f,300f,300f,200f};
+            var natural=new[]{1f,1.8f,1.2f,1.2f,1.4f};
+            var basic=FactoryEnemyScaling.Roll(104,id,1,FactoryEnemyScaling.Unit,100,0);
+            for(int rank=0;rank<=4;rank++)
+            {
+                var state=FactoryEnemyScaling.Roll(104,id,1,FactoryEnemyScaling.Unit,100,rank);
+                unit.factoryEnemy=StateJson.Copy(state);
+                FactoryEnemyScaling.ValidatePlacement(unit.factoryEnemy,104,id,1,FactoryEnemyScaling.Unit,100);
+                Require(state.ActiveRank()==rank && basic.enemyLevel==state.enemyLevel,"Ранг отменил разброс уровня "+rank);
+                Near(state.maxHealth,health[rank]*FactoryEnemyScaling.HealthFactor(state.enemyLevel),"HP "+rank);
+                var attack=new AttackEvent {id="rank",attacker=id,weapon="pistol",factoryEnemy=FactoryEnemyScaling.Capture(state)};
+                FactoryEnemyScaling.ValidateCaptured(attack,unit);
+                Near(FactoryEnemyScaling.AttackFactor(attack),rank==1?1.5f:1,"Оружие "+rank);
+                attack.weapon="";attack.naturalAttackType="tarakan";attack.naturalAttackTarget="player";
+                Near(FactoryEnemyScaling.AttackFactor(attack),natural[rank]*FactoryEnemyScaling.NaturalDamageFactor(state.enemyLevel),"Контакт "+rank);
+                Near(FactoryEnemyScaling.RankVulnerability(state,DamageTypes.Emp),rank==0?1:rank==3?.6f:.8f,"ЭМИ "+rank);
+                Near(FactoryEnemyScaling.RankVulnerability(state,DamageTypes.Astral),rank==0?1:.7f,"Астральный "+rank);
+                foreach(var (type,factor) in new[]{(DamageTypes.Bullet,rank==2?.5f:1f),(DamageTypes.Laser,rank==3?.6f:1f)})
+                {
+                    float hit=protection.ResolveContact(unit,type,100,"rank-hit");
+                    unit.factoryEnemy=basic;
+                    Near(hit,protection.ResolveContact(unit,type,100*factor,"rank-hit"),"Защита "+type+" "+rank);
+                    unit.factoryEnemy=state;
+                }
+            }
+            Reject(()=>FactoryEnemyScaling.Roll(104,id,1,FactoryEnemyScaling.Unit,100,5),"Принят неизвестный ранг");
+            CheckAgility();
+            Debug.Log("OpponentRank PASS 0–4, здоровье, оружие, атака, защита, движение, распознавание, загрузка");
+        }
+        private static void CheckAgility()
+        {
+            var room=new RoomLayout {id="art",left=-80,right=80,bottom=-1,top=10,ladders=Array.Empty<RoomLadder>(),
+                platforms=new[]{new RoomSurface {x=-80,y=-1,width=160,height=1}}};
+            const string type="ranger3-lmg";
+            var settings=MovementSettings.Load();
+            var controller=new MovementController(room,settings);
+            var sight=new NpcPerception(new NpcPerceptionSettings{sightDistance=15,recognitionSeconds=1,memorySeconds=2});
+            var player=new ActorState{id="target",actorType="pony",level="art",player=true,connected=true,health=100,
+                progression=new CharacterProgression(),x=3};
+            // Reuse the controller for both ranks. A shared type must never inherit the previous runner's bonus.
+            foreach(int rank in new[]{4,0})
+            {
+                var marker=new TrainingPlacement{id="7,1:runner"+rank,type=type,facing=1};
+                var runner=CreatureCatalog.Load().Require(type).spawn.Create(marker,"art");
+                runner.owner="local";
+                runner.factoryEnemy=FactoryEnemyScaling.Roll(104,runner.id,1,FactoryEnemyScaling.Unit,runner.health,rank);
+                runner.health=runner.factoryEnemy.maxHealth;
+                var memory=new NpcPerceptionMemory();
+                sight.Step(runner,memory,new[]{player},(a,b)=>true,.05f,observationOffset:2);
+                Near(memory.exposureSeconds,.05f*ProgressionCatalog.Original.SneakObservationScale(player.progression,type,0,rank==4?10:2),"Наблюдательность "+rank);
+                foreach(bool sprint in new[]{false,true})
+                {
+                    for(int i=0;i<60;i++)controller.Step(runner,Vector2.right,false,1f/60,sprint);
+                    float speed=sprint?settings.runSpeed*(rank==4?1.25f:1):settings.walkSpeed*(rank==4?1.4f:1);
+                    Near(runner.vx,speed,"Скорость "+rank+" бег="+sprint);
+                }
+            }
         }
         private static void CheckMigration()
         {
@@ -244,7 +308,7 @@ namespace Remains.Editor
             var badWorld=new WorldState {worldId="wrong-v2-turret-repair",seed=104};badWorld.contentPatches.Add(batch.npcs.patch);
             var bad=second.Copy();bad.factoryEnemy=FactoryEnemyScaling.Roll(104,bad.id,20,FactoryEnemyScaling.Turret,100);bad.factoryEnemy.version=2;
             bad.health=bad.factoryEnemy.maxHealth*.35f;int oldLevel=bad.factoryEnemy.enemyLevel;badWorld.actors.Add(bad);
-            Require(RoomContentInstaller.Apply(badWorld,batch) && bad.factoryEnemy.version==3 && bad.factoryEnemy.kind==FactoryEnemyScaling.Unit && bad.factoryEnemy.enemyLevel==oldLevel,
+            Require(RoomContentInstaller.Apply(badWorld,batch) && bad.factoryEnemy.version==FactoryEnemyScaling.Version && bad.factoryEnemy.kind==FactoryEnemyScaling.Unit && bad.factoryEnemy.enemyLevel==oldLevel,
                 "Точный ошибочный v2 профиль не исправлен без переброса");
             Near(bad.health/bad.factoryEnemy.maxHealth,.35f,"Исправление ошибочного v2 профиля изменило ранение");
             Require(bad.factoryEnemy.baseHealth==100 && !RoomContentInstaller.Apply(badWorld,batch),"Исправление взяло новый baseline или повторилось");

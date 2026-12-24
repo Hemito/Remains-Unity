@@ -32,6 +32,8 @@ namespace Remains.Editor
             var boss=world.Find(CampaignProgress.Centurion);
             route.Check(boss is {actorType:"zebra5-zebr",down:false} && actor.level==boss.level &&
                 Distance(actor.Position,boss.Position)<.4f,"Путь к Центуриону");
+            route.Check(boss.weapon==OriginalWeaponIds.Runtime("zebr",1) && boss.inventory.Count(i=>i.definition==boss.weapon)==1 &&
+                !boss.inventory.Any(i=>i.definition==OriginalWeaponIds.Runtime("zebr",0)),"Улучшенная винтовка Центуриона");
             // Пропускаем бой. Ключ должен перейти с тела по обычной заявке и подтверждению игрока.
             boss.down=true;
             boss.health=0;

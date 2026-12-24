@@ -16,6 +16,7 @@ namespace Remains.Presentation
         [SerializeField,InspectorName("Рукоятка: размер дымки, м")] private Vector2 gripSize=new(.38f,.28f);
         [SerializeField,InspectorName("Кадр покоя и исходная регистрация")] private CatalogSpriteReference restReference;
         private WeaponGripGlow gripGlow;
+        private Vector3 originalMuzzle;
         private MaterialPropertyBlock properties;
         private WeaponArtworkSet approved;
         internal string RestKey=>restReference?.Key;
@@ -102,9 +103,18 @@ namespace Remains.Presentation
         public void SetFrame(Sprite sprite)=>SetFrame(sprite,RestKey);
         internal void SetFrame(Sprite sprite,string key)
         {
+            bool mounted=key==EnclaveGun.RestKey;
+            if(mounted!=(lastKey==EnclaveGun.RestKey) && muzzle && muzzle!=transform)
+            {
+                if(mounted)originalMuzzle=muzzle.localPosition;
+                muzzle.localPosition=mounted?new Vector3(EnclaveGun.Rig.muzzleX,EnclaveGun.Rig.muzzleY,0):originalMuzzle;
+            }
+            bool hidden=key==WeaponShotAnimation.Concealed;
+            if(hidden || lastKey==WeaponShotAnimation.Concealed)artwork.enabled=!hidden;
             lastSource=sprite;
             lastKey=key;
-            if(approved!=null)sprite=approved.Select(key,sprite);
+            if(hidden)return;
+            if(!mounted && approved!=null)sprite=approved.Select(key,sprite);
             if(artwork.sprite==sprite) return;
             properties??=new MaterialPropertyBlock();artwork.GetPropertyBlock(properties);
             properties.SetTexture("_MainTex",sprite.texture);artwork.sprite=sprite;artwork.SetPropertyBlock(properties);

@@ -10,9 +10,14 @@ namespace Remains.Domain
         public const string Hidden="slime-hidden",Revealed="slime-revealed";
         public static bool Stationary(ActorState actor)=>actor?.creature?.mode is Hidden or Revealed;
 
+        public static string DetonationId(ActorState actor)=>"slime-end:"+actor.id+":"+actor.lifecycleSequence;
+        public static bool Detonated(ActorState actor)=>Stationary(actor) && actor.resolvedAttacks.Contains(DetonationId(actor));
+
+        static bool MineType(string id)=>id is "slime" or "pinkslime";
+
         public static void Initialize(ActorState actor)
         {
-            if(actor.player || actor.creature!=null || actor.health<=0 || actor.actorType!="slime")
+            if(actor.player || actor.creature!=null || actor.health<=0 || !MineType(actor.actorType))
                 throw new InvalidOperationException($"Некорректная скрытая слизь: {actor.id}, тип {actor.actorType}.");
             actor.creature=new NpcCreatureState {mode=Hidden};
             actor.health*=.01f;
@@ -25,9 +30,9 @@ namespace Remains.Domain
         public static bool Splash(AttackEvent contact)=>contact.id?.StartsWith(Prefix,StringComparison.Ordinal)==true;
         private static string ContactId(ActorState actor,string target)=>Prefix+actor.id+":"+actor.lifecycleSequence+":"+target;
         public static bool ValidSplash(AttackEvent contact,ActorState source)
-            =>contact.naturalAttackType=="slime" && contact.radius==Reach && contact.naturalAttackVariation==-.2f &&
+            =>MineType(contact.naturalAttackType) && contact.radius==Reach && contact.naturalAttackVariation==-.2f &&
                 contact.originX==contact.endX && contact.originY==contact.endY &&
-                (source==null || Stationary(source) && contact.id==ContactId(source,contact.naturalAttackTarget));
+                (source==null || source.actorType==contact.naturalAttackType && Stationary(source) && contact.id==ContactId(source,contact.naturalAttackTarget));
 
         public static bool Reaches(RoomLayout room,Vector2 origin,ActorState target)
             =>target!=null && target.player && target.connected && !target.down && target.health>0 &&

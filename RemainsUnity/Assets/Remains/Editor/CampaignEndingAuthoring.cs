@@ -54,6 +54,7 @@ namespace Remains.Editor
                 view.Caption=Label(Node("Подпись",button,0,0,296,48),22,TextAnchor.MiddleCenter);
                 view.Caption.resizeTextForBestFit=true;
                 view.Caption.resizeTextMinSize=14;view.Caption.resizeTextMaxSize=22;
+                view.DefeatArt=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Remains/Art/CampaignFall/Defeat.png");
                 view.GoodMusic=AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Remains/Art/CampaignFall/music_fall_2.mp3");
                 view.Validate();
                 root.gameObject.SetActive(false);

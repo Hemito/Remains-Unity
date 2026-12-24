@@ -45,7 +45,8 @@ MonoBehaviour:
       dashChance: 0
       jumpSpeed: 0
     hitMaterial: metal
-    attackSounds: []
+    attackSounds:
+    - exported:sound:46
     activateTrap: 2
     turret:
       patrolAngles: []
@@ -77,18 +78,18 @@ MonoBehaviour:
       prepareFrames: 30
       superFrames: 75
       bodyHit:
-        damageType: 
-        approachSpeed: 0
-        beginDistance: 0
-        verticalDistance: 0
+        damageType: physical
+        approachSpeed: 1.8
+        beginDistance: 1.5
+        verticalDistance: 3.2
         preparationSeconds: 0
-        recoverySeconds: 0
-        damage: 0
+        recoverySeconds: 1
+        damage: 25
         bypassDodge: 0
         originX: 0
-        originY: 0
-        reach: 0
-        radius: 0
+        originY: 1.1
+        reach: 1.4000001
+        radius: 0.88000005
       pony:
         shoot: 1
         melee: 1

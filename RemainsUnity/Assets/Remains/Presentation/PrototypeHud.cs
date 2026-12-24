@@ -346,6 +346,7 @@ namespace Remains.Presentation
         }
         internal WorldModePanel Modes=>modePanel;
         internal CampaignDialoguePanel Dialogue=>storyDialogue;
+        internal float SceneDarkness=>sceneFade.isActiveAndEnabled?sceneFade.color.a:0;
         private WorldModePanel modePanel;
         private CampaignDialoguePanel storyDialogue;
         internal MainMenuPanel Menu=>mainMenu;

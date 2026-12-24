@@ -356,7 +356,7 @@ namespace Remains.Networking
                 WorldChanges.Mark(ServerWorld,actor);
             }
             ServerWorld.revision++;
-            BroadcastState(serverActors.Next(actor));
+            BroadcastActor(actor);
             if (SharedHostWorld) RaiseChanged(WorldChangeKind.Actors, new[] { "actors:" + actor.id });
             QueueProgressionRecovery();
         }

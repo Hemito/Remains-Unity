@@ -12,7 +12,7 @@ namespace Remains.Gameplay
         {
             public string owner,level;
             public int generation;
-            public float x,y,vx,vy;
+            public PropReplication.Motion motion;
             public double next;
         }
         // By stable body ID, not object: the session replaces the World graph on every received snapshot, and a
@@ -31,7 +31,7 @@ namespace Remains.Gameplay
         {
             if(prop==null || sent.ContainsKey(prop.id)) return;
             sent[prop.id]=new Entry {owner=prop.owner,level=prop.level,generation=prop.generation,
-                x=prop.x,y=prop.y,vx=prop.vx,vy=prop.vy,next=double.PositiveInfinity};
+                motion=new PropReplication.Motion(prop),next=double.PositiveInfinity};
         }
         public bool ShouldPublish(PropState prop,double now)=>ShouldPublish(prop,now,out _);
         // changed: the pose differs from the last one sent (a new pose version); a resting heartbeat repeats the
@@ -41,14 +41,14 @@ namespace Remains.Gameplay
         {
             bool found=sent.TryGetValue(prop.id,out var previous);
             changed=!found || previous.owner!=prop.owner || previous.level!=prop.level || previous.generation!=prop.generation ||
-                previous.x!=prop.x || previous.y!=prop.y || previous.vx!=prop.vx || previous.vy!=prop.vy;
+                previous.motion.Changed(prop);
             if(!changed && now<previous.next) return false;
             // Different IDs stagger the first resting retransmission; subsequent
             // heartbeats retain that phase. No new random state belongs to saves.
             double interval=changed?Phase(prop.id):1;
             if(found) due.Remove((previous.next,prop.id));
             sent[prop.id]=new Entry {owner=prop.owner,level=prop.level,generation=prop.generation,
-                x=prop.x,y=prop.y,vx=prop.vx,vy=prop.vy,next=now+interval};
+                motion=new PropReplication.Motion(prop),next=now+interval};
             due.Add((now+interval,prop.id));
             return true;
         }

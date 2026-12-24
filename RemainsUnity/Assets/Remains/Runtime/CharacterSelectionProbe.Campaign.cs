@@ -116,7 +116,7 @@ namespace Remains.Runtime
                 System.Environment.GetEnvironmentVariable("REMAINS_TEST_GUTSY")=="1";
             bool doorTrap=runtime.Options.Smoke=="characters-campaign" &&
                 System.Environment.GetEnvironmentVariable("REMAINS_TEST_DOOR_TRAP")=="1";
-            if(workshop || doorTrap || CheckSearch || CheckUltra || CheckDrone || CheckAlicorn || CheckMchavi || TrapPairProbe || LiftPairProbe || UltraPairProbe || GaragePairProbe || CellarPairProbe || RegionPairProbe || CouncilPairProbe || DeparturePairProbe)session.BatchWorldSeed=104;
+            if(workshop || doorTrap || CheckSearch || CheckUltra || CheckDrone || CheckAlicorn || CheckMchavi || TrapPairProbe || LiftPairProbe || UltraPairProbe || LegionPairProbe || WorkshopPairProbe || BunkerPairProbe || FortPairProbe || GaragePairProbe || CellarPairProbe || RegionPairProbe || RoadPairProbe || CouncilPairProbe || DeparturePairProbe)session.BatchWorldSeed=104;
             if(FallsProbe || RescueProbe)session.BatchWorldSeed=FallsSeed;
             // Replay only the final admission on a copy of a completed smoke save.
             if(runtime.Options.Smoke=="characters-campaign" && !string.IsNullOrEmpty(evidence.worldId))
@@ -335,11 +335,12 @@ namespace Remains.Runtime
                             "Не удалось направить фонарь из окна на Шарп Шутера");
                         session.PublishActor(actor);
                     }
-                    if(dialogue==ObserverDeparture.First || script is CraftingStation.Zambezi or ZebraEncounter.Guide || PiConversations.Dialogue(session.LocalActor.level,script)!=null ||
+                    var surface=CampaignFinal.SurfaceContact(session.LocalActor.level,script);
+                    if(surface!=null || dialogue==ObserverDeparture.First || script is CraftingStation.Zambezi or ZebraEncounter.Guide || PiConversations.Dialogue(session.LocalActor.level,script)!=null ||
                         CampRooms.Contact(script) || script is "helpCampOk" or "fortRocks2" or "brspr" or CampaignInteraction.CoreTerminal)
                     {
                         var panel=FactoryContentSources.Security(session.ServerWorld,session.LocalActor.level).Panel(point.Id);
-                        Require(panel?.Dialogue==(CampRooms.Contact(script) || script==CraftingStation.Zambezi?script:dialogue),"Не подключён терминал "+script);
+                        Require(panel?.Dialogue==(CampRooms.Contact(script) || script==CraftingStation.Zambezi?script:surface??dialogue),"Не подключён терминал "+script);
                         yield return Until(()=>panel.Available(session.ServerWorld,session.ServerWorld.Find(session.LocalActor.id),
                             session.CurrentServerInteractionRoom(session.LocalActor.level)));
                         if(panel.RequiresHold)yield return new WaitForSecondsRealtime((float)panel.HoldSeconds(session.LocalActor));
@@ -946,7 +947,7 @@ namespace Remains.Runtime
             var command=session.Travel.Points("mbase").Single(p=>p.destination==CampaignProgress.CommandPost);
             yield return TravelTo(command.destination,command.id);
             var cold=session.ServerWorld.Find(CampaignProgress.ColdSight);
-            Require(cold?.actorType=="ranger3-lmg","Нет командира базы");
+            Require(cold?.actorType=="ranger3-lmg" && cold.weapon==OriginalWeaponIds.Runtime("lmg",1),"Нет командира базы с улучшенным пулемётом");
             // Campaign probes suspend NPC simulation between scripted inputs. Stand in
             // sight until the server observes recognition, without forcing a target.
             evidence.stage="cold-sight-recognition";
@@ -1022,7 +1023,7 @@ namespace Remains.Runtime
             Place(Approach(legion,legion.Objects.Single(x=>x.Source.Params.TryGetValue("scr",out string key) && key=="hqlIn"),session.LocalActor));
             yield return Until(()=>session.World.campaign.Done(CampaignAllies.Community,4));
             var commander=session.ServerWorld.Find(CampaignProgress.Centurion);
-            Require(commander?.actorType=="zebra5-zebr","Нет Центуриона");
+            Require(commander?.actorType=="zebra5-zebr" && commander.weapon==OriginalWeaponIds.Runtime("zebr",1),"Нет Центуриона с улучшенной винтовкой");
             yield return Defeat(CampaignProgress.Centurion);
             yield return Claim(InventorySource.BodyId(CampaignProgress.Centurion),"item:key_zebra");
             Require(session.World.doors.Count(d=>d.campaignKey=="key_zebra" && !d.switchLocked)==2,"Двери штаба заперты");
@@ -1185,7 +1186,7 @@ namespace Remains.Runtime
             Debug.Log($"Campaign ready hp={session.LocalActor.health}, mana={session.LocalActor.mana}, skills="+
                 string.Join(",",build.Select(s=>s.Item1+"="+session.LocalActor.progression.SkillPointsIn(s.Item1))));
             yield return ReadAt("dialFB3","calam6");
-            yield return ReadAt(CampaignRoute.Flight);
+            yield return ReadAt(CampaignRoute.Flight,"calam6");
             yield return Until(()=>session.LocalActor?.level=="thunder" && !hud.RoomPresentationPending);
             IEnumerator DefeatStructure(string targetId,string picture)
             {

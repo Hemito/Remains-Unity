@@ -14,13 +14,17 @@ namespace Remains.Content
         public FactoryGrid Grid {get;}
         public RoomLayout Physics {get;}
         public FactoryProfile Profile {get;}
+        internal int? PiDifficulty {get;}
+        internal double Difficulty(int floor,double baseDifficulty=0,double depthDifficulty=.5)=>
+            PiDifficulty??FactoryEnemyScaling.Difficulty(Level,floor,baseDifficulty,depthDifficulty);
         public FactoryInteriors Interiors {get;}
         public RoomTrial Trial {get;}
         internal TrialTerrain Terrain {get;}
         public FactoryCatalogAsset Templates {get;}
         internal PreparedFactory(string level,FactoryGrid grid,RoomLayout physics,FactoryProfile profile,
-            FactoryInteriors interiors,RoomTrial trial,FactoryCatalogAsset templates,TrialTerrain terrain=null)
+            FactoryInteriors interiors,RoomTrial trial,FactoryCatalogAsset templates,int? piDifficulty,TrialTerrain terrain=null)
         {
+            PiDifficulty=piDifficulty;
             Interiors=interiors;Level=level;Grid=grid;Physics=physics;Profile=profile;Trial=trial;Templates=templates;Terrain=terrain;
         }
     }
@@ -40,7 +44,8 @@ namespace Remains.Content
             if(world.campaign!=null)record.storyLootLimit=index==0?3:StoryLimit(visitorLevel);
             return record;
         }
-        static int StoryLimit(int visitorLevel)=>3+Math.Max(1,visitorLevel-1);
+        static int FirstVisitDifficulty(int visitorLevel)=>Math.Max(1,visitorLevel-1);
+        static int StoryLimit(int visitorLevel)=>3+FirstVisitDifficulty(visitorLevel);
 
         public static bool OpenDebugRegions(WorldState world)
         {
@@ -85,7 +90,7 @@ namespace Remains.Content
             RoomTrialCatalog.Load().Prepare(layout,stage>0?world.trials?.Values.Where(t=>t.completed).Select(t=>t.id):null);
             var record=WorldFactories.Add(world,layout,FactoryCatalogAsset.DefinitionId,catalog.ContentFingerprint);
             if(world.campaign!=null)record.storyLootLimit=StoryLimit(visitorLevel);
-            if(land=="pi")record.residentDifficulty=Math.Max(1,visitorLevel-1);
+            if(land is "pi" or "pi_atk")record.residentDifficulty=FirstVisitDifficulty(visitorLevel);
             return record;
         }
 
@@ -167,7 +172,8 @@ namespace Remains.Content
                     placement.Template.Width*cell,placement.Template.Height*cell);
             };
             physics.templateOptionAt=(position,option)=>HasTemplateOptionAt(grid,position,option);
-            return new PreparedFactory(level,grid,physics,FactoryProfileCatalog.Load().Saved(WorldFactories.Find(world,parent)),interiors,trial,catalog,terrain);
+            var saved=WorldFactories.Find(world,parent);
+            return new PreparedFactory(level,grid,physics,FactoryProfileCatalog.Load().Saved(saved),interiors,trial,catalog,saved.PiDifficulty(),terrain);
         }
 
         public static bool HasTemplateOptionAt(FactoryGrid grid,Vector2 position,string option)=>

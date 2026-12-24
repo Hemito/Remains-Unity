@@ -83,8 +83,9 @@ namespace Remains.Content
             }
             // Some vents open into a vertical shaft. Keep the player at the vent so that
             // gravity and the actual hatch decide the descent, including a hatch closed in co-op.
-            if(door.Source.Type=="remains:obj:indoor3" && (WorldFactories.IsCampaignMap(WorldFactories.ParentLevel(room.id)) ||
-                door.Room.Template.Objects.Exists(o=>o.Type=="remains:obj:hatch2" && o.X==door.Source.X && o.Y==door.Source.Y-1)))
+            // Generated rooms also have elevated vents without a hatch below. Require
+            // a clear vertical sweep to a real floor within this authored room.
+            if(door.Source.Type=="remains:obj:indoor3")
             {
                 var point=new TravelPoint {arrivalX=center.x,arrivalY=center.y,dropClearance=door.Source.Y*cell};
                 if(point.HasLanding(room,hull))

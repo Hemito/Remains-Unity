@@ -39,11 +39,16 @@ namespace Remains.Content
             public int[] Counts,Points;
         }
 
-        public static List<Encounter> Plan(FactoryLevelRoot root,List<RoomPlan> rooms=null)
+        public static List<Encounter> Plan(FactoryLevelRoot root,List<RoomPlan> rooms=null,WorldFactory saved=null)
         {
             if(root==null || root.Prepared==null) throw new InvalidOperationException("Случайные враги завода: нужен подготовленный корень.");
             // All units in peaceful Stable Pi are friendly in Location.createUnit.
-            if(WorldFactories.ParentLevel(root.Prepared.Level)=="pi")return new List<Encounter>();
+            if(WorldFactories.ParentLevel(root.Prepared.Level)=="pi")
+            {
+                var guards=new List<Encounter>();
+                StableResidents.Plan(root,saved,guards);
+                return guards;
+            }
             var grid=root.Prepared.Grid;var layout=grid.Layout;var definitions=FactoryCatalogAsset.Load().Definitions;
             var points=new Dictionary<FactoryRoomPlacement,List<FactoryPlacedObject>[]>();
             foreach(var placement in root.Objects)
@@ -66,7 +71,7 @@ namespace Remains.Content
             foreach(var room in grid.Rooms)
             {
                 var random=Random(layout,room.Cell);
-                double danger=FactoryEnemyScaling.Difficulty(root.Prepared.Level,room.Cell.Floor);
+                double danger=root.Prepared.Difficulty(room.Cell.Floor);
                 // On the room's own stream, so the main factory's plan stays what it always was.
                 int enemyType=layout.Land is "pi_atk" or "pis" or "thunder"?RandomEncounterRules.EnemyType(11,random.Unit):layout.Land=="encl"?RandomEncounterRules.EnemyType(6,random.Unit):root.Prepared.Profile.EnemyType(random.Unit);
                 var (counts,hidden)=RandomEncounterRules.Counts(danger,enemyType,random.Unit);
@@ -85,7 +90,7 @@ namespace Remains.Content
                     {
                         int pick=random.Range(free[kind].Count);var point=free[kind][pick];free[kind].RemoveAt(pick);
                         string unit=RandomEncounterRules.Unit(kind,enemyType,danger,(room.Cell.X+room.Cell.Y)%2,random.Unit);
-                        if(kind==RandomEncounterRules.Crawling) unit=root.Prepared.Profile.Crawler(unit,enemyType,(room.Cell.X+room.Cell.Y)%2,random.Unit);
+                        if(unit.Length>0 && kind==RandomEncounterRules.Crawling) unit=root.Prepared.Profile.Crawler(unit,enemyType,(room.Cell.X+room.Cell.Y)%2,random.Unit);
                         // Draw the regular roll first so later markers retain their previous stream.
                         if(layout.WaterEncounters && kind is RandomEncounterRules.Crawling or RandomEncounterRules.Flying or RandomEncounterRules.Ceiling)
                         {

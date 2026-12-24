@@ -16,6 +16,31 @@ namespace Remains.Editor
 
         private static ItemStack Pistol(int rounds)=>new() {id=Guid.NewGuid().ToString("N"),definition="pistol",count=1,
             weaponState=new WeaponItemState {rounds=rounds,revision=1,extensions=new Dictionary<string,JToken> {{"test:mark","kept"}}}};
+        static void CheckPendingShots()
+        {
+            var actor=new ActorState {id="guest",weaponInventoryVersion=1};
+            var gun=Pistol(5);
+            actor.inventory.Add(gun);
+            actor.equippedWeaponItem=gun.id;
+            var weapon=new WeaponDefinition {id=gun.definition,ammo="test",ammoPerShot=2};
+            var pending=new Dictionary<string,string> {{"first",gun.id},{"other",Pistol(5).id}};
+            bool Ready()=>WeaponAmmunition.HasUnreservedShot(actor,weapon,pending);
+            Require(Ready(),"При двух доступных залпах первый запрос не должен задерживать второй.");
+            pending.Add("second",gun.id);
+            Require(!Ready() && gun.weaponState.rounds==5 && gun.weaponState.revision==1,
+                "Неподтверждённые залпы должны занимать патроны без локального списания.");
+            pending.Remove("second"); // Rejected or recycled.
+            Require(Ready(),"Отказ не освободил резерв.");
+            gun.weaponState.rounds=1;
+            weapon.ammoPerShot=1;
+            Require(!Ready(),"Повтор последнего выстрела до ответа хоста.");
+            pending.Remove("first");
+            Require(Ready(),"Запрос другого экземпляра заблокировал выстрел.");
+            pending.Add("third",gun.id);
+            weapon.ammo=null;
+            Require(Ready(),"Резерв мешает оружию без магазина.");
+        }
+
         public static void CheckLateReload()
         {
             WeaponCatalog.Load();
@@ -56,6 +81,7 @@ namespace Remains.Editor
         public static void Run()
         {
             CheckLateReload();
+            CheckPendingShots();
             CheckWear();
             CheckRepair();
             var caster=new ActorState {id="caster",player=true,mana=30,telekineticThrowManaSpent=4,progression=new CharacterProgression {experience=10000}};

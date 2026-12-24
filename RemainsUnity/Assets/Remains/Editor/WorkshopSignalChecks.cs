@@ -9,7 +9,7 @@ namespace Remains.Editor
 {
     internal static class WorkshopSignalChecks
     {
-        internal static readonly string[] GuardSequence={"pNkBKDQDnl3AZqWB","DpHcOovj6a3uXTg0","nJlSFD4AWttlVu0U","lbrEDnoTOG84L8J7"};
+        internal static string[] GuardSequence=>Runtime.CharacterSelectionProbe.WorkshopGuards;
         const string Shaft="workshop:0,2:";
         const string Barrier="workshop:1,2:55m15bf5kzaxlC23";
         const string Sensor=Shaft+"4UpknQvr8F8Byo6W";

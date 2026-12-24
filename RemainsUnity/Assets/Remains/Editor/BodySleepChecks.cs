@@ -1,6 +1,8 @@
 using System;
 using Remains.Domain;
 using Remains.Gameplay;
+using Remains.Persistence;
+using Remains.Serialization;
 using UnityEditor;
 using UnityEngine;
 
@@ -61,8 +63,74 @@ namespace Remains.Editor
             Require(context.LastStepped==2,$"Смена геометрии не разбудила тела: шагов {context.LastStepped}.");
             CheckTrackedSupport();
             CheckEntryBaseline();
+            CheckDropHandoff();
             Debug.Log("Сон тел: PASS — стопка засыпает, проверка по очереди, скорость будит, верхний падает без опоры, смена геометрии будит, " +
                 "тело уровня при входе не получает новой версии позы.");
+        }
+
+        // A recovery snapshot can interrupt the 50 ms unreliable pose cadence on any frame.
+        static void CheckDropHandoff()
+        {
+            const string level="drop:handoff";
+            var room=new RoomLayout {id=level,left=0,right=30,bottom=0,top=20,
+                platforms=new[]{new RoomSurface {x=0,y=-1,width=30,height=1}}};
+            RoomSurfaces.Prepare(room);
+            var host=new WorldState {worldId="drop-check"};
+            host.actors.Add(new ActorState {id="player:host",player=true,connected=true,level=level,owner="host",x=5});
+            var drop=new ContainerState {id="npc-death-drop:check:tmed",definition="loose-item",presentationItem="item:tmed",
+                level=level,owner="guest",x=6,y=4,vx=2,vy=3,width=.5f,height=.5f,anchorHeight=.25f,generation=2,sequence=7};
+            var resting=new PropState {id="stationary",level=level,owner="host",x=15,y=.5f,anchorHeight=.5f};
+            host.containers.Add(drop);
+            host.props.Add(resting);
+            WorldChanges.Track(host);
+            new OwnershipService().Reassign(host,new[]{"host"});
+            Require(drop.owner=="host" && drop.generation==3 && WorldChanges.IsMarked(host,drop),"Талисман не передан хосту.");
+            var composer=new WorldTickComposer();
+            var replica=new WorldTickTexts(host);
+            var template=WorldTickLists.Template(host);
+            composer.Next(host,p=>WorldChanges.IsMarked(host,p));
+            WorldChanges.Clear(host);
+            var context=new FreePropMotionContext(trackSupport:true);
+            int changes=0;
+            for(int frame=0;frame<180;frame++)
+            {
+                string before=StateJson.ToJson(drop);
+                FreePropMotion.Step(host,"host",1f/60,_=>room,_=>false,null,null,context);
+                bool changed=before!=StateJson.ToJson(drop);
+                Require(WorldChanges.IsMarked(host,drop)==changed && !WorldChanges.IsMarked(host,resting),
+                    $"Неточная отметка движения талисмана между отправками, кадр {frame}, x={drop.x}, y={drop.y}, движение={changed}.");
+                Require(drop.sequence==7,"Между отправками изменился номер позы.");
+                var tick=composer.Next(host,p=>WorldChanges.IsMarked(host,p));
+                Require(composer.LastUnmarked==0,"Поза попала в снимок только через аудит.");
+                if(changed)
+                {
+                    Require(tick!=null,"Потеряно изменение положения талисмана.");
+                    replica.Apply(StateJson.FromJson<WorldTick>(StateJson.ToJson(tick)));
+                    Require(replica.Composition(template).Json==StateJson.ToJson(host),"Снимок преемника отстал на кадре "+frame);
+                    changes++;
+                }
+                WorldChanges.Clear(host);
+            }
+            Require(changes>30 && changes<170 && drop.x>6 && drop.vx==0 && drop.vy==0,"Талисман не упал или не остановился.");
+            // A power throw can end on contact without any horizontal displacement.
+            var cadence=new FreePropPoseCadence();
+            resting.impactFriendlyPlayers=true;
+            cadence.Observe(resting);
+            var prior=new PropReplication.Motion(resting);
+            resting.impactFriendlyPlayers=false;
+            prior.MarkIfChanged(host,resting);
+            Require(WorldChanges.IsOnlyMarked(host,resting) && cadence.ShouldPublish(resting,4,out bool update) && update,
+                "Снятие урона союзникам потеряно при неизменной позиции.");
+            WorldChanges.Clear(host);
+            var stopped=new PropReplication.Motion(resting);
+            resting.vx=.01f;
+            stopped.MarkIfChanged(host,resting);
+            Require(WorldChanges.IsOnlyMarked(host,resting) && cadence.ShouldPublish(resting,5,out update) && update,
+                "Изменение только скорости потеряно при неизменной позиции.");
+            var guest=new WorldState();
+            stopped.MarkIfChanged(guest,resting);
+            Require(!WorldChanges.IsMarked(guest,resting),"Предсказание гостя попало в журнал хоста.");
+            Debug.Log($"DropHandoff PASS, изменений {changes}, кадров 180.");
         }
 
         private static void CheckTrackedSupport()

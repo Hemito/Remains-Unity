@@ -34,7 +34,8 @@ namespace Remains.Presentation
         }
         private void Contact(ProjectileContact contact)
         {
-            if(contact.target!=null && !weapons.Contains(contact.weapon)) return;
+            // Bullet.sound skips material hits for these drops, including on solid tiles.
+            if(GameplayAudio.SilentDrop(contact.weapon) || contact.target!=null && !weapons.Contains(contact.weapon)) return;
             string key=contact.target!=null?"actor:"+contact.targetType:"surface:"+playback.ContactSurface(contact.surfaceTexture);
             // A type without its own entry sounds by its material (Bullet.sound by Unit.udarBullet).
             if(contact.target!=null && !sounds.ContainsKey(key) && ActorTypes.Get(contact.targetType).hitMaterial is {Length:>0} material) key="material:"+material;

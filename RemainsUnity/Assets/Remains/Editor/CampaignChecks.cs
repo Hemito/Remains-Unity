@@ -457,6 +457,8 @@ namespace Remains.Editor
             ActorTypes.Load();
             PropImpactCatalog.Load();
             var world=NewGameWorld.Create(104,WorldMode.StorySkipIntro);
+            // FactoryContainerLoot uses world identity as well as layout seed. Set it before preparing any loot.
+            world.worldId="4ed9c6a0b1364c9892047ee6606d4851";
             var catalog=CampaignCatalog.Load();
             MechanismPersistence.Prepare(world,()=>{});
             ContainerAppearancePersistence.Prepare(world,()=>{});
@@ -514,11 +516,12 @@ namespace Remains.Editor
                         x.Source.Params.TryGetValue("npc",out var npc) && npc==marker || x.Source.Id==marker);
                     actor.Position=Remains.Runtime.CharacterSelectionProbe.Approach(source,point,actor);
                 }
-                if(marker is "fortRocks2" or "helpCampOk" or "brspr" or CampaignInteraction.CoreTerminal)
+                var surface=CampaignFinal.SurfaceContact(level,marker);
+                if(surface!=null || marker is "fortRocks2" or "helpCampOk" or "brspr" or CampaignInteraction.CoreTerminal)
                 {
                     Check(!FactoryContentSources.EnterCampaignArea(world,actor),"Терминал включился при приближении "+marker);
                     var panels=FactoryContentSources.Security(world,level).Panels;
-                    var panel=panels.Single(p=>p.kind==PanelKind.Conversation);
+                    var panel=panels.Single(p=>p.kind==PanelKind.Conversation && (surface==null || p.Dialogue==surface));
                     var room=source.Prepared.Physics;
                     var choice=InteractionSelection.Select(world,actor,GameplayRuleSet.CreateDefault(),panel.area.center,
                         mechanismPoints:panels.Select(p=>new MechanismInteractionPoint(p)).ToArray(),room:room);
@@ -809,7 +812,23 @@ namespace Remains.Editor
                 Visit("canter","canterStory1");Finish("dialCanter3");
                 Visit(Transmitter.IntroLevel,Transmitter.IntroZone);Finish(Transmitter.Intro);
                 Check(!ministryExit.Available(world) && !TravelRules.RegionOnMap(world,map,"src"),"Встреча со СтилХувзом пропущена");
+                var exitRoot=FactoryContentSources.Require(world,passage).GetComponent<FactoryLevelRoot>();
+                var sentries=exitRoot.Objects.Where(p=>p.Source.Type=="remains:obj:ranger").OrderBy(p=>p.Position.x).ToArray();
+                var creatures=CreatureCatalog.Load();
+                Check(sentries.Length==3,"Число рейнджеров на выходе из Кантерлота");
+                for(int i=0;i<sentries.Length;i++)
+                {
+                    var sentry=sentries[i];
+                    var guard=world.Find(sentry.Id);
+                    Check(guard is {health:>0,facing:-1} && NpcPost.Guard(guard) &&
+                        creatures.Require(guard.actorType).sourceId==(i==1?"ranger2":"ranger1") &&
+                        exitRoot.Prepared.Physics.stationaryWhenCalm?.Contains(guard.id)==true &&
+                        Mathf.Abs(guard.Position.x-sentry.Position.x)<.01f,"Расстановка охраны Кантерлота "+sentry.Id);
+                }
                 Visit(passage,"canterRangers");Finish("dialCanter5");
+                Install(passage);
+                Check(world.actors.Count(a=>a.level==passage && NpcPost.Guard(a))==3,"Повтор встречи рейнджеров");
+                Debug.Log("CanterRangers PASS "+passage);
                 Check(ministryExit.Available(world) && TravelRules.RegionOnMap(world,map,"src"),"Вход в Министерство и лагерь");
                 FactoryPreparation.CreateRegion(world,"minst");
                 var ministry=Install("minst");
@@ -961,6 +980,7 @@ namespace Remains.Editor
                     TravelRules.Apply(visitor,vent.destination,shopPhysics,landing);
                     Check(visitor.Position==vent.Arrival && visitor.level=="workshop","Координаты выхода "+vent.id);
                 }
+                WorkshopLoadoutChecks.Prepare(world,actor,xp);
                 CampaignWorkshopWalkChecks.Run(world,actor,Finish,()=>Visit("workshop","helpCampOk",onSite:true));
                 Finish("vendor_armor_help2");
                 // В штабе второй прыжок должен включить левитацию. Дожидаемся конца полёта в лагере.
@@ -1049,7 +1069,7 @@ namespace Remains.Editor
                 Check(TravelRules.RegionOnMap(world,map,"pi") && !TravelRules.RegionOnMap(world,map,"art"),"Возвращение в Стойло Пи");
                 FactoryPreparation.CreateRegion(world,"pi");
                 var residence=Install("pi");
-                Check(!world.actors.Any(n=>!n.player && n.level=="pi"),"Враги дома");
+                StableGuardChecks.Verify(world,"pi");
                 StableResidentChecks.Run(world);
                 Visit("pi","stablePi0");Finish("dialMen1");Finish("dialMen2");
                 CampaignStorm.Apply(world,actor,"dialMen2");
@@ -1085,6 +1105,7 @@ namespace Remains.Editor
                     !TravelRules.RegionOnMap(world,map,"pi"),"Оборона не заменила мирный вход");
                 FactoryPreparation.CreateRegion(world,"pi_atk");
                 var defense=Install("pi_atk").Single(p=>p.destination==CampaignFinal.Shelter);
+                StableGuardChecks.Verify(world,"pi_atk");
                 StableResidentChecks.CheckShelter(world);
                 Check(!defense.Available(world),"Доступ в убежище до Наставника");
                 Visit("pi_atk","stablePi2");Finish("dialFin1");
@@ -1102,7 +1123,15 @@ namespace Remains.Editor
                 Install("pis:back:1");
                 Visit("pis","steel3");Finish("dialFB1");
                 Visit("pis","askari4");Finish("dialFB2");
-                Visit("pis","calam6");Finish("dialFB3");Finish("dialFB4");
+                foreach(var (npc,reply) in new[]{("steel3","dialFC1"),("askari4","dialFC2")})
+                for(int repeat=0;repeat<2;repeat++)
+                {
+                    Visit("pis",npc);Finish(reply);
+                    Check(!state.conversations.Contains(reply),"Фоновая реплика попала в журнал "+reply);
+                }
+                Visit("pis","calam6");Finish("dialFB3");
+                Check(CampaignProgress.Pending(state,"pis")==null && !flight.Available(world),"Вылет без подтверждения");
+                Visit("pis","calam6");Finish("dialFB4");
                 Check(flight.Available(world),"Вылет к Тандерхеду");
                 FactoryPreparation.CreateRegion(world,"thunder");
                 var ship=Install("thunder").Single(p=>p.destination==CampaignFinal.Reactor);

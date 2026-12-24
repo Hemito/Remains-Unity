@@ -7,6 +7,10 @@ namespace Remains.Domain
     {
         public const string TutorialDoor="begin:2,0:begDoor";
 
+        internal static bool Repeatable(string dialogue)=>
+            dialogue is AwaySafe.Dialogue or SpectreState.Dialogue or "dialFC1" or "dialFC2" ||
+            AutoDocRepair.Repeatable(dialogue) || CampaignPatient.Repeatable(dialogue);
+
         // beginLevit teaches the air jump once, even with no unspent points.
         public static bool TeachAirJump(ActorState player)
         {
@@ -381,7 +385,7 @@ namespace Remains.Domain
             state.pending.Remove(level);
             if(!interlude && (CampaignMeeting.Dialogue(level)==dialogue ||
                 level==MentorVisit.Level && dialogue==MentorVisit.Second))state.meetings?.Remove(level);
-            if(dialogue is not (AwaySafe.Dialogue or SpectreState.Dialogue) && !AutoDocRepair.Repeatable(dialogue) && !CampaignPatient.Repeatable(dialogue))state.conversations.Add(dialogue);
+            if(!Repeatable(dialogue))state.conversations.Add(dialogue);
             return true;
         }
     }

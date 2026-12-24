@@ -45,7 +45,7 @@ namespace Remains.Content
             {
                 if(point.Source.Type!="remains:obj:robocell" || point.Source.Params.ContainsKey("off")) continue;
                 Register(root,new FactoryRandomEncounters.Encounter {Point=point,Unit="robocell",
-                    Danger=FactoryEnemyScaling.Difficulty(level,point.Room.Cell.Floor)});
+                    Danger=root.Prepared.Difficulty(point.Room.Cell.Floor)});
                 root.HideObjectArtwork(point);
             }
         }

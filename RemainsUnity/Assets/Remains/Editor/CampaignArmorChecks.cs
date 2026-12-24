@@ -37,16 +37,46 @@ namespace Remains.Editor
             Expect(actor,"pony.armor.antirad");
             Debug.Log("Campaign suit view PASS, antirad → ali × 4, копия персонажа, возврат к antirad.");
         }
+        static void Check(bool ok,string reason)
+        {
+            if(!ok)throw new InvalidOperationException("Проверка брони и поставок. "+reason);
+        }
+
+        static void CheckCanterSupply(WorldState source)
+        {
+            var test=StateJson.Copy(source);
+            foreach(var enemy in test.actors)enemy.level="canter";
+            var exit=new TravelPoint{level="canter:exit:7,0",kind=TravelPointKind.Exit,destination="canter:stage:1"};
+            var state=new CampaignState();
+            var supply=new CampaignSupply(test);
+            supply.CanterMeeting(state,exit.level);
+            Check(state.vendorRefills==1 && state.resupplied.SequenceEqual(new[]{"canter"}),"Поставка до ухода от рейнджеров");
+            var resumed=StateJson.Copy(state);
+            new CampaignSupply(test).Advance(resumed,exit);
+            Check(resumed.vendorRefills==1,"Двойная поставка после встречи и перехода");
+
+            state=new CampaignState();
+            test.actors[1].health=30;
+            supply=new CampaignSupply(test);
+            supply.CanterMeeting(state,exit.level);
+            Check(state.vendorRefills==0,"Поставка при ровно 10 процентах опыта Кантерлота");
+            test.actors[1].health=0;
+            supply.Defeated(test.actors[1]);
+            supply.Advance(state,exit);
+            Check(state.vendorRefills==1,"После боя потеряна поставка при переходе из Кантерлота");
+            Debug.Log("CanterSupply PASS, порог, разговор, повторная попытка и загрузка.");
+        }
+
         public static void Run()
         {
             WeaponCatalog.Load();
             CheckAppearance();
             Anatomy.Load();
             var catalog=CampaignCatalog.Load();
-            var room=RoomLayout.Load("hub");
-            var point=room.stations.First(HubTrade.Available);
             var story=new CampaignState();
             var world=new WorldState{campaign=story};
+            var room=RoomLayout.Load("hub",world);
+            var point=room.stations.Single(s=>s.kind==CampDialogue.Armourer);
             ActorState Player(string id,int amount)
             {
                 var player=new ActorState{id=id,level="hub",connected=true,player=true,
@@ -57,13 +87,9 @@ namespace Remains.Editor
             }
             var one=Player("first",19);
             var two=Player("second",22);
-            HubTrade.Quote Offer(ActorState player,CampaignState state)=>HubTrade.Offers(player,TradePage.Orders,new WorldState{campaign=state})
+            HubTrade.Quote Offer(ActorState player,CampaignState state)=>HubTrade.Offers(player,TradePage.Orders,new WorldState{campaign=state},point)
                 .SingleOrDefault(o=>o.id==PowerArmorLoot.Part);
             bool Give(ActorState player,string key,string operation)=>HubTrade.TryCommit(world,player,point,room,key,operation);
-            void Check(bool ok,string reason)
-            {
-                if(!ok)throw new InvalidOperationException("Сдача деталей силовой брони. "+reason);
-            }
             Check(Offer(one,story)==null && Offer(two,null)==null,"Доступ до поручения или в свободной игре");
             story.objectives.Add("storyRanger",new(){1});
             story.conversations.Add("storyDial1");
@@ -115,6 +141,7 @@ namespace Remains.Editor
             one.progression.experience=(int)CharacterProgression.ExperienceForNextLevel(17);
             InventoryStacks.Add(one,SharedInventory.Create("item:money",32000));
             Check(Sale()==null,"Броня до пополнения запаса");
+            CheckCanterSupply(test);
             foreach(var enemy in test.actors)enemy.level="encl:stage:1";
             var exit=new TravelPoint{level="encl:stage:1:exit:1,0",kind=TravelPointKind.Exit,destination="comm"};
             var stage=new CampaignSupply(test);
@@ -130,13 +157,19 @@ namespace Remains.Editor
             Check(Sale()==null,"Продажа раньше 18-го уровня");
             one.progression.experience++;
             var suit=Sale();
-            Check(suit is {allowed:true,caps:16000,stock:2} && HubTrade.TryCommit(world,one,point,room,suit.key,"armor1") &&
+            two.progression.experience=one.progression.experience;
+            InventoryStacks.Add(two,SharedInventory.Create("item:money",16000));
+            HubTrade.Quote OtherSale()=>HubTrade.Offers(two,TradePage.Buy,world,point).SingleOrDefault(q=>q.id==PowerArmorOrder.Armor);
+            Check(suit is {allowed:true,caps:16000,stock:1} && HubTrade.TryCommit(world,one,point,room,suit.key,"armor1") &&
                 !HubTrade.TryCommit(world,one,point,room,suit.key,"late1"),"Покупка по старой цене");
-            Check(Sale() is {held:1,stock:1} && HubTrade.TryCommit(world,one,point,room,Sale().key,"armor2") &&
-                HubTrade.Caps(one)==0 && Sale()==null && one.inventory.Count(i=>i.definition==PowerArmorOrder.Armor &&
-                i.armorDurability==25000 && i.count==1)==2,"Два отдельных комплекта силовой брони");
+            Check(Sale()==null && OtherSale() is {stock:1,caps:16000} &&
+                HubTrade.TryCommit(world,two,point,room,OtherSale().key,"armor2") &&
+                HubTrade.Caps(one)==16000 && HubTrade.Caps(two)==0 && new[]{one,two}.All(actor=>
+                    actor.inventory.Single(i=>i.definition==PowerArmorOrder.Armor) is {armorDurability:25000,count:1}),
+                "По одному комплекту на участника");
+            one.inventory.RemoveAll(i=>i.definition==PowerArmorOrder.Armor);
             CampaignSupply.Refill(world.campaign);
-            Check(Sale()==null,"Повторное пополнение двух уникальных комплектов");
+            Check(Sale()==null && OtherSale()==null,"Повторное пополнение двух уникальных комплектов");
             Debug.Log("Продажа силовой брони PASS, уровень 18, два комплекта по 16000.");
             Debug.Log("CampaignArmorChecks PASS, 19/20, резерв, старое сохранение, две заявки, списано 20, репутация +3 один раз.");
         }

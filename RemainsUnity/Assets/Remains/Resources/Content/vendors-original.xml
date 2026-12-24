@@ -191,23 +191,23 @@
     <buy id="vaccine" n="1" nocheap="1" noref="1" trigger="patient_tr1" />
   </vendor>
   <vendor id="vendor_armor">
-    <buy id="kombu" n="1" />
-    <buy id="antirad" n="1" />
-    <buy id="antihim" n="1" />
-    <buy id="tre" n="2" barter="5" />
-    <buy id="skin" n="2" lvl="5" />
-    <buy id="metal" n="2" lvl="5" />
-    <buy id="intel" n="2" lvl="5" />
-    <buy id="sapper" n="2" lvl="05" trigger="pro_armor" />
-    <buy id="battle" n="2" lvl="12" />
-    <buy id="polic" n="2" lvl="12" />
-    <buy id="magus" n="2" lvl="12" />
-    <buy id="astealth" n="2" lvl="12" />
-    <buy id="assault" n="2" lvl="18" />
-    <buy id="spec" n="2" lvl="18" />
-    <buy id="moon" n="2" lvl="18" />
-    <buy id="power" n="2" lvl="18" trigger="power_armor" pmult="0.4" />
-    <buy id="amul_war" n="1" lvl="22" noref="1" />
+    <buy id="kombu" n="1" armorPrice="600" />
+    <buy id="antirad" n="1" armorPrice="1750" />
+    <buy id="antihim" n="1" armorPrice="1200" />
+    <buy id="tre" n="2" barter="5" armorPrice="5000" />
+    <buy id="skin" n="2" lvl="5" armorPrice="2000" />
+    <buy id="metal" n="2" lvl="5" armorPrice="3000" />
+    <buy id="intel" n="2" lvl="5" armorPrice="3000" />
+    <buy id="sapper" n="2" lvl="05" trigger="pro_armor" armorPrice="3500" />
+    <buy id="battle" n="2" lvl="12" armorPrice="8000" />
+    <buy id="polic" n="2" lvl="12" armorPrice="8000" />
+    <buy id="magus" n="2" lvl="12" armorPrice="8000" />
+    <buy id="astealth" n="2" lvl="12" armorPrice="10000" />
+    <buy id="assault" n="2" lvl="18" armorPrice="15000" />
+    <buy id="spec" n="2" lvl="18" armorPrice="15000" />
+    <buy id="moon" n="2" lvl="18" armorPrice="15000" />
+    <buy id="power" n="2" lvl="18" trigger="power_armor" pmult="0.4" armorPrice="40000" />
+    <buy id="amul_war" n="1" lvl="22" noref="1" armorPrice="10000" />
     <buy id="s_chitin" n="1" nocheap="1" lvl="5" barter="1" />
     <buy id="kombu_comp" n="6" />
     <buy id="antirad_comp" n="3" />

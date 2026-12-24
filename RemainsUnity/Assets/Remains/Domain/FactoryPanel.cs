@@ -73,6 +73,7 @@ namespace Remains.Domain
                 ("hub",_) when CampDialogue.Contact(script)=>script,
                 (CampRooms.Bar,_) when CampRooms.Contact(script)=>script,
                 ("surf","calam")=>"dialCalam2",
+                ("pis",_)=>CampaignFinal.SurfaceContact(level,script),
                 (MentorVisit.Level or GraveOpening.Level,_)=>PiConversations.Dialogue(level,script),
                 (ZebraEncounter.Village,ZebraEncounter.Guide)=>ZebraEncounter.Welcome,
                 (ObserverDeparture.Level,ObserverDeparture.Npc)=>ObserverDeparture.First,
@@ -92,9 +93,12 @@ namespace Remains.Domain
         private FactoryPanel(string id,string level,Rect area,string dialogue,double duration,PanelKind kind=PanelKind.Conversation)
             :this(id,level,area,kind) { Dialogue=dialogue;actionDuration=duration; }
 
-        private bool CanRead(CampaignState state,ActorState actor)=>state!=null && (!state.conversations.Contains(Dialogue) ||
-            Dialogue==Hydroponics.Report && RangerOrders.CanCollect(state)) &&
-            !CampaignProgress.DialogueBusy(state,level) && (Dialogue switch
+        private bool CanRead(CampaignState state,ActorState actor)
+        {
+            if(state==null || CampaignProgress.DialogueBusy(state,level))return false;
+            if(level=="pis")return CampaignFinal.SurfaceTopic(state,Dialogue)!=null;
+            if(state.conversations.Contains(Dialogue) && !(Dialogue==Hydroponics.Report && RangerOrders.CanCollect(state)))return false;
+            return Dialogue switch
             {
                 _ when level=="hub"=>CampDialogue.Next(state,Dialogue,actor)!=null,
                 CraftingStation.Zambezi=>CampDialogue.Zambezi(state)!=null,
@@ -113,7 +117,8 @@ namespace Remains.Domain
                 "dialHelpCamp3"=>state.conversations.Contains("dialHelpCamp2"),
                 "dialStorm3"=>CampaignStorm.CanEnter(state,Dialogue),
                 _=>false
-            });
+            };
+        }
 
         // Progress lives in the shared journal. A read does not spend a hacking attempt.
         internal bool BeginConversation(WorldState world,ActorState actor,RoomLayout room)
@@ -121,6 +126,7 @@ namespace Remains.Domain
             if(kind!=PanelKind.Conversation || !Available(world,actor,room))return false;
             if(Dialogue==Hydroponics.Report && RangerOrders.CanCollect(world.campaign))
                 return world.campaign.pending.TryAdd(level,RangerOrders.Pickup);
+            if(level=="pis")return world.campaign.pending.TryAdd(level,CampaignFinal.SurfaceTopic(world.campaign,Dialogue));
             if(level=="hub")return CampDialogue.Ask(world.campaign,Dialogue,actor);
             if(Dialogue==CraftingStation.Zambezi)return world.campaign.pending.TryAdd(level,CampDialogue.Zambezi(world.campaign));
             if(level==CampRooms.Bar)return CampRooms.Ask(world.campaign,Dialogue,actor.progression);

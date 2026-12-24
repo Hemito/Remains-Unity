@@ -2,6 +2,26 @@ namespace Remains.Domain
 {
     public static class PropReplication
     {
+        // Same fields for canonical motion between sends and the unreliable pose cadence.
+        // Sequence changes only when a pose is actually published.
+        internal readonly struct Motion
+        {
+            public readonly UnityEngine.Vector2 Position;
+            readonly float vx,vy;
+            readonly bool friendly;
+            public Motion(PropState prop)
+            {
+                Position=prop.Position;
+                vx=prop.vx;vy=prop.vy;friendly=prop.impactFriendlyPlayers;
+            }
+            public bool Changed(PropState prop)=>Position.x!=prop.x || Position.y!=prop.y ||
+                vx!=prop.vx || vy!=prop.vy || friendly!=prop.impactFriendlyPlayers;
+            public void MarkIfChanged(WorldState world,PropState prop)
+            {
+                if(Changed(prop) && WorldChanges.IsTracked(world))WorldChanges.Mark(world,prop);
+            }
+        }
+
         public static bool IsNewer(uint incoming,uint current)=>unchecked((int)(incoming-current))>0;
         public static bool CanAcceptPose(PropState prop)
         {

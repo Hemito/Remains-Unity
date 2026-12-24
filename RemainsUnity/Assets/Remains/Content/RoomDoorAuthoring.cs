@@ -14,8 +14,8 @@ namespace Remains.Content
         public void Configure(string id,bool open,string surface)
         {stableId=id;initiallyOpen=open;surfaceTexture=surface;GetComponent<DoorView>().Show(open);}
         public string StableId=>stableId;
-        private bool requiresSignal;
-        internal void RequireSignal()=>requiresSignal=true;
+        private bool requiresSignal,remoteOnly;
+        internal void RequireSignal(bool remote=false){requiresSignal=true;remoteOnly=remote;}
         private int alarmLevel;
         private double closeDelay;
         internal void ConfigureCloseDelay(double seconds)=>closeDelay=seconds;
@@ -28,7 +28,7 @@ namespace Remains.Content
             var rect=RoomAuthoring.ReadRect(transform,room.transform);var size=view.Definition.Size;view.Definition.Validate();
             var result=new DoorState {id=stableId,switchLocked=requiresSignal,alarmLevel=alarmLevel,closeDelay=closeDelay,definition=view.Definition.Id,level=level,
                 x=rect.x-size.x*rect.width*.5f,y=rect.y,width=size.x*rect.width,height=size.y*rect.height,
-                surfaceTexture=surfaceTexture,open=initiallyOpen,interactive=view.Definition.Interactive};
+                surfaceTexture=surfaceTexture,open=initiallyOpen,interactive=!remoteOnly && view.Definition.Interactive};
             if(view.Definition.MaxHealth>0)
                 result.integrity=new DoorIntegrity {maxHealth=view.Definition.MaxHealth,health=view.Definition.MaxHealth};
             if(view.Definition.CapabilityVersion==1)

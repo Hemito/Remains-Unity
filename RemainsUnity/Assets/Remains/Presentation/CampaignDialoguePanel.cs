@@ -176,6 +176,7 @@ namespace Remains.Presentation
         private readonly AreaMusic music;
         private CampaignFall fall;
         private CampaignEndingView ending;
+        internal CampaignEndingView Defeat {get;private set;}
         internal KeyboardBindings Bindings {get;set;}=KeyboardBindings.Defaults;
         internal CampaignEndingView Ending=>ending;
         private string cinematic;
@@ -252,7 +253,8 @@ namespace Remains.Presentation
         }
         public void Escape()
         {
-            if(ending && ending.Waiting)ending.Advance();
+            if(Defeat && Defeat.gameObject.activeSelf)Defeat.Advance();
+            else if(ending && ending.Waiting)ending.Advance();
             else if(fall && fall.Busy)fall.Skip();
             else Dismiss();
         }
@@ -272,8 +274,18 @@ namespace Remains.Presentation
             retryDescentAt=0;
             if(fall)fall.End();
             if(ending)ending.End();
+            if(Defeat)Defeat.End();
             root.SetActive(false);
             id=null;
+        }
+        private CampaignEndingView CreateEnding()
+        {
+            var prefab=GameAssets.Load<GameObject>(CampaignEndingView.AssetKey);
+            if(!prefab)throw new InvalidOperationException("Нет эпилога "+CampaignEndingView.AssetKey);
+            var view=UnityEngine.Object.Instantiate(prefab,root.transform,false).GetComponent<CampaignEndingView>();
+            view.transform.SetAsFirstSibling();
+            view.Validate();
+            return view;
         }
         public void Observe(bool ready)
         {
@@ -288,6 +300,25 @@ namespace Remains.Presentation
             {
                 if(id is AwaySafe.Dialogue or SpectreState.Dialogue || autoShown==CouncilVisit.Dialogue)autoShown=null;
                 Close();
+                return;
+            }
+            if(Defeat && Defeat.gameObject.activeSelf)
+            {
+                if(actor.level=="hub")return;
+                Close();
+            }
+            if(ready && session.TakeCampaignDefeat(actor))
+            {
+                Close();
+                if(!Defeat)
+                {
+                    Defeat=CreateEnding();
+                    Defeat.ConfigureDefeat();
+                }
+                root.transform.SetAsLastSibling();
+                root.SetActive(true);
+                panel.gameObject.SetActive(false);
+                Defeat.Begin(actor.character,state.reputation,body.font,music,Close);
                 return;
             }
             var pending=CampaignProgress.Pending(state,actor.level);
@@ -363,7 +394,7 @@ namespace Remains.Presentation
                 Show(null);
                 return;
             }
-            if(pending==null && (autoShown is AwaySafe.Dialogue or SpectreState.Dialogue || AutoDocRepair.Repeatable(autoShown) || CampaignPatient.Repeatable(autoShown)))autoShown=null;
+            if(pending==null && CampaignProgress.Repeatable(autoShown))autoShown=null;
             if(pending!=null && (actor.level==CampRooms.Bar || CampDialogue.Optional(pending) || CampDialogue.SpeakerFor(pending)!=null || pending is RangerOrders.Pickup or PowerArmorOrder.Report or LostPistol.Offer or LostPistol.Report || CampaignOrders.Dialogue(pending) || !pending.StartsWith("vendor_",StringComparison.Ordinal)) && pending!=autoShown)
             {
                 autoShown=pending;
@@ -382,14 +413,7 @@ namespace Remains.Presentation
             root.transform.SetAsLastSibling();root.SetActive(true);
             if(actor.level=="grave" && dialogue=="dial_endgame" && !state.conversations.Contains(dialogue))
             {
-                if(!ending)
-                {
-                    var prefab=GameAssets.Load<GameObject>(CampaignEndingView.AssetKey);
-                    if(!prefab)throw new InvalidOperationException("Нет эпилога "+CampaignEndingView.AssetKey);
-                    ending=UnityEngine.Object.Instantiate(prefab,root.transform,false).GetComponent<CampaignEndingView>();
-                    ending.transform.SetAsFirstSibling();
-                    ending.Validate();
-                }
+                if(!ending)ending=CreateEnding();
                 id=null;
                 panel.gameObject.SetActive(false);
                 ending.Begin(actor.character,state.reputation,body.font,music,()=>Show(dialogue));
@@ -431,6 +455,7 @@ namespace Remains.Presentation
         }
         public void Draw()
         {
+            if(Defeat && Defeat.gameObject.activeSelf)Defeat.Draw();
             if(ending && ending.Waiting)ending.Draw();
             if(IsOpen && AdviceDestination!=null)
             {

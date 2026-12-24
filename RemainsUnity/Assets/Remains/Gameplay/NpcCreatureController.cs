@@ -12,7 +12,7 @@ namespace Remains.Gameplay
     //   bloat (UnitBloat): drifts at half speed changing direction; every 20–70 frames, with a target, dashes at it at
     //                      run for 20 frames when it is within attr (400 px) and the attch chance hits, else approaches.
     //   slime (UnitSlime): crawls along the floor turning at walls and ledges; one under a ceiling hangs upside down
-    //                      (its drip is not carried over yet) and falls when the ceiling is gone.
+    //                      and drips until the ceiling is gone.
     // All of them hurt by touch (Unit.attKorp → udarUnit): a contact attack without preparation; the pause after it
     // stands for the victim's 30-frame window between touch hits.
     //   spritebot (UnitSpriteBot): the exception — it shoots its own gun (robolaser); see SpriteBot.
@@ -118,7 +118,9 @@ namespace Remains.Gameplay
                 // UnitSlime.putLoc: on a floor it crawls; with solid ground 1 m above and none below it hangs.
                 bool floor=ActorTerrainMotion.Supported(room,hull,actor.Position,false);
                 bool ceiling=HasSlimeCeiling(room,actor.Position);
-                return new NpcCreatureState {mode=!floor && ceiling?"hang":"crawl",inverted=!floor && ceiling,directionX=actor.facing};
+                bool hanging=!floor && ceiling;
+                return new NpcCreatureState {mode=hanging?"hang":"crawl",inverted=hanging,directionX=actor.facing,
+                    timer=hanging?100*Frame:0};
             }
             if(type.behavior==NpcCreatureBehaviours.Fish)return new NpcCreatureState {mode="idle",timer=Range(5,15),directionX=actor.facing};
             if(type.behavior==NpcCreatureBehaviours.Bat) return new NpcCreatureState {mode="hang",timer=Range(5,15)};
@@ -261,7 +263,7 @@ namespace Remains.Gameplay
             if(state.mode=="hang")
             {
                 actor.vx=actor.vy=0;ActorPose.Select(actor,"walk");
-                if(!HasSlimeCeiling(room,actor.Position)) {state.mode="crawl";state.inverted=false;}
+                if(!HasSlimeCeiling(room,actor.Position)) {state.mode="crawl";state.inverted=false;state.timer=0;}
                 return;
             }
             if(state.directionX==0) state.directionX=actor.facing;

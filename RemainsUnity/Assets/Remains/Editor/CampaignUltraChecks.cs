@@ -21,7 +21,7 @@ namespace Remains.Editor
             var fallen=Visitor("fallen");fallen.down=true;
             var away=Visitor("away");away.level="hub";
             pilot.Position=origin+Vector2.right*.1f;
-            var selected=DroneCombat.Closest(boss,room,new[]{gone,fallen,away,pilot});
+            var selected=UltraCombat.SelectTarget(boss,null,room,new[]{gone,fallen,away,pilot},new StableProximityOwnershipRule(),0);
             Require(NpcCreatureBehaviours.AbsoluteSight(boss) && selected==pilot &&
                 mind.Track(boss,type.motion,room,selected,0,random) && boss.target==pilot.id,"Выбор цели внутри арены");
             pilot.connected=false;
@@ -48,7 +48,7 @@ namespace Remains.Editor
             Require(moving>=60 && aim>=30 && burst>=150 && Vector2.Distance(origin,boss.Position)>1,
                 $"Фазы {moving}/{aim}/{burst}, смещение {origin} → {boss.Position}");
             boss.health=1;
-            mind.Step(boss,type.motion,room,origin,1f/30,random);
+            mind.Track(boss,type.motion,room,pilot,1f/30,random);
             float strength=mind.shield;
             Require(boss.weapon==UltraCombat.BoostedGun && strength>=2000 && mind.boosted,"Усиление при половине здоровья");
             var protection=new TypeHitProtectionRule();

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Remains.Domain;
 
 namespace Remains.Content
 {
@@ -22,7 +23,28 @@ namespace Remains.Content
         public void SetConcealedSlime()=>concealedSlime=true;
         public void SetBuried(bool value)=>buried=value;
         [NonSerialized] internal ContainerLootEntry[] placedItems;
-        public ContainerLootTable ReadInventory()=>Inventory(spawn,placedItems,stableId);
+        // Only change this placement's copied inventory. Ordinary NPCs share the same spawn asset.
+        [NonSerialized] internal string upgradedWeapon;
+        private string Upgrade(string weapon)
+        {
+            string requested=OriginalWeaponIds.Runtime(upgradedWeapon,1);
+            if(weapon==requested)return weapon;
+            if(weapon!=OriginalWeaponIds.Runtime(upgradedWeapon,0))
+                throw new InvalidOperationException($"У {stableId} ожидалось оружие {upgradedWeapon}, получено {weapon}.");
+            return requested;
+        }
+        public ContainerLootTable ReadInventory()
+        {
+            var table=Inventory(spawn,placedItems,stableId);
+            if(upgradedWeapon==null)return table;
+            var gun=table?.entries==null?null:Array.Find(table.entries,e=>e.id=="weapon");
+            if(gun?.weaponState==null)
+                throw new InvalidOperationException($"Нет оружия {upgradedWeapon} в инвентаре {stableId}.");
+            gun.definition=Upgrade(gun.definition);
+            gun.weaponState.rounds=WeaponCatalog.Get(gun.definition).magazineSize;
+            table.Validate();
+            return table;
+        }
         internal static ContainerLootTable Inventory(NpcSpawnAsset spawn,ContainerLootEntry[] placedItems,string stableId)
         {
             var table=spawn?.ReadInventory();
@@ -38,8 +60,17 @@ namespace Remains.Content
         {
             if(fixedPlacement || spawn==null) throw new InvalidOperationException("Для NPC нужна обычная расстановка и начальное состояние: "+name);
             var actor=spawn.Create(Read(room),level);
+            if(upgradedWeapon!=null)actor.weapon=Upgrade(actor.weapon);
             actor.health*=healthMultiplier;
             actor.orders=orders;
+            // Location.createUnit applies home/atk to both authored and random spawns, including back rooms.
+            string parent=WorldFactories.ParentLevel(level);
+            if(parent=="pi")actor.orders|=NpcOrders.PlayerFaction;
+            else if(parent=="pi_atk" && NpcCreatureBehaviours.Fixed(ActorTypes.Get(actor.actorType).behavior))
+            {
+                actor.orders|=NpcOrders.PlayerFaction;
+                actor.turretControl=TurretControl.Allied;
+            }
             if(concealedSlime) Remains.Domain.ConcealedSlime.Initialize(actor);
             if(buried) actor.creature=new Remains.Domain.NpcCreatureState {mode=Remains.Domain.ZombieBrain.BuriedMode};
             return actor;

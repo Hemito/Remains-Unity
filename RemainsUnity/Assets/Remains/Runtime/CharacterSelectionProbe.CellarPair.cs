@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Remains.Content;
@@ -26,21 +27,49 @@ namespace Remains.Runtime
             Require(world.seed==104 && buyer.progression.SkillPointsIn("barter")==0,"Нужна новая кампания seed 104.");
             // Skip earlier chapters. Provide money, experience and a rifle for the entrance loudspeaker.
             world.campaign.objectives.Add("storyCanter",new(){1,2});
-            world.campaign.conversations.AddRange(new[]{ZebraEncounter.Dialogue,"dialCanter1","dialCanter3","dialCanter5"});
+            world.campaign.conversations.AddRange(new[]{ZebraEncounter.Dialogue,"dialCanter1","dialCanter3"});
             FactoryPreparation.CreateRegion(world,"canter");
             GiveChiefLoadout(buyer);
-            buyer.progression.AwardExperience(600000);
+            // Skip the Ranger introduction and collection, but speak to the armourer and turn in the parts normally.
+            world.campaign.objectives.Add("storyRanger",new(){1});
+            InventoryStacks.Add(buyer,SharedInventory.Create(PowerArmorLoot.Part,20));
+            int experience=(int)CharacterProgression.ExperienceForNextLevel(17);
+            buyer.progression.AwardExperience(experience);
+            var host=world.Find(session.LocalActor.id);
+            host.progression.AwardExperience(experience);
+            InventoryStacks.Add(host,SharedInventory.Create("item:money",16000));
+            host.revision++;
+            WorldChanges.Mark(world,host);
             InventoryStacks.Add(buyer,SharedInventory.Create("item:money",20000));
+            // The cache probe covers the seven safes. Here we exercise the shared order and payout.
+            for(int i=1;i<=7;i++)InventoryStacks.Add(buyer,SharedInventory.Create("item:alc"+i,1));
             buyer.revision++;
             WorldChanges.Mark(world,buyer);
             session.CommitWorld();
+            evidence.stage="cellar-suit-order";
+            yield return Until(()=>world.campaign.completed.Contains(PowerArmorOrder.Id));
+            Require(InventoryJournal.Count(CellarBuyer(world),PowerArmorLoot.Part)==0 && !world.campaign.powerArmorSale,
+                "Детали остались или броня появилась до поставки.");
+            // Skip the intervening expedition. CampaignArmorChecks covers the natural supply trigger.
+            CampaignSupply.Refill(world.campaign);
+            session.CommitWorld();
+            yield return Until(()=>session.World.campaign.powerArmorSale && !runtime.Hud.Dialogue.IsOpen);
+            var shop=RoomLayout.Load("hub",session.World).stations.Single(p=>p.kind==CampDialogue.Armourer);
+            PlacePairPlayer(new Vector2(shop.x,shop.y));
+            yield return BuyPowerSuit(shop,16000,"SuitHost");
+            evidence.stage="cellar-host";
             yield return Until(()=>world.doors.Any(d=>d.campaignKey==CampaignKeys.Cellar && !d.switchLocked && !d.open && d.revision>=2));
             Require(InventoryJournal.Count(CellarBuyer(world),CampaignKeys.CellarItem)==1 &&
                 InventoryJournal.Count(world.Find(session.LocalActor.id),CampaignKeys.CellarItem)==0,"Неверный владелец ключа.");
             Require(world.campaign.conversations.Contains(Transmitter.Intro) &&
                 world.actors.Single(a=>a.level==Transmitter.IntroLevel && a.id.EndsWith(":canterTransm1",System.StringComparison.Ordinal))
                     is {down:true,health:<=0},"Хозяин не получил исход встречи с передатчиком.");
+            CheckBarPurchase(world);
+            CheckPowerSuits(world);
             CheckMovedShelf(world,"хост");
+            CellarSlimes(world);
+            CheckCellarWires(world);
+            CheckCanterRangers(world);
             Debug.Log("CellarHost PASS "+world.worldId);
         }
 
@@ -88,13 +117,36 @@ namespace Remains.Runtime
                 !HubTrade.Offers(session.LocalActor,TradePage.Buy,session.World,shop).Any(),"Цена или остаток ключа.");
             cellarKey=session.LocalActor.inventory.Single(i=>i.definition==CampaignKeys.CellarItem).id;
             Debug.Log($"CellarPurchase PASS {cellarKey} {caps} -> {HubTrade.Caps(session.LocalActor)}");
+            yield return VisitBarShops(room);
             yield return Visit(session.Travel.Find(CampRooms.Lower+":return",CampRooms.Bar));
+            yield return VisitArmourer();
             yield return Visit(session.Travel.Points("hub").Single(p=>p.kind==TravelPointKind.Map),"canter");
             yield return ShootEntranceSpeaker();
             yield return MoveTransmitterShelf();
             yield return Visit(session.Travel.Points("canter").Single(p=>WorldFactories.IsExitRoom(p.destination)));
-            yield return Visit(session.Travel.Points(session.LocalActor.level).Single(p=>p.destination==CellarStage));
+            var passage=session.Travel.Points(session.LocalActor.level).Single(p=>p.destination==CellarStage);
+            Require(!passage.Available(session.World),"Можно обойти разговор у выхода из Кантерлота.");
+            var exit=FactoryContentSources.Require(session.World,session.LocalActor.level).GetComponent<FactoryLevelRoot>();
+            var meeting=exit.Objects.Single(p=>p.Source.Params.TryGetValue("scr",out var script) && script=="canterRangers");
+            evidence.stage="cellar-rangers";
+            PlacePairPlayer(Approach(exit,meeting,session.LocalActor));
+            yield return Until(()=>runtime.Hud.Dialogue.Current=="dialCanter5" && runtime.Hud.Dialogue.Continue.interactable);
+            Capture("canter-rangers");
+            yield return ReadPairLines("dialCanter5","CellarRangers");
+            CheckCanterRangers(session.World);
+            Require(passage.Available(session.World),"После разговора не открылся путь в Кантерлот.");
+            var post=exit.Objects.Where(o=>o.Source.Type=="remains:obj:ranger").OrderBy(o=>o.Position.x).First();
+            var observer=post.Position-Vector2.right*1.6f;
+            Require(ActorTerrainMotion.IsClear(exit.Prepared.Physics,Anatomy.Movement(session.LocalActor),observer),
+                "Место перед рейнджерами занято.");
+            PlacePairPlayer(observer);
+            yield return new WaitForSecondsRealtime(.65f);
+            Capture("canter-post");
+            yield return null;
+            yield return Visit(passage);
             yield return Visit(session.Travel.Points(CellarStage).Single(p=>p.trialId=="podval"));
+            yield return CheckPinkSlimes();
+            yield return TriggerCellarWire();
             var gate=session.World.doors.Single(d=>d.campaignKey==CampaignKeys.Cellar && d.level==session.LocalActor.level);
             cellarDoor=gate.id;
             Require(gate.switchLocked && !gate.open,"Подвал уже отперт.");
@@ -103,11 +155,160 @@ namespace Remains.Runtime
             Debug.Log("CellarGuest PASS "+cellarDoor);
         }
 
+        IEnumerator VisitArmourer()
+        {
+            evidence.stage="camp-armourer";
+            var session=runtime.Session;
+            var hud=runtime.Hud;
+            var room=RoomLayout.Load("hub",session.World);
+            var shop=room.stations.Single(p=>p.kind==CampDialogue.Armourer);
+            var panel=CampResidents.Load(session.World).Find(shop.id);
+            PlacePairPlayer(new Vector2(shop.x,shop.y));
+            InteractionTarget Target()=>InteractionSelection.Select(session.World,session.LocalActor,session.Rules,shop.Bounds.center,
+                mechanismPoints:new[]{new MechanismInteractionPoint(panel)},room:room);
+            foreach(string topic in new[]{PowerArmorOrder.Offer,"vendor_armor_hi","vendor_armor_new1","vendor_armor_chitin","vendor_armor_new2"})
+            {
+                yield return Until(()=>!hud.Dialogue.IsOpen && Target().panel==panel);
+                Require(CampDialogue.Next(session.World.campaign,shop.kind,session.LocalActor)==topic,"Нет темы "+topic);
+                session.RequestPanel(shop.id,0);
+                yield return ReadPairLines(topic,topic==PowerArmorOrder.Offer?"SuitOffer":"ArmourerDialogue");
+            }
+            yield return Until(()=>!hud.Dialogue.IsOpen && Target().station==shop);
+            var goods=HubTrade.Offers(session.LocalActor,TradePage.Buy,session.World,shop);
+            int row=goods.FindIndex(q=>q.id=="armor.metal");
+            Require(row>=0 && row<hud.PersonalPageSize && goods[row] is {allowed:true,caps:1740},"Цена металлической брони.");
+            long before=HubTrade.Caps(session.LocalActor);
+            hud.OpenCrafting(shop);
+            yield return Until(()=>hud.InventoryOpen);
+            yield return UiPointerProbe.Click(hud.DepositRowRect(row));
+            Capture("camp-armourer");
+            yield return UiPointerProbe.Click(hud.UseItemRect);
+            yield return Until(()=>HubTrade.Caps(session.LocalActor)==before-1740);
+            hud.ToggleInventory();
+            CheckBarPurchase(session.World);
+            Debug.Log($"ArmourerPurchase PASS {before} -> {HubTrade.Caps(session.LocalActor)}");
+            evidence.stage="camp-armourer-parts";
+            var order=HubTrade.Offers(session.LocalActor,TradePage.Orders,session.World,shop).Single(q=>q.id==PowerArmorLoot.Part);
+            Require(order is {allowed:true,required:20},"Не удалось сдать детали броннику.");
+            session.RequestCraft(shop,order.key);
+            yield return ReadPairLines(PowerArmorOrder.Report,"SuitReport");
+            yield return Until(()=>!hud.Dialogue.IsOpen && session.World.campaign.powerArmorSale);
+            yield return BuyPowerSuit(shop,9280,"SuitGuest");
+        }
+
+        IEnumerator BuyPowerSuit(CraftingStation shop,int cost,string tag)
+        {
+            evidence.stage=tag;
+            var session=runtime.Session;
+            HubTrade.Quote Offer()=>HubTrade.Offers(session.LocalActor,TradePage.Buy,session.World,shop)
+                .SingleOrDefault(q=>q.id==PowerArmorOrder.Armor);
+            var offer=Offer();
+            Require(offer is {allowed:true,stock:1,armorDurability:25000} && offer.caps==cost,
+                $"{tag} цена {offer?.caps}, ожидалось {cost}, уровень {session.LocalActor.progression.Level}.");
+            long before=HubTrade.Caps(session.LocalActor);
+            session.RequestCraft(shop,offer.key);
+            yield return Until(()=>InventoryJournal.Count(session.LocalActor,PowerArmorOrder.Armor)==1);
+            Require(HubTrade.Caps(session.LocalActor)==before-cost && Offer()==null,"Неверная цена или повторная продажа "+tag);
+            Debug.Log($"{tag} PASS {before} -> {HubTrade.Caps(session.LocalActor)}");
+        }
+
+        static void CheckPowerSuits(WorldState world)
+        {
+            var players=world.actors.Where(a=>a.player).ToArray();
+            Require(players.Length==2 && world.campaign.powerArmorSale && world.campaign.completed.Count(id=>id==PowerArmorOrder.Id)==1 &&
+                world.campaign.conversations.Contains(PowerArmorOrder.Report) &&
+                players.All(a=>a.inventory.Single(i=>i.definition==PowerArmorOrder.Armor) is {count:1,armorDurability:25000} &&
+                    a.progression.trade.bought[CampDialogue.Armourer+"/"+PowerArmorOrder.Armor].count==1 &&
+                    InventoryJournal.Count(a,PowerArmorLoot.Part)==0),"Потеря или повтор покупки комплекта силовой брони.");
+        }
+
+        IEnumerator VisitBarShops(FactoryLevelRoot root)
+        {
+            var session=runtime.Session;
+            var hud=runtime.Hud;
+            var room=RoomLayout.Load(CampRooms.Bar,session.World);
+            var security=FactoryContentSources.Security(session.World,CampRooms.Bar);
+            ActorState Buyer()=>session.LocalActor;
+            IEnumerator Buy(string vendor,string item,string frame)
+            {
+                evidence.stage=frame;
+                var seller=room.stations.Single(p=>p.kind==vendor);
+                var contact=security.Panel(seller.id);
+                PlacePairPlayer(Approach(root,root.Objects.Single(p=>p.Id==seller.id),Buyer()));
+                yield return Until(()=>seller.Accessible(Buyer(),room));
+                InteractionTarget Target()=>InteractionSelection.Select(session.World,Buyer(),session.Rules,seller.Bounds.center,
+                    mechanismPoints:new[]{new MechanismInteractionPoint(contact)},room:room);
+                if(vendor==CampRooms.Cook)
+                {
+                    Require(Target().panel==contact,"Пропущено знакомство с поваром.");
+                    double hold=contact.HoldSeconds(Buyer());
+                    if(hold>0)yield return new WaitForSecondsRealtime((float)hold);
+                    session.RequestPanel(seller.id,hold);
+                    yield return ReadPairLines("vendor_cook_hi","KitchenIntro");
+                }
+                yield return Until(()=>!hud.Dialogue.IsOpen && Target().station==seller);
+                var goods=HubTrade.Offers(Buyer(),TradePage.Buy,session.World,seller);
+                int row=goods.FindIndex(q=>q.id==item);
+                Require(row>=0 && row<hud.PersonalPageSize && goods[row].allowed,"Нет товара "+item);
+                var offer=goods[row];
+                long before=HubTrade.Caps(Buyer());
+                int held=InventoryJournal.Count(Buyer(),item);
+                hud.OpenCrafting(seller);
+                yield return Until(()=>hud.InventoryOpen);
+                yield return UiPointerProbe.Click(hud.DepositRowRect(row));
+                Capture(frame);
+                yield return UiPointerProbe.Click(hud.UseItemRect);
+                yield return Until(()=>InventoryJournal.Count(Buyer(),item)==held+1);
+                Require(HubTrade.Caps(Buyer())==before-offer.caps &&
+                    HubTrade.Offers(Buyer(),TradePage.Buy,session.World,seller).Single(q=>q.id==item).stock==offer.stock-1,
+                    "Изменились стоимость или запас "+item);
+                hud.ToggleInventory();
+            }
+            yield return Buy(CampRooms.Cook,"item:bread","bar-kitchen");
+            yield return Buy(CampRooms.Bartender,"item:spirt","bar-drinks");
+            evidence.stage="bar-bottles";
+            var bar=room.stations.Single(p=>p.kind==CampRooms.Bartender);
+            IEnumerator Order()
+            {
+                hud.OpenCrafting(bar);
+                yield return Until(()=>hud.InventoryOpen);
+                yield return UiPointerProbe.Click(hud.PersonalCategoryRect(Remains.Presentation.InventoryCategory.Other));
+                yield return UiPointerProbe.Click(hud.UseItemRect);
+                if(hud.InventoryOpen)hud.ToggleInventory();
+            }
+            long start=HubTrade.Caps(Buyer());
+            yield return Order();
+            yield return ReadPairLines(CampaignOrders.DrinksOffer,"BarOrderIntro");
+            yield return Until(()=>!hud.Dialogue.IsOpen);
+            yield return Order();
+            yield return Until(()=>session.World.campaign.completed.Contains("collectAlc") && HubTrade.Caps(Buyer())==start+7250);
+            CheckBarPurchase(session.World,false);
+            Debug.Log($"BarPurchase PASS {start} -> {HubTrade.Caps(Buyer())}");
+        }
+
+        static void CheckBarPurchase(WorldState world,bool afterArmourer=true)
+        {
+            var actor=CellarBuyer(world);
+            if(afterArmourer)Require(actor.inventory.Single(i=>i.definition=="armor.metal").armorDurability==5000 &&
+                actor.progression.trade.bought[CampDialogue.Armourer+"/armor.metal"].count==1 &&
+                world.campaign.conversations.Contains("vendor_armor_new2"),"Потеря покупки или беседы у бронника.");
+            Require(world.campaign.completed.Count(id=>id=="collectAlc")==1 &&
+                Enumerable.Range(1,7).All(i=>InventoryJournal.Count(actor,"item:alc"+i)==0) &&
+                actor.inventory.Single(i=>i.definition=="armor.socks").armorDurability==5000 &&
+                InventoryJournal.Count(actor,"item:bread")==1 && InventoryJournal.Count(actor,"item:spirt")==1 &&
+                actor.progression.trade.bought[CampRooms.Cook+"/item:bread"].count==1 &&
+                actor.progression.trade.bought[CampRooms.Bartender+"/item:spirt"].count==1,
+                "Неверные покупки в баре или награда за семь бутылок.");
+        }
+
         IEnumerator ShootEntranceSpeaker()
         {
             evidence.stage="canter-speaker";
             var session=runtime.Session;
             var root=FactoryContentSources.Require(session.World,Transmitter.IntroLevel).GetComponent<FactoryLevelRoot>();
+            var mine=session.World.Find(Transmitter.IntroLevel+":0,0:M1ezF3uWZaPEkKwe");
+            Require(mine is {actorType:"pinkslime",down:false} && ConcealedSlime.Stationary(mine),
+                "На входе в Кантерлот нет розовой слизи-мины.");
             var trigger=root.Objects.Single(p=>p.Source.Id==Transmitter.IntroZone);
             cellarSpeaker=root.Objects.Single(p=>p.Source.Id=="canterTransm1").Id;
             PlacePairPlayer(Approach(root,trigger,session.LocalActor));
@@ -234,6 +435,104 @@ namespace Remains.Runtime
             Debug.Log($"SpeakerMix PASS {cellarSpeaker} source={signal} mix={mix} volume={source.volume}");
         }
 
+        static ActorState[] CellarSlimes(WorldState world,bool hanging=true)
+        {
+            string level=CellarBuyer(world).level;
+            var slimes=world.actors.Where(a=>a.level==level && a.actorType=="pinkslime").OrderBy(a=>a.x).ToArray();
+            var ids=new[]{"XtWvxxjxDcHsIhOG","ZaLqmpYxEb1KQ2zY","gex4SQ1uXJdiUPoR"};
+            Require(slimes.Length==3 && ids.All(id=>slimes.Any(a=>a.id==level+":0,0:"+id)) &&
+                slimes.All(a=>a.health>0 && !a.down && (!hanging || a.creature is {mode:"hang",inverted:true})),
+                $"Подвал {level}, ожидались три розовые слизи. "+string.Join(", ",slimes.Select(a=>$"{a.id} {a.Position} {a.creature?.mode}")));
+            return slimes;
+        }
+
+        IEnumerator CheckPinkSlimes()
+        {
+            evidence.stage="cellar-pink";
+            var session=runtime.Session;
+            string level=session.LocalActor.level;
+            var room=FactoryContentSources.Require(session.World,level).GetComponent<FactoryLevelRoot>();
+            var slimes=CellarSlimes(session.World,false);
+            foreach(var slime in slimes)
+                Require(Vector2.Distance(room.Objects.Single(p=>p.Id==slime.id).Position,slime.Position)<.001f,
+                    $"Слизь {slime.id} сместилась из исходной точки в {slime.Position}.");
+            var shots=new HashSet<string>();
+            var sources=new HashSet<string>();
+            var saved=runtime.CommandSource;
+            float damage=0,healed=0;
+            void Shot(AttackEvent attack)
+            {
+                if(attack.level!=level || attack.weapon!=CreatureSpells.PinkDrop || !slimes.Any(a=>a.id==attack.attacker))return;
+                shots.Add(attack.id);
+                sources.Add(attack.attacker);
+            }
+            void Hit(DamageResult result)
+            {
+                if(result.actor!=session.LocalActor.id)return;
+                if(shots.Contains(result.attack))damage+=result.amount;
+                healed+=RestoreTestHealth(session.LocalActor);
+            }
+            session.AttackReceived+=Shot;
+            runtime.Combat.DamageApplied+=Hit;
+            try
+            {
+                // Isolate this encounter from the approach through the rest of the trial.
+                // A live command source enables the same NPC simulation as normal play in campaign probes.
+                runtime.CommandSource=()=>default;
+                healed+=RestoreTestHealth(session.LocalActor);
+                PlacePairPlayer(new Vector2(slimes[1].x,.8f));
+                yield return new WaitForSecondsRealtime(1);
+                Capture("cellar-pink");
+                float start=Time.unscaledTime;
+                yield return Until(()=>sources.Count==3 && damage>0 || session.LocalActor.down || Time.unscaledTime>start+9);
+                var current=CellarSlimes(session.World);
+                Require(sources.Count==3 && damage>0 && !session.LocalActor.down,
+                    $"Капли в {level}, атаковали {sources.Count}, капель {shots.Count}, урон {damage}, игрок {session.LocalActor.Position}, "+
+                    string.Join(", ",current.Select(a=>$"{a.id} {a.Position} {a.creature.timer}")));
+                Debug.Log($"CellarSlime PASS sources={sources.Count} drops={shots.Count} damage={damage} healed={healed}");
+            }
+            finally
+            {
+                session.AttackReceived-=Shot;
+                runtime.Combat.DamageApplied-=Hit;
+                runtime.CommandSource=saved;
+            }
+        }
+
+        static void CheckCanterRangers(WorldState world)
+        {
+            Require(world.campaign.resupplied?.Contains("canter")!=true,"Поставка за пропущенную зачистку Кантерлота.");
+            var squad=world.actors.Where(a=>WorldFactories.IsExitRoom(a.level) && WorldFactories.ParentLevel(a.level)=="canter" && !a.player).ToArray();
+            var catalog=CreatureCatalog.Load();
+            Require(world.campaign.conversations.Count(d=>d=="dialCanter5")==1 && squad.Length==3 &&
+                squad.All(a=>a.health>0 && !a.down && NpcPost.Guard(a)) &&
+                squad.OrderBy(a=>a.Position.x).Select(a=>catalog.Require(a.actorType).sourceId)
+                    .SequenceEqual(new[]{"ranger1","ranger2","ranger1"}),"Изменился отряд рейнджеров или встреча у выхода из Кантерлота.");
+        }
+
+        static void CheckCellarWires(WorldState world)
+        {
+            string level=CellarBuyer(world).level;
+            string rack=level+":0,0:kNcXdZgJKEhaThcd:device";
+            string other=level+":0,0:n9PXj5vkktkN2z4T";
+            Require(!world.hazards.Any(h=>h.id==rack) && !world.grenades.Any(g=>g.attacker==rack) &&
+                world.hazards.Single(h=>h.id==other) is {closed:false,occupied:false} &&
+                world.hazards.Single(h=>h.id==other+":device").launcher.fired==0,
+                "В подвале восстановилась сработавшая установка или задело вторую растяжку.");
+        }
+
+        IEnumerator TriggerCellarWire()
+        {
+            evidence.stage="cellar-wire";
+            var session=runtime.Session;
+            var wire=session.World.hazards.Single(h=>h.id==session.LocalActor.level+":0,0:kNcXdZgJKEhaThcd");
+            string rack=wire.targets.Single();
+            PlacePairPlayer(wire.Position);
+            yield return ObserveTrapHits(new[]{rack},3,healthOnly:true);
+            CheckCellarWires(session.World);
+            Debug.Log($"CellarWire PASS {rack}");
+        }
+
         IEnumerator MoveCellarDoor(bool open)
         {
             var session=runtime.Session;
@@ -256,7 +555,12 @@ namespace Remains.Runtime
             {
                 Require(world.campaign.conversations.Contains(Transmitter.Intro) && world.Find(cellarSpeaker) is {down:true,health:<=0},
                     "После передачи восстановился передатчик или пропал разговор.");
+                CheckBarPurchase(world);
+                CheckPowerSuits(world);
                 CheckMovedShelf(world,"преемник");
+                CellarSlimes(world);
+                CheckCellarWires(world);
+                CheckCanterRangers(world);
                 var player=CellarBuyer(world);
                 Require(player.inventory.Single(i=>i.definition==CampaignKeys.CellarItem).id==cellarKey &&
                     player.progression.trade.bought[CampaignKeys.CellarItem].count==1 &&

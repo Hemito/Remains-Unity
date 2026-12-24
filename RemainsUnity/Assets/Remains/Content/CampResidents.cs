@@ -13,6 +13,7 @@ namespace Remains.Content
         private readonly Dictionary<string,FactoryPanel> panels=new();
         private readonly HashSet<string> reversed=new();
         internal CraftingStation Clinic {get;}
+        internal readonly List<CraftingStation> Shops=new();
         internal IEnumerable<FactoryPanel> Panels=>panels.Values;
         internal FactoryPanel Find(string id)=>panels.TryGetValue(id,out var panel)?panel:null;
         internal static CampResidents Load(WorldState world)=>
@@ -34,11 +35,12 @@ namespace Remains.Content
                 float x=(RoomSpriteLayout.ObjectCellX(room,marker,shape,false)+shape.ObjectSize*.5f)*cell;
                 var area=new Rect(x-cell,marker.Y*cell,2*cell,2*cell);
                 string key="hub:resident:"+marker.Code;
-                if(speaker==AutoDoc.Machine)
+                if(speaker==AutoDoc.Machine || CraftingStation.VendorLevel(speaker)=="hub")
                 {
-                    Clinic=new CraftingStation{id=key,kind=speaker,level="hub",
+                    var station=new CraftingStation{id=key,kind=speaker,level="hub",
                         x=x,y=area.yMin,width=area.width,height=area.height};
-                    continue;
+                    if(speaker==AutoDoc.Machine){Clinic=station;continue;}
+                    Shops.Add(station);
                 }
                 panels.Add(key,FactoryPanel.ForConversation(key,"hub",area,speaker));
                 if(marker.Params.TryGetValue("turn",out var side) && side=="-1")reversed.Add(key);

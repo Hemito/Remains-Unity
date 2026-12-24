@@ -27,7 +27,7 @@ yet claimed to be verified.
 [Build and verify the Windows release](RemainsUnity/Tests/ReviewBuild.md).
 Install the .NET 8 SDK and keep Tools/LocalizationSourceScan for the localization
 check. Use PowerShell 7 for verification scripts. This source revision uses
-protocol 210. The December 19 ZIP uses protocol 161. Use matching builds for co-op.
+protocol 217. The December 19 ZIP uses protocol 161. Use matching builds for co-op.
 
 You need Windows and **Unity 6000.0.39f1** with Windows Build support.
 Open the **RemainsUnity** directory. Mirror **96.11.3** is included in Assets

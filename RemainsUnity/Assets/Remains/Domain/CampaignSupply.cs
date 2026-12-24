@@ -62,6 +62,15 @@ namespace Remains.Domain
             return true;
         }
 
+        // GameData.canterRangers tries before the party leaves the passage.
+        // Game.gotoNextLevel can still succeed if the first attempt lacked XP.
+        public void CanterMeeting(CampaignState state,string exit)
+        {
+            if(!WorldFactories.IsExitRoom(exit) || WorldFactories.ParentLevel(exit)!="canter")
+                throw new ArgumentException("Ожидался выход из Кантерлота "+exit);
+            if(Eligible("canter"))Apply(state,"canter");
+        }
+
         public void Advance(CampaignState state,TravelPoint point)
         {
             if(state==null || point?.kind!=TravelPointKind.Exit || !WorldFactories.IsExitRoom(point.level))return;

@@ -44,6 +44,8 @@ namespace Remains.Domain
             public long held;
             public bool allowed;
             internal int used;
+            internal string stockKey;
+            public int? armorDurability;
         }
 
         public static List<Quote> Offers(ActorState actor,TradePage page,WorldState world=null,CraftingStation station=null)
@@ -63,10 +65,11 @@ namespace Remains.Domain
             long Held(string id)=>inventory.GetValueOrDefault(id)+inventory.GetValueOrDefault(id.Substring(5));
             void Add(Quote row)
             {
-                row.held=row.quest!=null || row.id is PowerArmorOrder.Armor or CampaignOrders.SapperArmor or LostPistol.Pistol or CryoTrial.CarriedMine?inventory.GetValueOrDefault(row.id):Held(row.id);
+                row.held=row.quest!=null || row.id.StartsWith("armor.",StringComparison.Ordinal) || row.id is LostPistol.Pistol or CryoTrial.CarriedMine?inventory.GetValueOrDefault(row.id):Held(row.id);
                 // The client quotes what was shown. A changed price, quantity or order rejects a stale click.
                 row.key=FormattableString.Invariant($"{Prefix}{(int)page}:{row.quest??row.id}:{row.amount}:{row.caps}:{record?.revision??0}{row.deliveryKey}");
                 if(page==TradePage.Buy && campaign!=null)row.key+=FormattableString.Invariant($":{campaign.vendorRefills}");
+                if(row.armorDurability.HasValue)row.key+=FormattableString.Invariant($":{row.armorDurability.Value}");
                 result.Add(row);
             }
             int Delivered(string id)=>record?.delivered.GetValueOrDefault(id)??0;
@@ -77,31 +80,38 @@ namespace Remains.Domain
                 int rank=ProgressionCatalog.Original.SkillRank(p,"barter");
                 decimal stockFactor=1m+.2m*rank+(p.perks.GetValueOrDefault("econom")>0 ? .4m : 0m);
                 decimal factor=(1m-.03m*p.SkillPointsIn("barter"))*(decimal)ItemModifiers.Scale(p,"barterMult");
-                var supplies=!visiting?catalog.products:station.kind switch
-                {
-                    RangerOrders.Vendor=>catalog.rangerSupplies,
-                    CraftingStation.Zambezi=>catalog.zebraSupplies,
-                    CampRooms.Maps=>catalog.mapSupplies,
-                    _=>throw new InvalidOperationException("Не задан ассортимент "+station.kind)
-                };
+                var supplies=visiting?catalog.Supplies(station.kind):catalog.products;
                 foreach(var product in supplies)
                 {
+                    // In free play the workshop still carries supplies from the absent sellers.
+                    if(!visiting && campaign!=null && product.vendor!=null)continue;
+                    string stockKey=visiting?product.StockKey:product.id;
                     bool vaccine=product.id==CampaignPatient.Vaccine;
                     if(vaccine && !CampaignPatient.ForSale(campaign))continue;
                     if(CryoTrial.Supply(product.id) && campaign?.cryo?.inStock!=true)continue;
                     if(product.id==PowerArmorOrder.Armor && campaign?.powerArmorSale!=true)continue;
                     if(product.id==CampaignOrders.SapperArmor && campaign?.sapperArmorSale!=true)continue;
                     if(product.level>p.Level || product.barter>rank)continue;
+                    if(product.maxDurability>0 && actor.inventory.Exists(i=>i.definition==product.id && i.count>0))continue;
                     bool replacement=product.id=="item:screwdriver";
                     if(replacement && actor.inventory.Exists(i=>(i.definition is "item:screwdriver" or "screwdriver") && i.count>0))continue;
                     int limit=product.unique || replacement?1:(int)Math.Ceiling(product.stock*stockFactor);
-                    int used=replacement || vaccine?0:record?.Used(product.id,p.Level,limit,
+                    int used=replacement || vaccine?0:record?.Used(stockKey,p.Level,limit,
                         !product.unique && (campaign==null || !product.equipment),world)??0;
                     if(used>=limit)continue;
                     decimal floor=product.sell>0?product.sell:.1m*product.price;
                     decimal price=product.fixedPrice?product.price:Math.Max(product.price*factor,floor);
+                    int? durability=null;
+                    if(product.maxDurability>0)
+                    {
+                        // A shared roll stable across refresh, save, and transfer to the next host.
+                        decimal condition=product.worn ? .60m+.25m*(decimal)EquippedArmorProtection.Roll(
+                            "vendor-condition",world.worldId,stockKey):1m;
+                        durability=(int)Math.Round(product.maxDurability*condition,MidpointRounding.AwayFromZero);
+                        price=Math.Ceiling(price*condition);
+                    }
                     int cost=Math.Max(1,(int)Math.Round(price,MidpointRounding.AwayFromZero));
-                    Add(new Quote{id=product.id,amount=1,caps=cost,used=used,stock=limit-used,
+                    Add(new Quote{id=product.id,stockKey=stockKey,armorDurability=durability,amount=1,caps=cost,used=used,stock=limit-used,
                         allowed=inventory.GetValueOrDefault(Money)>=cost});
                 }
             }
@@ -119,14 +129,17 @@ namespace Remains.Domain
             {
                 if(visiting)
                 {
-                    CampaignOrders.List(campaign,actor,Add,station.level);
+                    CampaignOrders.List(campaign,actor,Add,station.kind);
+                    if(station.kind==CampDialogue.Armourer)
+                    {
+                        int parts=PowerArmorOrder.Required(campaign);
+                        if(parts>0)Add(new Quote{id=PowerArmorLoot.Part,amount=parts,required=parts,
+                            allowed=Held(PowerArmorLoot.Part)>=parts});
+                    }
                     return result;
                 }
                 if(LostPistol.Order(campaign,actor) is {} gun)Add(gun);
                 CampaignOrders.List(campaign,actor,Add);
-                int parts=PowerArmorOrder.Required(campaign);
-                if(parts>0)Add(new Quote{id=PowerArmorLoot.Part,amount=parts,required=parts,
-                    allowed=Held(PowerArmorLoot.Part)>=parts});
                 foreach(var id in Orders)
                 {
                     // Free play and old campaigns keep the previous personal hand-in.
@@ -211,8 +224,7 @@ namespace Remains.Domain
             }
             int credit=buying?quote.amount:quote.caps;
             var result=credit>0?SharedInventory.Create(buying?quote.id:Money,credit):null;
-            if(result?.definition is PowerArmorOrder.Armor or CampaignOrders.SapperArmor)
-                result.armorDurability=ArmorProtectionCatalog.Current.Get(result.definition).MaximumDurability;
+            if(buying && quote.armorDurability.HasValue)result.armorDurability=quote.armorDurability;
             var bonus=quote.reward==null?null:SharedInventory.Create(quote.reward,quote.rewardAmount);
             if(!InventoryJournal.Exchange(actor,use,result,bonus))return false;
             if(award!=null)
@@ -225,7 +237,7 @@ namespace Remains.Domain
             else if(page==TradePage.Orders)record.delivered[quote.id]=quote.delivered+quote.amount;
             if(buying && quote.id==CampaignPatient.Vaccine)world.campaign.objectives[CampaignPatient.Id].Add(2);
             else if(buying && quote.id!="item:screwdriver")
-                record.bought[quote.id]=new HubTradeRecord.Purchase{level=p.Level,count=quote.used+1,
+                record.bought[quote.stockKey]=new HubTradeRecord.Purchase{level=p.Level,count=quote.used+1,
                     supplyWorld=world.campaign!=null?world.worldId:null,supplyNumber=world.campaign?.vendorRefills??0};
             Commit(world,actor,record,operation);
             return true;

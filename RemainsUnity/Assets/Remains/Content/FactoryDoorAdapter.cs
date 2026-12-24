@@ -67,6 +67,14 @@ namespace Remains.Content
                 .ToDictionary(p=>(p.Room,p.Source.Params["allid"]));
             var unlockControllers=root.Objects.Where(p=>root.Prepared.Trial==null && CampaignBarriers.UnlockTerminal(p))
                 .ToDictionary(p=>(p.Room,p.Source.Params["allid"]));
+            var buttonGroups=root.Objects.Where(FactoryMechanismAdapter.OpenButton)
+                .Select(p=>(p.Room,p.Source.Params["allid"])).ToHashSet();
+            var localGroups=root.Objects.Select(p=>(point:p,kind:FactoryMechanismAdapter.Control(p)))
+                .Where(e=>e.kind!=FactoryMechanismAdapter.LocalControl.None)
+                .ToDictionary(e=>(e.point.Room,e.point.Source.Params["allid"]),e=>e.kind);
+            var linkedDoors=new HashSet<FactoryPlacedObject>();
+            var linkedPlates=new HashSet<FactoryPlacedObject>();
+            var linkedPanels=new HashSet<FactoryPlacedObject>();
             var barriers=new HashSet<FactoryPlacedObject>();
             var implicitBarriers=new HashSet<FactoryPlacedObject>();
             var workshopFields=new HashSet<FactoryPlacedObject>();
@@ -84,6 +92,11 @@ namespace Remains.Content
                 var kind=Kind(obj.Type);
                 var prefab=kind?.prefab??obj.Type switch {"remains:obj:door1"=>wood,"remains:obj:door2"=>metal,"remains:obj:door3"=>large,"remains:obj:hatch1"=>hatch,_=>null};
                 if(prefab==null) continue;
+                var local=FactoryMechanismAdapter.LocalControl.None;
+                if(root.Prepared.Trial==null && obj.Params.TryGetValue("allid",out var groupId))
+                    localGroups.TryGetValue((placement.Room,groupId),out local);
+                bool localDoor=local is FactoryMechanismAdapter.LocalControl.DoorCode or FactoryMechanismAdapter.LocalControl.Target;
+                if(localDoor && kind!=null)linkedDoors.Add(placement);
                 FactoryPlacedObject controller=null;
                 bool direct=directFields.TryGetValue(placement,out var terminal);
                 bool armored=CampaignBarriers.Armored(placement);
@@ -95,7 +108,10 @@ namespace Remains.Content
                 bool coreField=root.Prepared.Level=="core" && obj.Type=="remains:obj:door4" &&
                     obj.Id is "coreD1" or "coreD2" or "coreD3" or "coreD4";
                 bool defaultField=!direct && root.Prepared.Trial==null && !coreField && !droneField && !cogitatorField &&
-                    CampaignBarriers.DefaultField(placement);
+                    (CampaignBarriers.DefaultField(placement) || CampaignBarriers.GroupedPanel(placement) &&
+                        (localDoor || buttonGroups.Contains((placement.Room,obj.Params["allid"]))) &&
+                        !fieldControllers.ContainsKey((placement.Room,obj.Params["allid"])));
+                if(defaultField && obj.Params.ContainsKey("allid"))linkedPanels.Add(placement);
                 bool commandDoor=CampaignBarriers.CommandPostDoor(placement);
                 if(defaultField || commandDoor)implicitBarriers.Add(placement);
                 else if(armored || localField)barriers.Add(placement);
@@ -117,6 +133,7 @@ namespace Remains.Content
                 bool safeOpened=false,safeDoor=false;
                 if(obj.Type=="remains:obj:platform1" && root.Prepared.Trial==null && obj.Params.TryGetValue("allid",out var group))
                 {
+                    if(local==FactoryMechanismAdapter.LocalControl.PlateCode)linkedPlates.Add(placement);
                     var safe=root.Objects.SingleOrDefault(p=>p.Room==placement.Room && p.Source.Type=="remains:obj:wallsafe" &&
                         p.Source.Params.TryGetValue("allact",out var action) && action=="open" &&
                         p.Source.Params.TryGetValue("allid",out var link) && link==group);
@@ -141,7 +158,7 @@ namespace Remains.Content
                 bool switchOnly=TrialDoorRules.SignalHatch(obj) ||
                     campaignGate && obj.Params.TryGetValue("locktip",out var lockType) && lockType=="0";
                 bool priorUnlock=controller!=null && world!=null && FactorySecurity.Disabled(world,controller.Id);
-                bool trialDoor=root.Prepared.Trial!=null && TrialDoorRules.Supported(obj);
+                bool trialDoor=(root.Prepared.Trial!=null || localDoor) && TrialDoorRules.Supported(obj);
                 bool roomHacked=(defaultField || commandDoor || trialDoor && TrialDoorRules.Hackable(obj)) &&
                     hackedRooms.Contains(placement.Room);
                 var skillLock=defaultField?CampaignBarriers.DefaultFieldLock(placement,root.Prepared.Level,world)
@@ -156,7 +173,7 @@ namespace Remains.Content
                 if(roomHacked && skillLock!=null)skillLock.unlocked=true;
                 if(!direct && controller!=null && skillLock==null)
                     throw new FormatException($"Не задан замок поля {placement.Id} терминала {controller.Id}.");
-                if(direct || workshopFields.Contains(placement) || armored || defaultField || hangar || ward || droneField || switchOnly || FactoryMechanismAdapter.ArtilleryField(placement) || FactoryMechanismAdapter.ButtonField(placement) || cogitatorField || obj.Params.TryGetValue("key",out var keyId) && CampaignKeys.Door(root.Prepared.Level,keyId))
+                if(direct || linkedPlates.Contains(placement) || workshopFields.Contains(placement) || armored || defaultField || hangar || ward || droneField || switchOnly || FactoryMechanismAdapter.ArtilleryField(placement) || FactoryMechanismAdapter.ButtonField(placement) || cogitatorField || obj.Params.TryGetValue("key",out var keyId) && CampaignKeys.Door(root.Prepared.Level,keyId))
                 {
                     relaxed.Add(placement); // RoomContentBatch installs the key restriction from the same marker.
                 }
@@ -218,16 +235,19 @@ namespace Remains.Content
                     var authoring=GeneratedRoomComponent.Add<RoomDoorAuthoring>(view.gameObject);
                     authoring.Configure(localId,entry.open,kind?.surface??(entry.prefab==wood || entry.prefab==hatch?"door:wood":"floor"));
                     authoring.ConfigureSkillLock(entry.skillLock);
-                    if((root.Prepared.Trial!=null || TrialDoorRules.SignalHatch(entry.source.Source)) &&
+                    bool target=entry.source.Source.Params.TryGetValue("allid",out var signalGroup) &&
+                        localGroups.TryGetValue((entry.source.Room,signalGroup),out var code) &&
+                        code==FactoryMechanismAdapter.LocalControl.Target;
+                    if((root.Prepared.Trial!=null || TrialDoorRules.SignalHatch(entry.source.Source) || target) &&
                         TrialDoorRules.SignalOnly(entry.source.Source) &&
                         !(TrialDoorRules.Hackable(entry.source.Source) && hackedRooms.Contains(entry.source.Room)))
-                        authoring.RequireSignal();
+                        authoring.RequireSignal(target && FactoryMechanismAdapter.SwitchField(entry.source));
                     if(CampaignBarriers.Armored(entry.source))authoring.ConfigureCloseDelay(TrialSwitchLayout.Delay(entry.source.Source));
                     if(world!=null && !entry.open && !directFields.ContainsKey(entry.source) && entry.prefab.Definition.Interactive && !workshopFields.Contains(entry.source) &&
                         !(CampaignBarriers.Armored(entry.source) && CampaignBarriers.Home(root.Prepared.Level)) &&
                         !(implicitBarriers.Contains(entry.source) && hackedRooms.Contains(entry.source.Room)))
                         authoring.ConfigureAlarm(AlarmLevel(entry.source,world,
-                            root.GetComponent<FactoryContainerAdapter>().Difficulty(root.Prepared.Level,entry.source.Room.Cell.Floor)));
+                            root.GetComponent<FactoryContainerAdapter>().Difficulty(root.Prepared,entry.source.Room.Cell.Floor)));
                 }
                 if(GetComponent<RoomDoorContent>()!=null) throw new InvalidOperationException("Корень завода уже содержит расстановку дверей.");
                 // A new additive patch installs hatches in existing worlds; the installer
@@ -239,7 +259,7 @@ namespace Remains.Content
                 var hatches=accepted.Where(entry=>entry.prefab==hatch && !relaxed.Contains(entry.source)).Select(entry=>LocalId(entry.source)).ToArray();
                 var unlocked=accepted.Where(entry=>relaxed.Contains(entry.source) && Kind(entry.source.Source.Type)==null).Select(entry=>LocalId(entry.source)).ToArray();
                 var windows=accepted.Where(entry=>entry.source.Source.Type=="remains:obj:window2").Select(entry=>LocalId(entry.source)).ToArray();
-                var further=accepted.Where(entry=>Kind(entry.source.Source.Type)!=null && entry.source.Source.Type is not ("remains:obj:window2" or "remains:obj:hgrate") && !barriers.Contains(entry.source) && !implicitBarriers.Contains(entry.source) && !workshopFields.Contains(entry.source) && !droneFields.Contains(entry.source) && !enclaveFields.Contains(entry.source) && !coreFields.Contains(entry.source) && !switches.Contains(entry.source) && !AlicornFields.IsField(entry.source))
+                var further=accepted.Where(entry=>Kind(entry.source.Source.Type)!=null && entry.source.Source.Type is not ("remains:obj:window2" or "remains:obj:hgrate") && !linkedPlates.Contains(entry.source) && !linkedDoors.Contains(entry.source) && !barriers.Contains(entry.source) && !implicitBarriers.Contains(entry.source) && !workshopFields.Contains(entry.source) && !droneFields.Contains(entry.source) && !enclaveFields.Contains(entry.source) && !coreFields.Contains(entry.source) && !switches.Contains(entry.source) && !AlicornFields.IsField(entry.source))
                     .Select(entry=>LocalId(entry.source)).ToArray();
                 void InstallKinds(string patch,ContentExpansion expansion=null)
                 {
@@ -254,7 +274,7 @@ namespace Remains.Content
                             .Select(e=>LocalId(e.source)).ToArray());
                         patch="base:factory-generated:doors-v8";
                     }
-                    var added=accepted.Where(e=>switches.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    var added=accepted.Where(e=>switches.Contains(e.source) && !linkedDoors.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
                     if(added.Length>0)
                     {
                         expansion=ContentExpansionRules.Append(patch,expansion,added);
@@ -282,7 +302,7 @@ namespace Remains.Content
                         expansion=ContentExpansionRules.Append(patch,expansion,newBarriers);
                         patch="base:factory-generated:doors-v13";
                     }
-                    var addedFields=accepted.Where(e=>implicitBarriers.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    var addedFields=accepted.Where(e=>implicitBarriers.Contains(e.source) && !linkedPanels.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
                     if(addedFields.Length>0)
                     {
                         expansion=ContentExpansionRules.Append(patch,expansion,addedFields);
@@ -298,6 +318,24 @@ namespace Remains.Content
                     {
                         expansion=ContentExpansionRules.Append(patch,expansion,workshopFields.Select(LocalId).ToArray());
                         patch="base:factory-generated:doors-v16";
+                    }
+                    var linkedPanelIds=accepted.Where(e=>linkedPanels.Contains(e.source) && !linkedDoors.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(linkedPanelIds.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,linkedPanelIds);
+                        patch="base:factory-generated:doors-v17";
+                    }
+                    var plateIds=accepted.Where(e=>linkedPlates.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(plateIds.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,plateIds);
+                        patch="base:factory-generated:doors-v18";
+                    }
+                    var linkedIds=accepted.Where(e=>linkedDoors.Contains(e.source)).Select(e=>LocalId(e.source)).ToArray();
+                    if(linkedIds.Length>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,linkedIds);
+                        patch="base:factory-generated:doors-v19";
                     }
                     content.Configure(patch);
                     if(expansion!=null)content.ConfigureExpansion(expansion);

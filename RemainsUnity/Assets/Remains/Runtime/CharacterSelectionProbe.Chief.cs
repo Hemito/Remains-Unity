@@ -64,6 +64,13 @@ namespace Remains.Runtime
         {
             if(local.organs is {} organs && organs.Heal(0,OrganHealth.Full,OrganHealth.Full))
                 organs.Sync(local.progression);
+            return RestoreTestHealth(local);
+        }
+
+        // Keep injuries for the authority check. A standing test shooter cannot have a depleted organ.
+        private static float RestoreTestHealth(ActorState local)
+        {
+            OrganHealth.RestoreAfterDefeat(local);
             local.down=false;
             float limit=PlayerRadiation.HealthLimit(local);
             if(local.health>=limit)return 0;

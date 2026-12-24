@@ -95,7 +95,7 @@ namespace Remains.Editor
             {
                 attacker=RaiderAttacker.Ranged,robot=true,hoverDescent=gutsy,robotRun=walk*runMultiplier,walkSpeed=walk,jumpSpeed=Num(move,"jump",0)*FramesPerSecond/PixelsPerMetre*(gutsy?.25f:1),
                 acceleration=Num(move,"accel",5)*FramesPerSecond/PixelsPerMetre,holdDistance=1000/PixelsPerMetre,burstFrames=100,
-                bodyHit=gutsy?new NaturalAttackDefinition {damageType=DamageTypes.FromOriginal((int)Num(comb,"tipdam")),
+                bodyHit=gutsy || unitId=="sentinel"?new NaturalAttackDefinition {damageType=DamageTypes.FromOriginal((int)Num(comb,"tipdam",2)),
                     approachSpeed=walk,beginDistance=width*.5f+.4f,verticalDistance=height+1f,recoverySeconds=1,
                     damage=Num(comb,"damage"),originY=height*.5f,reach=width*.5f+.3f,radius=height*.4f}:null,
                 weaponInTeeth=Num(comb,"krep",0)==1,stroll=true,climbsLadders=false,slowness=0
@@ -111,6 +111,7 @@ namespace Remains.Editor
                     // Unit vision × 1000 px (default 1), Unit.detecting (80 px) behind, the gun's height as its eye.
                     perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=80/PixelsPerMetre,recognitionSeconds=.3f,memorySeconds=4,
                         hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=(unitId=="sentinel"?90:40)/PixelsPerMetre,targetHeight=.7f},
+                    attackSounds=unitId=="sentinel"?TouchSounds(Num(comb,"tipdam",2)):null,
                     behavior=NpcCreatureBehaviours.Robobrain,raider=raider,hitMaterial="metal",hitProtection=armor,deathBlastScale=.5f,
                     activateTrap=(int)Num(unit.Element("param"),"acttrap",2)
                 };

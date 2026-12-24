@@ -44,7 +44,7 @@ namespace Remains.Editor
                 Require(velocity<-1.8f && velocity>-2.2f,"Управление в воздухе не ослаблено");
             }
             var room=RoomLayout.Load();var controller=new MovementController(room);
-            var actor=new ActorState {x=0};
+            var actor=new ActorState {id="sprint-jump",player=true,connected=true,x=0};
             for(int i=0;i<20;i++) controller.Step(actor,Vector2.right,false,1f/60,true);
             controller.Step(actor,Vector2.right,true,1f/60,true);
             Require(actor.vx>8 && actor.vy>0,"Прыжок потерял горизонтальную скорость бега");
@@ -58,7 +58,7 @@ namespace Remains.Editor
         {
             foreach(int rate in new[]{30,60,144})
             {
-                var preparation=new SprintPreparation();var actor=new ActorState {id="sprint-timing"};
+                var preparation=new SprintPreparation();var actor=new ActorState {id="sprint-timing",player=true,connected=true};
                 float available=0;
                 for(int i=0;i<rate;i++) available+=preparation.AccelerationTime(actor,1,true,1f/rate,settings.sprintPreparationSeconds);
                 Require(Mathf.Abs(available-(1-settings.sprintPreparationSeconds))<.00001f,"Подготовка бега зависит от частоты симуляции");
@@ -70,7 +70,7 @@ namespace Remains.Editor
                 actor.generation++;
                 Require(preparation.AccelerationTime(actor,1,true,.05f,settings.sprintPreparationSeconds)==0,"Новый владелец унаследовал историю чужого ввода");
             }
-            var controller=new MovementController(RoomLayout.Load());var runner=new ActorState {id="sprint-start"};
+            var controller=new MovementController(RoomLayout.Load());var runner=new ActorState {id="sprint-start",player=true,connected=true};
             controller.Step(runner,Vector2.right,false,.1f,true);
             Require(runner.vx==0 && runner.x==0,"Бег с места ускоряется до окончания подготовки");
             controller.Step(runner,Vector2.right,false,.1f,true);

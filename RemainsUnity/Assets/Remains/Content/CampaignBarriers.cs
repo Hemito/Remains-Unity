@@ -22,6 +22,13 @@ namespace Remains.Content
             point.Room.Template.Template=="remains:mbase:konets-zad" && point.Source.Type=="remains:obj:basedoor" &&
             point.Source.Params.TryGetValue("allid",out var group) && group=="2";
 
+        // An ordinary field may have a second way in via a button in the same room.
+        // allid alone does not remove AllData's local panel or its lock.
+        internal static bool GroupedPanel(FactoryPlacedObject point)=>
+            point.Source.Type=="remains:obj:door4" && point.Source.Params.Count==1 &&
+            point.Source.Params.ContainsKey("allid") && !FactoryMechanismAdapter.ResearchField(point) &&
+            !FactoryMechanismAdapter.ButtonField(point);
+
         internal static bool DefaultField(FactoryPlacedObject point)=>
             point.Source.Type=="remains:obj:door4" && !point.Source.Params.ContainsKey("allid") &&
             (point.Source.Params.Count==0 || point.Source.Params.Count==1 &&

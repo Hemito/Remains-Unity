@@ -88,12 +88,12 @@ namespace Remains.Editor
                 var saved=StateJson.Copy(world);
                 saved.campaign.Validate();
                 var village=RoomLayout.Load(ZebraEncounter.Village,world);
-                foreach(string id in new[]{"reader","peer"})
-                {
-                    var member=saved.Find(id);
-                    Check(member.level==ZebraEncounter.Village && member.lifecycleSequence==1 &&
-                        member.Position==new Vector2(village.spawnX,village.spawnY),"Не прибыл "+id);
-                }
+                var first=saved.Find("reader");
+                var second=saved.Find("peer");
+                Check(first.level==ZebraEncounter.Village && second.level==ZebraEncounter.Village &&
+                    first.lifecycleSequence==1 && second.lifecycleSequence==1 &&
+                    CampaignDepartureChecks.SeparateLanding(village,first,second),
+                    $"Прибытие в Ковертсайн {first.Position}, {second.Position}");
                 Check(saved.Find("camp").level=="hub" && saved.Find("dropped").level==ZebraEncounter.Road &&
                     saved.campaign.conversations.Count(x=>x==ZebraEncounter.Dialogue)==1 &&
                     !saved.campaign.pending.ContainsKey(ZebraEncounter.Road),"Лишнее перемещение или повтор разговора");
@@ -156,7 +156,9 @@ namespace Remains.Editor
                 cast.Refresh(later);
                 cast.Fly(later.departure,5+route.Duration*.5);
                 Check(observer.gameObject.activeSelf && observer.flipX &&
-                    (Vector2)observer.transform.localPosition==(route.Dock+route.Exit)*.5f,"Поворот и движение к выходу");
+                    (Vector2)observer.transform.localPosition==route.Position(later.departure,5+route.Duration*.5) &&
+                    Mathf.Abs(observer.transform.localPosition.x-14.21f)<.02f &&
+                    Mathf.Abs(observer.transform.localPosition.y-route.Dock.y)<.05f,"Поворот и движение к выходу");
                 later.departure.Advance(later,5+route.Duration,route.Duration);
                 cast.Refresh(later);
                 Check(!observer.gameObject.activeSelf,"Отлёт без новой реплики");

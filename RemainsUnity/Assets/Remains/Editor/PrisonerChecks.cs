@@ -26,7 +26,42 @@ namespace Remains.Editor
                     Check(choice!=null && !choice.EndsWith("-unarmed"),"случайная встреча tr="+cid+" "+reason);
                 }
             foreach(string level in new[]{"mbase","bunker","minst"})Room(level);
+            RepeatedBunker();
             Debug.Log("PrisonerChecks PASS, база, бункер и Министерство, старые и новые комнаты, повторная загрузка.");
+        }
+
+        static void RepeatedBunker()
+        {
+            var world=NewGameWorld.Create(104,WorldMode.StorySkipIntro);
+            MechanismPersistence.Prepare(world,()=>{});
+            ContainerAppearancePersistence.Prepare(world,()=>{});
+            FactoryPreparation.CreateRegion(world,"bunker");
+            var catalog=FactoryCatalogAsset.ForLand(WorldFactories.Land("bunker"));
+            // Some visits have no cell block. Use the first repeat that actually contains prisoners.
+            for(int stage=1;stage<=10;stage++)
+            {
+                string level=WorldFactories.StageLevel("bunker",stage);
+                FactoryPreparation.CreateRegion(world,level);
+                var layout=WorldFactories.Require(world,level,FactoryCatalogAsset.DefinitionId,catalog.ContentFingerprint);
+                int count=layout.Cells.Sum(c=>catalog.Templates[c.Template].Objects.Count(p=>
+                    p.Type=="remains:obj:zebra" && p.Params.TryGetValue("weap",out var gun) && gun==""));
+                if(count==0)continue;
+                LevelTimeMigration.Prepare(world,new[]{level});
+                FactoryContentSources.Prepare(world,level);
+                try
+                {
+                    var batch=RoomContentBatch.Read(FactoryContentSources.Require(world,level),level);
+                    RoomContentInstaller.Apply(world,batch);
+                    Verify(world,level,count);
+                    var saved=StateJson.Copy(world);
+                    RoomContentInstaller.Apply(saved,batch);
+                    Verify(saved,level,count);
+                    Debug.Log($"BunkerPrisoners PASS {level} prisoners={count}");
+                    return;
+                }
+                finally {FactoryContentSources.Discard(world,level);}
+            }
+            throw new InvalidOperationException("В десяти повторных походах отсутствуют камеры с пленниками.");
         }
 
         static void Room(string level)
@@ -84,12 +119,12 @@ namespace Remains.Editor
             finally {FactoryContentSources.Discard(world,level);}
         }
 
-        internal static ActorState[] Verify(WorldState world,string level)
+        internal static ActorState[] Verify(WorldState world,string level,int? expectedCount=null)
         {
             var markers=FactoryContentSources.Require(world,level).GetComponent<FactoryLevelRoot>().Objects
                 .Where(p=>p.Source.Type=="remains:obj:zebra" && p.Source.Params.TryGetValue("weap",out var weapon) && weapon=="").ToArray();
             bool prisoner=level!="minst";
-            Check(markers.Length==(prisoner?2:1),level+" число зебр "+markers.Length);
+            Check(markers.Length==(expectedCount??(prisoner?2:1)),level+" число зебр "+markers.Length);
             return markers.Select(marker=>
             {
                 var actor=world.Find(marker.Id);

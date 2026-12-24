@@ -112,7 +112,10 @@ namespace Remains.Content
                 var actorIndex=world.actors.ToDictionary(a=>a.id,StringComparer.Ordinal);
                 var hazardIndex=world.hazards.ToDictionary(a=>a.id,StringComparer.Ordinal);
                 var mineIndex=world.mines.ToDictionary(a=>a.id,StringComparer.Ordinal);
-                var heroes=batch.trialHeroes;
+                var parent=WorldFactories.ParentLevel(batch.npcs?.level??batch.hazards?.level??batch.mines?.level);
+                int? piDifficulty=parent is "pi" or "pi_atk"
+                    ? WorldFactories.Find(world,parent)?.PiDifficulty()??throw new InvalidOperationException("Нет расстановки "+parent)
+                    : (int?)null;
                 Dictionary<string,NpcLootBinding> previousLoot=null;
                 if(Npcs(batch.npcs)) foreach(var source in batch.npcs.actors)
                 {
@@ -142,10 +145,18 @@ namespace Remains.Content
                     }
                     bool turret=NpcCreatureBehaviours.Fixed(ActorTypes.Get(actor.actorType).behavior);
                     int floor=FactoryEnemyScaling.PlacementFloor(source.id,source.level);
+                    int? rank=batch.opponentRanks!=null && batch.opponentRanks.TryGetValue(source.id,out int assigned)
+                        ?assigned:batch.fixedRoster?0:(int?)null;
+                    // In AllData these two marked types lack param.hero. They keep the room marker,
+                    // but Unit.setHero exits before applying any combat or XP modifiers.
+                    bool supportsRank=source.actorType is not ("necros" or "ebloat");
                     bool repair=!turret && FactoryEnemyScaling.MisclassifiedUnit(actor.factoryEnemy,seed,source.id,floor,baseHealth);
                     if(actor.factoryEnemy!=null)
                     {
-                        if(!repair) FactoryEnemyScaling.ValidatePlacement(actor.factoryEnemy,seed,source.id,floor,turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,baseHealth);
+                        if(actor.factoryEnemy.version>=4 && rank.HasValue &&
+                            (actor.factoryEnemy.rolledChampion!=rank || actor.factoryEnemy.trialHero!=(supportsRank && rank>0)))
+                            throw new InvalidOperationException($"Ранг противника {source.id} расходится с комнатой. Сохранён {actor.factoryEnemy.rolledChampion}, ожидался {rank}.");
+                        if(!repair) FactoryEnemyScaling.ValidatePlacement(actor.factoryEnemy,seed,source.id,floor,turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,baseHealth,piDifficulty);
                         if(!repair && (!turret || actor.factoryEnemy.version!=1))
                         {
                             if(actor.orders!=orders || disarm || restoreBody)
@@ -171,7 +182,7 @@ namespace Remains.Content
                     }
                     var scale=repair?FactoryEnemyScaling.RepairMisclassifiedUnit(actor.factoryEnemy):actor.factoryEnemy!=null?FactoryEnemyScaling.UpgradeTurret(actor.factoryEnemy):
                         FactoryEnemyScaling.Roll(seed,source.id,floor,turret?FactoryEnemyScaling.Turret:FactoryEnemyScaling.Unit,baseHealth,
-                            heroes==null?(int?)null:heroes.Contains(source.id)?1:0);
+                            rank,piDifficulty,supportsRank);
                     float previousMax=actor.factoryEnemy?.maxHealth??(disarm?CreatureCatalog.Load().Require(actor.actorType).spawn.InitialHealth:baseHealth);
                     if(repair && disarm && NpcPost.Guard(source) && Mathf.Approximately(scale.baseHealth*.1f,baseHealth))
                     {scale.maxHealth*=baseHealth/scale.baseHealth;scale.baseHealth=baseHealth;}
@@ -187,8 +198,8 @@ namespace Remains.Content
                     var definition=HazardRules.Profile(source);
                     var kind=definition.kind is HazardRules.Charge or HazardRules.Rack or HazardRules.Gun?FactoryEnemyScaling.Charge:FactoryEnemyScaling.Trap;
                     if(hazard.factoryEnemy!=null)
-                    {FactoryEnemyScaling.ValidatePlacement(hazard.factoryEnemy,seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),kind,definition.health);continue;}
-                    var scale=FactoryEnemyScaling.Roll(seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),kind,definition.health);
+                    {FactoryEnemyScaling.ValidatePlacement(hazard.factoryEnemy,seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),kind,definition.health,piDifficulty);continue;}
+                    var scale=FactoryEnemyScaling.Roll(seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),kind,definition.health,piDifficulty:piDifficulty);
                     hazards.Add(new HazardChange {id=source.id,type=source.definition,level=source.level,before=hazard.health,
                         after=FactoryEnemyScaling.PreserveHealth(hazard.health,definition.health,scale.maxHealth),scale=scale});
                 }
@@ -198,8 +209,8 @@ namespace Remains.Content
                     if(mine.definition!=source.definition || mine.level!=source.level)
                         throw new InvalidOperationException("Масштабирование: конфликт сохранённой мины "+source.id);
                     if(mine.factoryEnemy!=null)
-                    {FactoryEnemyScaling.ValidatePlacement(mine.factoryEnemy,seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),FactoryEnemyScaling.Mine,0);continue;}
-                    var scale=FactoryEnemyScaling.Roll(seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),FactoryEnemyScaling.Mine,0);
+                    {FactoryEnemyScaling.ValidatePlacement(mine.factoryEnemy,seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),FactoryEnemyScaling.Mine,0,piDifficulty);continue;}
+                    var scale=FactoryEnemyScaling.Roll(seed,source.id,FactoryEnemyScaling.PlacementFloor(source.id,source.level),FactoryEnemyScaling.Mine,0,piDifficulty:piDifficulty);
                     mines.Add(new MineChange {id=source.id,type=source.definition,level=source.level,scale=scale});
                 }
             }
@@ -248,9 +259,9 @@ namespace Remains.Content
                 world.revision++;
                 var rolled=actors.Select(c=>c.scale).Concat(hazards.Select(c=>c.scale)).Concat(mines.Select(c=>c.scale)).Where(s=>s.rolledChampion>0).ToArray();
                 if(rolled.Length>0)
-                    Debug.LogWarning($"Масштабирование завода: world={worldId}, seed={seed}, version={FactoryEnemyScaling.Version}; чемпионский бросок сохранён, но свойства/окраска чемпионов пока не представлены (TD-28); объектов={rolled.Length}; "+
+                    Debug.LogWarning($"Масштабирование завода: world={worldId}, seed={seed}, version={FactoryEnemyScaling.Version}; ранги комнаты учтены, окраска и полные свойства случайных чемпионов пока не представлены (TD-28); объектов={rolled.Length}; "+
                         string.Join("; ",rolled.Take(5).Select(s=>$"id={s.placement}, floor={s.floor}, level={s.enemyLevel}, hero={s.rolledChampion}")));
-                Debug.LogWarning($"Масштабирование завода: world={worldId}, seed={seed}, version={FactoryEnemyScaling.Version}, NPC={actors.Count}, hazards={hazards.Count}, mines={mines.Count}; критический шанс, радиация, запас брони, наблюдательность, навык оружия и урон стенам не представлены, рост этих систем отложен (TD-28). Базовый уровень=0, глобальная сложность=2; подробности docs/design/npc.md.");
+                Debug.LogWarning($"Масштабирование завода: world={worldId}, seed={seed}, version={FactoryEnemyScaling.Version}, NPC={actors.Count}, hazards={hazards.Count}, mines={mines.Count}; критический шанс, радиация, запас брони, наблюдательность, навык оружия и урон стенам не представлены, рост этих систем отложен (TD-28). Глобальная сложность=2; подробности docs/design/npc.md.");
                 return true;
             }
         }

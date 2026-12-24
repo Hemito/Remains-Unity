@@ -97,11 +97,16 @@ namespace Remains.Editor
             };
         }
         bool releasing;
-        // Выдача маны только для теста маршрута. Заряд и перезарядку обрабатывает контроллер.
+        readonly MagicRecovery recovery=new();
+        readonly float acceleration=TelekinesisSettings.Load().recoveryAcceleration;
+        readonly System.Random lockRoll=new(16);
+
         internal void Cast(Vector2 target,int leftFrames=0)
         {
-            Check(walker.teleportCooldown<=0,"Не закончилась перезарядка до "+target);
-            walker.mana=ActorState.MaxMana;
+            int waited=0;
+            for(;waited<1200 && (walker.mana<ActorState.MaxMana || walker.teleportCooldown>0);waited++)
+                Move(Vector2.zero,1);
+            Check(walker.teleportCooldown<=0 && walker.mana==ActorState.MaxMana,"Нет маны или идёт перезарядка до "+target);
             if(leftFrames>0)Move(Vector2.left,leftFrames,charge:target);
             Move(Vector2.zero,51-leftFrames,charge:target);
             releasing=true;
@@ -109,6 +114,7 @@ namespace Remains.Editor
             finally {releasing=false;}
             Check(walker.teleportCooldown>0 && walker.mana==ActorState.MaxMana-95 &&
                 Vector2.Distance(InventorySource.BodyBounds(walker).center,target)<.05f,"Телепортация в "+target);
+            Debug.Log($"WorkshopCast PASS {target}, дополнительное ожидание {waited} кадров, мана {walker.mana}.");
         }
 
         internal void Move(Vector2 input,int frames,float stop=float.NaN,bool jump=false,bool drop=false,bool sprint=false,
@@ -124,6 +130,7 @@ namespace Remains.Editor
                 }
                 motion.Step(walker,input,jump && t==0,1f/60,sprint:sprint,jumpHeld:jump,dropThrough:drop && t==0,
                     teleportCursor:charge,teleportHeld:charge.HasValue && !releasing);
+                if(Level=="workshop")recovery.Step(walker,walker.spendingMovementMana,acceleration,1f/60);
                 if(RatForm.Dose(walker) is { } dose)
                     Check(dose.seconds>1d/60,"Истекло время превращения на маршруте");
                 if(walker.progression?.stimulants?.effects.Count>0)
@@ -200,10 +207,16 @@ namespace Remains.Editor
             if(pick)
             {
                 var skill=door.skillLock;
-                Check(!door.LockJammed && access.Rejection(walker,door)==null && LockSkillRules.HasTool(walker,skill.kind) &&
-                    LockSkillRules.SuccessChance(skill.kind,skill.difficulty,skill.masterRank,walker.progression)>0,
+                double chance=LockSkillRules.SuccessChance(skill.kind,skill.difficulty,skill.masterRank,walker.progression);
+                Check(!door.LockJammed && access.Rejection(walker,door)==null && LockSkillRules.HasTool(walker,skill.kind) && chance>0,
                     "Замок недоступен "+id);
-                // Тест предполагает успешный бросок только у доступного замка.
+                // Другие маршруты пока предполагают успешный бросок у доступного замка.
+                if(Level=="workshop")
+                {
+                    double roll=lockRoll.NextDouble();
+                    Check(roll<chance,"Неудачный бросок у замка "+id);
+                    Debug.Log($"WorkshopLock PASS {id} шанс {chance}, бросок {roll}.");
+                }
                 DoorOperations.ReleaseLock(door,true);
                 door.revision++;
                 // У интерактивного поля успешное отключение сразу открывает проход.

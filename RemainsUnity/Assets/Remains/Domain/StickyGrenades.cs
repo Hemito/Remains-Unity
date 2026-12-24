@@ -9,11 +9,12 @@ namespace Remains.Domain
 
         // WThrow.getVel/getRot. Y is upwards in Unity. UnitMerc adds mazil to the weapon deviation.
         internal static GrenadeState Create(ActorState source,ActorState target,string weapon,int sequence,
-            float skill,float deviation,float inaccuracy,System.Random random,float? rotation=null,float speedLimit=18)
+            float skill,float deviation,float inaccuracy,System.Random random,float? rotation=null,float speedLimit=18,
+            Vector2? mount=null,Vector2? aim=null)
         {
             var profile=WeaponCatalog.Get(weapon);
-            var origin=source.Position+Vector2.up*(Anatomy.Movement(source).height*.5f);
-            var delta=target.Position+Vector2.up*(Anatomy.Movement(target).height*.5f)-origin;
+            var origin=mount??(source.Position+Vector2.up*(Anatomy.Movement(source).height*.5f));
+            var delta=(aim??(target.Position+Vector2.up*(Anatomy.Movement(target).height*.5f)))-origin;
             float speed=Mathf.Min(speedLimit,(delta.magnitude+delta.y)*3)*skill;
             float angle=(rotation??Mathf.Atan2(delta.y,delta.x))+delta.x*.3f/(speed+.00006f)
                 +(float)(random.NextDouble()-.5)*Mathf.Deg2Rad*(deviation/(skill+.01f)+inaccuracy);

@@ -75,12 +75,34 @@ namespace Remains.Runtime
             throw new System.InvalidOperationException($"Нет прямого разбега к двери в {room.id}, проёмов {world.doors.Count}");
         }
 
-        static bool OnLadder(ActorState actor,string owner,float bottom)
+        static bool OnHoundClimb(ActorState actor,string owner,float bottom)
             =>actor is {climbing:true,crouched:true,pose:"climb",vy:>0} && actor.owner==owner &&
               actor.y>bottom+.25f && actor.creature?.hound is {jump:>0,pursuit:0};
 
         static bool BrokenByHound(DoorState door)=>door is {Destroyed:true} &&
             door.integrity.resolvedAttacks.Count(id=>id.StartsWith("hound:",System.StringComparison.Ordinal))==1;
+
+        string ReleaseHound(ActorState guest,string id,Vector2 start,bool downward=false)
+        {
+            var session=runtime.Session;
+            var actor=CreatureCatalog.Load().Require("hellhound1").spawn.Create(
+                new TrainingPlacement {id=id,type="hellhound1",x=start.x,y=start.y,facing=guest.x<start.x?-1:1},guest.level);
+            // Изолируем погоню и пролом. Укус первой гончей иначе может настичь игрока на переносе.
+            actor.attackCooldown=60;
+            actor.owner=guest.owner;
+            actor.target=guest.id;
+            actor.perception=new NpcPerceptionMemory {hasKnownPosition=true,knownX=guest.x,knownY=guest.y,remainingSeconds=4};
+            actor.creature=new NpcCreatureState {mode=NpcCreatureController.Running,
+                hound=new HellhoundTimers {jump=2,pursuit=HellhoundTimers.GripDelay}};
+            if(id==Runner || downward)actor.health*=.25f;
+            if(downward)actor.vy=-9;
+            Require(actor.owner!=session.LocalOwner && actor.owner!=null,"Гончая должна принадлежать гостю.");
+            var world=session.ServerWorld;
+            world.actors.Add(actor);
+            WorldChanges.Mark(world,actor);
+            session.CommitWorld();
+            return actor.id;
+        }
 
         IEnumerator HostHunt()
         {
@@ -93,35 +115,15 @@ namespace Remains.Runtime
             var ladder=HoundLadder(session.ServerWorld,room);
             var door=HoundDoor(session.ServerWorld,room);
             Debug.Log($"HoundPair host ladder {ladder}, door {door}");
-            string Release(string id,Vector2 start)
-            {
-                var guest=Guest();
-                var actor=CreatureCatalog.Load().Require("hellhound1").spawn.Create(
-                    new TrainingPlacement {id=id,type="hellhound1",x=start.x,y=start.y,facing=guest.x<start.x?-1:1},guest.level);
-                // Изолируем погоню и пролом. Укус первой гончей иначе может настичь игрока на переносе.
-                actor.attackCooldown=60;
-                actor.owner=guest.owner;
-                actor.target=guest.id;
-                actor.perception=new NpcPerceptionMemory {hasKnownPosition=true,knownX=guest.x,knownY=guest.y,remainingSeconds=4};
-                actor.creature=new NpcCreatureState {mode=NpcCreatureController.Running,
-                    hound=new HellhoundTimers {jump=2,pursuit=HellhoundTimers.GripDelay}};
-                if(id==Runner)actor.health*=.25f;
-                Require(actor.owner!=session.LocalOwner && actor.owner!=null,"Гончая должна принадлежать гостю.");
-                var world=session.ServerWorld;
-                world.actors.Add(actor);
-                WorldChanges.Mark(world,actor);
-                session.CommitWorld();
-                return actor.id;
-            }
             evidence.stage="hound-host-climb";
             yield return Until(()=>Vector2.Distance(Guest().Position,ladder.goal)<.3f);
-            string first=Release(Climber,ladder.start);
-            yield return Until(()=>OnLadder(session.ServerWorld.Find(first),Guest().owner,ladder.start.y));
+            string first=ReleaseHound(Guest(),Climber,ladder.start);
+            yield return Until(()=>OnHoundClimb(session.ServerWorld.Find(first),Guest().owner,ladder.start.y));
             Debug.Log($"HoundClimbPair PASS {first}, хозяин получил подъём от {Guest().owner}");
             evidence.stage="hound-host-rush";
             yield return Until(()=>Vector2.Distance(Guest().Position,door.goal)<.3f);
             Require(!Guest().down,"Игрок потерял сознание по пути к двери "+door.id);
-            string second=Release(Runner,door.start);
+            string second=ReleaseHound(Guest(),Runner,door.start);
             yield return Until(()=>BrokenByHound(session.ServerWorld.FindDoor(door.id)));
             evidence.stage="hound-host-cross";
             var opening=session.ServerWorld.FindDoor(door.id).Bounds;
@@ -166,7 +168,7 @@ namespace Remains.Runtime
                     if(player!=null && !player.down)player.health=PlayerRadiation.HealthLimit(player);
                     return new PlayerCommand();
                 };
-                yield return Until(()=>OnLadder(session.World.Find(HuntLevel+":"+Climber),session.LocalOwner,ladder.start.y));
+                yield return Until(()=>OnHoundClimb(session.World.Find(HuntLevel+":"+Climber),session.LocalOwner,ladder.start.y));
                 yield return new WaitForSecondsRealtime(.5f);
                 evidence.stage="hound-guest-rush";
                 Place(door.goal);

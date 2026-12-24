@@ -26,21 +26,19 @@ namespace Remains.Editor
             var layout=RoomContentBatch.Read(room,level).npcs;
             var extra=layout.expansion;
             Check(extra!=null,"Нет обновления "+level);
-            ContentExpansionStep guards=extra;
-            var expected=ids;
-            if(shop)
-            {
-                const string gun="workshop:1,2:turr1b";
-                Check(extra.previousPatch==level+":base:factory-generated:creatures-v51" &&
-                    extra.additions.SequenceEqual(new[]{gun}) && extra.earlierVersions.Length>0,
-                    "Обновление после защитников "+extra.previousPatch);
-                var guarded=new WorldState {worldId=world.worldId,seed=world.seed};
-                guarded.contentPatches.Add(extra.previousPatch);
-                Check(NpcContentInstaller.Apply(guarded,layout) && guarded.actors.Count==1 && guarded.Find(gun)!=null &&
-                    !NpcContentInstaller.Apply(guarded,layout),"Повторное добавление защитников "+level);
-                guards=extra.earlierVersions[0];
-                expected=ids.Append(gun).ToArray();
-            }
+            // v51 introduced the guards. The next local update adds guns only.
+            var guns=shop?new[]{"workshop:1,2:turr1b"}:room.GetComponent<FactoryLevelRoot>().Objects
+                .Where(o=>o.Source.Type=="remains:obj:cturret").Select(o=>o.Id).ToArray();
+            Check(guns.Length==(shop?1:14) && extra.previousPatch==level+":base:factory-generated:creatures-v51" &&
+                extra.additions.OrderBy(x=>x).SequenceEqual(guns.OrderBy(x=>x)) && extra.earlierVersions.Length>0,
+                $"Обновление после защитников {extra.previousPatch}, установки {string.Join(",",extra.additions)}");
+            var guarded=new WorldState {worldId=world.worldId,seed=world.seed};
+            guarded.contentPatches.Add(extra.previousPatch);
+            Check(NpcContentInstaller.Apply(guarded,layout) && guarded.actors.Count==guns.Length &&
+                guns.All(id=>guarded.Find(id)!=null && guarded.Find(id).actorType==world.Find(id)?.actorType) &&
+                !NpcContentInstaller.Apply(guarded,layout),"Повторное добавление защитников "+level);
+            var guards=extra.earlierVersions[0];
+            var expected=ids.Concat(guns).ToArray();
             Check(expected.OrderBy(x=>x).SequenceEqual(guards.additions.OrderBy(x=>x)),
                 level+" добавлено "+string.Join(",",guards.additions));
             foreach(string id in ids)

@@ -59,6 +59,18 @@ namespace Remains.Presentation
             if(currentColor==color && properties.HasColor("_Color")) return;
             currentColor=color;properties.SetColor("_Color",color);halo.SetPropertyBlock(properties);
         }
+        // The arrival quad keeps its maximum culling bounds while the shader narrows the blur.
+        internal void SetArrivalStrength(Color color)
+        {
+            if(currentColor==color && properties.HasFloat("_Border"))return;
+            float radius=.4f*color.a;
+            var size=current.bounds.size;
+            properties.SetFloat("_Border",radius);
+            properties.SetVector("_Radius",new Vector4(radius/size.x,radius/size.y,0,0));
+            currentColor=color;
+            properties.SetColor("_Color",color);
+            halo.SetPropertyBlock(properties);
+        }
         public void SetFrame(Sprite sprite)
         {
             if(current==sprite) return;

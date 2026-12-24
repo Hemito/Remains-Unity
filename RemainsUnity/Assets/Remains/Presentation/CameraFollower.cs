@@ -76,8 +76,9 @@ namespace Remains.Presentation
                 ?room.BoundsAt(actor.Position):null;
             // Camera.showOn blends in/out in five original ticks. Keep the player in frame
             // even when a close gameplay zoom would put the boss beyond the edge.
-            if(!hasContext || actorId!=actor.id || actorLevel!=actor.level || actorGeneration!=actor.generation ||
-                actorLifecycle!=actor.lifecycleSequence || sky.HasValue)sceneWeight=0;
+            bool newContext=!hasContext || actorId!=actor.id || actorLevel!=actor.level ||
+                actorGeneration!=actor.generation || actorLifecycle!=actor.lifecycleSequence;
+            if(newContext || sky.HasValue)sceneWeight=0;
             if(focus.HasValue)sceneTarget=focus.Value;
             sceneWeight=Mathf.MoveTowards(sceneWeight,focus.HasValue?1:0,dt*6);
             float minimum=0;
@@ -88,8 +89,7 @@ namespace Remains.Presentation
             }
             zoom?.Frame(sky,minimum);
             float halfWidth=camera.orthographicSize*camera.aspect;
-            if(!hasContext || actorId!=actor.id || actorLevel!=actor.level || actorGeneration!=actor.generation ||
-                actorLifecycle!=actor.lifecycleSequence || previousHalfWidth!=halfWidth || previousHalfHeight!=camera.orthographicSize)
+            if(newContext || previousHalfWidth!=halfWidth || previousHalfHeight!=camera.orthographicSize)
             {
                 ResetMotion();hasContext=true;actorId=actor.id;actorLevel=actor.level;actorGeneration=actor.generation;
                 actorLifecycle=actor.lifecycleSequence;previousHalfWidth=halfWidth;previousHalfHeight=camera.orthographicSize;
@@ -104,7 +104,9 @@ namespace Remains.Presentation
                 target+=(Vector3)LookOffset(lookPointer.Value,camera.pixelRect,halfWidth,camera.orthographicSize);
             if(sceneWeight>0)
                 target=Vector3.Lerp(target,new Vector3(sceneTarget.x,sceneTarget.y+1,-10),sceneWeight);
-            var position=motion.Step(camera.transform.position-lastShake,target,dt);
+            // Teleports can change rooms without changing level. Start at the new anchor
+            // even on a paused frame. Resizing the viewport alone keeps the old centre.
+            var position=motion.Step(newContext?target:camera.transform.position-lastShake,target,dt);
             var unshaken=position;
             position+=(Vector3)quake.Sample(world,actor.level,dt);
             var bounds=PonyVisual.CameraBounds(actor);

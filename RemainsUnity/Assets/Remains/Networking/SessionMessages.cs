@@ -92,6 +92,7 @@ namespace Remains.Networking
         public string target;
         public Remains.Domain.NpcPerceptionMemory perception;
         public Remains.Domain.HellhoundTimers hound;
+        public Remains.Domain.DroneMotion drone;
     }
     // Every sender and receiver goes through From/Read (StateJson). UnityEngine.JsonUtility writes an absent string as ""
     // and an absent object as a default one: a re-sent grenade explosion arrived as a natural attack of type "".
@@ -115,6 +116,7 @@ namespace Remains.Networking
     // healer: empty for the sender's player; else a sapient NPC the sender owns (an NPC revival).
     public struct ReviveMessage : NetworkMessage { public string target; public string transaction; public bool selfHeal,module; public int healerGeneration,healerLifecycle,targetGeneration,targetLifecycle,damageSequence; public string item; public string healer; }
     public struct HealingReplyMessage : NetworkMessage {public string transaction;public bool success,module;public string reason;}
+    public struct CampaignDefeatMessage : NetworkMessage { public string actor; public int lifecycle; }
     public struct NoticeMessage : NetworkMessage { public string text; public Remains.Content.WeaponRequirementFailure weaponRequirement; }
     public struct BackupAckMessage : NetworkMessage { public string world; public long revision; public string snapshot; }
 }

@@ -19,8 +19,10 @@ namespace Remains.Content
             public IReadOnlyDictionary<string,FactoryPlacedObject> doorRacks;
             public HashSet<string> exitDoors;
             public int seed,zombieBiome;
+            public int? residentDifficulty;
             public string definition,fingerprint,layout,lootLedger;
             public bool Matches(WorldState world,WorldFactory factory)=>root!=null && seed==world.seed && zombieBiome==factory.zombieBiome &&
+                residentDifficulty==factory.residentDifficulty &&
                 definition==factory.definition && fingerprint==factory.contentFingerprint && layout==factory.layout &&
                 (FactoryContainerAdapter.LootRecorded(world,root.Prepared.Level) ||
                  lootLedger==Remains.Serialization.StateJson.ToJson(world.factoryLootLimits));
@@ -64,19 +66,17 @@ namespace Remains.Content
                 if(!root.TryGetComponent<FactoryContainerAdapter>(out var containers))throw new InvalidOperationException("Нет сериализованного адаптера контейнеров завода: "+level);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: контейнеры")) containers.Install(root,world);
                 // One plan of the random room enemies for the three adapters that place its units.
-                bool home=WorldFactories.ParentLevel(level)=="pi";
                 List<FactoryRandomEncounters.Encounter> plan;
-                using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: случайные враги")) plan=FactoryRandomEncounters.Plan(root);
+                using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: случайные враги")) plan=FactoryRandomEncounters.Plan(root,saved:factory);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: мины")) FactoryMineAdapter.Install(root,plan);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: ловушки")) FactoryHazardAdapter.Install(root,plan,doors.DoorRacks);
-                using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: существа")) if(!home)FactoryCreatureAdapter.Install(root,plan,factory.zombieBiome);
-                if(home)Debug.LogWarning($"Кампания {level}: мирное Стойло Пи, дружественные жители и охрана пока без отдельных моделей и поведения.");
+                using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: существа")) FactoryCreatureAdapter.Install(root,plan,factory.zombieBiome);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: шипы")) FactorySpikeAdapter.Install(root);
                 using(Remains.Diagnostics.FrameHitchLog.Section("Источники завода: кровати")) FactoryRestAdapter.Install(root);
                 var security=new FactorySecurity(root,plan);
                 if(world.campaign!=null)security.PlacePhoenixes(root);
                 sources[key]=new Entry {root=root,campaign=world.campaign==null?null:new CampaignAreas(root),safeDoors=doors.SafeDoors,doorRacks=doors.DoorRacks,exitDoors=TrialSwitchLayout.ExitDoors(root),security=security,seed=world.seed,zombieBiome=factory.zombieBiome,definition=factory.definition,fingerprint=factory.contentFingerprint,layout=factory.layout,
-                    lootLedger=Remains.Serialization.StateJson.ToJson(world.factoryLootLimits)};
+                    residentDifficulty=factory.residentDifficulty,lootLedger=Remains.Serialization.StateJson.ToJson(world.factoryLootLimits)};
             }
             catch {Release(root);throw;}
             if(current!=null) Release(current.root);

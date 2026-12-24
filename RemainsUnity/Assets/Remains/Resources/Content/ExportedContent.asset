@@ -28502,6 +28502,79 @@ MonoBehaviour:
       \u0433\u0440\u0430\u0444\u0438\u043A\u0438 \u044E\u043D\u0438\u0442\u0430;
       \u043F\u0440\u043E\u0446\u0435\u0434\u0443\u0440\u043D\u044B\u0439/\u0441\u043B\u0443\u0436\u0435\u0431\u043D\u044B\u0439/\u0441\u043E\u0441\u0442\u0430\u0432\u043D\u043E\u0439
       \u0442\u0438\u043F \u0442\u0440\u0435\u0431\u0443\u0435\u0442 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438."
+  - key: unit:turret4
+    category: unit
+    sourceId: turret4
+    rawXml: <unit id="turret4" fraction="4" cont="turret" xp="180" cat="3"><phis
+      sX="38" sY="38" massa="120" massafix="1000" /><move fixed="1" /><comb hp="85"
+      armor="10" marmor="10" krep="0" ear="0" aqual="1" armorhp="240" /><vulner emp="1"
+      fire="0.75" cryo="0.5" venom="0" poison="0" bleed="0" /><param trup="0" overlook="0"
+      robot="1" acttrap="1" /><snd die="expl3" /><vis vclass="visualTurret4" /><w
+      id="turret1" /><w id="turret2" /><w id="turret3" /><w id="turret4" /><w id="turret5"
+      /><w id="turret6" /><w id="turret7" /></unit>
+    displayName:
+    description:
+    graphics:
+    - role: appearance
+      resourceId: pfeUI:1969
+      rule: unit.vis.vclass
+      label:
+      metadataXml:
+      sheetJson:
+      frame: 0
+    - role: part:puha
+      resourceId: pfeUI:1954
+      rule: "unit vclass named part (wrapper \u2192 osn frame 1 \u2192 puha)"
+      label:
+      metadataXml: <part name="puha" osn="1968" depth="3" scale="1" x="-0.35" y="-13.8"
+        frames="10"/>
+      sheetJson:
+      frame: 1
+    - role: part:light
+      resourceId: pfeUI:1959
+      rule: "unit vclass named part (wrapper \u2192 osn frame 1 \u2192 light)"
+      label:
+      metadataXml: <part name="light" osn="1968" depth="7" scale="1" x="0" y="-16.5"
+        frames="6"/>
+      sheetJson:
+      frame: 1
+    sounds:
+    - role: die
+      resourceId: sound_unit:56
+      rule: snd/attribute symbol expl3
+      label:
+      metadataXml:
+      sheetJson:
+      frame: 0
+    issues: []
+  - key: unit:pinkslime
+    category: unit
+    sourceId: pinkslime
+    rawXml: "<unit id=\"pinkslime\" fraction=\"1\" xp=\"250\" cat=\"3\"><phis sX=\"40\"
+      sY=\"30\" massa=\"15\" /><move speed=\"1.7\" accel=\"0.4\" knocked=\"0\" levit_max=\"35\"
+      float=\"-0.5\" /><comb hp=\"200\" damage=\"20\" tipdam=\"19\" /><snd die=\"slime\"
+      /><w id=\"pinkslime\" no=\"1\" /><vis vclass=\"visualPinkSlime\" noise=\"0\"
+      visdam=\"1\" /><vulner bul=\"0.05\" blade=\"0.25\" bleed=\"0\" phis=\"0.25\"
+      pink=\"0\" venom=\"0\" poison=\"0\" expl=\"0.7\" laser=\"0.7\" spark=\"0.5\"
+      /><param blood=\"3\" trup=\"0\" acttrap=\"1\" retdam=\"1\" /><n>\u0423\u0436\u0430\u0441\u043D\u0430\u044F
+      \u0441\u043B\u0438\u0437\u044C</n></unit>"
+    displayName: "\u0423\u0436\u0430\u0441\u043D\u0430\u044F \u0441\u043B\u0438\u0437\u044C"
+    description:
+    graphics: []
+    sounds:
+    - role: die
+      resourceId: sound_unit:25
+      rule: snd/attribute symbol slime
+      label:
+      metadataXml:
+      sheetJson:
+      frame: 0
+    issues:
+    - "\u0412\u0435\u043A\u0442\u043E\u0440\u043D\u044B\u0439 \u0432\u0438\u0434
+      pfeUI:2052 (appearance) \u043D\u0435 \u0438\u043C\u043F\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u0430\u043D
+      \u043A\u0430\u0434\u0440\u0430\u043C\u0438: \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u043E
+      \u0440\u0438\u0441\u0443\u0435\u0442\u0441\u044F \u043B\u0438\u0441\u0442\u043E\u043C
+      build_creature_sheets.py."
   resources:
   - id: music:combat_1
     kind: sound
@@ -92759,6 +92832,18 @@ MonoBehaviour:
     frames: []
     sounds:
     - {fileID: 8300000, guid: d03b034533ae152429376be5584329c3, type: 3}
+    issues: []
+  - id: pfeUI:1969
+    kind: vector
+    socketsJson: '[]'
+    labelsJson: '{}'
+    frames:
+    - frame: 1
+      zoom: 8
+      spriteResource: Imported/Art/dfe539a6936fc99cab2a01876eb9a3987e30578d41db8f65b2e687ccdba78b3f
+      sourceOrigin: {x: 19.55, y: 39.95}
+      sourceHash: ac6db78b754678d49c8e36c62f0807ad5ec750c29c846b84bbaa620441391a9d
+    sounds: []
     issues: []
   weaponBundlesJson: "[{\"version\":1,\"id\":\"a_energ\",\"definition\":\"weapon:a_energ\",\"evidence\":\"code/resource-derived;
     original runtime unverified\",\"importContract\":\"source-data recipe; explicit

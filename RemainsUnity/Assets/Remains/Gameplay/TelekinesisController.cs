@@ -103,10 +103,11 @@ namespace Remains.Gameplay
                     holding=true;
                     if(props?.World!=session.World) props=new WorldPropView(session.World);
                     Vector2 target=rules.Target(actor,aim);
-                    var previous=prop.Position;
+                    var before=new PropReplication.Motion(prop);
                     var limits=TelekinesisFollow.Limits(rules,actor);
                     PropMotion.StepHeld(prop,geometry.Get(prop.level),dt,target,props,hull,limits.responseScale,limits.axisSpeed);
-                    adapter.NotifyPropMotion(prop,previous);
+                    before.MarkIfChanged(session.World,prop);
+                    adapter.NotifyPropMotion(prop,before.Position);
                     actor.mana=Mathf.Max(0,actor.mana-rules.ManaPerSecond(actor,prop)*dt);
                     actor.revision++;
                     statsDirty=true;

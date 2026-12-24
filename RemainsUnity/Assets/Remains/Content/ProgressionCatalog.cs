@@ -1372,12 +1372,14 @@ namespace Remains.Content
         private Dictionary<string,int> actorExperience;
         internal int DefeatExperience(ActorState actor)
         {
+            // UnitSlime.activate suppresses XP only for the proximity detonation.
+            if(ConcealedSlime.Detonated(actor))return 0;
             // Location.createUnit assigns zero XP to the units summoned during a fight.
             if(actor.player || actor.actorType==null || actor.id!=null &&
                 (actor.id.Contains(":drone:") || actor.id.Contains(":reinforcement:") ||
                 actor.id.EndsWith(":child0",StringComparison.Ordinal) || actor.id.EndsWith(":child1",StringComparison.Ordinal)))return 0;
             actorExperience??=CreatureCatalog.Load().Creatures.ToDictionary(c=>c.actorType,c=>DefeatExperience(c.sourceId),StringComparer.Ordinal);
-            return actorExperience.GetValueOrDefault(actor.actorType)*(actor.factoryEnemy?.trialHero==true?5:1);
+            return actorExperience.GetValueOrDefault(actor.actorType)*(actor.factoryEnemy?.ActiveRank()>0?5:1);
         }
 
         internal bool TryDefeatExperience(string sourceId,out int amount)=>defeatExperience.TryGetValue(sourceId,out amount);

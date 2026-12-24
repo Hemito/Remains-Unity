@@ -23,6 +23,7 @@ namespace Remains.Domain
         [Min(0),InspectorName("Очередь, кадров (un och)")] public int burstFrames;
         [Min(0),InspectorName("Досягаемость взмаха по высоте, м (rapid × 8 px)")] public float swingHeight;
         [InspectorName("Оружие в зубах (comb krep)")] public bool weaponInTeeth=true;
+        [InspectorName("Встроенная пушка Анклава")] public bool enclaveGun;
         [Min(0),InspectorName("Дистанция зависания грифона, м (0 — без полёта)")] public float hoverDistance;
         [HideInInspector] public int stickyBombs;
         [HideInInspector] public float throwSkill;
@@ -69,7 +70,7 @@ namespace Remains.Domain
             if(zombie && (robot || attacker!=RaiderAttacker.Teeth || !float.IsFinite(zombieRun) || zombieRun<walkSpeed || !float.IsFinite(attackReach) || attackReach<=0 ||
                 zombieSuper is <0 or >9 || zombieSuper!=0 && (angerFrames<=0 || prepareFrames<=0 || superFrames<=0)))
                 throw new InvalidOperationException($"Зомби {type}: удар корпусом, бег не медленнее шага, досягаемость и допустимая суперсила и её время.");
-            if(robot && !GutsyAttack.Model(type)) return;
+            if(robot && !GutsyAttack.Model(type) && !SentinelAttack.Model(type)) return;
             if(bodyHit==null) throw new InvalidOperationException($"У рейдера {type} нет удара корпусом (attKorp).");
             bodyHit.Validate(type);
             if(zombie || robot) return;

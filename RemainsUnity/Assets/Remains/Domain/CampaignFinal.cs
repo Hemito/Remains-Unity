@@ -50,7 +50,6 @@ namespace Remains.Domain
                 if(!state.conversations.Contains("dialFin5"))return "dialFin5";
                 if(!state.conversations.Contains("alicornArmor"))return "alicornArmor";
             }
-            if(level=="pis" && state.Done(Quest,3) && !state.conversations.Contains(CampaignRoute.Flight))return CampaignRoute.Flight;
             if(level==Reactor && state.conversations.Contains("dialFB7"))
             {
                 if(!state.conversations.Contains("dialFB8"))return "dialFB8";
@@ -59,12 +58,33 @@ namespace Remains.Domain
             return null;
         }
 
+        // GameData.npc and NPC.activate. A second interaction with Calamity starts
+        // the departure dialogue. SteelHooves and Askari instead have a repeatable ndial.
+        internal static string SurfaceContact(string level,string npc)=>level=="pis"?npc switch
+        {
+            "steel3"=>"dialFB1","askari4"=>"dialFB2","calam6"=>"dialFB3",_=>null
+        }:null;
+
+        internal static string SurfaceTopic(CampaignState state,string first)
+        {
+            if(first is not ("dialFB1" or "dialFB2" or "dialFB3") || !CanEnter(state,first))return null;
+            if(!state.conversations.Contains(first))return first;
+            return first switch
+            {
+                "dialFB1"=>"dialFC1","dialFB2"=>"dialFC2",
+                "dialFB3" when state.Done(Quest,3) && !state.conversations.Contains(CampaignRoute.Flight)=>CampaignRoute.Flight,
+                _=>null
+            };
+        }
+
         public static bool CanEnter(CampaignState state,string dialogue)=>dialogue switch
         {
             "dialFin1"=>state.objectives.ContainsKey(Quest),
             "dialFin2" or "dialFin3"=>state.conversations.Contains("dialFin1"),
             "dialFin4"=>state.Done(Quest,1),
             "dialFB1" or "dialFB2" or "dialFB3"=>state.conversations.Contains("alicornArmor"),
+            "dialFC1"=>state.conversations.Contains("dialFB1"),
+            "dialFC2"=>state.conversations.Contains("dialFB2"),
             "dialFB7"=>state.Done(Quest,4),
             "dialEnd0"=>state.conversations.Contains("dialFB9"),
             Ending=>state.completed.Contains(Quest),

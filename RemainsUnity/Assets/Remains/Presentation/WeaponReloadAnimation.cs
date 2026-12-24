@@ -71,11 +71,13 @@ namespace Remains.Presentation
         public bool TryGet(ActorState actor,out Status status)
         {
             status=default;
-            if(actor==null || !Visible(actor)) return false;
+            if(actor==null || !Visible(actor) || EnclaveGun.Mounted(actor) || ActorPresence.Hidden(actor) || AlarmArrival.Glow(actor)>0) return false;
             if(!actor.player)
             {
                 var action=actor.npcWeaponAction;
                 if(!actor.attackBusy || action?.kind!=NpcWeaponActions.Reload || !NpcWeaponActions.StillSelected(actor,action)) return false;
+                // visrobogatp and visrobogatp2 only have a shoot label. Reload is audio-only.
+                if(action.weapon is UltraCombat.Gun or UltraCombat.BoostedGun)return false;
                 if(!clips.TryGetValue(action.weapon,out var clip))
                 {Warn("npc:"+actor.id+":"+action.weapon,$"Нет анимации перезарядки NPC: actor={actor.id}, weapon={action.weapon}, action={actor.attackId}.");return false;}
                 float progress=Progress(Duration(action.weapon),actor.attackRemaining,actor.id);

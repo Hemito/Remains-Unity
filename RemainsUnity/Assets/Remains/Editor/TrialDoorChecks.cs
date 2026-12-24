@@ -95,7 +95,9 @@ namespace Remains.Editor
                 if(!door.switchLocked || backups!=1)throw new InvalidOperationException("Стойл-Тек: восстановление старого замка.");
                 var controls=FactoryContentSources.CreateTrialControls(world);
                 float normal=CreatureCatalog.Load().Require(guard.actorType).spawn.InitialHealth;
-                if(!guard.factoryEnemy.trialHero || !Mathf.Approximately(guard.factoryEnemy.baseHealth,3*normal) ||
+                if(guard.factoryEnemy.rolledChampion!=1 || guard.factoryEnemy.ActiveRank()!=0 ||
+                    !Mathf.Approximately(guard.factoryEnemy.baseHealth,3*normal) ||
+                    !Mathf.Approximately(guard.factoryEnemy.maxHealth,3*normal*FactoryEnemyScaling.HealthFactor(guard.factoryEnemy.enemyLevel)) ||
                     !door.switchLocked || door.CanInteract || controls.OnActorChanged(guard))
                     throw new InvalidOperationException($"Офис Стойл-Тек, охранник {guard.id}, здоровье {guard.factoryEnemy.baseHealth}, дверь {door.id}.");
                 var damage=new DamageReceiver(new PrototypeDamageRule());

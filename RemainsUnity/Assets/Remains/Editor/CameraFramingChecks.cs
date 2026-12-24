@@ -141,6 +141,7 @@ namespace Remains.Editor
                 CheckEdgeTravel(camera);
                 CheckVariableEdges(camera);
                 CheckContextReset(camera);
+                CheckRoomTransfer(camera);
                 var follower=new CameraFollower(camera,new Remains.Domain.RoomLayout {id="camera-edge",left=0,right=80,bottom=0,top=30});
                 var actor=new Remains.Domain.ActorState {id="edge-climber",x=.1f,y=25,climbing=true,pose="climb"};
                 follower.Step(actor,10);var stable=camera.transform.position;
@@ -171,6 +172,32 @@ namespace Remains.Editor
             if(CameraFollower.FrameAxis(2,0,4,5)!=2)
                 throw new InvalidOperationException("Камера сдвигает уже видимую позу.");
         }
+        private static void CheckRoomTransfer(Camera camera)
+        {
+            var actor=new Remains.Domain.ActorState {id="visitor",level="covert",x=19.2f,y=7.2f};
+            var follower=new CameraFollower(camera,new Remains.Domain.RoomLayout {id="covert"});
+            camera.aspect=16f/9;camera.orthographicSize=5;
+            follower.Step(actor,1);
+            foreach(float dt in new[]{0f,1f/144,1f/30})
+            {
+                actor.lifecycleSequence++;
+                actor.Position=actor.x<50?new Vector2(101.85f,21.6f):new Vector2(19.2f,7.2f);
+                follower.Step(actor,dt);
+                var center=new Vector3(actor.x,actor.y+1,-10);
+                if(Vector3.Distance(camera.transform.position,center)>.0001f)
+                    throw new InvalidOperationException($"Камера после переноса осталась у края кадра, dt={dt}.");
+                actor.x+=1;
+                follower.Step(actor,1f/60);
+                float x=camera.transform.position.x;
+                if(x<=center.x || x>=actor.x)
+                    throw new InvalidOperationException("После переноса не восстановилось плавное следование.");
+                camera.orthographicSize+=.1f;
+                follower.Step(actor,0);
+                if(camera.transform.position.x!=x)
+                    throw new InvalidOperationException("Смена масштаба вызвала скачок камеры.");
+            }
+        }
+
         private static void CheckVariableEdges(Camera camera)
         {
             var room=new Remains.Domain.RoomLayout {id="camera-variable-edge",left=0,right=80,bottom=0,top=30};
@@ -219,7 +246,9 @@ namespace Remains.Editor
                 if(reason==5) camera.aspect=4f/3;
                 if(reason==6) follower.ResetMotion();
                 var before=camera.transform.position;
-                new CameraFollower(camera,room).Step(actor,.1f);var expected=camera.transform.position;
+                var target=new Vector3(actor.x,actor.y+1,-10);
+                // Only an aspect change keeps the previous centre with fresh motion history.
+                var expected=reason==5?new CameraFollowMotion().Step(before,target,.1f):target;
                 camera.transform.position=before;follower.Step(actor,.1f);
                 if(Vector3.Distance(camera.transform.position,expected)>.00001f)
                     throw new InvalidOperationException($"История предыдущего контекста камеры не сброшена: reason={reason}, actual={camera.transform.position}, expected={expected}.");

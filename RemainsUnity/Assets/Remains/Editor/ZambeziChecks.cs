@@ -24,7 +24,7 @@ namespace Remains.Editor
             for(int i=0;i<2;i++)
             {
                 HubTrade.Quote quote=null;
-                CampaignOrders.List(world.campaign,actor,q=>{if(q.quest==Relic)quote=q;},Camp);
+                CampaignOrders.List(world.campaign,actor,q=>{if(q.quest==Relic)quote=q;},CraftingStation.Zambezi);
                 Check(quote is {allowed:true} && CampaignOrders.Submit(world.campaign,actor,quote,"talisman"+i),"Сдача талисмана "+i);
             }
             Check(InventoryJournal.Count(actor,"item:wtal")==0 && world.campaign.completed.Contains(Relic) &&

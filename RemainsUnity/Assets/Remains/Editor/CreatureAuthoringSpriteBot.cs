@@ -116,6 +116,7 @@ namespace Remains.Editor
         perception=new NpcPerceptionSettings {sightDistance=vision*1000/PixelsPerMetre,closeDistance=80/PixelsPerMetre,recognitionSeconds=.3f,
                     memorySeconds=4,hearingDistance=ear*vision*1000/PixelsPerMetre,eyeHeight=height*.5f,targetHeight=.25f},
                 ram=FlyingRam.Applies(family)?RamProfile(unit):null,
+                attackSounds=FlyingRam.Applies(family)?TouchSounds(Num(unit.Element("comb"),"tipdam",2)):null,
                 behavior=family,hitMaterial="metal",hitProtection=armor,deathBlastScale=family==NpcCreatureBehaviours.Enclave?0:.5f,
                 damageFactors=family is NpcCreatureBehaviours.Ultra or NpcCreatureBehaviours.Enclave?DamageFactors(unit):null,
                 activateTrap=(int)Num(unit.Element("param"),"acttrap",2),

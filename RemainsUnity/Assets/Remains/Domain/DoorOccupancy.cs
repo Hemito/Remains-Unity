@@ -53,7 +53,12 @@ namespace Remains.Domain
             if(!float.IsFinite(bounds.xMin) || !float.IsFinite(bounds.yMin) || !float.IsFinite(bounds.xMax) ||
                 !float.IsFinite(bounds.yMax) || bounds.width<=0 || bounds.height<=0)
                 throw new InvalidOperationException($"Невозможно проверить проём: дверь={door.id}, объект={id}, границы={bounds}.");
-            return door.Bounds.Overlaps(bounds);
+            // The same grid edge may be computed as cell*(row+1) or cell*row+cell.
+            // Touching that edge (e.g. a turret resting on a hatch) leaves the opening clear.
+            var opening=door.Bounds;
+            return opening.Overlaps(bounds) &&
+                !Mathf.Approximately(opening.xMin,bounds.xMax) && !Mathf.Approximately(opening.xMax,bounds.xMin) &&
+                !Mathf.Approximately(opening.yMin,bounds.yMax) && !Mathf.Approximately(opening.yMax,bounds.yMin);
         }
     }
 }

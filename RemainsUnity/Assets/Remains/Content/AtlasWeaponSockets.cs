@@ -28,6 +28,7 @@ namespace Remains.Content
         }
         public static Vector2 Anchor(ActorState actor)
         {
+            if(EnclaveGun.Mounted(actor))return EnclaveGun.Anchor(actor);
             var type=ActorTypes.Get(actor.actorType);
             if(!type.atlasWeaponSocket) throw new InvalidOperationException($"Тип {type.id} не использует точку оружия атласа: actor={actor.id}.");
             var data=AtlasAnimationData.RequirePrepared(type.artwork);

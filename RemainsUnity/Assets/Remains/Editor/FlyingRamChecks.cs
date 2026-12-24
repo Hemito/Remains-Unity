@@ -24,6 +24,9 @@ namespace Remains.Editor
                 var boss=new ActorState {actorType=type,id=type,level="arena",health=100,creature=new NpcCreatureState()};
                 if(ultra)boss.creature.ultra=new UltraCombat();
                 else boss.creature.wing=new EnclaveFlight();
+                var sounds=ActorTypes.Get(type).attackSounds;
+                Check(sounds is {Length:1} && sounds[0]=="exported:sound:46" && AudioClipSource.Load(sounds[0])!=null,
+                    "Звук физического удара hit_flesh");
                 var data=NpcNaturalAttack.Definition(type);
                 Check(data.damage==(ultra?12:45) && data.damageType==DamageTypes.Physical,$"Исходный урон {data.damage} ({data.damageType})");
                 AttackEvent Tick()=>FlyingRam.Step(boss,victim,dt,random);

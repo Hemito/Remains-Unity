@@ -23,12 +23,8 @@ namespace Remains.Editor
             CrossHall(route);
             Ventilation(route);
             LowerShaft(route);
-            var perks=actor.progression.perks;
-            bool learned=perks.TryGetValue("spell_port",out int rank);
-            perks["spell_port"]=1;
+            WorkshopLoadoutChecks.LearnTeleport(actor.progression);
             TurretRoom(route);
-            if(learned)perks["spell_port"]=rank;
-            else perks.Remove("spell_port");
             SupplyRoom(route);
             terminal();
             finish("dialHelpCamp3");
@@ -39,7 +35,7 @@ namespace Remains.Editor
             route.Move(left,215,86.6f,sprint:true);
             route.Move(zero,20);
             CampaignReturnChecks.Return(route);
-            Debug.Log("CampaignWorkshopWalkChecks PASS, от входа через турель к терминалу и обратно в лагерь. Гибель стражей имитирована, выданы зелье полёта, телепортация и мана.");
+            Debug.Log("CampaignWorkshopWalkChecks PASS, от входа через турель к терминалу и обратно в лагерь. Стражи поражены выстрелами без ответного огня. Зелье куплено, телепортация изучена.");
         }
 
         static void Press(CampaignWalk route,string buttonId)
@@ -171,12 +167,7 @@ namespace Remains.Editor
             route.Move(right,100,sprint:true);
             route.Open("workshop:2,0:OxjeuSVDIiaSPrtJ");
             route.Move(right,110,sprint:true);
-            var skills=actor.progression.skills;
-            bool hadRepair=skills.TryGetValue("repair",out var saved);
-            skills["repair"]=20;
             route.Open("workshop:2,0:iWPfqz8EKAlUSnoM",true);
-            if(hadRepair)skills["repair"]=saved;
-            else skills.Remove("repair");
             route.Move(right,95,sprint:true);
             var button=world.mechanismButtons.Single(b=>b.id=="workshop:2,0:QpIToYnL1oFWRBtT");
             const string floor="workshop:2,0:iM3D0NitAV9ZtmFY";
@@ -258,32 +249,24 @@ namespace Remains.Editor
             var visitors=new[]{actor};
             var plate=world.FindDoor(shaft+"plat7");
             route.Check(plate.Blocks && controls.Step(visitors,_=>10) && plate.open,"Датчик настила");
-            // Изолируем проходимость. События смерти обрабатывают игровые механизмы.
-            foreach(string id in WorkshopSignalChecks.GuardSequence)
-            {
-                var guard=world.Find(shaft+id);
-                guard.health=0;
-                guard.down=true;
-                route.Check(controls.OnActorChanged(guard),"Гибель стража "+id);
-            }
             route.Refresh();
-            route.Move(right+down,55);
-            route.Move(zero,7);
-            var potion=SharedInventory.Create("item:potion_fly",1);
-            actor.inventory.Add(potion);
-            route.Check(ProgressionItemUse.TryCommit(world,actor,potion,"skill-book:workshop-flight",new System.Random(5)) &&
-                Stimulants.Add(actor.progression,"ableFly")>0,"Применение зелья полёта");
-            route.Move(up,124,jump:true);
+            route.Move(right+down,80,25f);
+            route.Move(zero,90);
             controls.Step(visitors,_=>13.1);
+            route.Check(plate.Blocks,"Закрытие настила до боя");
+            route.Refresh();
+            WorkshopLoadoutChecks.ClearShaft(route,guard=>route.Check(controls.OnActorChanged(guard),"Гибель стража "+guard.id));
+            route.Move(left,50,23.7f);
+            route.Move(zero,20);
+            WorkshopLoadoutChecks.Fly(actor,world);
+            route.Move(zero,18,jump:true);
+            route.Move(up,68,jump:true);
+            route.Check(Mathf.Abs(actor.y-4.6f)<.05f,"Посадка перед подъёмом");
+            route.Move(zero,16,jump:true);
+            route.Move(up,138,jump:true);
             route.Check(plate.Blocks && actor.y>=16,"Взлёт через открывшийся настил");
             const string door=shaft+"cByDhJey2V3f8kUs";
-            var skills=actor.progression.skills;
-            string skill=LockSkillRules.SkillId(world.FindDoor(door).skillLock.kind);
-            bool trained=skills.TryGetValue(skill,out int prior);
-            skills[skill]=20;
             route.Open(door,true);
-            if(trained)skills[skill]=prior;
-            else skills.Remove(skill);
             route.Move(left,155,16.5f);
             route.Move(zero,24);
             route.Check(world.FindDoor(shaft+"plat6").Blocks,"Поле до кнопки");

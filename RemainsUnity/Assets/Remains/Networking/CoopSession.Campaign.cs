@@ -104,6 +104,7 @@ namespace Remains.Networking
                 message.dialogue is EnclavePostState.Dialogue or TunnelLesson.Jump or MentorVisit.First or
                     ObserverDeparture.First or ObserverDeparture.Last or CouncilVisit.Invitation or CouncilVisit.Dialogue or ThunderBoarding.Dialogue
                     ?LevelTime.ReadServer(actor.level):null,actor.id,ServerPlayers))return;
+            if(message.dialogue=="dialCanter5")Mechanisms.Trials.Supply.CanterMeeting(ServerWorld.campaign,actor.level);
             if(legacyHall)AlicornFields.WakeHall(ServerWorld);
             if(message.dialogue==LostPistol.Offer)
                 foreach(var member in ServerPlayers)

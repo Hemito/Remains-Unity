@@ -23,7 +23,7 @@ namespace Remains.Content
             world.contentPatches.Contains(level+":"+RaidersPatch) || world.contentPatches.Contains(level+":"+DepotPatch) || world.contentPatches.Contains(level+":"+TerminalPatch) || world.contentPatches.Contains(level+":"+Patch) || world.contentPatches.Contains(level+":"+LaterPatch);
         [SerializeField,InspectorName("Каталог контейнеров и исходного лута")] private FactoryLootCatalog catalog;
         internal FactoryLootCatalog Catalog=>catalog;
-        internal double Difficulty(string level,int depth)=>FactoryEnemyScaling.Difficulty(level,depth,catalog.baseDifficulty,catalog.depthDifficulty);
+        internal double Difficulty(PreparedFactory location,int depth)=>location.Difficulty(depth,catalog.baseDifficulty,catalog.depthDifficulty);
         public int Installed {get;private set;}
         private bool installed;
         public void Configure(FactoryLootCatalog value)=>catalog=value;
@@ -114,7 +114,7 @@ namespace Remains.Content
                 ContainerState state;
                 try
                 {
-                    state=saved!=null?StateJson.Copy(saved):FactoryContainerLoot.Generate(catalog,world,placement,definition,root.Prepared.Grid.Layout.Index,limits,artwork,root.Prepared.Level);
+                    state=saved!=null?StateJson.Copy(saved):FactoryContainerLoot.Generate(catalog,world,placement,definition,root.Prepared.Grid.Layout.Index,limits,artwork,root.Prepared.Level,root.Prepared.PiDifficulty);
                     state.level=root.Prepared.Level;
                     if(movingSafe && saved==null)
                     {

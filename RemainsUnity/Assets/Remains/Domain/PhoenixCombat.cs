@@ -53,7 +53,7 @@ namespace Remains.Domain
                 level=="mbase" && enemy.id.StartsWith("mbase:0,0:",StringComparison.Ordinal) && !state.conversations.Contains("dialRanger2"))
                 return false;
             if(room.WaterAt(enemy.BodyPosition,Anatomy.Movement(enemy).height)==WaterDepth.Swimming)return false;
-            float multiplier=type.DamageMultiplier(DamageTypes.Fire);
+            float multiplier=type.DamageMultiplier(DamageTypes.Fire)*FactoryEnemyScaling.RankVulnerability(enemy.factoryEnemy,DamageTypes.Fire);
             float protection=TypeHitProtectionRule.BaseProtection(enemy);
             var armor=EquippedArmorProtection.ReadEquippedPiece(enemy,out float condition);
             protection+=condition*(armor?.Energy??0);

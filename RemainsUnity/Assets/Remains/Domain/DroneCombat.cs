@@ -3,6 +3,41 @@ using UnityEngine;
 
 namespace Remains.Domain
 {
+    // Only the flight and fire clocks follow motion. The arena and escort loadout belong to the encounter.
+    public sealed class DroneMotion
+    {
+        public int evadeTicks,tick,retreat,delay,ammo,preparation;
+        public double remainder;
+        public float distanceSquared;
+
+        public static DroneMotion Capture(ActorState actor)
+            =>!actor.player && actor.creature?.drone is {} d && DroneCombat.IsDrone(actor.actorType)
+                ?new DroneMotion {evadeTicks=d.evadeTicks,tick=d.tick,retreat=d.retreat,delay=d.delay,
+                    ammo=d.ammo,preparation=d.preparation,remainder=d.remainder,distanceSquared=d.distanceSquared}
+                :null;
+
+        public bool ValidFor(ActorState actor)
+        {
+            if(actor.player || !DroneCombat.IsDrone(actor.actorType) || tick<0 || retreat is <0 or >39 ||
+                evadeTicks<0 || evadeTicks>(actor.actorType=="dron3"?45:0) ||
+                preparation<0 || preparation>(actor.actorType=="dron1"?10:0) ||
+                !(remainder>=0 && remainder<1) || !float.IsFinite(distanceSquared) || distanceSquared<0)return false;
+            if(actor.actorType==DroneCombat.Boss)return ammo==0 && delay==0 && retreat==0;
+            var id=DroneCombat.Gun(actor);
+            if(!WeaponCatalog.Contains(id))return false;
+            var gun=WeaponCatalog.Get(id);
+            return ammo>=0 && ammo<=gun.magazineSize && delay>=0 &&
+                delay<=Mathf.RoundToInt(Mathf.Max(gun.cooldown,gun.reloadSeconds)*30);
+        }
+
+        internal void Restore(ActorState actor)
+        {
+            var d=(actor.creature??=new NpcCreatureState()).drone??=new DroneCombat();
+            d.evadeTicks=evadeTicks;d.tick=tick;d.retreat=retreat;d.delay=delay;d.ammo=ammo;
+            d.preparation=preparation;d.remainder=remainder;d.distanceSquared=distanceSquared;
+        }
+    }
+
     [System.Serializable]
     public sealed class DroneCombat
     {

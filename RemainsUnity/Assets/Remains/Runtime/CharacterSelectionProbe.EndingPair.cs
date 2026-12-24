@@ -20,6 +20,8 @@ namespace Remains.Runtime
                 $"Репутация {state.reputation}, сумма наград {awarded}, хорошая концовка {goodPairEnding}.");
         }
 
+        const string GraveBook="item:blackbook";
+
         void VerifyEnding(WorldState world)
         {
             var state=world.campaign;
@@ -27,6 +29,9 @@ namespace Remains.Runtime
             var players=world.actors.Where(p=>p.player).ToArray();
             Require(players.Length==2 && players.All(p=>p.level=="hub" &&
                 InventoryJournal.Count(p,GraveOpening.Reward)==1 && !p.inventory.Any(i=>CampaignArmory.Issued(i.id))) &&
+                players.Sum(p=>InventoryJournal.Count(p,GraveBook))==1 &&
+                InventoryJournal.Count(players.Single(p=>p.character=="pony-guest"),GraveBook)==1 &&
+                PiConversations.All.Where(t=>t.Level==GraveOpening.Level).All(t=>state.conversations.Count(x=>x==t.Dialogue)==1) &&
                 !state.descending && state.completed.Count(q=>q==CampaignStorm.Battle)==1 &&
                 !state.pending.ContainsKey(CampaignFinal.Reactor) && !state.pending.ContainsKey(GraveOpening.Level) &&
                 new[]{"dialFB6","dialFB7","dialFB8",CampaignFinal.LastLine,GraveOpening.Dialogue,CampaignFinal.Ending}
@@ -35,7 +40,7 @@ namespace Remains.Runtime
 
         IEnumerator FinishTogether(bool host)
         {
-            deadline=Time.unscaledTime+195;
+            deadline=Time.unscaledTime+365;
             var session=runtime.Session;
             var hud=runtime.Hud;
             var panel=hud.Dialogue;
@@ -62,8 +67,10 @@ namespace Remains.Runtime
                 evidence.stage="ending-"+line;
                 yield return Until(()=>panel.Current==line && panel.FallClipsPlayed>=clips);
                 Require(panel.PageIndex==0,"Пропущено начало "+line);
-                if(clips>0)
+                // Only the first three clips pause the reactor. The fourth ends on the grave map.
+                if(clips is >0 and <4)
                 {
+                    Require(session.LocalActor.level==reactor,"Переход до конца падения "+line);
                     float dose=session.LocalActor.radiation;
                     initialDose??=dose;
                     Require(session.Pause.IsPaused(reactor) && dose==initialDose,"Облучение во время падения "+line);
@@ -127,28 +134,50 @@ namespace Remains.Runtime
                 !session.LocalActor.inventory.Any(i=>CampaignArmory.Issued(i.id)),"Ошибка перехода в эпилог");
             Debug.Log($"EndingArrival PASS {session.CharacterId} clips={panel.FallClipsPlayed}");
             CheckLanding(grave);
-            if(host)
+            var root=FactoryContentSources.Require(session.World,grave).GetComponent<FactoryLevelRoot>();
+            var route=new ResidentRoute(this,grave,"Grave",(line,reader)=>Read(line,reader,4));
+            var previous=runtime.CommandSource;
+            runtime.CommandSource=route.Command;
+            try
             {
-                yield return Until(()=>File.Exists(DeckSignal("grave")));
-                MoveTo(grave,"vse");
+                if(host)
+                {
+                    yield return Until(()=>File.Exists(DeckSignal("grave")));
+                    var opening=root.Objects.Single(p=>p.Source.Params.TryGetValue("scr",out string id) && id=="vse");
+                    yield return route.WalkUntil("vse",CampaignAreas.AreaBounds(opening).center.x,()=>panel.Current==GraveOpening.Dialogue);
+                }
+                else File.WriteAllText(DeckSignal("grave"),grave);
+                yield return Read(GraveOpening.Dialogue,host,4);
+                yield return Until(()=>!hud.BlocksGameplayInput && InventoryJournal.Count(session.LocalActor,GraveOpening.Reward)==1);
+                Require(InventoryJournal.Count(session.LocalActor,GraveBook)==0,"Книга уже есть до беседы с профессором.");
+
+                // From the central gathering the guest walks west, the host east.
+                yield return route.Visit("sc4",!host);
+                yield return Until(()=>InventoryJournal.Count(session.LocalActor,GraveBook)==(host?0:1));
+                yield return route.Visit("velvet_end",!host);
+                yield return route.Visit("sc2",!host);
+                yield return route.Visit("sc1",!host);
+                yield return route.Visit("sc3",!host);
+                yield return route.Visit("calam_end",host);
+                yield return route.Visit("steel_end",host);
+                yield return route.Visit("askari_end",host);
+                yield return route.Visit("observer_end",host);
+                Debug.Log($"GraveVisit PASS player={session.LocalActor.character} book={InventoryJournal.Count(session.LocalActor,GraveBook)}");
+                evidence.stage="ending-screen";
+                CheckReputation(session.World.campaign);
+                if(!host)
+                {
+                    var zones=root.Objects.Where(CampaignAreas.EndingMusicZone).OrderBy(p=>p.Position.x).ToArray();
+                    Require(zones.Length==2,"Зоны выхода с кладбища");
+                    var gate=zones[goodPairEnding?1:0];
+                    var exit=root.Objects.Single(p=>p.Room==gate.Room &&
+                        p.Source.Params.TryGetValue("scr",out string id) && id=="endgame");
+                    yield return route.WalkUntil("music",CampaignAreas.AreaBounds(gate).center.x,
+                        ()=>FactoryContentSources.InEndingMusicZone(session.World,session.LocalActor));
+                    yield return route.WalkUntil("endgame",CampaignAreas.AreaBounds(exit).center.x,()=>panel.Ending && panel.Ending.Waiting);
+                }
             }
-            else File.WriteAllText(DeckSignal("grave"),grave);
-            yield return Read(GraveOpening.Dialogue,host);
-            yield return Until(()=>InventoryJournal.Count(session.LocalActor,GraveOpening.Reward)==1);
-            evidence.stage="ending-screen";
-            CheckReputation(session.World.campaign);
-            if(!host)
-            {
-                var root=FactoryContentSources.Require(session.World,grave).GetComponent<FactoryLevelRoot>();
-                var zones=root.Objects.Where(CampaignAreas.EndingMusicZone).OrderBy(p=>p.Position.x).ToArray();
-                Require(zones.Length==2,"Зоны выхода с кладбища");
-                var gate=zones[goodPairEnding?1:0];
-                var exit=root.Objects.Single(p=>p.Room==gate.Room &&
-                    p.Source.Params.TryGetValue("scr",out string id) && id=="endgame");
-                PlacePairPlayer(Approach(root,gate,session.LocalActor));
-                yield return Until(()=>FactoryContentSources.InEndingMusicZone(session.World,session.LocalActor));
-                PlacePairPlayer(Approach(root,exit,session.LocalActor));
-            }
+            finally{runtime.CommandSource=previous;}
             yield return Until(()=>panel.Ending && panel.Ending.Waiting);
             string track=goodPairEnding?"music_fall_2":"music_end";
             Require(runtime.Music.CurrentTrack==track,"Музыка эпилога "+runtime.Music.CurrentTrack+", ожидалась "+track);

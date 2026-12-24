@@ -14,7 +14,7 @@ namespace Remains.Runtime
     // signals use files. Rejoin, story state and recovery use the game protocol.
     public sealed partial class CharacterSelectionProbe
     {
-        IEnumerator ReadPairLines(string dialogue,string tag)
+        IEnumerator ReadPairLines(string dialogue,string tag,System.Action<int> inspectPage=null)
         {
             var panel=runtime.Hud.Dialogue;
             yield return Until(()=>panel.Current==dialogue);
@@ -22,6 +22,7 @@ namespace Remains.Runtime
             for(int page=0;page<length;page++)
             {
                 yield return Until(()=>panel.Current==dialogue && panel.PageIndex==page && panel.Continue.interactable);
+                inspectPage?.Invoke(page);
                 yield return UiPointerProbe.Click(Rect(panel.Continue));
             }
             yield return Until(()=>runtime.Session.World.campaign.conversations.Contains(dialogue));
@@ -206,10 +207,13 @@ namespace Remains.Runtime
         private IEnumerator CampaignHandoff()
         {
             var session=runtime.Session;
+            if(RoadPairProbe)yield return BeginRoadMeeting();
+            if(ObserverPairProbe)yield return PrepareObserver(true);
             if(PhoenixProbe)PreparePhoenixReward();
             evidence.stage="guest-leave";
             bool Connected()=>session.ServerWorld.actors.Any(a=>a.player && a.connected && a.character=="pony-guest");
             yield return Until(()=>!Connected());
+            if(ObserverPairProbe)yield return ReadPairLines(ObserverDeparture.First,"ObserverFirst");
             evidence.stage="guest-rejoin";
             if(InterruptWelcome)
             {
@@ -242,12 +246,19 @@ namespace Remains.Runtime
             if(FallsProbe)yield return HostFalls();
             if(TrapPairProbe)yield return HostTrapPair();
             if(LiftPairProbe)yield return HostLiftPair();
+            if(BunkerPairProbe)yield return BunkerTogether(true);
+            if(WorkshopPairProbe)yield return WorkshopTogether(true);
+            if(LegionPairProbe)yield return LegionTogether(true);
+            if(FortPairProbe)yield return HostFortPair();
             if(GaragePairProbe)yield return HostGaragePair();
             if(RescueProbe)yield return RescueTogether(true);
             if(UltraPairProbe)yield return UltraTogether(true);
             if(StartArenaProbe())yield return HostArenaPair();
             if(CellarPairProbe)yield return HostCellarPair();
+            if(PiPairProbe)yield return PiTogether(true);
             if(RegionPairProbe)yield return CrossRegions(true);
+            if(RoadPairProbe)yield return VisitVillage(true);
+            if(ObserverPairProbe)yield return MeetObserverAgain(true);
             if(CouncilPairProbe)yield return AttendCouncil(true);
             if(DeparturePairProbe)yield return DepartTogether(true);
             evidence.stage="guest-backup";
@@ -299,7 +310,8 @@ namespace Remains.Runtime
                 try{yield return LeaveWorld();}
                 finally{session.RecoveryAcknowledged-=FinalReceipt;}
                 Require(evidence.selectedSnapshot!=null,"Преемник не подтвердил запись последней версии.");
-                if(boardingMode=="transfer")yield return ReturnToDeck();
+                if(flightDefeat)yield return RetryFlight(true);
+                else if(boardingMode=="transfer")yield return ReturnToDeck();
             }
             else yield return LeaveWorld();
             Finish(true,"Вход в кампанию, повторное подключение и подтверждение копии вторым участником.");
@@ -403,8 +415,8 @@ namespace Remains.Runtime
                 Require(world!=null && session.LocalActor!=null,
                     $"При входе гостя {attempt+1} потеряно состояние сеанса. Подключение активно: {NetworkClient.isConnected}. Проверьте журнал хоста.");
                 Require(world.campaign!=null && world.campaign.conversations.Contains("rblDialM") &&
-                    session.LocalActor.character=="pony-guest" && session.LocalActor.level=="hub",
-                    "Гость не получил состояние лагеря или свой профиль.");
+                    session.LocalActor.character=="pony-guest" && session.LocalActor.level==(attempt==0?"hub":RoadPairProbe?ZebraEncounter.Road:ObserverPairProbe?VillageLevel:"hub"),
+                    $"Гость не получил ожидаемый уровень или свой профиль при входе {attempt+1}, получен {session.LocalActor.level}.");
                 if(attempt==0)evidence.worldId=world.worldId;
                 Require(world.worldId==evidence.worldId && world.actors.Count(a=>a.player && a.connected)==2,
                     "После входа нет обоих участников в том же мире.");
@@ -418,12 +430,23 @@ namespace Remains.Runtime
                 if(attempt==1 && FallsProbe)yield return GuestFalls();
                 if(attempt==1 && TrapPairProbe)yield return GuestTrapPair();
                 if(attempt==1 && LiftPairProbe)yield return GuestLiftPair();
+                if(attempt==1 && BunkerPairProbe)yield return BunkerTogether(false);
+                if(attempt==1 && WorkshopPairProbe)yield return WorkshopTogether(false);
+                if(attempt==1 && LegionPairProbe)yield return LegionTogether(false);
+                if(attempt==1 && FortPairProbe)yield return GuestFortPair();
                 if(attempt==1 && GaragePairProbe)yield return GuestGaragePair();
                 if(attempt==1 && RescueProbe)yield return RescueTogether(false);
                 if(attempt==1 && UltraPairProbe)yield return UltraTogether(false);
                 if(attempt==1 && arenaLevel!=null)yield return GuestArenaPair();
                 if(attempt==1 && CellarPairProbe)yield return GuestCellarPair();
+                if(attempt==1 && PiPairProbe)yield return PiTogether(false);
                 if(attempt==1 && RegionPairProbe)yield return CrossRegions(false);
+                if(RoadPairProbe)
+                {
+                    if(attempt==0)yield return EnterRoadLate();
+                    else yield return VisitVillage(false);
+                }
+                if(ObserverPairProbe)yield return attempt==0?PrepareObserver(false):MeetObserverAgain(false);
                 if(attempt==1 && CouncilPairProbe)yield return AttendCouncil(false);
                 if(attempt==1 && DeparturePairProbe)
                 {
@@ -457,7 +480,7 @@ namespace Remains.Runtime
             deadline=Time.unscaledTime+90;
             if(AutoHandoff)
             {
-                if(!CouncilPairProbe && !DeparturePairProbe)yield return ConsentToHandoff();
+                if(!CouncilPairProbe && !DeparturePairProbe && !ObserverPairProbe)yield return ConsentToHandoff();
                 yield return Until(()=>NetworkServer.active && session.LocalActor!=null && !hud.RoomPresentationPending);
                 evidence.selectedSnapshot=session.Lobby.Startup.Selected?.Id;
                 Require(!string.IsNullOrEmpty(evidence.selectedSnapshot),"Продолжение без назначенной копии.");
@@ -509,14 +532,28 @@ namespace Remains.Runtime
             if(FallsProbe)yield return VerifyRestoredFalls();
             if(TrapPairProbe)yield return VerifyRestoredTrapPair();
             if(LiftPairProbe)yield return VerifyRestoredLift();
+            if(BunkerPairProbe)VerifyRestoredBunker();
+            if(WorkshopPairProbe)yield return FinishWorkshop();
+            if(LegionPairProbe)yield return FinishLegion();
+            if(FortPairProbe)yield return ResumeFortPair();
             if(GaragePairProbe)VerifyGaragePair();
             if(RescueProbe)VerifyRestoredRescue();
             if(UltraPairProbe)VerifyRestoredUltra();
             if(arenaLevel!=null)yield return ResumeArenaPair();
             if(CellarPairProbe)yield return ResumeCellarPair();
+            if(PiPairProbe)ResumePi();
             if(RegionPairProbe)VerifyRegionTransfer();
+            if(RoadPairProbe)yield return ResumeVillage();
+            if(ObserverPairProbe)yield return FinishObserver();
             if(CouncilPairProbe)yield return FinishTransferredCouncil();
-            if(boardingMode=="finale")
+            if(flightDefeat)
+            {
+                VerifyFlightDefeat(session.Lobby.Startup.Selected.CreateLiveWorld());
+                VerifyFlightDefeat(session.ServerWorld);
+                Debug.Log("FlightSuccessor PASS "+session.ServerWorld.worldId);
+                yield return RetryFlight(false);
+            }
+            else if(boardingMode=="finale")
             {
                 VerifyEnding(session.Lobby.Startup.Selected.CreateLiveWorld());
                 VerifyEnding(session.ServerWorld);
@@ -524,7 +561,8 @@ namespace Remains.Runtime
             }
             else
             {
-                if(DeparturePairProbe)VerifyResumedDeparture();
+                if(PostPairProbe)yield return SimulatePost(ResumePost());
+                else if(DeparturePairProbe)VerifyResumedDeparture();
                 if(boardingMode!=null)yield return VerifyTransferredDeck();
             }
             if(PhoenixProbe)yield return VerifyRestoredPhoenix();

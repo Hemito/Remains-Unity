@@ -71,7 +71,7 @@ namespace Remains.Content
                     {
                         var random=new FactoryContainerLoot.Stream(grid.Layout.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture)+"|"+item.Id+"|key-v1");
                         difficulty=LockSkillRules.RolledDifficulty(int.Parse(value,System.Globalization.CultureInfo.InvariantCulture),
-                            LockSkillRules.Mechanical,FactoryEnemyScaling.Difficulty(level,item.Room.Cell.Floor),random.Next());
+                            LockSkillRules.Mechanical,root.Prepared.Difficulty(item.Room.Cell.Floor),random.Next());
                     }
                     var area=new Rect(item.Position.x-.6f,item.Position.y,1.2f,1.5f);
                     panels.Add(item.Id,new FactoryPanel(item.Id,level,area,PanelKind.Captive,difficulty));
@@ -84,7 +84,7 @@ namespace Remains.Content
                 }
                 if(type is "remains:obj:npc" or "remains:obj:vendor" &&
                     item.Source.Params.TryGetValue("npc",out string npc) &&
-                    (PiConversations.Dialogue(level,npc)!=null || level==CampRooms.Bar && CampRooms.Contact(npc) || level=="src" && npc is "steel" or "vendor_sr" || level=="covert" && npc is "patient" or "velvet" or CraftingStation.Zambezi or ZebraEncounter.Guide or ObserverDeparture.Npc))
+                    (CampaignFinal.SurfaceContact(level,npc)!=null || PiConversations.Dialogue(level,npc)!=null || level==CampRooms.Bar && CampRooms.Contact(npc) || level=="src" && npc is "steel" or "vendor_sr" || level=="covert" && npc is "patient" or "velvet" or CraftingStation.Zambezi or ZebraEncounter.Guide or ObserverDeparture.Npc))
                 {
                     var area=new Rect(item.Position.x-cell,item.Position.y,cell*2,cell*2);
                     panels.Add(item.Id,FactoryPanel.ForConversation(item.Id,level,area,npc));
@@ -131,6 +131,18 @@ namespace Remains.Content
                 if(type=="remains:obj:detonator" && root.Prepared.Trial!=null)
                 {
                     IndexCollapse(root,item,cell);
+                    continue;
+                }
+                if(FactoryMechanismAdapter.Control(item) is FactoryMechanismAdapter.LocalControl.PlateCode or FactoryMechanismAdapter.LocalControl.DoorCode)
+                {
+                    var random=new FactoryContainerLoot.Stream(grid.Layout.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture)+"|"+item.Id+"|plate-lock-v1");
+                    int difficulty=System.Math.Min(24,LockSkillRules.RolledDifficulty(2,LockSkillRules.Electronic,
+                        root.Prepared.Difficulty(item.Room.Cell.Floor),random.Next()));
+                    if(FactoryContainerLoot.CanRaiseLock(level) && random.Next()<.2)difficulty+=2+(int)(random.Next()*2);
+                    var bounds=new Rect(item.Position.x-cell*.5f,item.Position.y,cell,cell);
+                    panels.Add(item.Id,new FactoryPanel(item.Id,level,bounds,PanelKind.Data,difficulty,
+                        CampaignBarriers.MechanicalRank(difficulty,random)));
+                    codedButtons.Add(item.Id);
                     continue;
                 }
                 if(EnclaveFieldControl.Code(item))

@@ -277,6 +277,7 @@ namespace Remains.Editor
                     var pilot=boss.creature.ultra;
                     pilot.phase=UltraCombat.Phase.Burst;
                     pilot.attack=UltraCombat.Attack.Rockets;
+                    pilot.LockSight(actor);
                     pilot.volley++;
                     pilot.ticks=60;
                     bool fired=false;

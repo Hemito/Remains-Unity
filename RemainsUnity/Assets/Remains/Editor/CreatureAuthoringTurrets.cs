@@ -22,26 +22,29 @@ namespace Remains.Editor
     public static partial class CreatureAuthoring
     {
         private static readonly int[] TurretGuns={1,2,3};
-        private static readonly int[] WallGuns={1,2,3,4,5,6,7};
+        private static readonly int[] AllTurretGuns={1,2,3,4,5,6,7};
         // UnitTurret("arm", ..., tr=7) in Falls Springs uses the armored body and turret7.
         private static readonly int[] ArmoredGuns={1,2,3,5,6,7};
         private static readonly int[] CeilingGuns={1,2,3,5};
-        static int[] GunsFor(string id)=>id switch {"turret0"=>CeilingGuns,"turret2"=>WallGuns,"turret3"=>ArmoredGuns,"turret5"=>new[]{10},_=>TurretGuns};
+        static int[] GunsFor(string id)=>id switch {"turret0"=>CeilingGuns,"turret2" or "turret4"=>AllTurretGuns,"turret3"=>ArmoredGuns,"turret5"=>new[]{10},_=>TurretGuns};
         private const int LampOff=1,LampWatching=2,LampNoticed=3,LampAttacking=4,LampSearching=5;
 
-        public static void ImportWorkshopTurret()
+        public static void ImportWorkshopTurret()=>ImportTurret("bossturret","turret5");
+        public static void ImportCombatTurret()=>ImportTurret("cturret","turret4");
+
+        private static void ImportTurret(string objectId,string unitId)
         {
             ExportedContentAuthoring.AppendMissingUnits();
-            FirearmAuthoring.ImportWorkshopGun();
+            if(unitId=="turret5")FirearmAuthoring.ImportWorkshopGun();
             AppendCreatures((rows,resources,owned,entries,rules,gaps)=>
             {
                 var types=new List<string>();
-                var template=new CreatureSources.TemplateObject {className=CreatureSources.TurretClass,objectId="bossturret",units=new[]{"turret5"}};
+                var template=new CreatureSources.TemplateObject {className=CreatureSources.TurretClass,objectId=objectId,units=new[]{unitId}};
                 string error=Turrets(template,rows,resources,ContentPackage.Directory,owned,entries,types);
-                if(error!=null)throw new InvalidDataException("bossturret: "+error);
+                if(error!=null)throw new InvalidDataException(objectId+": "+error);
                 rules.RemoveAll(r=>r.objectId==template.objectId);
                 rules.Add(new CreatureObjectRule {objectId=template.objectId,actorTypes=types.ToArray()});
-                gaps.RemoveAll(g=>g.sourceId is "bossturret" or "turret5");
+                gaps.RemoveAll(g=>g.sourceId==objectId || g.sourceId==unitId);
             });
         }
 
@@ -92,6 +95,11 @@ namespace Remains.Editor
             switch(unitId)
             {
                 case "turret0": settings.patrolAngles=new[]{-30f,-150f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
+                case "turret4":
+                    settings.patrolAngles=new[]{-30f,-150f};
+                    settings.periodSeconds=80/FramesPerSecond;
+                    settings.watchTurnDegreesPerSecond=.05f*PerFrame;
+                    break;
                 case "turret1": settings.patrolAngles=new[]{15f,165f};settings.watchTurnDegreesPerSecond=.1f*PerFrame;break;
                 case "turret2": case "turret5": settings.patrolAngles=new[]{-45f,-135f,135f,45f};settings.watchTurnDegreesPerSecond=.015f*PerFrame;break;
                 case "turret3": settings.patrolAngles=new[]{15f,-15f};settings.watchTurnDegreesPerSecond=.01f*PerFrame;settings.fixedFacing=true;break;
@@ -251,7 +259,7 @@ namespace Remains.Editor
                     // Unit.detecting (80 px); the armored turret (noTurn, narrow cone) never behind.
                     perception=new NpcPerceptionSettings {weaponConeDegrees=unitId=="turret2"?90:0,sightDistance=vision*1000/PixelsPerMetre,closeDistance=unitId=="turret3"?0:80/PixelsPerMetre,recognitionSeconds=.3f,
                         memorySeconds=4,hearingDistance=vision*1000/PixelsPerMetre,eyeHeight=Mathf.Max(0,eye),targetHeight=.25f},
-                    behavior=NpcCreatureBehaviours.Turret,hitMaterial="metal",hitProtection=armor,damageFactors=unitId=="turret2"?DamageFactors(unit):null,turret=TurretWatch(unitId),deathBlastScale=.5f,
+                    behavior=NpcCreatureBehaviours.Turret,hitMaterial="metal",hitProtection=armor,damageFactors=unitId is "turret2" or "turret4"?DamageFactors(unit):null,turret=TurretWatch(unitId),deathBlastScale=.5f,
                     activateTrap=(int)Num(unit.Element("param"),"acttrap",2)
                 };
                 string actorPath=ActorFolder+"/"+id+".asset";Guard(actorPath,id,owned);
@@ -279,7 +287,7 @@ namespace Remains.Editor
                 result.Add(new CreatureEntry {sourceId=unitId,actorType=id,family=NpcCreatureBehaviours.Turret,spawn=spawn,
                     deathLoot=CreatureDeathLootAuthoring.Install(id,unit),
                     deathLootHeight=(float)unit.Element("phis").Attribute("sY")/PixelsPerMetre,
-                    notes=new[]{$"ствол turret{tr}","поворот ствола между углами наблюдения, прячущиеся турели и лампа «тревога/поиск» не перенесены"}});
+                    notes=unitId=="turret4"?new[]{$"Боевая потолочная турель, ствол turret{tr}"}:new[]{$"ствол turret{tr}","поворот ствола между углами наблюдения, прячущиеся турели и лампа «тревога/поиск» не перенесены"}});
             }
             sounds[unitId]=dies;
             return result;

@@ -166,6 +166,7 @@ namespace Remains.Domain
                 if(nearest.progression!=null)
                 {
                     var catalog=Remains.Content.ProgressionCatalog.Original;
+                    if(observer.factoryEnemy?.ActiveRank()==4)observationOffset+=8;
                     exposure*=catalog.SneakObservationScale(nearest.progression,observer.actorType,nearestReveal,observationOffset);
                     if(nearest.crouched) exposure*=catalog.CrouchedRecognitionMultiplier(nearest.progression);
                 }

@@ -39,14 +39,16 @@ namespace Remains.Domain
             if(best>=spacing)return;
             var floor=preview?Content.TravelLanding.Preview(world,level,room):room;
             var bounds=floor.BoundsAt(origin);
+            bool airborne=floor.IsOpenSkyAt(origin);
             bool left=true,right=true;
             void TryStep(int offset,ref bool available)
             {
                 if(!available)return;
                 var point=origin+Vector2.right*(stride*offset);
                 available=point.x-hull.width*.5f>=bounds.xMin && point.x+hull.width*.5f<=bounds.xMax &&
-                    ActorTerrainMotion.IsClear(floor,hull,point) && RoomSupport.IsSupported(floor,point) &&
-                    ActorTerrainMotion.SupportedByStaticSurface(floor,hull,point);
+                    ActorTerrainMotion.IsClear(floor,hull,point) &&
+                    (airborne ? floor.IsOpenSkyAt(point) && point.y+hull.height<=bounds.yMax :
+                        RoomSupport.IsSupported(floor,point) && ActorTerrainMotion.SupportedByStaticSurface(floor,hull,point));
                 if(!available)return;
                 float distance=Distance(point.x);
                 if(distance<=best+.001f)return;
@@ -61,6 +63,14 @@ namespace Remains.Domain
             }
             if(best<.001f)
                 Debug.LogWarning($"Нет места рядом с точкой входа, оставлена исходная позиция. Мир {world.worldId}, уровень {level}, игрок {actor.id}, вход {origin}, соседей {nearby.Count}.");
+        }
+
+        // On first entry and after a group defeat use the same landing rule as campaign transfers.
+        internal static void SeparateInHub(WorldState world,ActorState actor,RoomLayout room,
+            System.Collections.Generic.IReadOnlyList<ActorState> occupants)
+        {
+            actor.climbing=actor.crouched=actor.flightActive=false;
+            Separate(world,actor,room,occupants,2,preferLeft:false,preview:false);
         }
 
         public static Vector2 HubPosition(int slot)

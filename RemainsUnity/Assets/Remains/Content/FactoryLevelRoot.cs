@@ -36,6 +36,7 @@ namespace Remains.Content
         public RoomAuthoring Authoring=>authoring;
         public Transform Rooms=>rooms;
         public IReadOnlyList<FactoryPlacedObject> Objects {get;private set;}
+        internal readonly Dictionary<string,int> OpponentRanks=new(StringComparer.Ordinal);
         internal readonly Dictionary<string,(string key,bool hero)> OpponentNames=new(StringComparer.Ordinal);
         internal readonly List<TravelPoint> Lifts=new();
         internal readonly Dictionary<string,string> DefeatUnlocks=new(StringComparer.Ordinal);

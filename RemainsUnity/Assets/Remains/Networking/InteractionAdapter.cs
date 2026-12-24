@@ -338,10 +338,11 @@ namespace Remains.Networking
         private void SendProp(PropState prop,bool newPose,int channel)
         {
             if(!PropReplication.CanAcceptPose(prop)) return;
+            bool shared=session.SharedHostWorld;
+            if(shared && !PropPoseScope.CanPublish(session.ServerWorld,session.LocalActor,prop,session.Pause.IsServerPaused(prop.level))) return;
             var message=PropPoseMessage.Capture(prop,newPose);
-            if(session.SharedHostWorld)
+            if(shared)
             {
-                if(!PropPoseScope.CanPublish(session.ServerWorld,session.LocalActor,prop,session.Pause.IsServerPaused(prop.level))) return;
                 session.PropImpacts.ObserveCanonicalPose(prop);
                 // A heartbeat repeats the pose the world already holds: nothing for the tick composer to re-serialize.
                 if(newPose)

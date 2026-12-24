@@ -14,15 +14,21 @@ namespace Remains.Editor
             if(!ok)throw new InvalidOperationException("Поставка "+detail);
         }
 
-        public static void Run()=>Run(CampaignTrialOrders.Collect());
+        public static void Run()
+        {
+            Anatomy.Load();WeaponCatalog.Load();
+            try{Run(CampaignTrialOrders.Collect());}
+            finally{FactoryContentSources.Clear();}
+        }
 
         internal static void Run(ActorState trialItems)
         {
             ArmorProtectionCatalog.Load();ActorTypes.Load();
             var catalog=CampaignCatalog.Load();
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
             var world=NewGameWorld.Create(104,WorldMode.StorySkipIntro);
+            var hub=RoomLayout.Load("hub",world);
+            var room=hub;
+            var point=hub.stations.First(HubTrade.Available);
             world.worldId="31600000000000000000000000000104";
             foreach(string who in new[]{"first","second"})
                 world.actors.Add(new ActorState{id=who,owner=who,player=true,connected=true,health=100,
@@ -30,7 +36,7 @@ namespace Remains.Editor
             ActorState First()=>world.Find("first");
             ActorState Second()=>world.Find("second");
             HubTrade.Quote Order(string id,ActorState player)=>HubTrade.Offers(player,TradePage.Orders,world,point).Single(q=>q.quest==id);
-            bool Give(ActorState player,string key,string op)=>HubTrade.TryCommit(world,player,point,hub,key,op);
+            bool Give(ActorState player,string key,string op)=>HubTrade.TryCommit(world,player,point,room,key,op);
             void Reload()
             {
                 world=StateJson.Copy(world);
@@ -39,8 +45,8 @@ namespace Remains.Editor
             void Talk(string dialogue)
             {
                 Reload();
-                Check(CampaignProgress.Finish(world.campaign,"hub",dialogue,catalog,out _) &&
-                    !CampaignProgress.Finish(world.campaign,"hub",dialogue,catalog,out _),dialogue);
+                Check(CampaignProgress.Finish(world.campaign,point.level,dialogue,catalog,out _) &&
+                    !CampaignProgress.Finish(world.campaign,point.level,dialogue,catalog,out _),dialogue);
             }
             void Accept(string id)
             {
@@ -101,11 +107,32 @@ namespace Remains.Editor
             Check(InventoryJournal.Count(Second(),"item:reboot")==3 && InventoryJournal.Count(Second(),"item:runa")==3,tools);
 
             const string drinks="collectAlc";
+            void Visit(RoomLayout next,CraftingStation seller)
+            {
+                room=next;
+                point=seller;
+                foreach(var actor in new[]{First(),Second()})
+                {
+                    actor.level=point.level;
+                    actor.Position=new Vector2(point.x,point.y);
+                }
+            }
+            var bar=CampRoomChecks.Bar(world);
+            Visit(bar,bar.stations.Single(s=>s.kind==CampRooms.Bartender));
             Accept(drinks);
             for(int i=1;i<=7;i++)Add(First(),"alc"+i,1);
             Submit(drinks,First(),"drinks",7250);
             Check(First().inventory.Single(i=>i.definition=="armor.socks").armorDurability==5000 &&
                 world.campaign.completed.Count==4 && world.campaign.reputation==8 && world.campaign.deliveries.Count==0,drinks);
+            var replica=First().Copy();
+            Check(InventoryJournal.Merge(First(),replica,out var inventory,out _) &&
+                inventory.Single(i=>i.definition=="armor.socks").armorDurability==5000,
+                "Повторная синхронизация неразрушаемой награды");
+            replica.inventory.Single(i=>i.definition=="armor.socks").armorDurability--;
+            Check(!InventoryJournal.Merge(First(),replica,out _,out _) &&
+                First().inventory.Single(i=>i.definition=="armor.socks").armorDurability==5000,
+                "Изменение неразрушаемой награды на клиенте");
+            Visit(hub,hub.stations.First(HubTrade.Available));
             const string smoke="collectSmoke";
             Accept(smoke);
             foreach(string item in new[]{"rollup","tabak","bong","tpipe","cigars"})FromTrial(First(),item,1);
@@ -143,6 +170,7 @@ namespace Remains.Editor
             Check(InventoryJournal.Count(Second(),"item:strickle")==1 && InventoryJournal.Count(First(),"item:repair")==1 &&
                 world.campaign.reputation==15,"Награды механика");
 
+            Visit(hub,hub.stations.Single(s=>s.kind==CampDialogue.Armourer));
             bool Has(string id)=>HubTrade.Offers(First(),TradePage.Orders,world,point).Any(q=>q.quest==id);
             Check(!Has("collectPaintsB") && !Has("collectPaintsC"),"Краски до выполнения первого поручения");
             foreach(string id in new[]{"collectPaintsA","collectPaintsB","collectPaintsC"})

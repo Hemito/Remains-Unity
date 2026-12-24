@@ -55,7 +55,11 @@ namespace Remains.Content
                 }
                 column+=room.Width;
             }
-            if(campaign)result.Add(Residents.Clinic);
+            if(campaign)
+            {
+                result.Add(Residents.Clinic);
+                result.AddRange(Residents.Shops);
+            }
             return result.ToArray();
         }
 

@@ -153,6 +153,8 @@ namespace Remains.Gameplay
                 {nextResourceNotice=Time.unscaledTime+1;session.ShowNotice(unavailable);}
                 return false;
             }
+            bool hostSpends=session.HostSpendsShot(attacker,definition);
+            if(hostSpends && !session.HasUnreservedShot(attacker,definition))return false;
             System.Collections.Generic.List<AttackEvent> ranged=null;
             if(!melee)
             {
@@ -173,7 +175,6 @@ namespace Remains.Gameplay
                 if(!preparation.Ready) {Preparing=true;return false;}
                 if(!definition.continuousPreparation)lastPreparationFrame=-2;
             }
-            bool hostSpends=session.HostSpendsShot(attacker,definition);
             if(!hostSpends && !WeaponAmmunition.SpendShot(attacker,definition,out string reason))
             {
                 if(Time.unscaledTime>=nextResourceNotice)

@@ -205,6 +205,15 @@ namespace Remains.Networking
         public event Action<ZombieFlareMessage> ZombieFlareReceived;
         public event Action<GuardBlastMessage> GuardBlastReceived;
         public event Action<ActorState> PoseReceived;
+        internal event Action<ActorState> UltraStateConfirmed;
+
+        // Owner prediction can outlive a transfer by a round trip. Present only
+        // samples accepted by the host, including on the predicting client.
+        void BroadcastActor(ActorState actor)
+        {
+            BroadcastState(serverActors.Next(actor));
+            if(SharedHostWorld && actor.creature?.ultra!=null)UltraStateConfirmed?.Invoke(actor);
+        }
         public event Action<string> Notice;
         public event Action<NpcHitMessage> NpcHitReceived;
         public event Action<string,NpcHitMessage,ActorState> NpcHitTrace;
@@ -281,6 +290,22 @@ namespace Remains.Networking
         public SessionLevelTime LevelTime=>levelTime ??= new SessionLevelTime(this);
         private SessionMechanisms mechanisms;
         public SessionMechanisms Mechanisms=>mechanisms ??= new SessionMechanisms(this);
+        private NetworkConnectionToClient ConnectionForOwner(string owner)
+        {
+            if(string.IsNullOrEmpty(owner))return null;
+            var recipient=owners.FirstOrDefault(pair=>pair.Value==owner);
+            return recipient.Value==owner && NetworkServer.connections.TryGetValue(recipient.Key,out var connection)
+                ?connection:null;
+        }
+
+        // A reliable cue can arrive before the world update that returns this pilot to camp.
+        private CampaignDefeatMessage? defeatCue;
+        internal bool TakeCampaignDefeat(ActorState actor)
+        {
+            if(defeatCue is not {} cue || actor.lifecycleSequence<cue.lifecycle)return false;
+            defeatCue=null;
+            return actor.id==cue.actor && actor.lifecycleSequence==cue.lifecycle && actor.level=="hub";
+        }
         public void ShowNotice(string text) => Notice?.Invoke(text);
         private readonly Dictionary<int,long> backupRevisions = new();
         private long canonicalPersistedRevision=-1;
@@ -339,13 +364,7 @@ namespace Remains.Networking
             localServerHandlers.Clear();ResetHostWorldBuffers();
             canonicalPersistedRevision=-1;
             npcHits=gameObject.AddComponent<NpcHitDelivery>();
-            npcHits.Initialize(this,owner=>
-            {
-                if(string.IsNullOrEmpty(owner)) return null;
-                var recipient=owners.FirstOrDefault(pair=>pair.Value==owner);
-                if(recipient.Value!=owner) return null;
-                return NetworkServer.connections.TryGetValue(recipient.Key,out var connection)?connection:null;
-            });
+            npcHits.Initialize(this,ConnectionForOwner);
             serverPoses.Clear();
             backupRevisions.Clear();recoveryReceipts.Clear();pendingRecoveryAcks.Clear();owners.Clear();playerIds.Clear();deliveredSnapshots.Clear();resyncLimit.Clear();tickReady.Clear();tickPaused.Clear();lastRecoveryAt=double.NegativeInfinity;
             progressionRecoveryPending=false;
@@ -598,6 +617,8 @@ namespace Remains.Networking
             {
                 if(!clientActorsReceived.TryRead(message,out var actor))
                 {SendToServer(new ActorResyncRequest {actor=message.actor});return;}
+                if(actor.creature?.ultra!=null && World!=null && !SharedHostWorld)
+                    UltraStateConfirmed?.Invoke(actor);
                 MergeActor(actor);
             }));
             // The host lacks the base of this client's actor stream: the current state goes whole.
@@ -630,6 +651,7 @@ namespace Remains.Networking
             NetworkClient.RegisterHandler<NpcHitMessage>(Remains.Networking.MessageTiming.Client<NpcHitMessage>(message =>
             {TraceNpcHit("npc-hit-received",message);NpcHitReceived?.Invoke(message);}));
             NetworkClient.RegisterHandler<FriendlyHitMessage>(Remains.Networking.MessageTiming.Client<FriendlyHitMessage>(message=>FriendlyHitReceived?.Invoke(message)));
+            NetworkClient.RegisterHandler<CampaignDefeatMessage>(MessageTiming.Client<CampaignDefeatMessage>(message=>defeatCue=message));
             NetworkClient.RegisterHandler<NoticeMessage>(Remains.Networking.MessageTiming.Client<NoticeMessage>(message =>
                 ShowNotice(ProgressionCatalog.WeaponRequirementNotice(message.weaponRequirement,nameof(CoopSession))??message.text)));
             NetworkClient.RegisterHandler<ClaimReplyMessage>(Remains.Networking.MessageTiming.Client<ClaimReplyMessage>(message=>{ClaimPrepared?.Invoke(message.transaction,message.accepted);Notice?.Invoke(message.reason);}));
@@ -735,7 +757,11 @@ namespace Remains.Networking
                 actor.id="player:"+message.character;actor.character=message.character;actor.player=true;
                 actor=WeaponInventoryMigration.Prepare(actor);
                 string entry=CampaignState.EntryLevel(world);
-                if(entry=="hub")CharacterPlacement.SpawnInHub(actor,world.actors.Count(value=>value.player));
+                if(entry=="hub")
+                {
+                    CharacterPlacement.SpawnInHub(actor);
+                    CharacterPlacement.SeparateInHub(world,actor,RoomLayout.Load(entry,world),world.actors);
+                }
                 else CharacterPlacement.SpawnInTraining(world,actor,entry,RoomLayout.Load(entry,world));
                 world.actors.Add(actor);
             }
@@ -1259,7 +1285,7 @@ namespace Remains.Networking
                     {
                         WorldChanges.Mark(ServerWorld,actor);
                         ServerWorld.revision++;
-                        BroadcastState(serverActors.Next(actor));
+                        BroadcastActor(actor);
                         if(SharedHostWorld) RaiseChanged(WorldChangeKind.Actors,new[]{"actors:"+actor.id});
                     }
                 }
@@ -1381,7 +1407,7 @@ namespace Remains.Networking
             // The death is the explosion (spider mine): the commit carries both.
             if(deathBlast!=null) {DeathBlasts.Detonate(deathBlast);return;}
             if(checkpoint) {BroadcastWorld();return;}
-            BroadcastState(serverActors.Next(incoming));
+            BroadcastActor(incoming);
         }
 
         private bool AcquirePull(ActorState source,bool wasActive)=>
@@ -1422,7 +1448,7 @@ namespace Remains.Networking
             {
                 if(!GuardBlast.Apply(guard,player,bounds,attack))continue;
                 WorldChanges.Mark(ServerWorld,player);
-                BroadcastState(serverActors.Next(player));
+                BroadcastActor(player);
             }
         }
 
@@ -1437,7 +1463,7 @@ namespace Remains.Networking
             var source=attacker==victim.id?victim:ServerWorld.Find(attacker);
             if(!CurseEffects.Reflect(source,victim,hit,previous) || source==victim) return;
             WorldChanges.Mark(ServerWorld,source);
-            BroadcastState(serverActors.Next(source));
+            BroadcastActor(source);
         }
 
         public void PublishActor(ActorState actor)=>PublishActor(actor,WorldChangeKind.Actors);
@@ -1463,6 +1489,7 @@ namespace Remains.Networking
                 actor.throwEpoch!=message.throwEpoch ||
                 !serverPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
             if(!ActorMotionReplication.IsNewer(message.sequence,actor.motionSequence)) return;
+            if(!ValidDroneMotion(actor,message))return;
             ApplyPose(actor, message);
             ObserveStaminaThreat(actor);
             // The sample reaches every client in this message; ticks refresh the actor's text spread over a second.
@@ -1477,9 +1504,17 @@ namespace Remains.Networking
             if (actor == null || actor.owner == LocalOwner || actor.generation != message.generation || actor.lifecycleSequence!=message.lifecycleSequence) return;
             if (actor.throwEpoch!=message.throwEpoch || !clientPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
             if(!ActorMotionReplication.IsNewer(message.sequence,actor.motionSequence)) return;
+            if(!ValidDroneMotion(actor,message))return;
             ObservePoseCorrection("pose",actor,message.pose,message.poseTime);
             ApplyPose(actor, message,true);
             PoseReceived?.Invoke(actor);
+        }
+
+        private static bool ValidDroneMotion(ActorState actor,PoseMessage message)
+        {
+            if(message.drone is not {} d || d.ValidFor(actor))return true;
+            Debug.LogWarning($"Отклонена поза дрона {actor.id} ({actor.actorType}), поколение {actor.generation}, номер {message.sequence}, такт {d.tick}, уклонение {d.evadeTicks}, отход {d.retreat}, ожидание {d.delay}, боезапас {d.ammo}, подготовка {d.preparation}, остаток {d.remainder}, квадрат дистанции {d.distanceSquared}.");
+            return false;
         }
 
         private void ApplyPose(ActorState actor, PoseMessage message,bool remote=false)
@@ -1517,6 +1552,7 @@ namespace Remains.Networking
                 actor.heldItemPoseValid=message.heldItemPoseValid;
             }
             ApplyHoundTimers(actor,message.hound);
+            message.drone?.Restore(actor);
             if(!actor.player && message.perception!=null) {actor.target=message.target;actor.perception=message.perception.Copy();}
             if(actor.attackId==message.attackId && actor.attackBusy==message.attackBusy)
             {
@@ -1554,7 +1590,7 @@ namespace Remains.Networking
             weaponSelectionRevision=actor.weaponSelectionRevision,weaponRecoil=actor.weaponRecoil.Copy(),heldItemPoseX=actor.heldItemPoseX,heldItemPoseY=actor.heldItemPoseY,heldItemPoseValid=actor.heldItemPoseValid,
             stamina=actor.stamina,staminaExhausted=actor.staminaExhausted,dashCooldown=actor.dashCooldown,
             attackId=actor.attackId,attackBusy=actor.attackBusy,attackRemaining=actor.attackRemaining,attackCooldown=actor.attackCooldown,
-            hound=HoundSample(actor),
+            hound=HoundSample(actor),drone=DroneMotion.Capture(actor),
             target=actor.player?null:actor.target,perception=actor.player?null:actor.perception.Copy()
         };
             if(SharedHostWorld)
@@ -1576,7 +1612,7 @@ namespace Remains.Networking
             target.staminaCombatLevel=target.level;
             target.staminaCombatUntil=now+PlayerStamina.CombatSeconds;
             WorldChanges.Mark(ServerWorld,target);
-            BroadcastState(serverActors.Next(target));
+            BroadcastActor(target);
         }
 
         public void Fire(AttackEvent attack)
@@ -1585,18 +1621,21 @@ namespace Remains.Networking
         }
         // Gameplay callers prepare before spending ammunition/mana. Receivers never call this.
         // A shot as its volley: the shot itself and, for a pellet weapon, its other pellets, each prepared (fanned
-        // around the aim, own spread and speed) before any ammunition is spent. Null when any pellet fails.
+        // around one shared aim offset, individual speeds) before spending ammunition. Null if any pellet fails.
         public System.Collections.Generic.List<AttackEvent> PrepareVolley(AttackEvent shot)
         {
             var definition=WeaponCatalog.Get(shot.weapon);int count=definition.projectileSpeed>0?definition.Pellets:1;
             var template=count>1?JsonUtility.FromJson<AttackEvent>(JsonUtility.ToJson(shot)):null;
+            // Weapon.shoot samples the direction before the pellet loop. Re-rolling each
+            // projectile collapses parts of the fan and opens random gaps in the wave.
+            float? volleyDirection=count>1?UnityEngine.Random.value:null;
             var volley=new System.Collections.Generic.List<AttackEvent>(count);
             for(int i=0;i<count;i++)
             {
                 var pellet=i==0?shot:JsonUtility.FromJson<AttackEvent>(JsonUtility.ToJson(template));
                 if(i>0) {pellet.id=Guid.NewGuid().ToString("N");pellet.volley=shot.id;}
                 // Weapon.shoot: pellet k leaves at (k − (kol − 1)/2) × deviation/2 from the aim.
-                if(!PrepareProjectile(pellet,(i-(count-1)*.5f)*definition.shotSpreadHalfAngleDegrees)) return null;
+                if(!PrepareProjectile(pellet,(i-(count-1)*.5f)*definition.shotSpreadHalfAngleDegrees,volleyDirection)) return null;
                 volley.Add(pellet);
             }
             return volley;
@@ -1605,6 +1644,8 @@ namespace Remains.Networking
         private OriginalWeaponWearCatalog weaponWear;
         private readonly Dictionary<string,string> pendingWeaponShots=new();
         public bool HasPendingWeaponShots(string item)=>item!=null && pendingWeaponShots.ContainsValue(item);
+        internal bool HasUnreservedShot(ActorState actor,WeaponDefinition definition)
+            => WeaponAmmunition.HasUnreservedShot(actor,definition,pendingWeaponShots);
         internal void FinishWeaponShot(string id)=>pendingWeaponShots.Remove(id);
         public WeaponWear? WearProfile(ActorState actor,WeaponDefinition definition)
             => definition is {projectileSpeed:>0}?OriginalWear(actor,definition):null;
@@ -1616,7 +1657,7 @@ namespace Remains.Networking
                 ? (weaponWear??=new OriginalWeaponWearCatalog(ExportedContentCatalog.Load())).Find(definition.id,AmmoVariants.Selected(actor,definition.id)??definition.ammo)
                 : null;
         public bool PrepareProjectile(AttackEvent attack)=>PrepareProjectile(attack,0);
-        private bool PrepareProjectile(AttackEvent attack,float fanDegrees)
+        private bool PrepareProjectile(AttackEvent attack,float fanDegrees,float? volleyDirection=null)
         {
             if(GameplayFailurePending) return false;
             if(NpcNaturalAttack.IsNatural(attack) || WeaponCatalog.Get(attack.weapon).projectileSpeed<=0) return true;
@@ -1634,7 +1675,7 @@ namespace Remains.Networking
                 }
                 float spread=actor is {player:true,progression:not null}
                     ?ProgressionCatalog.Original.ShotSpreadMultiplier(actor.progression,definition.id):NpcPost.Spread(actor);
-                ProjectileLaunch.PrepareOwnerLaunch(attack,definition,UnityEngine.Random.value,UnityEngine.Random.value,Rules.ShotDirection,spread,
+                ProjectileLaunch.PrepareOwnerLaunch(attack,definition,UnityEngine.Random.value,volleyDirection??UnityEngine.Random.value,Rules.ShotDirection,spread,
                     ShotSpeedMultiplier(actor,definition.id),
                     actor.player?(ProgressionCatalog.Original.HeadTraumaAimError(actor.progression)+Stimulants.Add(actor.progression,"mazilAdd"))*.5f:RaiderLegs.HeldAimHalfAngle(actor));
                 return true;
@@ -1759,7 +1800,7 @@ namespace Remains.Networking
                 // new local input is blocked by the firing client, not discarded in transit.
                 try
                 {
-                    Remains.Gameplay.RangedShotPreparation.ValidateReceived(attack,ServerWorld.worldId,sourceActor.creature?.thunder);
+                    Remains.Gameplay.RangedShotPreparation.ValidateReceived(attack,ServerWorld.worldId,sourceActor.creature?.thunder,sourceActor);
                     var source=sourceActor;
                     var wear=WearProfile(source,definition);
                     if(HostSpendsShot(source,definition))
@@ -1841,7 +1882,7 @@ namespace Remains.Networking
         {
             ServerWorld.revision++;
             WorldChanges.Mark(ServerWorld,actor);
-            BroadcastState(serverActors.Next(actor));
+            BroadcastActor(actor);
             if(SharedHostWorld) RaiseChanged(WorldChangeKind.Actors,new[]{"actors:"+actor.id});
         }
 
@@ -2246,8 +2287,14 @@ namespace Remains.Networking
             if (!NetworkServer.active || ServerWorld == null) return;
             ownership.Reassign(ServerWorld, owners.Values.ToArray());
             ExplosionRules.Collect(ServerWorld);
-            if(PartyRules.ResolveDefeat(ServerWorld,Rules.PartyDefeat))
+            if(PartyRules.ResolveDefeat(ServerWorld,Rules.PartyDefeat,out var defeatedPilots))
+            {
                 NetworkServer.SendToAll(new NoticeMessage {text=Rules.PartyDefeat.Notice});
+                if(defeatedPilots!=null)
+                    foreach(var pilot in defeatedPilots)
+                        ConnectionForOwner(pilot.owner)?.Send(new CampaignDefeatMessage
+                            {actor=pilot.id,lifecycle=pilot.lifecycleSequence});
+            }
             ServerWorld.revision++;
             BroadcastWorld();
         }
@@ -2280,6 +2327,7 @@ namespace Remains.Networking
             selfHealing.Reset();
             CharacterContent.Reset();ModMismatch?.Invoke(null);
             Admission.EndClient();
+            defeatCue=null;
             EntryPreparation.ResetClient();Travel.ResetClient();Lobby.ResetClient();worldReplication.Forget();tickReceiver.Forget();predictions.Clear();
             PhoenixSample=default;
             Projectiles.ResetClient();

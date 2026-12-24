@@ -11,8 +11,11 @@ namespace Remains.Presentation
     public sealed class WeaponShotAnimation : MonoBehaviour
     {
         private sealed class Clip {public string weapon,ammo;public float fps,gain;public WeaponShotClip source;public int count;public Sprite[] masks;public Vector2 offset;}
-        private sealed class Playing {public Clip clip;public string shot,world,level,owner,item;public long selection;public int generation,lifecycle;public float elapsed;}
+        private sealed class Playing {public Clip clip;public string shot,world,level,owner,item,weapon;public long selection;public int generation,lifecycle;public float elapsed;}
         private CoopSession session;
+        private Sprite enclaveRest;
+        private Clip enclaveShot;
+        internal const string Concealed="Remains/HiddenWeapon";
         private string world,level;
         private readonly Dictionary<string,Clip> byAttack=new();
         private readonly Dictionary<string,Playing> playing=new();
@@ -25,6 +28,11 @@ namespace Remains.Presentation
             session=value??throw new ArgumentNullException(nameof(value));WeaponRigs.Load();
             var catalog=GameAssets.Load<WeaponAssetCatalog>("Content/WeaponCatalog");
             if(catalog==null) throw new InvalidOperationException("Нет Content/WeaponCatalog для анимаций оружия.");
+            enclaveRest=GameAssets.Load<Sprite>(EnclaveGun.RestKey);
+            var mounted=GameAssets.Load<WeaponShotClip>(EnclaveGun.ShotKey);
+            if(!enclaveRest || !mounted)throw new InvalidOperationException("Нет кадров встроенной пушки Анклава, "+EnclaveGun.ShotKey);
+            mounted.Validate();
+            enclaveShot=new Clip {gain=1,fps=mounted.FramesPerSecond,source=mounted,count=mounted.FrameCount,masks=mounted.EmissionFrames};
             foreach(var weapon in catalog.AnimatedWeapons())
             {
                 var animation=weapon.ShotAnimation;
@@ -51,16 +59,19 @@ namespace Remains.Presentation
         {
             if(attack==null || NpcNaturalAttack.IsNatural(attack) || attack.volley!=null) return;   // the volley's first pellet fires the frames
             Reconcile();
-            if(attack.level!=session.LocalActor?.level || !byAttack.TryGetValue(attack.weapon,out var clip)) return;
+            if(attack.level!=session.LocalActor?.level)return;
+            var actor=session.World?.Find(attack.attacker);
+            Clip clip;
+            if(EnclaveGun.Mounted(actor))clip=enclaveShot;
+            else if(!byAttack.TryGetValue(attack.weapon,out clip))return;
             if(attack.rangedPose==null)
             {
                 if(warnings.Add(attack.weapon))Debug.LogWarning($"Кадры выстрела пропущены: нет captured pose, shot={attack.id}, actor={attack.attacker}, weapon={attack.weapon}, level={attack.level}. Legacy synthetic fixture должна явно задать исторический контекст.",this);
                 return;
             }
             attack.rangedPose.Validate("кадры выстрела "+attack.id);
-            var actor=session.World?.Find(attack.attacker);
             var pose=attack.rangedPose;
-            var effect=new Playing {clip=clip,shot=attack.id,world=pose.worldId,level=attack.level,owner=attack.sourceOwner,item=pose.weaponItem,
+            var effect=new Playing {clip=clip,weapon=attack.weapon,shot=attack.id,world=pose.worldId,level=attack.level,owner=attack.sourceOwner,item=pose.weaponItem,
                 selection=pose.selectionRevision,generation=pose.actorGeneration,lifecycle=pose.actorLifecycle};
             if(string.IsNullOrWhiteSpace(attack.id) || string.IsNullOrWhiteSpace(attack.sourceOwner) || actor==null || !Matches(actor,effect))return;
             if(!seen.Add(attack.id)) return;
@@ -73,13 +84,23 @@ namespace Remains.Presentation
         }
         internal Sprite Select(ActorState actor,Sprite rest,ref string key)
         {
+            if(actor!=null && (ActorPresence.Hidden(actor) || AlarmArrival.Glow(actor)>0))
+            {
+                key=Concealed;
+                return rest;
+            }
+            if(EnclaveGun.Mounted(actor))
+            {
+                key=EnclaveGun.RestKey;
+                rest=enclaveRest;
+            }
             if(actor==null || !playing.TryGetValue(actor.id,out var effect) || !Matches(actor,effect)) return rest;
             int frame=Mathf.FloorToInt(effect.elapsed*effect.clip.fps);
             if(frame>=effect.clip.count)return rest;
             var source=effect.clip.source;
             var sprite=source.Frame(frame);
             if(sprite==null)return rest;
-            key=source.FrameKey(frame);
+            key=effect.clip==enclaveShot?EnclaveGun.RestKey:source.FrameKey(frame);
             return sprite;
         }
         // Shares the exact selection/time/lifecycle gate with the visible shot, including rejection and pause.
@@ -107,7 +128,7 @@ namespace Remains.Presentation
             return TryEmission(actor,Select(actor,null),matrix,out emission);
         }
         private bool Matches(ActorState actor,Playing effect)=>!ActorSessionRules.IsPassive(actor) && ActorPresence.IsPresent(actor) && actor.level==session.LocalActor?.level &&
-            !HeldItemSelection.HasSelection(actor) && session.World?.worldId==effect.world && actor.level==effect.level && actor.weapon==effect.clip.weapon &&
+            !HeldItemSelection.HasSelection(actor) && session.World?.worldId==effect.world && actor.level==effect.level && actor.weapon==effect.weapon && EnclaveGun.Mounted(actor)==(effect.clip==enclaveShot) &&
             actor.owner==effect.owner && actor.equippedWeaponItem==effect.item && actor.weaponSelectionRevision==effect.selection &&
             actor.generation==effect.generation && actor.lifecycleSequence==effect.lifecycle;
         public void Step(float dt)
@@ -151,7 +172,7 @@ namespace Remains.Presentation
         }
         private void PreloadActor(ActorState actor,string visible)
         {
-            if(actor==null || actor.level!=visible || string.IsNullOrEmpty(actor.weapon)) return;
+            if(actor==null || actor.level!=visible || string.IsNullOrEmpty(actor.weapon) || EnclaveGun.Mounted(actor)) return;
             if(byAttack.TryGetValue(actor.weapon,out var clip)) clip.source.Preload();
             if(reloads.TryGetValue(actor.weapon,out var reload)) reload.Preload();
         }

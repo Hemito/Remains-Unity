@@ -16,6 +16,53 @@ namespace Remains.Editor
             if(!ok)throw new InvalidOperationException("Совет общины. "+detail);
         }
 
+        static bool Centred(ActorState a,ActorState b,Vector2 marker)=>
+            Vector2.Distance((a.Position+b.Position)*.5f,marker)<.001f && Mathf.Abs(a.x-b.x)>2;
+
+        static void CheckPartySizes(WorldState source,FactoryLevelRoot root)
+        {
+            foreach(int count in new[]{1,3,4})
+            {
+                var world=StateJson.Copy(source);
+                var visit=world.campaign.council;
+                if(count==1)
+                {
+                    visit.members.Remove("peer");
+                    world.Find("peer").level="hub";
+                }
+                while(visit.members.Count<count)
+                {
+                    var extra=world.Find("reader").Copy();
+                    extra.id=extra.owner="visitor"+visit.members.Count;
+                    world.actors.Add(extra);
+                    visit.members.Add(extra.id);
+                }
+                var rooms=new CouncilRooms(root);
+                Check(rooms.Advance(world,visit,3),"Вход в зал, группа "+count);
+                CheckLayout("sovietStory","scr");
+                Check(rooms.Advance(world,visit,6) && CouncilVisit.Finish(world.campaign,Level,7) &&
+                    rooms.Advance(world,visit,10),"Выход из зала, группа "+count);
+                CheckLayout("askari2","npc");
+
+                void CheckLayout(string code,string field)
+                {
+                    var anchor=root.Objects.Single(p=>p.Source.Params.TryGetValue(field,out var value) && value==code);
+                    var centre=root.Objects.Single(p=>p.Room==anchor.Room && p.Source.Type=="remains:obj:player").Position;
+                    var group=visit.members.Select(id=>world.Find(id)).OrderBy(a=>a.x).ToArray();
+                    Check(Mathf.Abs((group[0].x+group[^1].x)*.5f-centre.x)<.001f,"Смещение от "+code);
+                    for(int i=0;i<group.Length;i++)
+                    {
+                        var actor=group[i];
+                        var hull=Anatomy.Movement(actor);
+                        Check(Mathf.Abs(actor.y-centre.y)<.001f && ActorTerrainMotion.IsClear(root.Prepared.Physics,hull,actor.Position) &&
+                            ActorTerrainMotion.SupportedByStaticSurface(root.Prepared.Physics,hull,actor.Position) &&
+                            (i==0 || actor.x-group[i-1].x>=(hull.width+Anatomy.Movement(group[i-1]).width)*.5f),
+                            $"Расстановка {code}, группа {count}, {actor.id} в {actor.Position}");
+                    }
+                }
+            }
+        }
+
         internal static void Run(WorldState source,FactoryLevelRoot root,CampaignCast cast)
         {
             var world=StateJson.Copy(source);
@@ -40,6 +87,7 @@ namespace Remains.Editor
             legacy.campaign.council=null;
             Check(CampaignProgress.Finish(legacy.campaign,Level,CouncilVisit.Dialogue,catalog,out _) &&
                 legacy.campaign.Done(CampaignAllies.Community,2),"Старое сохранение между репликами");
+            CheckPartySizes(world,root);
             int revision=reader.lifecycleSequence;
             Check(Step(3) && scene.phase==CouncilVisit.Phase.Entering && !Step(3) &&
                 scene.Darkness(0)==1 && scene.Darkness(34)==0,"Первый переход");
@@ -60,7 +108,7 @@ namespace Remains.Editor
             }
             Vector2 PlayerAt(FactoryPlacedObject marker)=>root.Objects.Single(p=>p.Room==marker.Room &&
                 p.Source.Type=="remains:obj:player").Position;
-            Check(reader.Position==PlayerAt(hall) && guest.Position==reader.Position && reader.lifecycleSequence==revision+1 &&
+            Check(Centred(reader,guest,PlayerAt(hall)) && reader.lifecycleSequence==revision+1 &&
                 TravelRules.Rejection(reader,Level,"hub",reader.generation,reader.lifecycleSequence,world:world)==TravelNotice.Unavailable,
                 "Точка игрока в зале");
             world=StateJson.Copy(world);
@@ -72,7 +120,7 @@ namespace Remains.Editor
             world.campaign.Validate();
             Check(!Step(12.19) && Step(12.2) && world.campaign.council==null &&
                 world.campaign.Done(CampaignAllies.Community,2) && world.Find("reader").lifecycleSequence==revision+2 &&
-                world.Find("reader").Position==PlayerAt(home) && world.Find("peer").Position==PlayerAt(home) &&
+                Centred(world.Find("reader"),world.Find("peer"),PlayerAt(home)) &&
                 world.Find("camp").Position==oldPosition && world.Find("camp").level=="hub" &&
                 world.Find("dropped").level==ZebraEncounter.Road,"Возврат и отключение");
             Debug.Log($"CouncilVisit PASS {hall.Room.Template.Template} {PlayerAt(hall)} → {home.Room.Template.Template} {PlayerAt(home)}");

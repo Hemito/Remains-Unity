@@ -238,6 +238,7 @@ namespace Remains.Editor
                 hoverDistance=griffon?Num(un,"stalk")/PixelsPerMetre:0,
                 stickyBombs=griffon?(int)Num(un,"grenader",0):0,
                 throwSkill=griffon?Num(comb,"skill"):0,
+                enclaveGun=unitId.StartsWith("encl",StringComparison.Ordinal) && un?.Attribute("enclweap")!=null,
                 gripOffset=griffon?ArmGeometry(unitId).emit:Vector2.zero,
                 // attack(): a levitated weapon is swung while |celDY| < rapid × 8 px.
                 swingHeight=attacker==RaiderAttacker.Levitated?Num(character,"rapid")*8/PixelsPerMetre:0,

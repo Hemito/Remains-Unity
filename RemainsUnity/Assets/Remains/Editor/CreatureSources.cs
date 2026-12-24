@@ -87,7 +87,7 @@ namespace Remains.Editor
             result.UnionWith(Enumerable.Range(1,4).Select(n=>"encl"+n));
             result.UnionWith(Enumerable.Range(1,5).Select(n=>"merc"+n));
             result.UnionWith(new[]{"necros","fish1","fish2","fish3","ranger1","ranger2","ranger3","alicorn1","alicorn2","alicorn3","bossalicorn","bossraider","bossnecr","bossultra","bossencl","bossdron","dron1","dron2","dron3","dront","hellhound1","roller2","thunderhead","destr1","scythe","transmitter"});
-            result.UnionWith(new[]{"ant1","ant2","ant3","turret2","turret5","eant","ebloat","protect","protect1","eqd","gutsy","gutsy1","sentinel","cryoslime","trigcans","trigplate","trigridge","damgren","damshot","vortex"});
+            result.UnionWith(new[]{"ant1","ant2","ant3","turret2","turret4","turret5","eant","ebloat","protect","protect1","eqd","gutsy","gutsy1","sentinel","cryoslime","pinkslime","trigcans","trigplate","trigridge","damgren","damshot","vortex"});
             foreach(string id in result.ToArray()) if(parents.TryGetValue(id,out string parent)) result.Add(parent);
             return result;
         }

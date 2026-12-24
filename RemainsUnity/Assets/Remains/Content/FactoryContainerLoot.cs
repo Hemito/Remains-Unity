@@ -125,14 +125,14 @@ namespace Remains.Content
         }
 
         public static ContainerState Generate(FactoryLootCatalog catalog,WorldState world,FactoryPlacedObject placement,
-            FactoryContainerDefinition definition,int factoryIndex,Dictionary<string,int> limits,Remains.Presentation.InventoryArtwork artwork,string level=null)
+            FactoryContainerDefinition definition,int factoryIndex,Dictionary<string,int> limits,Remains.Presentation.InventoryArtwork artwork,string level=null,int? piDifficulty=null)
         {
             var xml=catalog.DefinitionXml(definition.id);var random=new Stream(world.worldId+"|"+world.seed+"|"+placement.Id+"|"+Version);
             double U()=>random.Next();
             var attributes=placement.Source.Params;
             string category=attributes.TryGetValue("cont",out var specified)?specified:(string)xml.Attribute("cont");
             // A number is an alternative, not a difficulty step (world-structure): only the depth raises the loot.
-            double difficulty=FactoryEnemyScaling.Difficulty(level,placement.Room.Cell.Floor,catalog.baseDifficulty,catalog.depthDifficulty);
+            double difficulty=piDifficulty??FactoryEnemyScaling.Difficulty(level,placement.Room.Cell.Floor,catalog.baseDifficulty,catalog.depthDifficulty);
             var state=new ContainerState {id=placement.Id,level=level};
             // The caller supplies physical placement fields; generation owns only inventory/security.
             state.lootCategory=category;state.lootGenerationVersion=Version;

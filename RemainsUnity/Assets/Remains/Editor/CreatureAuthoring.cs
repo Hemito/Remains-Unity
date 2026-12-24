@@ -39,7 +39,7 @@ namespace Remains.Editor
             {{"UnitVortex",NpcCreatureBehaviours.Vortex},{"UnitMonstrik",NpcCreatureBehaviours.Crawler},{"UnitBat",NpcCreatureBehaviours.Bat},{"UnitBloat",NpcCreatureBehaviours.Bloat},{"UnitSlime",NpcCreatureBehaviours.Slime}};
         // Vector creatures drawn into animation sheets by Tools/build_creature_sheets.py (rows per state, cells at the
         // unit's registration), newest set first; the raster ones use the original blit sheets.
-        private static readonly string[] VectorSheets={"../../.reference/creature-sheets-undead20-v2","../../.reference/creature-sheets-fish20","../../.reference/creature-sheets-rollers20","../../.reference/creature-sheets-spark20","../../.reference/creature-sheets-drone20","../../.reference/creature-sheets-bloat20","../../.reference/creature-sheets-chiefs","../../.reference/creature-sheets-mchavi-v1","../../.reference/creature-sheets-v9","../../.reference/creature-sheets-v6","../../.reference/creature-sheets-v5","../../.reference/creature-sheets-v4","../../.reference/creature-sheets-v3","../../.reference/creature-sheets-v2","../../.reference/creature-sheets-v1"};
+        private static readonly string[] VectorSheets={"../../.reference/creature-sheets-pink","../../.reference/creature-sheets-undead20-v2","../../.reference/creature-sheets-fish20","../../.reference/creature-sheets-rollers20","../../.reference/creature-sheets-spark20","../../.reference/creature-sheets-drone20","../../.reference/creature-sheets-bloat20","../../.reference/creature-sheets-chiefs","../../.reference/creature-sheets-mchavi-v1","../../.reference/creature-sheets-v9","../../.reference/creature-sheets-v6","../../.reference/creature-sheets-v5","../../.reference/creature-sheets-v4","../../.reference/creature-sheets-v3","../../.reference/creature-sheets-v2","../../.reference/creature-sheets-v1"};
 
         // Only the raiders (CreatureAuthoringRaiders) over the existing catalog: the other creatures, their anatomy and
         // death voices stay as the last full pass wrote them.
@@ -137,6 +137,7 @@ namespace Remains.Editor
             gaps.RemoveAll(g=>g.sourceId is "bossraider" or "ranger" or "zebra" or "encl" or "merc");
             AddNests(rows,resources,owned,entries,rules,gaps);
             AddCryoSlime(rows,resources,owned,entries,rules,gaps);
+            AddPinkSlime(rows,resources,owned,entries,rules,gaps);
             AddVortex(rows,resources,owned,entries,rules,gaps);
             AddMinistryUnit("bossnecr",rows,resources,owned,entries,rules,gaps);
             AddAlicorns(rows,resources,owned,entries,rules,gaps);
@@ -274,7 +275,7 @@ namespace Remains.Editor
                 behavior=source.family==NpcCreatureBehaviours.Crawler?null:source.family,
                 activateTrap=(int)Num(source.unit.Element("param"),"acttrap",2),
                 hitProtection=id is "dron3" or "dront"?0:vortex || source.family==NpcCreatureBehaviours.Drone?Num(comb,"armor"):id=="ant3" || id is "scorp3" or "bloat6" or "bloat8" or "bloat9" or "bloat10"?Num(comb,"skin"):0,
-                damageFactors=source.family==NpcCreatureBehaviours.Drone || id is "ant3" or "bossnecr" or "necros" or "bloat5" or "bloat6" or "bloodwing2" or "scorp3" || BloatFamily.Royal(id) || source.family==NpcCreatureBehaviours.Alicorn?DamageFactors(source.unit):null,
+                damageFactors=source.family==NpcCreatureBehaviours.Drone || id is "pinkslime" or "ant3" or "bossnecr" or "necros" or "bloat5" or "bloat6" or "bloodwing2" or "scorp3" || BloatFamily.Royal(id) || source.family==NpcCreatureBehaviours.Alicorn?DamageFactors(source.unit):null,
                 hitMaterial=MetalClasses.Contains(source.className)?"metal":source.className=="UnitSlime"?"slime":"flesh",
                 attackSounds=TouchSounds(Num(comb,"tipdam",0)),
                 motion=ground || nest?null:Motion(source,walk)

@@ -25,6 +25,7 @@ namespace Remains.Editor
         {
             CheckCorpseFrameBounds();
             GriffonChecks.Run();
+            CheckSlimeDrops();
             Anatomy.Load();WeaponCatalog.Load();Remains.Presentation.ShotArtwork.Prepare();
             var catalog=CreatureCatalog.Load();
             Require(catalog.Creatures.Count>0,"каталог пуст");
@@ -760,6 +761,7 @@ namespace Remains.Editor
             var room=new RoomLayout {id="robobrain-check",left=-30,right=30,bottom=-1,top=30,ladders=Array.Empty<RoomLadder>(),
                 platforms=new[]{new RoomSurface {x=-30,y=-1,width=60,height=1}}};
             RoomSurfaces.Prepare(room);
+            if(guard)SentinelChecks.CheckAttack(actor,room);
             if(hover)
             {
                 GutsyChecks.CheckAttack(actor,room);
@@ -933,6 +935,86 @@ namespace Remains.Editor
             }
             finally {UnityEngine.Object.DestroyImmediate(visual.gameObject);}
         }
+        public static void CheckSlimeDrops()
+        {
+            Anatomy.Load();WeaponCatalog.Load();Remains.Presentation.ShotArtwork.Prepare();
+            var catalog=CreatureCatalog.Load();
+            var random=new System.Random(104);
+            var controller=new NpcCreatureController();
+            foreach(string id in new[]{"slime","cryoslime","pinkslime"})
+            foreach(int rate in new[]{30,60,144})
+            {
+                bool pink=id=="pinkslime";
+                var spawn=catalog.Require(id).spawn;
+                var type=ActorTypes.Get(id);
+                var room=new RoomLayout {id="drip",left=-10,right=10,bottom=-1,top=10,
+                    ladders=Array.Empty<RoomLadder>(),platforms=new[]{new RoomSurface {x=-5,y=3.9f,width=10,height=1}}};
+                RoomSurfaces.Prepare(room);
+                var ground=new MovementController(room,MovementSettings.Load());
+                var actor=spawn.Create(new TrainingPlacement {id="drop",type=id,facing=-1,y=3},room.id);
+                if(pink)
+                {
+                    Require(actor.health==200 && type.naturalAttack.damage==20 && type.naturalAttack.damageType==DamageTypes.Pink &&
+                        ProgressionCatalog.Original.DefeatExperience(actor)==500,"Здоровье, касание и опыт розовой слизи");
+                    Require(type.DamageMultiplier(DamageTypes.Pink)==0 && type.DamageMultiplier(DamageTypes.Bullet)==.05f &&
+                        type.DamageMultiplier(DamageTypes.Explosion)==.7f && type.DamageMultiplier(DamageTypes.Physical)==.25f,
+                        "Сопротивления розовой слизи");
+                    var loot=spawn.ReadInventory();
+                    Require(loot.entries.Single() is {definition:"item:pinkslime",minimum:1,maximum:1,probability:.75f},"Розовая слизь в добыче");
+                    if(rate==30)
+                    {
+                        var mine=StateJson.Copy(actor);
+                        ConcealedSlime.Initialize(mine);
+                        var player=new ActorState {id="p",level=room.id,actorType="pony",anatomy="pony",player=true,connected=true,
+                            health=100,x=mine.x+1,y=mine.y};
+                        var contacts=new System.Collections.Generic.List<AttackEvent>();
+                        Require(mine.health==2 && CreatureSpells.Drip(mine,random)==null &&
+                            ConcealedSlime.TryActivate(mine,room,new[]{player},.2f,contacts.Add),"Розовая слизь-мина");
+                        var contact=Remains.Networking.AttackMessage.From(contacts.Single()).Read();
+                        NpcNaturalAttack.ValidateEvent(contact,mine);
+                        Require(contact.naturalAttackType==id && contact.naturalAttackTarget==player.id,"Контакт розовой слизи-мины");
+                        var receiver=new DamageReceiver(new FixedDamage());
+                        var destroyed=StateJson.Copy(mine);
+                        Require(receiver.SelfDestruct(mine,ConcealedSlime.DetonationId(mine)) &&
+                            ProgressionCatalog.Original.DefeatExperience(StateJson.Copy(mine))==0 &&
+                            receiver.ApplyContact(destroyed,"shot",DamageTypes.Bullet,100) && destroyed.down &&
+                            ProgressionCatalog.Original.DefeatExperience(destroyed)==500,"Опыт за подрыв и уничтожение мины");
+                    }
+                }
+                int ticks=rate*100/30;
+                for(int frame=1;frame<=ticks;frame++)
+                {
+                    controller.Step(actor,type,null,null,room,ground,1f/rate);
+                    if(frame==ticks/2)actor=StateJson.Copy(actor);
+                    var shot=CreatureSpells.Drip(actor,random);
+                    Require((shot!=null)==(frame==ticks),$"Срок капли {id}, {rate} Гц, кадр {frame} из {ticks}, осталось {actor.creature.timer}");
+                    if(shot==null)continue;
+                    Require(actor.creature.timer>=40f/30 && actor.creature.timer<=114f/30 &&
+                        CreatureSpells.Active(null,actor,shot.weapon) && shot.weapon==(pink?CreatureSpells.PinkDrop:CreatureSpells.AcidDrop) &&
+                        !CreatureSpells.Allows(actor,pink?CreatureSpells.AcidDrop:CreatureSpells.PinkDrop),"Тип капли "+id);
+                    Require(Remains.Presentation.GameplayAudio.SilentDrop(shot.weapon) &&
+                        !Remains.Presentation.GameplayAudio.SilentDrop(SentinelAttack.Rocket),"Звук капли "+id);
+                    var definition=WeaponCatalog.Get(shot.weapon);
+                    Require(definition.damage==(pink?25:5) && definition.damageType==(pink?DamageTypes.Pink:DamageTypes.Acid) &&
+                        definition.flightGravity==18 && definition.shotSpreadHalfAngleDegrees==5,"Урон и траектория капли "+id);
+                    shot.sourceOwner="owner";
+                    RangedShotPreparation.ValidateOwner(shot,actor,"world",definition,new SmoothWeaponRecoilRule());
+                    ProjectileLaunch.PrepareOwnerLaunch(shot,definition,.9f,.5f);
+                    var copy=StateJson.Copy(shot);
+                    RangedShotPreparation.ValidateReceived(copy,"world");
+                    var path=ProjectileLaunch.Create(copy,definition).Path();
+                    Require(Mathf.Approximately(path.Speed,.6f) && (path.PositionAt(.3f)-new Vector2(0,.45f)).sqrMagnitude<.00001f,
+                        "Положение через полсекунды "+id+" "+path.PositionAt(.3f));
+                    actor.creature.timer=0;
+                    room.platforms=Array.Empty<RoomSurface>();RoomSurfaces.Prepare(room);
+                    controller.Step(actor,type,null,null,room,ground,1f/rate);
+                    Require(CreatureSpells.Drip(actor,random)==null && !CreatureSpells.Allows(actor,shot.weapon),
+                        "Капля после разрушения потолка "+id);
+                }
+            }
+            Debug.Log("PinkSlime PASS, три вида слизи, контакт, защита, награда, капли при 30/60/144 Гц и загрузка.");
+        }
+
         private static void SlimeCeiling(ActorState source)
         {
             var actor=StateJson.Copy(source);

@@ -17,6 +17,8 @@ namespace Remains.Domain
             if(!string.IsNullOrEmpty(source.id) && source.id==destination.id && source.owner==destination.owner &&
                 source.level==destination.level && source.generation==destination.generation && source.lifecycleSequence==destination.lifecycleSequence)
             {
+                if(!destination.player && source.actorType==destination.actorType)
+                    DroneMotion.Capture(source)?.Restore(destination);
                 destination.crouchPressSeconds=source.crouchPressSeconds;
                 destination.crouchPressConsumed=source.crouchPressConsumed;
             }

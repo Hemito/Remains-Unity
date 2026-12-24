@@ -31,17 +31,17 @@ namespace Remains.Gameplay
         public static Vector2 RangedAnchor(ActorState actor)=>FromHorn(actor)?HornPose.Position(actor):AtlasWeaponSockets.Enabled(actor)?AtlasWeaponSockets.Anchor(actor):actor.BodyPosition+new Vector2(0,WeaponRigs.AnchorHeight*Anatomy.StanceHeightRatio(actor)+
             (ActorSessionRules.IsPassive(actor) || actor.climbing || actor.crouched?0:Mathf.Clamp(actor.weaponLift,0,WeaponRigs.RaiseHeight)));
         private static Vector2 BaseDirection(ActorState actor)=>new(Mathf.Cos(actor.weaponAngle*Mathf.Deg2Rad),Mathf.Sin(actor.weaponAngle*Mathf.Deg2Rad));
-        public static Vector2 Direction(ActorState actor)=>!string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle?SampleRanged(actor).Direction:BaseDirection(actor);
+        public static Vector2 Direction(ActorState actor)=>!string.IsNullOrEmpty(actor.weapon) && EnclaveGun.Resolve(actor).HasMuzzle?SampleRanged(actor).Direction:BaseDirection(actor);
         public static bool Flip(ActorState actor)=>actor.weaponFlipY;
         private static Vector2 BaseMount(ActorState actor)=>WeaponCatalog.IsGrenade(actor.weapon)?HeldItemPose.Mount(actor):RangedAnchor(actor)+Vector2.right*(Flip(actor)?-1:1)*Mathf.Clamp(actor.weaponReach,0,RangedReachLimit(actor));
         public static RangedWeaponPose SampleRanged(ActorState actor)
-            =>RangedPose(actor,BaseMount(actor),actor.weaponAngle,Flip(actor),WeaponRigs.Get(actor.weapon));
+            =>RangedPose(actor,BaseMount(actor),actor.weaponAngle,Flip(actor),EnclaveGun.Resolve(actor));
 
         // A mouth-mounted weapon has zero horizontal reach. Preview the aim without
         // changing the rear shooter's replicated weapon pose or facing.
         public static RangedWeaponPose PreviewAtlasAim(ActorState actor,Vector2 target)
         {
-            var root=RangedAnchor(actor);var delta=target-root;var rig=WeaponRigs.Get(actor.weapon);
+            var root=RangedAnchor(actor);var delta=target-root;var rig=EnclaveGun.Resolve(actor);
             bool mirrored=delta.x<0;
             return RangedPose(actor,root,RangedAngle(actor,delta,rig,mirrored)*Mathf.Rad2Deg,mirrored,rig);
         }
@@ -60,7 +60,7 @@ namespace Remains.Gameplay
             }
             return new RangedWeaponPose(root,angle,mirrored,rig);
         }
-        public static Vector2 Mount(ActorState actor)=>!string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle?SampleRanged(actor).Root:BaseMount(actor);
+        public static Vector2 Mount(ActorState actor)=>!string.IsNullOrEmpty(actor.weapon) && EnclaveGun.Resolve(actor).HasMuzzle?SampleRanged(actor).Root:BaseMount(actor);
         public static Vector2 Muzzle(ActorState actor)=>SampleRanged(actor).Muzzle;
         public static void Aim(ActorState actor,Vector2 target,RoomLayout room=null)
             => AimCore(actor,target,room,float.PositiveInfinity);
@@ -82,7 +82,7 @@ namespace Remains.Gameplay
             }
             float limit=RangedReachLimit(actor);
             Place(limit);
-            if(limit>0 && room!=null && !string.IsNullOrEmpty(actor.weapon) && WeaponRigs.Get(actor.weapon).HasMuzzle &&
+            if(limit>0 && room!=null && !string.IsNullOrEmpty(actor.weapon) && EnclaveGun.Resolve(actor).HasMuzzle &&
                 ShotObstacles.FirstContact(room,RangedAnchor(actor),BaseMuzzle(actor)).HasValue)
                 Place(0);
         }
@@ -121,7 +121,7 @@ namespace Remains.Gameplay
         }
         private static void LowerUnderCeiling(ActorState actor,Vector2 target,RoomLayout room,float reachLimit)
         {
-            if(room==null || actor.weaponLift<=0 || string.IsNullOrEmpty(actor.weapon) || !WeaponRigs.Get(actor.weapon).HasMuzzle) return;
+            if(room==null || actor.weaponLift<=0 || string.IsNullOrEmpty(actor.weapon) || !EnclaveGun.Resolve(actor).HasMuzzle) return;
             var mount=BaseMount(actor);
             if(RoomVisibility.Clear(room,mount-Vector2.up*actor.weaponLift,mount)) return;
             actor.weaponLift=0;AimWithReach(actor,target,reachLimit);
@@ -129,7 +129,7 @@ namespace Remains.Gameplay
         private static void AimWithReach(ActorState actor,Vector2 target,float reachLimit)
         {
             if(string.IsNullOrEmpty(actor.weapon)) return;
-            var rig=WeaponRigs.Get(actor.weapon);
+            var rig=EnclaveGun.Resolve(actor);
             var delta=target-(rig.HasMuzzle?RangedAnchor(actor):Origin(actor));
             if(delta.sqrMagnitude<.000001f)
             {
@@ -187,7 +187,7 @@ namespace Remains.Gameplay
             actor.weaponTipX=tip.x;actor.weaponTipY=tip.y;
         }
         public static Vector2 HeldPoint(ActorState actor)=>Origin(actor)+BaseDirection(actor)*actor.weaponReach;
-        private static Vector2 BaseMuzzle(ActorState actor)=>new RangedWeaponPose(BaseMount(actor),actor.weaponAngle,Flip(actor),WeaponRigs.Get(actor.weapon)).Muzzle;
+        private static Vector2 BaseMuzzle(ActorState actor)=>new RangedWeaponPose(BaseMount(actor),actor.weaponAngle,Flip(actor),EnclaveGun.Resolve(actor)).Muzzle;
         public static float MeleeReachLimit(ActorState actor)
         {
             var weapon=WeaponCatalog.Get(actor.weapon);

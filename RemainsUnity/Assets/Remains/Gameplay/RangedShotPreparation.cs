@@ -37,7 +37,7 @@ namespace Remains.Gameplay
             }
         }
         // The receiver checks historical data, never its current cursor or another owner's curve.
-        public static void ValidateReceived(AttackEvent shot,string worldId,ThunderFlight flight=null)
+        public static void ValidateReceived(AttackEvent shot,string worldId,ThunderFlight flight=null,ActorState shooter=null)
         {
             string context=$"world={worldId}, shot={shot.id}, actor={shot.attacker}";
             var captured=shot.rangedPose??throw new InvalidOperationException("Запуск не содержит историческую позу оружия: "+context);
@@ -45,7 +45,8 @@ namespace Remains.Gameplay
             if(captured.worldId!=worldId) throw new InvalidOperationException("Выстрел относится к другому миру: "+context);
             if(shot.volley==null && !captured.hasCasing && CasingEffectCatalog.TryGet(shot.weapon,out _))
                 throw new InvalidOperationException($"Нет сохранённой точки выброса гильзы: {context}, weapon={shot.weapon}.");
-            var rig=WeaponRigs.Get(WeaponRigs.PresentationId(shot.weapon));
+            // The server supplies the admitted shooter. Only the mount type is needed, never its current aim.
+            var rig=EnclaveGun.Mounted(shooter)?EnclaveGun.Rig:WeaponRigs.Get(WeaponRigs.PresentationId(shot.weapon));
             float scale=1;
             if(shot.attacker==CampaignFinal.ShipId && ThunderBattery.IsGun(shot.weapon))
             {

@@ -1,6 +1,8 @@
 using System.Collections;
 using System.IO;
 using System.Linq;
+using Mirror;
+using Remains.Networking;
 using Remains.Content;
 using Remains.Domain;
 using Remains.Gameplay;
@@ -12,6 +14,80 @@ namespace Remains.Runtime
     {
         bool UltraPairProbe=>AutoHandoff && File.Exists(runtime.Options.Report+".ultra-pair");
         static readonly string TalismanDrop=CampaignKeys.Drop(CampaignKeys.Ultra,"tmed");
+
+        // Guest only. Transport callbacks count batches once, before KCP framing.
+        sealed class UltraTraffic : System.IDisposable
+        {
+            // LatencySimulation copies receive handlers at Connect and queues
+            // sends. Subscribe to its actual KCP endpoint after the warm-up.
+            readonly Transport transport=Transport.active is LatencySimulation simulation?simulation.wrap:Transport.active;
+            readonly double start=Time.realtimeSinceStartupAsDouble;
+            long sent,received,actorBytes,tickBytes;
+            int actorMessages,ticks,full;
+
+            readonly CoopSession session;
+            readonly WeaponDefinition rifle;
+            readonly System.Collections.Generic.HashSet<string> requests=new();
+            int peakPending,overdraws,accepted,rejected;
+            internal UltraTraffic(CoopSession session,string weapon)
+            {
+                this.session=session;
+                rifle=WeaponCatalog.Get(weapon);
+                transport.OnClientDataSent+=Sent;
+                transport.OnClientDataReceived+=Received;
+                NetworkDiagnostics.InMessageEvent+=Incoming;
+                NetworkDiagnostics.OutMessageEvent+=Outgoing;
+            }
+
+            void Sent(System.ArraySegment<byte> data,int channel)=>sent+=data.Count;
+            void Received(System.ArraySegment<byte> data,int channel)=>received+=data.Count;
+            void Incoming(NetworkDiagnostics.MessageInfo info)
+            {
+                if(info.message is WorldTickMessage tick)
+                {
+                    if(tick.offset==0)ticks++;
+                    tickBytes+=tick.data.Length;
+                }
+                else if(info.message is ActorMessage)Actor(info);
+                else if(info.message is AttackMessage ack && requests.Remove(ack.Read().id))accepted++;
+                else if(info.message is ProjectileRejectedMessage failure && requests.Remove(failure.id))
+                {
+                    rejected++;
+                    Debug.Log($"UltraRifleReject shot={failure.id} reason={failure.reason}");
+                }
+            }
+            void Outgoing(NetworkDiagnostics.MessageInfo info)
+            {
+                Actor(info);
+                if(info.message is not AttackMessage message)return;
+                var shot=message.Read();
+                var actor=session.LocalActor;
+                if(shot.attacker!=actor?.id || shot.weapon!=rifle.id || shot.volley!=null)return;
+                var magazine=WeaponAmmunition.Magazine(actor,rifle.id);
+                requests.Add(shot.id);
+                peakPending=System.Math.Max(peakPending,requests.Count);
+                if(requests.Count*rifle.ammoPerShot>magazine.rounds)overdraws++;
+                if(magazine.rounds<=requests.Count*rifle.ammoPerShot || magazine.rounds==rifle.magazineSize)
+                    Debug.Log($"UltraRifle shot={shot.id} rounds={magazine.rounds} revision={magazine.revision} inFlight={requests.Count}");
+            }
+            void Actor(NetworkDiagnostics.MessageInfo info)
+            {
+                if(info.message is not ActorMessage state || state.actor!=CampaignKeys.Ultra)return;
+                actorMessages++;
+                actorBytes+=info.bytes;
+                if(state.baseSequence==0)full++;
+            }
+            public void Dispose()
+            {
+                NetworkDiagnostics.OutMessageEvent-=Outgoing;
+                NetworkDiagnostics.InMessageEvent-=Incoming;
+                transport.OnClientDataReceived-=Received;
+                transport.OnClientDataSent-=Sent;
+                long ms=(long)((Time.realtimeSinceStartupAsDouble-start)*1000);
+                Debug.Log($"UltraRifleTotals accepted={accepted} rejected={rejected} pending={requests.Count} peak={peakPending} overdraws={overdraws}");
+                Debug.Log($"UltraTraffic ms={ms} sent={sent} received={received} actorMessages={actorMessages} full={full} actorBytes={actorBytes} ticks={ticks} tickBytes={tickBytes}");
+            }
+        }
 
         IEnumerator UltraTogether(bool host)
         {
@@ -58,9 +134,33 @@ namespace Remains.Runtime
             VerifyCoreFields(session.World,true,true);
             Debug.Log("UltraFields PASS coreD1…3, coreD4, coreD5");
             var rear=session.Travel.Points("core").First(p=>p.destination==UltraOrdnance.Level && p.Available(session.World));
-            yield return CrossUltraGate(rear);
+            yield return CrossPairGate(rear);
             var arena=FactoryContentSources.Require(session.World,UltraOrdnance.Level).GetComponent<FactoryLevelRoot>();
             yield return FightRiflePair(arena,rifle,host,CampaignKeys.Ultra);
+            // The final volley can land after the boss stops firing. Keep the same
+            // test-only healing active through the loot transactions and return gate.
+            var combat=runtime.Combat;
+            float restored=0;
+            void LastVolley(DamageResult result)
+            {
+                if(result.actor==session.LocalActor.id)restored+=RestoreTestShooter(session.LocalActor);
+            }
+            combat.DamageApplied+=LastVolley;
+            try
+            {
+                yield return CollectUltraDrops(host,catacombs);
+                yield return CrossPairGate(session.Travel.Find(rear.arrivalPoint,UltraOrdnance.Level));
+            }
+            finally{combat.DamageApplied-=LastVolley;}
+            Debug.Log($"UltraLoot PASS {session.LocalActor.id} restored={restored:F1}");
+            yield return CrossPairGate(session.Travel.Find(CampaignKeys.CatacombDoor,"core"));
+            VerifyUltraWorld(session.World);
+            Debug.Log("UltraExit PASS "+session.LocalActor.level);
+        }
+
+        IEnumerator CollectUltraDrops(bool host,TravelPoint catacombs)
+        {
+            var session=runtime.Session;
             deadline=Time.unscaledTime+90;
             evidence.stage="ultra-breakup";
             var previous=runtime.CommandSource;
@@ -68,10 +168,12 @@ namespace Remains.Runtime
             {
                 runtime.CommandSource=()=>default;
                 yield return Until(()=>session.World.Find(CampaignKeys.Ultra).creature.breakup<80);
-                Require(MachineDestruction.Pending(session.World.Find(CampaignKeys.Ultra)) &&
-                    InventorySource.Resolve(session.World,CampaignKeys.CatacombDrop)==null &&
-                    InventorySource.Resolve(session.World,TalismanDrop)==null && !catacombs.Available(session.World),
-                    "Преждевременная добыча Ультра-стража");
+                var boss=session.World.Find(CampaignKeys.Ultra);
+                bool key=InventorySource.Resolve(session.World,CampaignKeys.CatacombDrop)!=null;
+                bool talisman=InventorySource.Resolve(session.World,TalismanDrop)!=null;
+                bool open=catacombs.Available(session.World);
+                Require(MachineDestruction.Pending(boss) && !key && !talisman && !open,
+                    $"Разрушение Ультра-стража, поколение {boss.generation}, здоровье {boss.health}, остаток {boss.creature.breakup}, ключ {key}, талисман {talisman}, дверь {open}.");
                 yield return Until(()=>InventorySource.Resolve(session.World,CampaignKeys.CatacombDrop)!=null &&
                     InventorySource.Resolve(session.World,TalismanDrop)!=null);
                 Require(ActorPresence.Hidden(session.World.Find(CampaignKeys.Ultra)) && !catacombs.Available(session.World),
@@ -87,18 +189,15 @@ namespace Remains.Runtime
             }
             yield return Until(()=>session.World.campaign.catacombKey && InventorySource.Resolve(session.World,CampaignKeys.CatacombDrop)==null);
             Require(catacombs.Available(session.World),"Дверь не открылась после подбора ключа");
-            yield return CrossUltraGate(session.Travel.Find(rear.arrivalPoint,UltraOrdnance.Level));
-            yield return CrossUltraGate(session.Travel.Find(CampaignKeys.CatacombDoor,"core"));
-            VerifyUltraWorld(session.World);
-            Debug.Log("UltraExit PASS "+session.LocalActor.level);
         }
 
-        IEnumerator CrossUltraGate(TravelPoint gate)
+        IEnumerator CrossPairGate(TravelPoint gate)
         {
             var session=runtime.Session;
-            evidence.stage="ultra-gate-"+gate.id;
+            evidence.stage="pair-gate-"+gate.id;
             Require(gate.Available(session.World),"Закрыт переход "+gate.id);
-            PlacePairPlayer(gate.Arrival);
+            PlacePairPlayer(gate.kind==TravelPointKind.Exit && gate.destination=="hub"
+                ?new Vector2(gate.Bounds.center.x,gate.Bounds.yMin):gate.Arrival);
             yield return new WaitForSecondsRealtime(.4f+(float)gate.holdSeconds);
             Require(gate.Rejection(session.LocalActor)==null,"Недоступен переход "+gate.id);
             session.Travel.RequestVia(gate.id,gate.holdSeconds);

@@ -60,6 +60,7 @@ namespace Remains.Runtime
         public ActorDeathAudio DeathAudio {get;private set;}
         public ExplosionEffects Explosions {get;private set;}
         private BossBreakupEffects bossBreakup;
+        internal UltraCues UltraSignals {get;private set;}
         internal int MchaviSounds=>bossBreakup.MchaviSounds;
         internal int AlicornSounds=>bossBreakup.AlicornSounds;
         public AudioPreferences AudioPreferences {get;private set;}
@@ -199,6 +200,7 @@ namespace Remains.Runtime
             networkObject.SetActive(false);
             var transport=TransportSetup.Create(networkObject,Options.Port,Options.NetworkStress,out var backlog);
             Session=networkObject.AddComponent<CoopSession>(); Session.transport=transport;Session.Backlog=backlog;
+            backlog.SessionManagesRetry=()=>Session.Handoff.Following;
             Pickup=new LooseItemPickup(Session);
             // Mirror configures headless frame rate during StartClient/StartHost.
             // Apply the requested probe limit after that, including reconnections.
@@ -338,7 +340,10 @@ namespace Remains.Runtime
             CreateOwnedObject("Разрушение ламп").AddComponent<LampBreakEffects>().Initialize(Session,Audio,visualOrders);
             MeleeAudio=CreateOwnedObject("Звуки контактов ближнего оружия").AddComponent<MeleeImpactAudio>();MeleeAudio.Initialize(Combat,Audio);
             CreateOwnedObject("Изображения снарядов").AddComponent<ProjectileVisuals>().Initialize(Session,Combat.Projectiles,visualOrders);
-            CreateOwnedObject("Попадания лазера").AddComponent<LaserImpactEffects>().Initialize(Session,Combat.Projectiles,visualOrders);
+            var impacts=CreateOwnedObject("Попадания лазера").AddComponent<LaserImpactEffects>();
+            impacts.Initialize(Session,Combat.Projectiles,visualOrders);
+            UltraSignals=new UltraCues(impacts,Audio);
+            Session.UltraStateConfirmed+=ObserveUltra;
             CreateOwnedObject("Знаки Мчави").AddComponent<MinistryGlyphEffects>().Initialize(Session,visualOrders);
             Explosions=CreateOwnedObject("Эффекты взрывов").AddComponent<ExplosionEffects>();Explosions.Initialize(Session,visualOrders);
             bossBreakup=new BossBreakupEffects(Audio,Explosions,NaturalHits);
@@ -707,6 +712,16 @@ namespace Remains.Runtime
         private ActorState PresentActor(ActorState actor)
         {
             var shown=Session.SharedHostWorld?remoteMotion.Presentation(actor):actor;
+            // sovietStory takes control after arriving in the hall. Preserve the equipped
+            // instance and the player's light switch for the return to the village.
+            if(Session.World?.campaign?.council is {} visit && visit.phase!=CouncilVisit.Phase.Leaving && visit.Includes(shown))
+            {
+                var body=shown.SampleBody(out bool contact);
+                var guest=shown.PresentationCopy(shown.Position,body,default,shown.poseTime,contact);
+                guest.weapon=null;
+                guest.heldItemPoseValid=false;
+                return guest;
+            }
             return TunnelOpening.Protected(Session.World?.campaign,shown)
                 ?TunnelOpening.Project(shown,TunnelOpeningView.Tick(Session)):shown;
         }
@@ -779,6 +794,12 @@ namespace Remains.Runtime
 
         private readonly List<ActorState> flareTargets=new();
         private CreatureCatalog flareCreatures;
+        void ObserveUltra(ActorState actor)
+        {
+            if(Session.LocalActor?.level==actor.level && !Session.Pause.IsPaused(actor.level))
+                UltraSignals.Observe(Session.World.worldId,actor);
+        }
+
         private void ReceiveFlare(ZombieFlareMessage pulse)
         {
             if(Session.World==null || string.IsNullOrEmpty(Session.LocalOwner))return;
@@ -900,8 +921,8 @@ namespace Remains.Runtime
                 Session.World.campaign?.rescue is {landed:false,descentAt:not null} landing && Session.LevelTime.HasLocal(actor.level))
                 ActiveFactoryLighting?.Descend(landing,Session.LevelTime.ReadLocal(actor.level));
             if(actor.level==ObserverDeparture.Level && LevelPresentationReady &&
-                Session.World.campaign?.departure is {} flight && Session.LevelTime.HasLocal(actor.level))
-                ActiveFactoryLighting?.Fly(flight,Session.LevelTime.ReadLocal(actor.level));
+                Session.World.campaign is {} village && Session.LevelTime.HasLocal(actor.level))
+                ActiveFactoryLighting?.Fly(village.departure,Session.LevelTime.ReadLocal(actor.level));
             if(LevelPresentationReady && Session.World.trials?.TryGetValue(actor.level,out var trialView)==true &&
                 trialView.cover!=null && Session.LevelTime.HasLocal(actor.level))
                 ActiveFactoryLighting?.DrawPainting(trialView,Session.LevelTime.ReadLocal(actor.level));
@@ -1323,6 +1344,7 @@ namespace Remains.Runtime
                 Session.Changed-=RefreshBodySources;
                 if(Interactions!=null)Interactions.PropMoved-=pointerContainers.Moved;
                 Session.Hazards.EventHeard-=HearChime;
+                Session.UltraStateConfirmed-=ObserveUltra;
                 Session.ZombieFlareReceived-=ReceiveFlare;
                 Session.ZombieQuakeReceived-=ReceiveQuake;
                 Session.Changed-=RefreshActorFrameIndex;Session.PoseReceived-=actorFrames.Observe;

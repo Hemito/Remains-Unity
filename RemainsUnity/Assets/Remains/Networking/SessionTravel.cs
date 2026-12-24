@@ -185,6 +185,8 @@ namespace Remains.Networking
                     if(request.rune==null)
                     {
                         TravelRules.Apply(actor,request.destination,destination,arrival);
+                        if(destination.IsOpenSkyAt(actor.Position))
+                            CharacterPlacement.Separate(session.ServerWorld,actor,destination,session.ServerPlayers,2,preferLeft:false,preview:false);
                         BunkerVisits.Arrive(session.ServerWorld,request.destination);
                         session.Mechanisms.Trials?.Supply?.Advance(session.ServerWorld.campaign,point);
                         CampaignRoute.Arrive(session.ServerWorld,point);
@@ -264,12 +266,11 @@ namespace Remains.Networking
                 throw new InvalidOperationException($"Не завершён ожидающий диалог {dialogue} в {source}, мир {world.worldId}.");
             // The target may be empty until the first arrival. Reuse the validated
             // floor instead of querying the active level simulation before entry.
-            var floor=dialogue is CampaignFinal.LastLine or CampaignFinal.Ending?preview:null;
             foreach(var member in session.ServerPlayers)
             {
                 if(!CampaignRoute.Accompanies(member,source))continue;
                 TravelRules.Apply(member,level,room,arrival);
-                if(floor!=null)CharacterPlacement.Separate(world,member,floor,session.ServerPlayers,2,preferLeft:false,preview:false);
+                CharacterPlacement.Separate(world,member,preview,session.ServerPlayers,2,preferLeft:false,preview:false);
                 WorldChanges.Mark(world,member);
             }
             return true;

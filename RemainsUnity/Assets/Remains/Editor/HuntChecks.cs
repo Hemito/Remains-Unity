@@ -54,8 +54,8 @@ namespace Remains.Editor
             {
                 if(!success)throw new InvalidOperationException($"Охота {id}, {level}. {error}");
             }
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
+            var hub=RoomLayout.Load("hub",world);
+            var point=hub.stations.First(s=>s.kind==(CampaignOrders.Vendor(task)??"work"));
             var position=new Vector2(point.x,point.y);
             ActorState Visitor(string name)
             {

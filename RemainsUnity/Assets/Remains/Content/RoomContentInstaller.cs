@@ -20,7 +20,8 @@ namespace Remains.Content
         internal IReadOnlyList<TravelPoint> lifts;
         internal Dictionary<string,int> spawnBands;
         public RoomTrial trial;
-        public HashSet<string> trialHeroes;
+        internal IReadOnlyDictionary<string,int> opponentRanks;
+        internal bool fixedRoster;
         public static RoomContentBatch Read(RoomAuthoring room,string level)
         {
             var root=room.GetComponent<FactoryLevelRoot>();
@@ -32,8 +33,9 @@ namespace Remains.Content
                 mines=RoomMineContent.Read(room,level),hazards=RoomHazardContent.Read(room,level),
                 wallBlocks=WallBlockLayout.Read(room,level),
                 trial=trial,
-                trialHeroes=trial==null && WorldFactories.BaseRegion(WorldFactories.ParentLevel(level)) is not ("nio" or "raiders" or "core" or "bunker")?null:new HashSet<string>(root.Objects
-                    .Where(p=>p.Source.Params.TryGetValue("hero",out var hero) && hero=="1").Select(p=>p.Id),StringComparer.Ordinal)
+                opponentRanks=root?.OpponentRanks,
+                fixedRoster=trial!=null || WorldFactories.BaseRegion(WorldFactories.ParentLevel(level)) is
+                    "nio" or "raiders" or "core" or "bunker" or "comm" or "hql" or "art" or "pis"
             };
             if(root!=null && root.Lifts.Count>0)
             {

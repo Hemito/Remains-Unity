@@ -59,10 +59,23 @@ namespace Remains.Editor
             AppendCreatures(AddCryoSlime);
         }
 
+        public static void RunPinkSlime()
+        {
+            ExportedContentAuthoring.AppendMissingUnits();
+            AppendCreatures(AddPinkSlime);
+        }
+
+        static void AddPinkSlime(JObject[] rows,Dictionary<string,JObject> resources,HashSet<string> owned,
+            List<CreatureEntry> entries,List<CreatureObjectRule> rules,List<CreatureGap> gaps)
+            =>AddSlime("pinkslime",rows,resources,owned,entries,rules,gaps);
+
         static void AddCryoSlime(JObject[] rows,Dictionary<string,JObject> resources,HashSet<string> owned,
             List<CreatureEntry> entries,List<CreatureObjectRule> rules,List<CreatureGap> gaps)
+            =>AddSlime("cryoslime",rows,resources,owned,entries,rules,gaps);
+
+        static void AddSlime(string id,JObject[] rows,Dictionary<string,JObject> resources,HashSet<string> owned,
+            List<CreatureEntry> entries,List<CreatureObjectRule> rules,List<CreatureGap> gaps)
         {
-            const string id="cryoslime";
             string error=Select(id,"UnitSlime",rows,resources,out var source);
             if(error!=null)throw new InvalidDataException(id+": "+error);
             entries.Add(Generate(source,ContentPackage.Directory,owned));

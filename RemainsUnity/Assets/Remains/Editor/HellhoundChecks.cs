@@ -248,6 +248,29 @@ namespace Remains.Editor
             Debug.Log($"Hellhound charge PASS: скорость {weak.speed.x} на пороге отклонена, разгон, запах, две силы удара, дверь и пол.");
         }
 
+        static void PackRun(ActorState hound,ActorTypeDefinition type,RoomLayout room)
+        {
+            // NpcController shares movement between all actors of the same type on a level.
+            foreach(int rate in new[]{30,60,144})
+            {
+                var settings=NpcController.Movement(MovementSettings.Load(),type);
+                var ground=new MovementController(room,settings);
+                var left=hound.Copy();var right=hound.Copy();
+                left.id="left";right.id="right";
+                left.Position=new Vector2(-1,0);right.Position=new Vector2(1,0);
+                left.Velocity=right.Velocity=Vector2.zero;
+                for(int i=0;i<rate/2;i++)
+                {
+                    ground.Step(left,Vector2.left,false,1f/rate,sprint:true);
+                    ground.Step(right,Vector2.right,false,1f/rate,sprint:true);
+                    Check(left.vx<0 && right.vx>0,$"Взаимный сброс разгона на {rate} Гц, такт {i}, скорости {left.vx} и {right.vx}");
+                }
+                Check(Mathf.Approximately(-left.vx,type.motion.runSpeed) && Mathf.Approximately(right.vx,type.motion.runSpeed),
+                    $"Стая не разогналась на {rate} Гц, скорости {left.vx} и {right.vx}");
+            }
+            Debug.Log("HellhoundPack PASS 30/60/144");
+        }
+
         public static void Patrol(WorldState world,FactoryLevelRoot root)
         {
             var sites=FactoryRandomEncounters.Plan(root).Where(p=>p.Unit=="hellhound").ToArray();
@@ -261,6 +284,7 @@ namespace Remains.Editor
             var type=ActorTypes.Get(Type);
             var ground=new MovementController(room,NpcController.Movement(MovementSettings.Load(),type));
             var controller=new NpcCreatureController();
+            PackRun(hound,type,room);
             AttackEvent hit=null;
             float peak=0;
             for(int i=0;i<120 && hit==null;i++)

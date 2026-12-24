@@ -13,9 +13,17 @@ namespace Remains.Domain
         public string contentFingerprint;
         // The kind this factory was created as (FactoryProfile.id). Empty: made before kinds, the main one.
         public string profile;
-        // First visitor's difficulty determines the peaceful population of Stable Pi.
+        // Land.newLoc, configurations 10 and 11. Each visit phase has its own first entrant.
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public int? residentDifficulty;
+        internal static readonly int MaxPiDifficulty=new CharacterProgression {experience=int.MaxValue}.Level-1;
+        internal int? PiDifficulty()
+        {
+            if(level is not ("pi" or "pi_atk"))return null;
+            if(residentDifficulty is not int value || value<1 || value>MaxPiDifficulty)
+                throw new InvalidDataException($"Стойло Пи, {level}: неверная ступень первого посетителя {residentDifficulty}, ожидалась 1–{MaxPiDifficulty}.");
+            return value;
+        }
         // Fixed at generation, including for the trials of this region. Unset on pre-campaign layouts.
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public int? storyLootLimit;

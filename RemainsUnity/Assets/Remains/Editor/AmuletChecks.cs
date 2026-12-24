@@ -42,14 +42,15 @@ namespace Remains.Editor
                 throw new InvalidOperationException("Амулет действует при превращении.");
             player.level="hub";
             Equip("amul_fire");Hit(3,100);
-            foreach(string suffix in new[]{"bul","phis","dark","energ"})
+            foreach(string suffix in new[]{"bul","phis","dark","energ","war"})
                 InventoryStacks.Add(player,SharedInventory.Create("armor.amul_"+suffix,1));
             Equip("amul_bul");Hit(0,85);Hit(2,100);
             Equip("amul_phis");Hit(1,85);Hit(2,85);Hit(0,100);
             Equip("amul_dark");Hit(16,70);Hit(11,90);
             Equip("amul_energ");Hit(5,85);Hit(6,85);Hit(16,100);
             Equip("amul_fang");Hit(14,70);Hit(10,85);Hit(0,100);
-            Debug.Log("AmuletChecks PASS, два слота, семь амулетов, смена, загрузка и снятие.");
+            Equip("amul_war");Hit(0,85);Hit(1,85);Hit(2,85);Hit(4,85);Hit(3,100);Hit(5,100);
+            Debug.Log("AmuletChecks PASS, два слота, восемь амулетов, смена, загрузка и снятие.");
         }
     }
 }

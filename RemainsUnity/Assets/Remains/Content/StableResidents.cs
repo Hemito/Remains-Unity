@@ -31,7 +31,8 @@ namespace Remains.Content
             }
         }
 
-        public static List<Resident> Plan(FactoryLevelRoot root,WorldFactory saved)
+        public static List<Resident> Plan(FactoryLevelRoot root,WorldFactory saved,
+            List<FactoryRandomEncounters.Encounter> guards=null)
         {
             var result=new List<Resident>();
             if(WorldFactories.ParentLevel(root.Prepared.Level)=="pi_atk")
@@ -42,12 +43,9 @@ namespace Remains.Content
             }
             if(WorldFactories.ParentLevel(root.Prepared.Level)!="pi")return result;
             if(saved?.level!="pi")throw new InvalidOperationException("Нет сохранённого мирного Стойла Пи.");
-            if(!saved.residentDifficulty.HasValue)
-                Debug.LogWarning($"Стойло Пи, {root.Prepared.Level}: в старом сохранении нет residentDifficulty. Для расселения принята первая ступень.");
-            int difficulty=saved.residentDifficulty??1;
-            if(difficulty<1)throw new InvalidOperationException("Стойло Пи: неверная ступень "+difficulty);
+            int difficulty=saved.PiDifficulty().Value;
             var grid=root.Prepared.Grid;
-            var markers=root.Objects.Where(p=>p.Source.Type is "remains:obj:enl2" or "remains:obj:stabpon")
+            var markers=root.Objects.Where(p=>p.Source.Type is "remains:obj:enl2" or "remains:obj:stabpon" or "remains:obj:enc1")
                 .ToLookup(p=>p.Room);
             foreach(var room in grid.Rooms)
             {
@@ -55,17 +53,27 @@ namespace Remains.Content
                 var (counts,_)=RandomEncounterRules.Counts(difficulty,(int)(random.Unit()*3),random.Unit);
                 var blocked=FactoryRandomEncounters.BlockedObjectCells(grid,room);
                 var candidates=new List<FactoryPlacedObject>();
+                var ceiling=new List<FactoryPlacedObject>();
                 foreach(var point in markers[room].OrderBy(p=>p.Index))
                 {
                     if(point.Source.Type=="remains:obj:stabpon")result.Add(new Resident(root,point));
                     else if(!blocked.Contains(FactoryRandomEncounters.FlashCell(room,point,root.Catalog.Definitions)))
-                        candidates.Add(point);
+                        (point.Source.Type=="remains:obj:enc1"?ceiling:candidates).Add(point);
                 }
                 for(int n=0;n<counts[RandomEncounterRules.Ordinary] && candidates.Count>0;n++)
                 {
                     int pick=random.Range(candidates.Count);
                     result.Add(new Resident(root,candidates[pick]));
                     candidates.RemoveAt(pick);
+                }
+                // Location.setRandomUnits visits enl2 before enc1, on the same room stream.
+                if(guards==null)continue;
+                for(int n=0;n<counts[RandomEncounterRules.Ceiling] && ceiling.Count>0;n++)
+                {
+                    int pick=random.Range(ceiling.Count);
+                    guards.Add(new FactoryRandomEncounters.Encounter {Point=ceiling[pick],Unit="turret",
+                        Kind=RandomEncounterRules.Ceiling,Danger=difficulty});
+                    ceiling.RemoveAt(pick);
                 }
             }
             return result;

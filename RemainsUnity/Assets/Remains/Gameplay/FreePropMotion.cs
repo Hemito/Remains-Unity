@@ -37,15 +37,17 @@ namespace Remains.Gameplay
                 bool suspended=context.Lifted.TryGetValue(prop.id,out string caster);
                 if(!suspended && context.Sleeping(prop,room,dt)) {sleeping++;publish?.Invoke(prop);continue;}
                 var passenger=room.dynamicSurfaces?.Count>0?passengers?.ForProp(prop):null;
-                float previousX=prop.x,previousY=prop.y;
+                var before=new PropReplication.Motion(prop);
                 ActorState lifter=suspended?world.Find(caster):null;
                 PropMotion.Step(prop,room,dt,null,context.Support,passenger,context.Hull,out var origin,out var corner,lifter:lifter);
                 var velocity=new Vector2(prop.vx,prop.vy);
                 if(PropImpactRules.IsBox(prop) && PropImpactRules.Dangerous(velocity))
                     context.AddImpactSource((prop,origin,corner,prop.Position,velocity,dt));
-                context.Support.Moved(prop,previousX);
-                bool fellAsleep=!suspended && context.Settle(prop,room,previousX,previousY,passenger);
-                moved?.Invoke(prop,new Vector2(previousX,previousY));
+                context.Support.Moved(prop,before.Position.x);
+                bool fellAsleep=!suspended && context.Settle(prop,room,before.Position.x,before.Position.y,passenger);
+                // Settling can clear a residual velocity even at the same position.
+                before.MarkIfChanged(world,prop);
+                moved?.Invoke(prop,before.Position);
                 stepped++;
                 publish?.Invoke(prop);
                 if(fellAsleep && publish==null) settled?.Invoke(prop);

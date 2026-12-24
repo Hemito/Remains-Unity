@@ -24,6 +24,7 @@ namespace Remains.Domain
         {
             // Compatibility for callers that request the legacy intrinsic protection only. Gameplay box contacts
             // supply their real durable contact ID through IPhysicalContactProtectionRule below.
+            incomingDamage*=FactoryEnemyScaling.RankVulnerability(target.factoryEnemy,DamageTypes.Physical);
             float absorbed=Mathf.Min(incomingDamage,ActorTypes.Get(target.actorType).hitProtection*FactoryEnemyScaling.Protection(target.factoryEnemy));
             return incomingDamage-absorbed;
         }
@@ -45,6 +46,7 @@ namespace Remains.Domain
                     $"Для электрического урона не подключён контакт цели: actor={target.id}, level={target.level}, attack={attackId}.");
                 incomingDamage*=targetContact(target).ElectricMultiplier;
             }
+            if(!target.player)incomingDamage*=FactoryEnemyScaling.RankVulnerability(target.factoryEnemy,type);
             var armor=wear?EquippedArmorProtection.DamageEquippedPiece(target,type,incomingDamage,out float conditionProtection):
                 EquippedArmorProtection.ReadEquippedPiece(target,out conditionProtection);
             // Pers.armorParameters multiplies vulnerabilities before flat protection. Only the suit wears.

@@ -30,6 +30,7 @@ namespace Remains.Editor
             bool Launch(AttackEvent shot)
             {
                 Check(ids.Add(shot.id) && shot.attacker==bossId && shot.level==level && shot.speed>0,"Повтор или пустой снаряд "+shot.id);
+                Check(Mathf.Approximately(shot.originY,boss.y+2.2f),"Высота пуска ракеты");
                 if(shot.weapon==UltraOrdnance.Rocket)rockets++;
                 else if(shot.weapon==UltraOrdnance.Gas)clouds++;
                 else Check(false,"Неизвестный снаряд "+shot.weapon);
@@ -39,6 +40,9 @@ namespace Remains.Editor
             void Burst(UltraCombat.Attack kind)
             {
                 var pilot=boss.creature.ultra;
+                var victim=world.Find(boss.target);
+                pilot.LockSight(victim);
+                victim.x+=2;
                 pilot.phase=UltraCombat.Phase.Burst;pilot.attack=kind;pilot.volley++;
                 int duration=pilot.ticks=UltraCombat.Duration(kind,random);
                 for(int tick=0;tick<=duration;tick++)
@@ -53,6 +57,9 @@ namespace Remains.Editor
                     pilot.ticks=duration-tick;
                     UltraOrdnance.Step(world,level,time/30d,Launch,random);
                     Check(!UltraOrdnance.Step(world,level,time/30d,Launch,random),"Второй пуск в один такт");
+                    var plan=arena?world.trials[level].ultraOrdnance:world.campaign.ultraOrdnance;
+                    if(kind!=UltraCombat.Attack.Plasma)
+                        Check(plan.aimX==pilot.sightX && plan.aimY==pilot.sightY,"Залп догнал ушедшую с отметки цель");
                     time++;
                 }
             }
@@ -66,6 +73,7 @@ namespace Remains.Editor
             foreach(var bomb in world.grenades)
             {
                 Check(!bomb.attached && ids.Add(bomb.id) && bomb.weapon==UltraOrdnance.Grenade,"Повтор или прилипание "+bomb.id);
+                Check(Mathf.Approximately(bomb.y,boss.y+2.2f),"Высота броска");
                 if(bomb.vy>1)up=true;
                 if(bomb.vy< -1)down=true;
             }

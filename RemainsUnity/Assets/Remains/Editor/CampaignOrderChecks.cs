@@ -24,7 +24,8 @@ namespace Remains.Editor
             var player=new ActorState{id="buyer",owner="collector",player=true,connected=true,health=100,
                 level="hub",weaponInventoryVersion=1,progression=new CharacterProgression(),Position=new Vector2(point.x,point.y)};
             world.actors.Add(player);
-            HubTrade.Quote[] Rows()=>HubTrade.Offers(player,TradePage.Orders,world,point).Where(r=>r.quest!=null && catalog.quests[r.quest].collection && !catalog.quests[r.quest].delivery && !r.quest.StartsWith("collectPaints",StringComparison.Ordinal)).ToArray();
+            HubTrade.Quote[] Rows()=>hub.stations.Where(HubTrade.Available).GroupBy(s=>s.kind).Select(group=>group.First())
+                .SelectMany(station=>HubTrade.Offers(player,TradePage.Orders,world,station)).Where(r=>r.quest!=null && catalog.quests[r.quest].collection && !catalog.quests[r.quest].delivery && !r.quest.StartsWith("collectPaints",StringComparison.Ordinal)).ToArray();
             HubTrade.Quote Row(string id)=>Rows().Single(q=>q.quest==id);
             bool Give(string key,string id)=>HubTrade.TryCommit(world,player,point,hub,key,id);
             int Count(string key)=>InventoryJournal.Count(player,key);
@@ -35,6 +36,13 @@ namespace Remains.Editor
             }
             Check(Rows().Length==0,"Свободная игра");
             world.campaign=new CampaignState();
+            hub=RoomLayout.Load("hub",world);
+            void Visit(string vendor)
+            {
+                point=hub.stations.First(s=>s.kind==(vendor??"work"));
+                player.Position=new Vector2(point.x,point.y);
+            }
+            Visit(null);
             Check(Rows().Length==4,"До открытия лагеря");
             player.progression.skills["explosives"]=14;
             player.progression.experience=(int)CharacterProgression.ExperienceForNextLevel(14)-1;
@@ -59,6 +67,7 @@ namespace Remains.Editor
             foreach(string id in Rows().Select(q=>q.quest))
             {
                 var task=catalog.quests[id];
+                Visit(CampaignOrders.Vendor(task));
                 string accept=Row(id).key;
                 Check(Give(accept,id+"-accept") && !Give(accept,id+"-retry") && (task.begin==null?!Row(id).allowed:Rows().Length==0),id+" принятие");
                 Reload();
@@ -105,6 +114,7 @@ namespace Remains.Editor
                 "Общий итог выдачи");
             var recipes=CraftingCatalog.Load();
             Check(recipes.Find("item:s_spgren")!=null && recipes.Find("item:s_balemine")!=null,"Обе схемы подрывника на верстаке");
+            Visit(CampDialogue.Armourer);
             HubTrade.Quote Sapper()=>HubTrade.Offers(player,TradePage.Buy,world,point).SingleOrDefault(q=>q.id==CampaignOrders.SapperArmor);
             player.progression.experience=(int)CharacterProgression.ExperienceForNextLevel(4);
             Check(Sapper()==null,"Броня до пополнения запасов");
@@ -114,8 +124,8 @@ namespace Remains.Editor
             player.progression.experience--;
             Check(Sapper()==null,"Броня до уровня 5");
             player.progression.experience++;
-            Check(Sapper() is {caps:3500,stock:2,allowed:true} && Give(Sapper().key,"sapper") &&
-                Sapper() is {held:1,stock:1} && player.inventory.Single(i=>i.definition==CampaignOrders.SapperArmor).armorDurability==5000,
+            Check(Sapper() is {caps:3500,stock:1,allowed:true} && Give(Sapper().key,"sapper") &&
+                Sapper()==null && player.inventory.Single(i=>i.definition==CampaignOrders.SapperArmor).armorDurability==5000,
                 "Покупка брони сапёра");
             Debug.Log("CampaignOrderChecks PASS 10, обе схемы подрывника, броня сапёра после пополнения.");
             DeliveryChecks.Run(trialItems);

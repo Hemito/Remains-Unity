@@ -142,6 +142,9 @@ namespace Remains.Presentation
         public static void ValidateCatalog(string json)
             => LoadCatalog(json,new Dictionary<string,SoundEntry>(),new Dictionary<string,AudioClip>());
 #endif
+        // AllData: no snd.shoot, snd.hit or tipdec on either drop.
+        internal static bool SilentDrop(string weapon)=>weapon is CreatureSpells.AcidDrop or CreatureSpells.PinkDrop;
+
         private static void LoadCatalog(string json,Dictionary<string,SoundEntry> sounds,Dictionary<string,AudioClip> reloads)
         {
             var catalog=JsonUtility.FromJson<SoundCatalog>(json);
@@ -342,6 +345,8 @@ namespace Remains.Presentation
                     Debug.LogWarning($"Звук естественной атаки пока не настроен: type={attack.naturalAttackType}, actor={attack.attacker}, attack={attack.id}. Оружейный звук не подставляется; см. CRAWLER_SPEC.md.",this);
                 return;
             }
+            // UnitSlime.control fires ceiling drips without a launch sound.
+            if(SilentDrop(attack.weapon))return;
             // These innate projectiles have only an impact sound in 1.04.
             if(BloatCombat.IsShot(attack.weapon) || attack.weapon==ZombieBrain.Pink || GasPulse.Repeated(attack) || attack.weapon=="weapon:alipsy2:grade:0")return;
             if(attack.volley!=null) return;   // a volley sounds once, with its first pellet
@@ -375,6 +380,12 @@ namespace Remains.Presentation
                 level=actor.level,generation=actor.generation,lifecycle=actor.lifecycleSequence,started=true};
             localReload=message;session.ReloadAudio.Send(message);
             if(PlayReload(message,actor)) ReloadStarts++;
+        }
+        internal bool PlayNpcReload(ActorState actor)
+        {
+            if(!reloads.TryGetValue(actor.weapon,out var clip))
+            {Debug.LogWarning($"Нет звука перезарядки NPC {actor.id}, оружие {actor.weapon}, действие {actor.attackId}.",this);return false;}
+            return session.LocalActor?.level==actor.level && Play(clip,actor.level,actor.BodyPosition)!=null;
         }
         private bool PlayReload(ReloadSoundMessage message,ActorState actor)
         {

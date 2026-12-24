@@ -264,6 +264,17 @@ namespace Remains.Domain
             return changed;
         }
 
+        // Non-trial knop2 sends "open" again if the player closed the linked door by hand.
+        bool CanTrigger(MechanismButtonState button)
+        {
+            if(!button.pressed)return true;
+            if(!button.trial.manual || button.trial.action!="open" || world.trials?.ContainsKey(button.level)==true)
+                return false;
+            foreach(string id in button.doors)
+                if(world.FindDoor(id) is {definition:"door3",Blocks:true,CanInteract:true})return true;
+            return false;
+        }
+
         public bool Flight(string level,Vector2 start,Vector2 end,string type,RoomLayout room,double now)
         {
             if(!levels.TryGetValue(level,out var group) || start==end)return false;
@@ -271,9 +282,9 @@ namespace Remains.Domain
             foreach(var button in group.hits)
             {
                 var control=button.trial;
-                if(button.removed || button.pressed || !control.Accepts(type))continue;
+                if(button.removed || !control.Accepts(type))continue;
                 var enter=SurfaceContact.Entry(control.Bounds(button,now),start,end);
-                if(!enter.HasValue || ShotObstacles.Limit(room,start,end)<enter.Value)continue;
+                if(!enter.HasValue || !CanTrigger(button) || ShotObstacles.Limit(room,start,end)<enter.Value)continue;
                 TrialSwitch.Press(world,button,now);
                 changed=true;
             }
@@ -287,10 +298,10 @@ namespace Remains.Domain
             foreach(var button in group.hits)
             {
                 var control=button.trial;
-                if(button.removed || button.pressed || !control.Accepts(type))continue;
+                if(button.removed || !control.Accepts(type))continue;
                 var bounds=control.Bounds(button,now);
                 var target=new Vector2(Mathf.Clamp(center.x,bounds.xMin,bounds.xMax),Mathf.Clamp(center.y,bounds.yMin,bounds.yMax));
-                if(Vector2.Distance(center,target)>=radius || !GrenadeRules.BlastClear(cover,center,target))continue;
+                if(Vector2.Distance(center,target)>=radius || !CanTrigger(button) || !GrenadeRules.BlastClear(cover,center,target))continue;
                 TrialSwitch.Press(world,button,now);
                 changed=true;
             }

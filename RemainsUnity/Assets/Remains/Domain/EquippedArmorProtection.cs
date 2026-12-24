@@ -98,8 +98,11 @@ namespace Remains.Domain
             if(owner.armorRepairRevision<canonical.armorRepairRevision || !owner.armorDurability.HasValue) return true;
             if(owner.definition!=canonical.definition || owner.armorDurability< -1 ||
                 !ArmorProtectionCatalog.Current.TryGet(ArmorProtectionCatalog.Key(canonical.definition,canonical.armorGrade),out var profile) ||
-                profile.Indestructible || profile.MaximumDurability==0 ||
                 owner.armorDurability>profile.MaximumDurability) return false;
+            // Host grants can carry full durability even for clothing that never wears out.
+            if(profile.Indestructible)
+                return owner.armorDurability==canonical.armorDurability;
+            if(profile.MaximumDurability==0) return false;
             if(!canonical.armorDurability.HasValue || owner.armorDurability<canonical.armorDurability)
                 canonical.armorDurability=owner.armorDurability;
             return true;

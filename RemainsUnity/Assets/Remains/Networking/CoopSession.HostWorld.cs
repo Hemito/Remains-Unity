@@ -160,7 +160,7 @@ namespace Remains.Networking
             World.revision++;
             if(blast!=null) DeathBlasts.Detonate(blast);
             else if(checkpoint) BroadcastWorld();
-            else BroadcastState(serverActors.Next(actor));
+            else BroadcastActor(actor);
             RaiseChanged(changes,changes==WorldChangeKind.Actors?new[]{"actors:"+actor.id}:null);
         }
     }

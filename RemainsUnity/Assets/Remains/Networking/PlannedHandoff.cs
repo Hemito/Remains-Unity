@@ -90,6 +90,7 @@ namespace Remains.Networking
         }
         HostFollow? redirect;
         internal bool ReadyGuest(int id)=>volunteers!=null && volunteers.Contains(id) && session.EligibleSuccessor(id);
+        internal bool Following=>expected.transfer!=null;
         internal bool Closing=>chosen.HasValue;
         internal bool Waiting {get;private set;}
         internal bool Willing {get;private set;}

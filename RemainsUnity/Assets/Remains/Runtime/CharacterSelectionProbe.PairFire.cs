@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Remains.Domain;
 using Remains.Gameplay;
 using UnityEngine;
@@ -9,6 +10,20 @@ namespace Remains.Runtime
 {
     public sealed partial class CharacterSelectionProbe
     {
+        string flightTrial;
+        bool flightDefeat;
+
+        static void VerifyFlightDefeat(WorldState world)
+        {
+            var pilots=world.actors.Where(p=>p.player).ToArray();
+            Require(pilots.Length==2 && pilots.All(p=>p.level=="hub" && !p.down && p.health==1 &&
+                !p.inventory.Any(i=>CampaignArmory.Issued(i.id)) && !CampaignArmory.Issued(p.equippedWeaponItem)) &&
+                !InventorySource.BodyBounds(pilots[0]).Overlaps(InventorySource.BodyBounds(pilots[1])) &&
+                world.campaign.boarding==null && !world.campaign.conversations.Contains(ThunderBoarding.Dialogue) &&
+                world.Find(CampaignFinal.ShipId) is {down:false,health:>0 and <200000},
+                "После поражения потерян урон по кораблю, началась высадка или не вернулись пилоты.");
+        }
+
         IEnumerator FireTogether(bool host)
         {
             evidence.stage="boarding-fire";
@@ -23,6 +38,15 @@ namespace Remains.Runtime
             var station=CampaignGunneryProbe.Station(room,local,Ship(),session.World.actors).position+
                 Vector2.right*(host?-3:3);
             Require(room.IsOpenSkyAt(station),"Позиция вне неба "+station);
+            bool aided=flightTrial==null;
+            var sky=room.BoundsAt(local.Position);
+            int turns=0,hits=0;
+            var circuit=new[]{new Vector2(1,1),new Vector2(-1,1),new Vector2(-1,-1),new Vector2(1,-1)};
+            Vector2 Waypoint()=>sky.center+Vector2.Scale(circuit[(turns+(host?0:2))%4],sky.size*.5f-Vector2.one*6);
+            float travel=0,received=0;
+            var previous=local.Position;
+            double clock=0;
+            double? survived=null;
             float restored=0,last=Ship().health,confirmed=last;
             int shots=0,reloads=0,rounds=WeaponAmmunition.Magazine(local,local.weapon).rounds;
             var damage=new Dictionary<string,float>();
@@ -48,9 +72,17 @@ namespace Remains.Runtime
             {
                 if(session.LocalActor is {} player && result.actor==player.id)Heal(player,false);
             }
-            Heal(local,true);
+            void Measure(DamageResult result)
+            {
+                if(result.actor!=local.id || result.level!=room.id || result.amount<=0)return;
+                hits++;
+                received+=result.amount;
+                Debug.Log($"FlightHit {result.actor} amount={result.amount:F2} hp={session.LocalActor?.health} attack={result.attack}");
+            }
+            if(aided)Heal(local,true);
             var saved=runtime.CommandSource;
-            combat.DamageApplied+=Recover;
+            if(aided)combat.DamageApplied+=Recover;
+            else combat.DamageApplied+=Measure;
             combat.NpcDamaged+=Hit;
             try
             {
@@ -58,11 +90,15 @@ namespace Remains.Runtime
                 yield return Until(()=>File.Exists(DeckSignal(host?"gun2":"gun1")));
                 float start=Time.unscaledTime,nextLog=start;
                 deadline=start+90;
+                clock=session.LevelTime.ReadLocal(room.id);
+                if(!aided)Require(local.health==PlayerRadiation.HealthLimit(local),"Пилот вылетел раненым "+local.id);
+                if(!aided)Debug.Log($"FlightStart {local.id} mode={flightTrial} hp={local.health} max={PlayerRadiation.HealthLimit(local)} mana={local.mana} pos={local.Position}");
                 runtime.CommandSource=()=>
                 {
-                    if(session.LocalActor is not {} player || Ship() is not {down:false} target)return default;
+                    if(session.LocalActor is not {down:false} player || player.level!=room.id || Ship() is not {down:false} target)return default;
                     bool ready=!combat.Reload.Active;
-                    var move=CampaignGunneryProbe.Steer(player,station);
+                    if(flightTrial=="evade" && Vector2.Distance(player.Position,Waypoint())<6)turns++;
+                    var move=CampaignGunneryProbe.Steer(player,flightTrial=="evade"?Waypoint():station);
                     return new PlayerCommand{hasAim=true,aim=CampaignGunneryProbe.Aim(target),
                         fire=ready && rounds>0,reload=ready && rounds==0,movement=move,
                         sprint=player.mana>12 && move.sqrMagnitude>.8f,
@@ -72,9 +108,20 @@ namespace Remains.Runtime
                 {
                     yield return null;
                     var player=session.LocalActor;
+                    if(!aided && player!=null && (player.down || player.level=="hub"))
+                    {
+                        survived??=session.LevelTime.ReadLocal(room.id)-clock;
+                        if(player.level=="hub"){flightDefeat=true;break;}
+                        continue;
+                    }
                     if(player==null || player.down || player.level!=room.id || player.equippedWeaponItem!=departureWeapon)
                         throw new System.InvalidOperationException($"Пилот выбыл, HP={player?.health}, цель={last}, выстрелов={shots}.");
-                    Heal(player,true);
+                    if(aided)Heal(player,true);
+                    else
+                    {
+                        travel+=Vector2.Distance(previous,player.Position);
+                        previous=player.Position;
+                    }
                     int left=WeaponAmmunition.Magazine(player,player.weapon).rounds;
                     if(left>rounds)reloads++;
                     else shots+=rounds-left;
@@ -94,7 +141,14 @@ namespace Remains.Runtime
             {
                 runtime.CommandSource=saved;
                 combat.NpcDamaged-=Hit;
-                combat.DamageApplied-=Recover;
+                if(aided)combat.DamageApplied-=Recover;
+                else combat.DamageApplied-=Measure;
+            }
+            if(!aided)
+            {
+                Require(shots>0 && restored==0 && (!flightDefeat || hits>0),"Нет выстрелов или подтверждённого урона в пробе выживаемости.");
+                Debug.Log($"FlightTrial PASS {local.id} mode={flightTrial} defeat={flightDefeat} seconds={survived??session.LevelTime.ReadLocal(room.id)-clock:F2} distance={travel:F1} turns={turns} hits={hits} received={received:F1} shots={shots} restored={restored:F0}");
+                if(flightDefeat){deadline=Time.unscaledTime+90;yield break;}
             }
             Require(last==0 && shots>90 && reloads>0,"Нет стрельбы с перезарядкой "+local.id);
             foreach(var pair in damage)

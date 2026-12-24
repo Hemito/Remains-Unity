@@ -35,8 +35,7 @@ namespace Remains.Content
             level!=null && CraftingStation.VendorLevel(id)==level?id:null;
 
         public static bool IsVendor(FactoryPlacedObject point,string level)=>
-            VendorAt(point,level)!=null || level==CampRooms.Bar && point.Source.Type=="remains:obj:vendor" &&
-            point.Source.Params.TryGetValue("npc",out string id) && id is CampRooms.Bartender or CampRooms.Cook;
+            VendorAt(point,level)!=null;
 
         public CampaignCast(FactoryLevelRoot root,CampaignState state)
         {
@@ -91,8 +90,8 @@ namespace Remains.Content
         }
         internal void Fly(ObserverDeparture flight,double now)
         {
-            if(observer==null)return;
-            observer.flipX=!route.Mirrored;
+            if(observer==null || !observer.gameObject.activeSelf)return;
+            observer.flipX=(flight!=null)^route.Mirrored;
             observer.transform.localPosition=route.Position(flight,now);
         }
         internal void Invalidate()=>readCount=-1;

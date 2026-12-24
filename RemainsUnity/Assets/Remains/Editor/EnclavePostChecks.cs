@@ -30,6 +30,12 @@ namespace Remains.Editor
                 void Frame(int ticks)
                 {
                     float strength=ticks/31f;
+                    if(ticks>0)
+                    {
+                        var block=new MaterialPropertyBlock();
+                        glow.Renderer.GetPropertyBlock(block);
+                        Check(Mathf.Abs(block.GetFloat("_Border")-.4f*strength)<.0001f,"радиус появления "+ticks);
+                    }
                     Check(renderer.enabled && renderer.sprite && Mathf.Abs(renderer.color.a-(1-strength))<.0001f &&
                         (ticks==0?!glow:glow && glow.Visible && Mathf.Abs(glow.CurrentColor.a-strength)<.0001f),
                         $"появление {actor.id}, осталось {ticks}, видимость {renderer.color.a}");

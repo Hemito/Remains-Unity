@@ -153,7 +153,7 @@ namespace Remains.Content
             foreach(var point in root.Objects)
             {
                 var obj=point.Source;
-                if(obj.Type=="remains:obj:npc" && obj.Params.TryGetValue("npc",out var npc) && npc is "mainframe" or "mainframe2" or "steel" or "comm" or "askari2" or "steel2" or "velvet" or "observer" or "calam5" or "calam3" or "sc32" or "steel3" or "askari4" or "calam6")
+                if(obj.Type=="remains:obj:npc" && obj.Params.TryGetValue("npc",out var npc) && npc is "mainframe" or "mainframe2" or "steel" or "comm" or "askari2" or "steel2" or "velvet" or "observer" or "calam5" or "calam3" or "sc32")
                 {
                     if(npc is "velvet" or "observer" && root.Prepared.Level!="covert" || npc=="steel2" && root.Prepared.Level!="mbase" || npc=="askari2" && root.Prepared.Level!="covert" || npc=="comm" && obj.Id!="minstComm" || npc=="steel" && root.Prepared.Level!="src")continue;
                     float reach=(float)point.Room.Template.Cell*2;
@@ -183,7 +183,7 @@ namespace Remains.Content
                     }
                     areas.Add((area,npc switch
                     {
-                        "sc32"=>"dialFin2","steel3"=>"dialFB1","askari4"=>"dialFB2","calam6"=>"dialFB3",
+                        "sc32"=>"dialFin2",
                         "calam3"=>"dialStorm1","calam5"=>"dialStorm4",
                         "observer"=>"dialWat2","velvet"=>"dialHelpCovert4","steel2"=>"dialRanger3","askari2"=>"dialRanger9","steel"=>"dialRanger1",
                         _=>CampaignCatalog.TerminalDialogue(npc)

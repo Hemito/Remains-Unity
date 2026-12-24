@@ -54,6 +54,17 @@ namespace Remains.Domain
             actor.loadoutVersion=1;
         }
 
+        // After CanSpendShot. One outstanding parent reserves one volley, regardless of pellet count.
+        // Only the host debits ammunition (a misfire or recycled charge can cost nothing).
+        public static bool HasUnreservedShot(ActorState actor,WeaponDefinition definition,Dictionary<string,string> pendingShots)
+        {
+            if(!definition.UsesMagazine || pendingShots.Count==0)return true;
+            int available=Magazine(actor,definition.id).rounds/definition.ammoPerShot;
+            foreach(string item in pendingShots.Values)
+                if(item==actor.equippedWeaponItem && --available<=0)return false;
+            return available>0;
+        }
+
         public static bool CanSpendShot(ActorState actor,WeaponDefinition definition,out string reason)
         {
             reason=null;

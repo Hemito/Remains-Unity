@@ -202,8 +202,7 @@ namespace Remains.Editor
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
         }
-        // A shotgun shot through the real preparation: kol pellets fanned deviation/2 apart, each with its own spread,
-        // speed and ID, the others marked as the first one's volley.
+        // Weapon.shoot rolls one direction per fan. Each projectile still has its own speed and ID.
         private static void CheckVolley()
         {
             const string weapon="weapon:shotgun:grade:0";
@@ -235,7 +234,29 @@ namespace Remains.Editor
                     Require(Mathf.Abs(angle-fan)<=half+.001f && Vector2.Distance(volley[i].Origin,origin)<.0001f,$"дробина {i}: угол {angle:F2}° вне веера {fan:F2}±{half:F2}°");
                     ProjectileLaunch.Create(volley[i],definition);
                 }
-                Require(volley.Max(p=>Vector2.SignedAngle(aim,p.End-p.Origin))-volley.Min(p=>Vector2.SignedAngle(aim,p.End-p.Origin))>half,"веер шире одного разброса");
+                void CheckFan(List<AttackEvent> shots,float step)
+                {
+                    Require(shots is {Count:5},"ожидалось пять снарядов в залпе");
+                    for(int i=1;i<shots.Count;i++)
+                    {
+                        float gap=Vector2.SignedAngle(shots[i-1].End-shots[i-1].Origin,shots[i].End-shots[i].Origin);
+                        Require(Mathf.Abs(gap-step)<.003f,$"{shots[i].weapon}, снаряд {i}, шаг {gap:F4}° вместо {step:F2}°");
+                    }
+                }
+                CheckFan(volley,half);
+                var ship=new ActorState {id=CampaignFinal.ShipId,actorType="thunderhead",anatomy="thunderhead",
+                    level="thunder",owner="a",generation=1,health=200000,Position=new Vector2(181,42),
+                    creature=new NpcCreatureState {thunder=new ThunderFlight {entered=true,expanded=true,battery=ThunderBattery.Start(new System.Random(104))}}};
+                world.actors.Add(ship);
+                int slot=Enumerable.Range(0,ThunderBattery.Count).First(i=>ThunderBattery.At(i).model==2);
+                foreach(float angle in new[]{0f,90f,179f,-45f})
+                {
+                    ship.creature.thunder.battery.angle[slot]=angle;
+                    var wave=session.PrepareVolley(Remains.Gameplay.ThunderBatteryShot.Create(ship,slot));
+                    CheckFan(wave,4);
+                    Require(wave.All(p=>p.speed==wave[0].speed),"разная скорость снарядов волны");
+                }
+                Debug.Log("Volley PASS shotgun, ttweap2");
             }
             finally {UnityEngine.Object.DestroyImmediate(root);}
         }

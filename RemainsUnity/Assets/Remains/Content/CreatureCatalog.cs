@@ -126,7 +126,7 @@ namespace Remains.Content
                 // Campaign-only guns must not change the seeded factory placements.
                 "turret"=>"turret0-"+(1+roll%3),
                 "armturret"=>"turret3-"+(1+roll%3),
-                "wturret"=>"turret2-"+(1+roll%(danger<10?3:danger<15?5:7)),
+                "wturret" or "cturret"=>(rule.objectId=="cturret"?"turret4-":"turret2-")+(1+roll%(danger<10?3:danger<15?5:7)),
                 "fish"=>"fish"+(1+roll%2),
                 "bloodwing"=>"bloodwing", // UnitBat only switches on an explicit tr=2.
                 "roller"=>"roller",

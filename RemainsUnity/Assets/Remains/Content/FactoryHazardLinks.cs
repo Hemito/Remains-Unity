@@ -40,7 +40,9 @@ namespace Remains.Content
                 root.HideObjectArtwork(explosives.Charge);
                 return installed;
             }
-            if(root.Prepared.Trial!=null || level is not ("raiders" or "minst" or "hql" or "art"))return installed;
+            // TrialPlateLayout owns trial plates and their receivers. Standalone tripwires still need a device.
+            bool trial=root.Prepared.Trial!=null;
+            if(trial ? !root.Objects.Any(p=>p.Source.Type==Wire) : level is not ("raiders" or "minst" or "hql" or "art"))return installed;
             void Place(string id,string unit,Vector2 at,string[] targets=null,string weapon=null,int direction=0)
             {
                 if(!installed.Add(id))return;
@@ -67,7 +69,7 @@ namespace Remains.Content
             }
             var receivers=root.Objects.Where(p=>p.Source.Type is Gun or Rack or Charge && p.Source.Params.ContainsKey("allid"))
                 .ToLookup(p=>(p.Room.Cell.X,p.Room.Cell.Y,p.Source.Params["allid"]));
-            foreach(var sensor in root.Objects.Where(p=>p.Source.Type is Wire or Plate))
+            foreach(var sensor in root.Objects.Where(p=>p.Source.Type==Wire || !trial && p.Source.Type==Plate))
             {
                 string[] targets;
                 if(sensor.Source.Params.TryGetValue("allid",out string group))

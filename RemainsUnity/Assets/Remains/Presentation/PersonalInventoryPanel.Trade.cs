@@ -98,6 +98,8 @@ namespace Remains.Presentation
             if(orders)detail+="\n"+StationLabel(tradePage)+$" · {choice.delivered}/{choice.required}";
             if(buying)
             {
+                if(choice.armorDurability is int hp && ArmorProtectionCatalog.Current.Get(choice.id) is {Indestructible:false} profile)
+                    detail+="\n"+System.Math.Round(100d*hp/profile.MaximumDurability)+"% · "+hp+" / "+profile.MaximumDurability;
                 if(choice.id==CampaignKeys.CellarItem)
                     detail+="\n"+itemText.Description(choice.id,nameof(PersonalInventoryPanel),actor.progression,keys);
                 detail+="\n"+StationLabel(tradePage)+" × 1 · "+choice.caps+" "+caps;

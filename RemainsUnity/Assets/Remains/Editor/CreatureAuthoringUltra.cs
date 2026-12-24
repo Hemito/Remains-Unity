@@ -28,6 +28,7 @@ namespace Remains.Editor
         {
             ExportedContentAuthoring.AppendMissingUnits();
             var source=JObject.Parse(File.ReadAllText(ContentPackage.Catalog));
+            IndexSounds(source["resources"].OfType<JObject>());
             var rows=source["definitions"].OfType<JObject>().ToArray();
             var catalog=AssetDatabase.LoadAssetAtPath<CreatureCatalog>(CatalogPath);
             var owned=catalog.Creatures.Select(c=>c.actorType).ToHashSet(StringComparer.Ordinal);

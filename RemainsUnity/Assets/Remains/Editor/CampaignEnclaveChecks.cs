@@ -43,8 +43,11 @@ namespace Remains.Editor
             var route=FactoryContentSources.Require(world,level).GetComponent<FactoryLevelRoot>().Observer;
             var flight=state.departure;
             Check(flight!=null && flight.Holds(actor)==last && !flight.Holds(guest) && ObserverDeparture.Visible(state) &&
-                route.Dock.x>route.Exit.x && route.Position(flight,start)==route.Dock &&
-                route.Position(flight,start+route.Duration*.5)==(route.Dock+route.Exit)*.5f &&
+                route.Dock.x>route.Exit.x && route.Position(flight,start)==route.Position(null,start) &&
+                System.Math.Abs(route.Duration-82d/30)<.00001 &&
+                Mathf.Abs(route.Position(flight,start+1d/30).x-route.Dock.x+.1f)<.001f &&
+                Mathf.Abs(route.Position(flight,start+40d/30).x-14.544f)<.01f &&
+                Mathf.Abs(route.Position(flight,start+80d/30).x-route.Exit.x-.101f)<.01f &&
                 route.Position(flight,start+route.Duration)==route.Exit &&
                 !FactoryContentSources.EnterCampaignArea(reload,guest,levelTime:start+route.Duration-.01) &&
                 CampaignProgress.DialogueBusy(state,level) && CampaignProgress.Pending(state,level)==null,"Отлёт после загрузки");

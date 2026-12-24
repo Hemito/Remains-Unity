@@ -49,7 +49,7 @@ namespace Remains.Runtime
                 HubTrade.Quote Offer()
                 {
                     var rows=new List<HubTrade.Quote>();
-                    CampaignOrders.List(state,actor,rows.Add,level);
+                    CampaignOrders.List(state,actor,rows.Add,CampaignOrders.Vendor(task));
                     return rows.SingleOrDefault(r=>r.quest==id);
                 }
                 void HandIn(string op)

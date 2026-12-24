@@ -37,7 +37,30 @@ namespace Remains.Runtime
             yield return Until(()=>session.World?.Find(CampaignFinal.ShipId) is {} boss &&
                 ThunderFlight.Of(boss) is {distance:<4500});
             var ship=session.World.Find(CampaignFinal.ShipId);
-            if(boardingMode=="fire")yield return FireTogether(host);
+            if(boardingMode=="fire")
+            {
+                yield return FireTogether(host);
+                if(flightDefeat)
+                {
+                    evidence.stage="flight-recovery";
+                    yield return Until(()=>session.World.actors.Count(p=>p.player && p.level=="hub" && !p.down)==2 &&
+                        !runtime.Hud.RoomPresentationPending);
+                    VerifyFlightDefeat(session.World);
+                    Require(session.LocalActor.lifecycleSequence==prior+1,"Повторный перенос после поражения.");
+                    Debug.Log($"FlightRecovery PASS {session.LocalActor.id} hull={session.World.Find(CampaignFinal.ShipId).health}");
+                    evidence.stage="flight-ending";
+                    yield return Until(()=>panel.Defeat && panel.Defeat.Waiting);
+                    Require(panel.Defeat.Story.text==Remains.Presentation.CampaignText.Read("gui:end_bad[0]/n[0]").Replace("@lp",session.LocalActor.character)
+                        && !panel.Defeat.Story.text.Contains("@lp"),"После поражения показан другой финал.");
+                    Capture("defeat");
+                    yield return UiPointerProbe.Click(Rect(panel.Defeat.Continue));
+                    yield return Until(()=>!panel.IsOpen);
+                    Debug.Log($"FlightEnding PASS {session.LocalActor.id}");
+                    if(host)yield return Until(()=>File.Exists(DeckSignal("defeat")));
+                    else File.WriteAllText(DeckSignal("defeat"),session.World.worldId);
+                    yield break;
+                }
+            }
             else if(ship.owner==session.LocalOwner && !ship.down)
             {
                 ship.health=0;ship.down=true;ship.revision++;
@@ -102,6 +125,70 @@ namespace Remains.Runtime
                 session.ServerWorld.campaign.conversations.Count(d=>d==ThunderBoarding.Dialogue)==1,
                 "На палубе нет обоих пилотов или беседа повторилась.");
             Debug.Log($"BoardingSuccessor PASS {boardingMode} {snapshot.worldId}");
+        }
+
+        IEnumerator RetryFlight(bool formerHost)
+        {
+            deadline=Time.unscaledTime+120;
+            var session=runtime.Session;
+            evidence.stage="flight-rejoin";
+            if(formerHost)
+            {
+                yield return Until(()=>File.Exists(DeckSignal("retry")));
+                session.networkAddress="127.0.0.1";
+                session.StartClient();
+            }
+            else File.WriteAllText(DeckSignal("retry"),evidence.worldId);
+            yield return Until(()=>session.LocalActor?.level=="hub" && !runtime.Hud.RoomPresentationPending &&
+                session.World.actors.Count(p=>p.player && p.connected && p.level=="hub")==2);
+            Require(NetworkServer.active!=formerHost && session.World.worldId==evidence.worldId &&
+                session.LocalActor.character==(formerHost?"pony-one":"pony-guest"),"При повторном вылете изменился мир или персонаж.");
+            VerifyFlightDefeat(session.World);
+            float hull=session.World.Find(CampaignFinal.ShipId).health;
+            var hud=runtime.Hud;
+            var actor=session.LocalActor;
+            int sequence=actor.lifecycleSequence;
+            const string level=ThunderBoarding.Level;
+            File.WriteAllText(DeckSignal(formerHost?"first":"second"),actor.id);
+            yield return Until(()=>File.Exists(DeckSignal(formerHost?"second":"first")));
+            if(formerHost)yield return Until(()=>session.World.Find("player:pony-guest")?.level==level);
+            evidence.stage="flight-map";
+            var map=session.Travel.Points("hub").Single(p=>p.kind==TravelPointKind.Map);
+            PlacePairPlayer(map.Arrival);
+            yield return Until(()=>map.Rejection(session.LocalActor)==null);
+            Require(!hud.Dialogue.IsOpen,"После смены хоста снова открылась сцена.");
+            hud.WorldMap.Open(map);
+            yield return Until(()=>hud.WorldMap.IsOpen);
+            var button=hud.WorldMap.CampaignRect(level);
+            Require(button.gameObject.activeInHierarchy,"После поражения на карте нет Тандерхеда.");
+            yield return UiPointerProbe.Click(button);
+            yield return Until(()=>hud.WorldMap.CanTravel);
+            Capture("retry-map");
+            yield return UiPointerProbe.Click(hud.WorldMap.TravelRect);
+            evidence.stage="flight-return";
+            yield return Until(()=>!session.Travel.Pending && !hud.RoomPresentationPending && session.LocalActor?.level==level);
+            yield return Until(()=>session.World.actors.Count(p=>p.player && p.connected && p.level==level)==2);
+            var pilots=session.World.actors.Where(p=>p.player).ToArray();
+            Require(session.LocalActor.lifecycleSequence==sequence+1 &&
+                session.World.Find(CampaignFinal.ShipId) is {down:false} ship && ship.health==hull &&
+                session.World.campaign.boarding==null && !session.World.campaign.conversations.Contains(ThunderBoarding.Dialogue) &&
+                pilots.All(p=>CampaignSuit.Active(p) && !p.down && runtime.Geometry.Get(level).IsOpenSkyAt(p.Position) &&
+                    p.inventory.Where(item=>CampaignArmory.Issued(item.id)).Select(item=>item.definition).Distinct().Count()==5) &&
+                Mathf.Abs(pilots[0].Position.y-pilots[1].Position.y)<.01f &&
+                !InventorySource.BodyBounds(pilots[0]).Overlaps(InventorySource.BodyBounds(pilots[1])),
+                "При вылете с карты изменился корабль, пропала броня или пилоты пересеклись.");
+            Debug.Log($"FlightRetry PASS {session.LocalActor.id} hull={hull} position={session.LocalActor.Position}");
+            if(formerHost)
+            {
+                yield return Until(()=>File.Exists(DeckSignal("flying")));
+                session.StopClient();
+                yield return Until(()=>!NetworkClient.active && session.LocalActor==null);
+            }
+            else
+            {
+                File.WriteAllText(DeckSignal("flying"),actor.id);
+                yield return Until(()=>!session.ServerWorld.Find("player:pony-one").connected);
+            }
         }
 
         IEnumerator ReturnToDeck()

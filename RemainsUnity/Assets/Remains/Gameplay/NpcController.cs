@@ -129,6 +129,25 @@ namespace Remains.Gameplay
             if(!NpcCreatureBehaviours.Fixed(type.behavior) || !attacker.player)return;
             if(NpcTurret.Alarm(actor,type,attacker.Position)) {senses.Alarm(actor,attacker);actor.revision++;}
         }
+        bool StepSentinel(ActorState actor,ActorState target,RoomLayout room)
+        {
+            if(!session.LevelTime.HasLocal(actor.level))return true;
+            double now=session.LevelTime.ReadLocal(actor.level);
+            var action=SentinelAttack.Select(actor,target,now);
+            if(action==SentinelAttack.Action.None)return true;
+            var attack=action==SentinelAttack.Action.Launch
+                ? CreatureSpells.Shot(actor,target,SentinelAttack.Rocket,room)
+                : NpcNaturalAttack.Touch(actor,target,NpcNaturalAttack.Variation(1,turretRandom));
+            if(attack==null)return true;
+            bool rocket=action==SentinelAttack.Action.Launch;
+            var volley=rocket?session.PrepareVolley(attack):null;
+            if(rocket && volley==null)return true;
+            SentinelAttack.Record(actor,action,now,target.player);
+            if(rocket)session.FireVolley(volley);
+            else session.FirePrepared(attack);
+            return PublishAndRetain(actor);
+        }
+
         void FireBattery(ActorState ship,int slot)
         {
             var volley=session.PrepareVolley(ThunderBatteryShot.Create(ship,slot));
@@ -218,6 +237,16 @@ namespace Remains.Gameplay
             if(NpcAttackRules.TryBegin(actor,holder,session.Rules.NpcWeaponTiming))session.PublishActor(actor);
         }
 
+        // Publishing a new target on the shared host can synchronously hand the NPC
+        // to that player's client. Never begin a second action on the old authority.
+        bool PublishAndRetain(ActorState actor)
+        {
+            var generation=actor.generation;
+            session.PublishActor(actor);
+            return actor.generation==generation && actor.owner==session.LocalOwner &&
+                ReferenceEquals(session.World?.Find(actor.id),actor);
+        }
+
         public void Step(float dt,ActorFrameIndex index=null,ConnectedPlayers framePlayers=null)
         {
             if(session.World==null) return;
@@ -296,7 +325,7 @@ namespace Remains.Gameplay
                 if(actor.actorType==DroneCombat.Escort && DroneCombat.RestoreEscort(actor))
                 {
                     actor.revision++;
-                    session.PublishActor(actor);
+                    if(!PublishAndRetain(actor))continue;
                 }
                 var key=(actor.level,actor.actorType);
                 if(!movement.TryGetValue(key,out var controller))
@@ -327,7 +356,7 @@ namespace Remains.Gameplay
                     if(combat==null)throw new InvalidOperationException($"Нет обработчика контакта слизи {actor.id}.");
                     if(ConcealedSlime.TryActivate(actor,controller.Room,framePlayers.Players,dt,session.FirePrepared))
                     {
-                        if(combat.SelfDestruct(actor,"slime-end:"+actor.id+":"+actor.lifecycleSequence))session.PublishActor(actor);
+                        if(combat.SelfDestruct(actor,ConcealedSlime.DetonationId(actor)))session.PublishActor(actor);
                     }
                     else if(ConcealedSlime.Step(actor,controller.Room,framePlayers.Players,dt))session.PublishActor(actor);
                     continue;
@@ -348,13 +377,16 @@ namespace Remains.Gameplay
                 string targetId=actor.attackBusy?actor.attackTarget:actor.target;
                 var target=bird!=null && targetId==bird.id?bird:index!=null?index.Find(targetId):session.World.Find(targetId);
                 bool wing=type.behavior==NpcCreatureBehaviours.Enclave;
-                if(!actor.attackBusy && (absoluteSight || wing || actor.actorType is DroneCombat.Boss or DroneCombat.Escort))
+                bool ultra=type.behavior==NpcCreatureBehaviours.Ultra;
+                if(!actor.attackBusy && ultra)
+                    target=UltraCombat.SelectTarget(actor,target,controller.Room,framePlayers.Players,session.Rules.ProximityOwnership,dt);
+                else if(!actor.attackBusy && (absoluteSight || wing || actor.actorType is DroneCombat.Boss or DroneCombat.Escort))
                     target=DroneCombat.Closest(actor,controller.Room,framePlayers.Players);
                 if(NpcPost.PlayerSide(actor) && target!=null &&
                     (!NpcPost.HostileNpc(target) || target.down || target.health<=0 || ActorPresence.Hidden(target))) target=null;
                 bool visible=target!=null && target.level==actor.level && NpcAttackRules.SeesTarget(actor,target,geometry.Get(actor.level),
                     natural?NpcNaturalAttack.Origin(actor):WeaponPose.RangedAnchor(actor),PhoenixTarget.AimHeight(target,natural?type.perception.targetHeight:.55f));
-                if(GutsyAttack.AdvanceReload(actor,dt))session.PublishActor(actor);
+                if(GutsyAttack.AdvanceReload(actor,dt) && !PublishAndRetain(actor))continue;
                 AdvanceWeapon(actor,dt,natural);
                 bool family=NpcCreatureBehaviours.IsFamily(type.behavior);
                 bool raider=NpcCreatureBehaviours.UsesRaiderBrain(type.behavior);
@@ -392,7 +424,7 @@ namespace Remains.Gameplay
                     mind.TurnFromWall(actor,controller.ImpactVelocity.x);
                     if(previous!=mind.ward || attacks!=mind.attacks || invocation!=mind.invocation || curse!=mind.curseCount ||
                         wasCasting && mind.phase!=NecromancerCombat.Phase.Burst)
-                    {actor.revision++;session.PublishActor(actor);}
+                    {actor.revision++;if(!PublishAndRetain(actor))continue;}
                     if(fire && CreatureSpells.Shot(actor,enemy,NecromancerCombat.Bolt,controller.Room) is {} bolt)session.Fire(bolt);
                     continue;
                 }
@@ -400,7 +432,10 @@ namespace Remains.Gameplay
                 if(drone)
                 {
                     var pilot=(actor.creature??=new NpcCreatureState()).drone??=new DroneCombat();
-                    if(pilot.Step(actor,type.motion,controller.Room,target,dt) && visible &&
+                    bool shoot=pilot.Step(actor,type.motion,controller.Room,target,dt);
+                    // A world tick or handoff can fall between simulation and the next pose publication.
+                    if(session.SharedHostWorld)WorldChanges.MarkMotion(session.ServerWorld,actor);
+                    if(shoot && visible &&
                         CreatureSpells.Shot(actor,target,DroneCombat.Gun(actor),controller.Room) is {} missile)
                     {
                         if(actor.actorType==DroneCombat.Escort)
@@ -419,29 +454,42 @@ namespace Remains.Gameplay
                     if(actor.attackBusy && !wingFire && actor.npcWeaponAction?.kind==NpcWeaponActions.Shot)
                     {
                         NpcAttackRules.Cancel(actor);
-                        session.PublishActor(actor);
+                        if(!PublishAndRetain(actor))continue;
                     }
                 }
-                bool ultra=type.behavior==NpcCreatureBehaviours.Ultra;
                 if(ultra)
                 {
                     var mind=(actor.creature??=new NpcCreatureState()).ultra??=new UltraCombat();
                     if(mind.Track(actor,type.motion,controller.Room,visible?target:null,dt,turretRandom))
                     {
                         actor.revision++;
-                        session.PublishActor(actor);
+                        if(!PublishAndRetain(actor))continue;
                     }
                 }
+                // The independent launcher and contact attack also work during a main gun burst.
+                if(visible && SentinelAttack.Model(actor.actorType) && !StepSentinel(actor,target,controller.Room))continue;
                 if((wing || ultra) && FlyingRam.Step(actor,visible?target:null,dt,turretRandom) is {} ram)
                 {
                     session.FirePrepared(ram);
                     actor.revision++;
-                    session.PublishActor(actor);
+                    if(!PublishAndRetain(actor))continue;
+                }
+                // Contact recovery must neither pull a hanging slime down nor pause its independent drip.
+                bool ceilingStep=type.behavior==NpcCreatureBehaviours.Slime && (actor.creature==null || actor.creature.inverted);
+                if(ceilingStep)
+                {
+                    creatures.Step(actor,type,target,null,controller.Room,controller,dt);
+                    if(CreatureSpells.Drip(actor,turretRandom) is {} drop)
+                    {
+                        actor.revision++;
+                        if(!PublishAndRetain(actor))continue;
+                        session.Fire(drop);
+                    }
                 }
                 if(actor.attackBusy)
                 {
                     if(!wing && !drone && !ultra && family && NpcCreatureBehaviours.Flies(type.behavior)) creatures.Coast(actor,type,controller.Room,dt);
-                    else if(!wing && !drone && !ultra && !NpcCreatureBehaviours.Immobile(type.behavior) &&
+                    else if(!ceilingStep && !wing && !drone && !ultra && !NpcCreatureBehaviours.Immobile(type.behavior) &&
                         !(raider && GriffonFlight.Move(actor,type.raider,controller.Room,
                             visible?target.Position+Vector2.up*type.perception.targetHeight:null,dt))) controller.Step(actor,Vector2.zero,false,dt,lookAtX:!natural && visible?target.x:(float?)null);
                     if(NpcCreatureBehaviours.Fixed(type.behavior)) NpcTurret.Follow(actor,type,target,visible,controller.Room,dt);
@@ -467,7 +515,7 @@ namespace Remains.Gameplay
                     bool crossing=alicorn && actor.creature?.alicorn?.passage?.crossing==true;
                     bool boss=alicorn && actor.actorType=="bossalicorn";
                     bool wants=wing?wingFire:ultra?actor.creature.ultra.GunActive:
-                        boss || drone || creatures.Step(actor,type,target,destination,controller.Room,controller,dt);
+                        boss || drone || ceilingStep || creatures.Step(actor,type,target,destination,controller.Room,controller,dt);
                     if(alicorn)
                     {
                         var magic=(actor.creature??=new NpcCreatureState()).alicorn??=new AlicornCombat();
@@ -488,7 +536,7 @@ namespace Remains.Gameplay
                         bool flash=cast!=null && magic.cloak>0;
                         if(flash)magic.flashes++;
                         if((alertBefore>=0 && magic.alertTicks<0) || crossing!=(magic.passage?.crossing==true) || moved || magic.emitted!=previous || pulling!=magic.Grabbing || cloaked!=(magic.cloak>0) ||
-                            protectedBefore!=(magic.shield>0) || flash){actor.revision++;session.PublishActor(actor);}
+                            protectedBefore!=(magic.shield>0) || flash){actor.revision++;if(!PublishAndRetain(actor))continue;}
                         if(cast!=null)session.Fire(cast);
                     }
                     if(type.behavior==NpcCreatureBehaviours.SpiderMine)
@@ -534,7 +582,7 @@ namespace Remains.Gameplay
                 if(raider)
                 {
                     var wants=raiders.Step(actor,type,target,visible && target.level==actor.level,controller.Room,dt,NearestDowned(actor),session.World.actors);
-                    if(wants.changed) session.PublishActor(actor);
+                    if(wants.changed && !PublishAndRetain(actor))continue;
                     if(actor.actorType=="zombie5" && ZombieQuake.Force(actor,controller.ImpactVelocity.y)>0)
                         NpcTerrainImpact.Report(actor,controller.ImpactCorner,controller.ImpactVelocity,terrainContact);
                     if(wants.revive!=null) session.RequestNpcRevive(actor,wants.revive);

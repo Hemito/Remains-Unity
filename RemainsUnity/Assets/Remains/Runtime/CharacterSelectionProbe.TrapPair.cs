@@ -194,7 +194,7 @@ namespace Remains.Runtime
             Debug.Log($"TrapRestorePair PASS из снимка {active.Length}, после передачи завершились обе очереди.");
         }
 
-        IEnumerator ObserveTrapHits(string[] racks,int expected)
+        IEnumerator ObserveTrapHits(string[] racks,int expected,bool healthOnly=false)
         {
             var session=runtime.Session;
             var flights=new HashSet<string>();
@@ -203,7 +203,8 @@ namespace Remains.Runtime
             void Hit(DamageResult damage)
             {
                 if(session.LocalActor is not {} player || damage.actor!=player.id)return;
-                RestoreTestShooter(player);
+                if(healthOnly)RestoreTestHealth(player);
+                else RestoreTestShooter(player);
                 if(damage.amount>0 && racks.Any(id=>damage.attack?.StartsWith(id+":drop:",StringComparison.Ordinal)==true)
                     && !hits.Add(damage.attack))duplicate=damage.attack;
             }

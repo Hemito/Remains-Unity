@@ -83,6 +83,8 @@ namespace Remains.Content
             }
             if(difficulty==0)return null;
             difficulty=Math.Min(difficulty,24);
+            if(obj.Type=="remains:obj:door3" && !parameters.ContainsKey("lock") && rolls!=null &&
+                FactoryContainerLoot.CanRaiseLock(level) && rolls.Next()<.2)difficulty+=2+(int)(rolls.Next()*2);
             int rank=parameters.TryGetValue("locklevel",out raw)?int.Parse(raw,System.Globalization.CultureInfo.InvariantCulture):0;
             if(rank==0 && rolls!=null)rank=CampaignBarriers.MechanicalRank(difficulty,rolls);
             float hp=parameters.TryGetValue("lockhp",out raw)?int.Parse(raw,System.Globalization.CultureInfo.InvariantCulture):

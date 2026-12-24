@@ -10,6 +10,17 @@ namespace Remains.Editor
 {
     internal static class CampaignDepartureChecks
     {
+        internal static bool SeparateLanding(RoomLayout layout,ActorState one,ActorState two)
+        {
+            var spawn=new Vector2(layout.spawnX,layout.spawnY);
+            float gap=Mathf.Abs(one.x-two.x);
+            return (one.Position==spawn || two.Position==spawn) && one.y==spawn.y && two.y==spawn.y &&
+                gap>=(Anatomy.Movement(one).width+Anatomy.Movement(two).width)*.5f && gap<=2.001f &&
+                ActorTerrainMotion.IsClear(layout,Anatomy.Movement(one),one.Position) &&
+                ActorTerrainMotion.IsClear(layout,Anatomy.Movement(two),two.Position) &&
+                RoomSupport.IsSupported(layout,one.Position) && RoomSupport.IsSupported(layout,two.Position);
+        }
+
         internal static void Run(CoopSession session,ActorState reader,ActorState peer,ActorState absent,ActorState distant)
         {
             var world=session.ServerWorld;
@@ -55,8 +66,16 @@ namespace Remains.Editor
                 var first=reader.lifecycleSequence;
                 var second=peer.lifecycleSequence;
                 Check(!session.Travel.FinishDeparture(reader,line) && WorldFactories.Find(world,target)==null,"Доступ до встречи");
-                Check(FactoryContentSources.EnterCampaignArea(world,reader),"Зона "+trigger.Id);
-                if(flight)Check(CampaignProgress.Finish(state,source,"dialFB3",CampaignCatalog.Load(),out _),"Разговор с Каламити");
+                if(flight)
+                {
+                    var contact=FactoryContentSources.Security(world,source).Panel(trigger.Id);
+                    Check(!FactoryContentSources.EnterCampaignArea(world,reader) &&
+                        contact.BeginConversation(world,reader,root.Prepared.Physics) &&
+                        CampaignProgress.Finish(state,source,"dialFB3",CampaignCatalog.Load(),out _) &&
+                        !session.Travel.FinishDeparture(reader,line) &&
+                        contact.BeginConversation(world,reader,root.Prepared.Physics),"Два обращения к Каламити");
+                }
+                else Check(FactoryContentSources.EnterCampaignArea(world,reader),"Зона "+trigger.Id);
                 Check(CampaignProgress.Pending(state,source)==line,
                     "У маркера "+trigger.Id+" ожидался разговор, получен "+CampaignProgress.Pending(state,source));
                 Check(!session.Travel.FinishDeparture(absent,line) && !session.Travel.FinishDeparture(distant,line) &&
@@ -74,8 +93,12 @@ namespace Remains.Editor
                 var spawn=new Vector2(layout.spawnX,layout.spawnY);
                 var one=saved.Find(reader.id);
                 var two=saved.Find(peer.id);
-                Check(one.level==target && two.level==target && one.Position==spawn && two.Position==spawn &&
-                    one.lifecycleSequence==first+1 && two.lifecycleSequence==second+1 && two.vx==0,"Положение группы");
+                bool placed=flight
+                    ? (one.Position==spawn || two.Position==spawn) && one.y==spawn.y && two.y==spawn.y &&
+                        Mathf.Abs(Mathf.Abs(one.x-two.x)-2f)<.001f && layout.IsOpenSkyAt(one.Position) && layout.IsOpenSkyAt(two.Position)
+                    : SeparateLanding(layout,one,two);
+                Check(one.level==target && two.level==target && placed &&
+                    one.lifecycleSequence==first+1 && two.lifecycleSequence==second+1 && two.vx==0,$"Положение группы {one.Position}, {two.Position}, точка {spawn}");
                 Check(saved.Find(absent.id).level==source && saved.Find(distant.id).level=="hub" &&
                     !saved.campaign.pending.ContainsKey(source) && saved.campaign.conversations.Count(x=>x==line)==1,
                     "Состав группы или завершение диалога");

@@ -132,7 +132,10 @@ namespace Remains.Gameplay
             careful &= actor.player && !actor.climbing && !actor.crouched && !flying;
             sprint &= !careful && PlayerStamina.CanRun(actor);
             bool dropPressed=downTap.Step(input.y<-.1f,dt) || dropThrough;
-            float accelerationTime=sprintPreparation.AccelerationTime(actor,input.x,sprint,dt,settings.sprintPreparationSeconds);
+            // The delay models held player input. NPCs sharing this controller have independent AI commands.
+            float accelerationTime=actor.player
+                ?sprintPreparation.AccelerationTime(actor,input.x,sprint,dt,settings.sprintPreparationSeconds)
+                :dt;
             if(droppedSurface.HasValue && Mathf.Abs(actor.y-droppedSurface.Value)>RoomSupport.ContactTolerance) droppedSurface=null;
             ActorBodySupport.SetDropping(actor,droppedSurface.HasValue);
             if(room.dynamicSurfaces?.Count>0) passenger??=passengers.ForActor(actor);
@@ -219,7 +222,9 @@ namespace Remains.Gameplay
                 ?ProgressionCatalog.Original.RunSpeedMultiplier(actor.progression):1f;
             if(!small && sprint && grounded && !ladder && !actor.crouched && actor.player && !string.IsNullOrEmpty(actor.weapon))
                 runSpeedMultiplier*=ProgressionCatalog.Original.HeldWeaponRunScale(actor.progression,actor.weapon);
-            float walkSpeedMultiplier=1f;
+            bool agile=!actor.player && actor.factoryEnemy?.ActiveRank()==4;
+            float walkSpeedMultiplier=agile?1.4f:1f;
+            if(agile)runSpeedMultiplier*=1.25f;
             if(!ladder && actor is {player:true,progression:not null})
             {
                 var trauma=ProgressionCatalog.Original.LegTraumaMotion(actor.progression);
@@ -244,7 +249,7 @@ namespace Remains.Gameplay
             }
             if(water==WaterDepth.Shallow && !ladder)actor.vx*=Mathf.Pow(.5f,30f*dt);
             if(!suit || !flying)actor.vx = swimming?SwimmingMotion.Horizontal(actor.vx,input.x,dt,settings,swimMultiplier):HorizontalMotion.Step(actor.vx,input.x,grounded || ladder,sprint,dt,settings,
-                actor.crouched,actor.crouched?dt:accelerationTime,runSpeedMultiplier,walkSpeedMultiplier);
+                actor.crouched,actor.crouched?dt:accelerationTime,runSpeedMultiplier,walkSpeedMultiplier,agile?walkSpeedMultiplier:1f);
             if(dashing)
             {
                 float direction=dash?(Mathf.Abs(input.x)>.1f?Mathf.Sign(input.x):actor.facing<0?-1:1):dashLeft?-1:1;

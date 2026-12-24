@@ -14,6 +14,12 @@ namespace Remains.Editor
     public static class ProjectileAudioChecks
     {
         private const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
+        public static void RunBatch()
+        {
+            Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();PropImpactCatalog.Load();
+            Run();
+        }
+
         public static void Run()
         {
             var mix=AudioMixSettings.Load();
@@ -129,6 +135,19 @@ namespace Remains.Editor
                 var camera=root.AddComponent<Camera>();
                 var playback=root.AddComponent<GameplayAudio>();playback.Initialize(session,new WeaponReloadController(session),camera);
                 var audio=root.AddComponent<ProjectileAudio>();audio.Initialize(controller,playback);
+                if(texture=="Hub/concrete")
+                {
+                    var attack=typeof(GameplayAudio).GetMethod("Attack",Private);
+                    var contact=typeof(ProjectileAudio).GetMethod("Contact",Private);
+                    foreach(var drop in new[]{CreatureSpells.AcidDrop,CreatureSpells.PinkDrop})
+                    {
+                        attack.Invoke(playback,new object[]{new AttackEvent{id=drop,weapon=drop,attacker="source",level="hub"}});
+                        contact.Invoke(audio,new object[]{new ProjectileContact(drop,drop,"hub",Vector2.right,
+                            actorBlocks?"target":null,actorBlocks?actorType:null,actorBlocks?null:texture)});
+                        Require(audio.Played==0 && root.GetComponentsInChildren<AudioSource>().Length==0,
+                            $"Лишний звук капли {drop}, цель {(actorBlocks?actorType:texture)}");
+                    }
+                }
                 world.projectiles.Add(new ProjectileState {launch=new AttackEvent {id="sound-shot",attacker="source",sourceOwner="remote",
                     sourcePlayer=true,weapon="pistol",level="hub",originY=.7f,endX=8,endY=.7f},owner="remote",generation=1,flightSpeed=90});
                 typeof(ProjectileController).GetMethod("Reconcile",Private).Invoke(controller,null);

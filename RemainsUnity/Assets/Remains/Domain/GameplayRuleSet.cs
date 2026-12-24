@@ -46,7 +46,7 @@ namespace Remains.Domain
             return true;
         }
         public DefeatRecovery Recovery(PartyMemberStatus member,int slot)
-            =>new("hub",CharacterPlacement.HubPosition(slot),1,true);
+            =>new("hub",CharacterPlacement.HubPosition(0),1,true);
         public string Notice=>"Вся группа без сознания. Возвращение в хаб с 1 HP.";
     }
     // Session-scoped composition; transport and persistence remain outside the rules.

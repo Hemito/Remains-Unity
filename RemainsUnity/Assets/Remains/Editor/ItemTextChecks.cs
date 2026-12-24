@@ -33,7 +33,7 @@ namespace Remains.Editor
         {
             var warnings=new List<string>();var catalog=new ItemTextCatalog(json,warnings.Add);
             Require(catalog.Count==103,"Изменён заявленный набор предметов, включая четыре световых инструмента, пропуск, компоненты, довоенную книгу, 21 визуальный комплект и семь амулетов.");
-            foreach(string id in new[]{"pip","kombu","chitin","skin","metal","battle","assault","magus","antirad","antihim","intel","astealth","moon","sapper","socks","power","polic","spec","encl","ali","tre","amul_expl","amul_fire","amul_bul","amul_phis","amul_dark","amul_energ","amul_fang"})
+            foreach(string id in new[]{"pip","kombu","chitin","skin","metal","battle","assault","magus","antirad","antihim","intel","astealth","moon","sapper","socks","power","polic","spec","encl","ali","tre","amul_expl","amul_fire","amul_bul","amul_phis","amul_dark","amul_energ","amul_fang","amul_war"})
                 Require(catalog.Contains("armor."+id),"Нет текста исходного комплекта "+id);
             var expected=new Dictionary<string,string> {{"spear","Копьё"},{"crowbar","Лом"},{"pistol","10-мм пистолет"},{"energy","Лазерный пистолет"},
                 {"caps","Крышки"},{"heal","Аптечка"},{"grenade","Граната"},{"p10","10-мм патроны"},{"batt","Энергобатареи"},

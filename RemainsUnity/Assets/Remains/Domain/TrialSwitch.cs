@@ -27,7 +27,7 @@ namespace Remains.Domain
         public void Validate(string id)
         {
             if(action is not ("generator" or "lift" or "liftOn" or "liftOff" or "wave" or "press" or "open" or "unlock" or "swap" or "close" or "shoot" or "painting") ||
-                (action=="shoot")!=(emitter!=null) || coded && (!manual || damageType!=null || action!="swap") ||
+                (action=="shoot")!=(emitter!=null) || coded && (!manual || damageType!=null || action is not ("swap" or "open")) ||
                 disorientSeconds<0 || disorientSeconds>30 || disorientSeconds>0 && (!manual || damageType!=null) ||
                 !double.IsFinite(duration) || duration<0 || !double.IsFinite(until) || until<0 ||
                 !float.IsFinite(size) || size<=0 || (!manual && damageType==null))
@@ -68,7 +68,8 @@ namespace Remains.Domain
                 if(enable==null)throw new InvalidOperationException("Нет кнопки включения подъёмника "+button.id);
                 if(enable.pressed){enable.pressed=false;enable.Changed(world);}
             }
-            button.pressed=(control.action!="lift" && !control.coded) || !button.pressed;
+            bool toggle=control.action=="lift" || control.coded || control.manual && control.platform?.action=="pop";
+            button.pressed=!toggle || !button.pressed;
             button.Changed(world);
             if(control.duration>0)control.until=now+control.duration;
             foreach(var id in button.doors)
@@ -82,7 +83,8 @@ namespace Remains.Domain
                     bool open=control.action=="swap"?!door.open:control.action=="open";
                     // Interact.setAct("open",1) releases the lock, including the signal-only hatch.
                     if(open && (world.trials?.ContainsKey(button.level)==true ||
-                        control.action=="open" && door.definition is "hatch1" or "hatch2" && door.campaignKey==null))
+                        control.action=="open" && door.campaignKey==null &&
+                        (door.definition is "hatch1" or "hatch2" || door.definition=="door3" && control.damageType!=null)))
                         door.switchLocked=false;
                     SetOpen(world,door,open,now);
                 }

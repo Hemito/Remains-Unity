@@ -112,6 +112,25 @@ namespace Remains.Editor
             var observer=new ActorState{level=level,player=true};
             foreach(var point in room.Objects)
             {
+                if(point.Source.Params.TryGetValue("hero",out var assigned))
+                {
+                    var unit=world.Find(point.Id);
+                    int rank=int.Parse(assigned);
+                    int active=point.Source.Type is "remains:obj:necros" or "remains:obj:ebloat"?0:rank;
+                    var scale=unit?.factoryEnemy;
+                    Check(scale!=null && scale.rolledChampion==rank && scale.ActiveRank()==active,
+                        $"Точка {point.Id}, {point.Source.Type}, ранг {assigned}, получен {scale?.rolledChampion}/{scale?.ActiveRank()}");
+                    float health=scale.baseHealth*FactoryEnemyScaling.HealthFactor(scale.enemyLevel)*
+                        (active switch {1=>2.5f,2 or 3=>3,4=>2,_=>1});
+                    Check(Mathf.Approximately(scale.maxHealth,health),"Здоровье "+point.Id);
+                    if(point.Source.Params.TryGetValue("ai",out var mood) && mood=="quiet" &&
+                        ActorTypes.Get(unit.actorType).raider is {} brain)
+                        Check(!RaiderBrain.CanStroll(brain,room.Prepared.Physics,unit),"Тихий пост начал прогулку "+unit.id);
+                    var xp=ProgressionCatalog.Original;
+                    int ordinary=xp.DefeatExperience(CreatureCatalog.Load().Require(unit.actorType).sourceId);
+                    Check(xp.DefeatExperience(unit)==ordinary*(active==0?1:5),"Опыт за победу "+unit.id);
+                    Debug.Log($"RoomRank PASS {point.Id} {unit.actorType} rank={rank} active={active} hp={health}");
+                }
                 if(!point.Source.Params.TryGetValue("name",out var key) ||
                     point.Source.Type is "remains:obj:instdoor" or "remains:obj:doorboss")continue;
                 var actor=world.Find(point.Id);
@@ -126,7 +145,7 @@ namespace Remains.Editor
                 Check(actor!=null,"Не найден "+point.Id+" "+key);
                 string expected=CampaignText.Read($"unit:{key}[0]/n[0]");
                 Check(NamedOpponent.Name(world,actor)==expected,"Имя "+point.Id);
-                bool special=point.Source.Params.TryGetValue("hero",out var rank) && int.Parse(rank)>0;
+                bool special=assigned!=null;
                 Check(NamedOpponent.Victory(world,observer,actor)==(special?
                     CampaignText.Read("info:killHero[0]/n[0]").Replace("@1",expected):null),"Объявление "+point.Id);
                 Debug.Log($"NamedOpponent PASS {point.Id} {key} {expected} hero={special}");

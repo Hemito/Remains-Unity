@@ -69,6 +69,8 @@ namespace Remains.Domain
         // Location.randomUnit for biome 0 (not in water). parity = (landX + landY) % 2 of the room. "" = nothing.
         public static string Unit(int kind,int enemyType,double danger,int parity,Func<double> random)
         {
+            // Location.randomUnit leaves these points empty during the siege and on the surface.
+            if(enemyType==11 && kind is Crawling or Trap)return "";
             switch(kind)
             {
                 case Ordinary:

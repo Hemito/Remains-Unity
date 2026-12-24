@@ -179,7 +179,17 @@ namespace Remains.Editor
             if(reason!=null)throw new InvalidOperationException(trial.id+" "+reason);
             var batch=RoomContentBatch.Read(room,level);
             if(trial.id=="podval")CellarKeyChecks.Check(world,level,batch);
+            if(trial.id is "podval" or "away")
+                CampaignTrapChecks.Run(world,batch.hazards,physics,trial.id=="podval"?2:3);
             RoomContentInstaller.Apply(world,batch);
+            if(trial.id is "podval" or "jump")
+            {
+                var slimes=world.actors.Where(a=>a.level==level && a.actorType=="pinkslime").ToArray();
+                if(slimes.Length!=(trial.id=="podval"?3:4) || slimes.Any(a=>a.down || ConcealedSlime.Stationary(a) ||
+                    a.inventory.Count>1 || a.inventory.Any(i=>i.definition!="item:pinkslime" || i.count!=1) ||
+                    !root.Objects.Any(p=>p.Id==a.id && (p.Position-a.Position).sqrMagnitude<.000001f)))
+                    throw new InvalidOperationException($"Неверная расстановка или добыча розовой слизи в {trial.id}.");
+            }
             var state=world.trials[level];
             if(state.id!=trial.id || state.completed || state.remaining.Count!=trial.targets.Length)
                 throw new InvalidOperationException("Неверный старт "+trial.id);

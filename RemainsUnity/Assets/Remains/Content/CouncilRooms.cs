@@ -74,12 +74,22 @@ namespace Remains.Content
                 if(entering)CheckLanding(id,hull,hall);
                 CheckLanding(id,hull,village);
             }
-            foreach(var id in visit.members)
-                if(world.Find(id) is {player:true,level:CouncilVisit.Level} member)
-                {
-                    TravelRules.Apply(member,CouncilVisit.Level,layout,target);
-                    WorldChanges.Mark(world,member);
-                }
+            // In the hall the nearest speakers flank the marker at ±3.2 m.
+            // Centre the party in the gap. A solo visitor keeps the exact source marker.
+            int count=visit.members.Count;
+            float spacing=count<=1?2:Math.Clamp(4.2f/(count-1),1.1f,2.1f);
+            for(int i=0;i<count;i++)
+            {
+                if(world.Find(visit.members[i]) is not {player:true,level:CouncilVisit.Level} member)continue;
+                TravelRules.Apply(member,CouncilVisit.Level,layout,target);
+                var seat=target.Arrival+UnityEngine.Vector2.right*((i-(count-1)*.5f)*spacing);
+                var hull=Anatomy.Movement(member);
+                if(layout.BoundsAt(target.Arrival).Contains(seat) && ActorTerrainMotion.IsClear(layout,hull,seat) &&
+                    ActorTerrainMotion.SupportedByStaticSurface(layout,hull,seat))member.Position=seat;
+                else UnityEngine.Debug.LogWarning($"Совет общины, {member.id}, нет места в {seat} у {target.id}. Поиск от точки {target.Arrival}.");
+                CharacterPlacement.Separate(world,member,layout,world.actors,spacing,preferLeft:i<count/2,preview:false);
+                WorldChanges.Mark(world,member);
+            }
         }
     }
 }

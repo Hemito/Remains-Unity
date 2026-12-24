@@ -12,16 +12,26 @@ namespace Remains.Domain
         public const string Zambezi="vendor_zebr",ZambeziLevel="covert";
         public static string VendorLevel(string vendor)=>vendor switch
         {
+            CampDialogue.Armourer=>"hub",
             RangerOrders.Vendor=>RangerOrders.Level,
             Zambezi=>ZambeziLevel,
-            CampRooms.Maps=>CampRooms.Bar,
+            CampRooms.Maps or CampRooms.Cook or CampRooms.Bartender=>CampRooms.Bar,
             _=>null
         };
         public bool RangerShop=>kind==RangerOrders.Vendor && CampaignShop;
         internal bool OffersPage(TradePage page)=>!CampaignShop || page==TradePage.Buy ||
-            page==TradePage.Orders && kind!=CampRooms.Maps;
+            page==TradePage.Orders && kind is not (CampRooms.Maps or CampRooms.Cook);
         public bool CampaignShop=>level!=null && VendorLevel(kind)==level;
-        public string Title=>CampaignShop?Content.GameLocalization.Text("unit:"+kind+"[0]/n[0]",kind==CampRooms.Maps?"Дип Фанкен":RangerShop?"Амаранта":"Замбези",nameof(CraftingStation)):Portable?Content.ItemTextCatalog.Load().Name("item:"+kind,nameof(CraftingStation)):TitleFor(kind);
+        public string Title=>CampaignShop?kind switch
+        {
+            CampDialogue.Armourer=>Content.GameLocalization.Original("unit:vendor_armor[0]/n[0]"),
+            CampRooms.Maps=>Content.GameLocalization.Original("unit:vendor_maps[0]/n[0]"),
+            CampRooms.Cook=>Content.GameLocalization.Original("unit:vendor_cook[0]/n[0]"),
+            CampRooms.Bartender=>Content.GameLocalization.Original("unit:vendor_bar[0]/n[0]"),
+            RangerOrders.Vendor=>Content.GameLocalization.Original("unit:vendor_sr[0]/n[0]"),
+            Zambezi=>Content.GameLocalization.Original("unit:vendor_zebr[0]/n[0]"),
+            _=>throw new InvalidOperationException("Неизвестный торговец "+kind)
+        }:Portable?Content.ItemTextCatalog.Load().Name("item:"+kind,nameof(CraftingStation)):TitleFor(kind);
         public bool Portable=>PortableKind(kind)!=null;
         public bool CanRepair=>kind is "work" or "mworkbench";
         public const string PortablePrefix="portable:";

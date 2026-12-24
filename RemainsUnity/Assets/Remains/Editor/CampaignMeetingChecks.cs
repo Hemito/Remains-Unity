@@ -178,6 +178,8 @@ namespace Remains.Editor
             var level=player.level;
             var state=world.campaign;
             var cold=world.Find(CampaignProgress.ColdSight);
+            Check(cold.weapon==OriginalWeaponIds.Runtime("lmg",1) && cold.inventory.Count(i=>i.definition==cold.weapon)==1 &&
+                !cold.inventory.Any(i=>i.definition==OriginalWeaponIds.Runtime("lmg",0)),"Улучшенный пулемёт Колдсайта");
             Check(FactoryContentSources.Require(world,level).GetComponent<FactoryLevelRoot>().Prepared.Physics.ObservationOffset(cold.id)==50,
                 "Наблюдательность Колдсайта из командного поста");
             Check(CampaignProgress.Pending(state,level)==null && RaiderAlarm.HoldColdSight(state,cold),

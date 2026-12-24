@@ -81,7 +81,7 @@ namespace Remains.Presentation
                 if(Application.isPlaying)Destroy(child);else DestroyImmediate(child);
                 return;
             }
-            arrivalGlow.SetColor(ArrivalColor(strength));
+            arrivalGlow.SetArrivalStrength(ArrivalColor(strength));
             arrivalGlow.Draw(view.enabled);
         }
         private string heldRejection;
@@ -176,6 +176,7 @@ namespace Remains.Presentation
                 child.transform.SetParent(view.transform,false);
                 arrivalGlow=child.AddComponent<HeldPropGlow>();
                 arrivalGlow.Initialize(view,ArrivalColor(strength),.4f);
+                arrivalGlow.SetArrivalStrength(ArrivalColor(strength));
                 arrivalGlow.Renderer.forceRenderingOff=culled;
                 arrivalGlow.Draw(true);
             }

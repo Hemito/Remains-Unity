@@ -91,16 +91,16 @@ namespace Remains.Editor
             long before=HubTrade.Caps(visitor);
             world=StateJson.Copy(world);
             visitor=world.Find("bottles");
-            visitor.level="hub";
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
+            visitor.level=CampRooms.Bar;
+            var bar=CampRoomChecks.Bar(world);
+            var point=bar.stations.Single(s=>s.kind==CampRooms.Bartender);
             visitor.Position=new Vector2(point.x,point.y);
             bool Give(string tx)
             {
                 var quote=HubTrade.Offers(visitor,TradePage.Orders,world,point).Single(q=>q.quest=="collectAlc");
-                return HubTrade.TryCommit(world,visitor,point,hub,quote.key,tx);
+                return HubTrade.TryCommit(world,visitor,point,bar,quote.key,tx);
             }
-            if(HubTrade.Caps(visitor)!=before || !Give("bottles-take") || !CampaignProgress.Finish(world.campaign,"hub",CampaignOrders.DrinksOffer,CampaignCatalog.Load(),out _) ||
+            if(HubTrade.Caps(visitor)!=before || !Give("bottles-take") || !CampaignProgress.Finish(world.campaign,CampRooms.Bar,CampaignOrders.DrinksOffer,CampaignCatalog.Load(),out _) ||
                 !Give("bottles-report") || !world.campaign.completed.Contains("collectAlc") || HubTrade.Caps(visitor)-before!=7250 ||
                 !visitor.inventory.Any(i=>i.definition=="armor.socks"))
                 throw new InvalidOperationException($"Сдача семи бутылок после загрузки. Крышки до {before}, после {HubTrade.Caps(visitor)}, ожидалось +7250.");

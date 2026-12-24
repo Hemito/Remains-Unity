@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Remains.Content
 {
     // The mechanisms of the plant templates on the megafactory (user 2026-11-06): moving platforms and their buttons
-    // (allact move3), buttons that swap a door group (swap) and areas that open one (open). Groups live inside a room, as
+    // (allact move3, move, pop), buttons that swap a door group (swap) and areas that open one (open). Groups live inside a room, as
     // in Location.allAct. Saved worlds gain them through their own patch, a later visit changes nothing.
     public sealed class FactoryMechanismAdapter : MonoBehaviour
     {
@@ -126,8 +126,43 @@ namespace Remains.Content
         private static string Group(FactoryPlacedObject placement)=>placement.Source.Params.TryGetValue("allid",out string group)?group:null;
         private static bool LiftTerminal(FactoryPlacedObject placement)=>placement.Source.Type=="remains:obj:term" &&
             placement.Source.Params.TryGetValue("allact",out var action) && action=="move3";
+        internal static bool OpenButton(FactoryPlacedObject placement)=>Button(placement) && Group(placement)!=null &&
+            placement.Source.Params.TryGetValue("allact",out var action) && action=="open";
+        internal enum LocalControl { None, PlateCode, DoorCode, Target }
+
+        // Only accept complete, local groups. Keyed, scripted and moving mechanisms have their own rules.
+        internal static LocalControl Control(FactoryPlacedObject placement)
+        {
+            var source=placement.Source;
+            if(source.Type is not ("remains:obj:knop4" or "remains:obj:knop2") || source.Params.Count!=2 ||
+                Group(placement) is not {} group || !source.Params.TryGetValue("allact",out var action) ||
+                action is not ("open" or "swap"))return LocalControl.None;
+            bool coded=source.Type=="remains:obj:knop4";
+            string template=placement.Room.Template.Template;
+            bool local=template.StartsWith("remains:mbase:",StringComparison.Ordinal) ||
+                template.StartsWith("remains:canter:",StringComparison.Ordinal) ||
+                template.StartsWith("remains:mane:",StringComparison.Ordinal);
+            var result=LocalControl.None;
+            foreach(var target in placement.Room.Template.Objects)
+            {
+                if(target.Id==source.Id || !target.Params.TryGetValue("allid",out var id) || id!=group)continue;
+                bool plate=target.Type=="remains:obj:platform1";
+                LocalControl kind;
+                if(coded && plate)kind=LocalControl.PlateCode;
+                else if(!local || !TrialDoorRules.Supported(target))return LocalControl.None;
+                else if(coded && action=="swap" && target.Params.Count==1 &&
+                    target.Type is "remains:obj:hatch2" or "remains:obj:door3" or "remains:obj:door4")
+                    kind=LocalControl.DoorCode;
+                else if(!coded && action=="open" && (plate || target.Type is "remains:obj:door3" or "remains:obj:door4" &&
+                    TrialDoorRules.SignalOnly(target)))kind=LocalControl.Target;
+                else return LocalControl.None;
+                if(result!=LocalControl.None && result!=kind)return LocalControl.None;
+                result=kind;
+            }
+            return result;
+        }
         private static bool Button(FactoryPlacedObject placement)=>
-            EnclaveFieldControl.Code(placement) || EnclaveFieldControl.Target(placement) ||
+            Control(placement)!=LocalControl.None || EnclaveFieldControl.Code(placement) || EnclaveFieldControl.Target(placement) ||
             placement.Room.Template.Template=="remains:thunder:room_2_2" && placement.Source.Type=="remains:obj:knop4" &&
             placement.Source.Params.TryGetValue("key",out var key) && key=="key_encl" ||
             placement.Source.Type is "remains:obj:knop1" or "remains:obj:knop3";
@@ -141,12 +176,16 @@ namespace Remains.Content
                 throw new InvalidOperationException("Адаптер механизмов: не заданы сериализованные определения.");
             var cell=(float)root.Prepared.Grid.Level.Cell;
             var created=new List<GameObject>();
-            var platforms=new Dictionary<(FactoryRoomPlacement,string),string>();
+            var platforms=new Dictionary<(FactoryRoomPlacement,string),List<FactoryPlacedObject>>();
+            var toggleButtons=new List<string>();
             var terminals=new List<string>();
             var emitters=new List<string>();
             var additions=new List<string>();
             var workshopSignals=new List<string>();
-            var cycles=root.Objects.Where(p=>Button(p) && p.Source.Params.TryGetValue("allact",out var action) && action=="move")
+            var panelButtons=new List<string>();
+            var plateButtons=new List<string>();
+            var localButtons=new List<string>();
+            var cycles=root.Objects.Where(p=>Button(p) && p.Source.Params.TryGetValue("allact",out var action) && action is "move" or "pop")
                 .Select(p=>(p.Room,Group(p))).ToHashSet();
             bool workshop=root.Prepared.Level=="workshop";
             bool tutorial=root.Prepared.Level=="begin";
@@ -182,8 +221,9 @@ namespace Remains.Content
                     var moving=GeneratedRoomComponent.Add<RoomMovingPlatformPlacement>(node);
                     moving.Configure(Local(placement),RoomId(placement),group,type,delta);
                     moving.Timing(travel,wait,repeating || automatic,automatic);
-                    // The button refers to one member. The server operates the whole room group.
-                    platforms.TryAdd((placement.Room,group),Local(placement));
+                    if(!platforms.TryGetValue((placement.Room,group),out var members))
+                        platforms.Add((placement.Room,group),members=new List<FactoryPlacedObject>());
+                    members.Add(placement);
                     root.HideObjectArtwork(placement);
                 }
                 ReadPortals(root,cell);
@@ -203,6 +243,7 @@ namespace Remains.Content
                 }
                 var enclaveControls=new List<string>();
                 var switches=root.Prepared.Trial==null?root.Objects.Where(SwitchField).Select(Local).ToHashSet():new HashSet<string>();
+                var panels=!trial?root.Objects.Where(CampaignBarriers.GroupedPanel).Select(Local).ToHashSet():new HashSet<string>();
                 var doorGroups=root.Objects.Where(p=>Group(p)!=null && known.Contains(Local(p)))
                     .ToLookup(p=>(p.Room,Group(p)),Local);
                 foreach(var placement in root.Objects.Where(p=>Button(p) || !trial && LiftTerminal(p) || p.Source.Type=="remains:obj:area" ||
@@ -260,10 +301,12 @@ namespace Remains.Content
                         root.Objects.Any(target=>target.Room==placement.Room && ResearchField(target) && Group(target)==group))
                         action="open";
                     if(group==null) {issues.Add($"{placement.Id}: команда {action} без группы");continue;}
-                    if((action=="move3" || action=="move") && isButton)
+                    if(isButton && action is "move3" or "move" or "pop")
                     {
-                        if(!platforms.TryGetValue((placement.Room,group),out string platform)) {issues.Add($"{placement.Id}: нет платформы группы {group}");continue;}
-                        if(additions.Contains(platform))additions.Add(Local(placement));
+                        if(!platforms.TryGetValue((placement.Room,group),out var members)) {issues.Add($"{placement.Id}: нет платформы группы {group}");continue;}
+                        // move3/move use a representative member. pop pauses every member at its current phase.
+                        string platform=action=="pop"?null:Local(members[0]);
+                        if(platform!=null && additions.Contains(platform))additions.Add(Local(placement));
                         var node=Node("Кнопка платформы · "+placement.Id,placement.Position+new Vector2(0,Lift),created);
                         var panelType=Type(placement);
                         if(LiftTerminal(placement))
@@ -271,7 +314,14 @@ namespace Remains.Content
                             panelType=MechanismCatalogAsset.Load().Button(TerminalId);
                             terminals.Add(Local(placement));
                         }
-                        GeneratedRoomComponent.Add<RoomMechanismButtonPlacement>(node).Configure(Local(placement),RoomId(placement),group,platform,panelType,Repair(placement));
+                        var entry=GeneratedRoomComponent.Add<RoomMechanismButtonPlacement>(node);
+                        entry.Configure(Local(placement),RoomId(placement),group,platform,panelType,Repair(placement));
+                        if(action=="pop")
+                        {
+                            entry.ConfigureTrial(new TrialSwitch {action="press",manual=true,size=cell,
+                                platform=new PlatformCommand {action=action,targets=members.Select(p=>p.Id).ToArray()}});
+                            toggleButtons.Add(Local(placement));
+                        }
                         root.HideObjectArtwork(placement);
                     }
                     else if((action=="swap" || action=="unlock" || action=="close") && isButton || action=="open" || action=="close" && BunkerEncounter.Closes(placement))
@@ -284,7 +334,15 @@ namespace Remains.Content
                         var entry=GeneratedRoomComponent.Add<RoomMechanismButtonPlacement>(node);
                         entry.Configure(Local(placement),RoomId(placement),group,null,isButton?Type(placement):button,isButton?Repair(placement):MechanismRepairStates.Ready);
                         entry.ConfigureDoors(doors,area);
-                        if(action=="close" || doors.All(switches.Contains)) additions.Add(Local(placement));
+                        var local=Control(placement);
+                        if(local!=LocalControl.None)
+                        {
+                            bool target=local==LocalControl.Target;
+                            entry.ConfigureTrial(new TrialSwitch {action=action,manual=true,size=cell,coded=!target,damageType=target?"*":null});
+                            (local==LocalControl.PlateCode?plateButtons:localButtons).Add(Local(placement));
+                        }
+                        else if(action=="close" || doors.All(switches.Contains)) additions.Add(Local(placement));
+                        else if(OpenButton(placement) && doors.All(panels.Contains))panelButtons.Add(Local(placement));
                         if(EnclaveFieldControl.Code(placement) || EnclaveFieldControl.Target(placement))
                         {
                             bool coded=EnclaveFieldControl.Code(placement);
@@ -292,7 +350,7 @@ namespace Remains.Content
                             entry.ConfigureTrial(new TrialSwitch {action=action,manual=true,size=cell,coded=coded,damageType=coded?null:"*"});
                             enclaveControls.Add(Local(placement));
                         }
-                        else if(action=="close" || isButton && (action=="open" || action=="unlock"))
+                        else if(local==LocalControl.None && (action=="close" || isButton && (action=="open" || action=="unlock")))
                             entry.ConfigureTrial(new TrialSwitch {action=action,manual=true,size=cell});
                         if(isButton) root.HideObjectArtwork(placement);
                     }
@@ -325,6 +383,26 @@ namespace Remains.Content
                     {
                         expansion=ContentExpansionRules.Append(patch,expansion,workshopSignals.ToArray());
                         patch+="-workshop";
+                    }
+                    if(panelButtons.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,panelButtons.ToArray());
+                        patch+="-panels";
+                    }
+                    if(plateButtons.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,plateButtons.ToArray());
+                        patch+="-plates";
+                    }
+                    if(localButtons.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,localButtons.ToArray());
+                        patch+="-local";
+                    }
+                    if(toggleButtons.Count>0)
+                    {
+                        expansion=ContentExpansionRules.Append(patch,expansion,toggleButtons.ToArray());
+                        patch+="-pop";
                     }
                     content.Configure(patch);
                     if(expansion!=null)content.ConfigureExpansion(expansion);

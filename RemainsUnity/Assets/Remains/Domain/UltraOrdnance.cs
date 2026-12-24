@@ -49,12 +49,18 @@ namespace Remains.Domain
                     firstSpin=spins+1;
                     spins+=count;
                 }
-                var aim=target.Position+Vector2.up*(Anatomy.Movement(target).height*.5f);
-                aimX=aim.x;
-                aimY=aim.y;
+                if(!mind.hasSight)
+                {
+                    Debug.LogWarning($"Ультра-страж {boss.id}, залп {volley} ({kind}) без точки прицела. Восстановлена по цели {target.id}.");
+                    mind.LockSight(target);
+                }
+                aimX=mind.sightX;
+                aimY=mind.sightY;
             }
             if(volley!=mind.volley || kind!=mind.attack || now+1e-7<next || next>=until-1e-7)return false;
             var gun=WeaponCatalog.Get(kind==UltraCombat.Attack.Grenades?Grenade:kind==UltraCombat.Attack.Gas?Gas:Rocket);
+            // UnitBossUltra.setWeaponPos. Rocket, gas and WThrow share the mount.
+            var origin=boss.Position+Vector2.up*(110f/50);
             bool spawned=false;
             if(gun.cooldown<=0)throw new InvalidOperationException("Нет интервала атаки "+gun.id);
             while(next<=now+1e-7 && next<until-1e-7)
@@ -63,14 +69,13 @@ namespace Remains.Domain
                 {
                     // WThrow.forceRot advances 0.1 radians per tick, with inverted Y in Unity.
                     var bomb=StickyGrenades.Create(boss,target,Grenade,++serial,1.6f,18,0,random,
-                        -.1f*firstSpin,12);
+                        -.1f*firstSpin,12,origin,new Vector2(aimX,aimY));
                     firstSpin+=Mathf.RoundToInt(gun.cooldown*30);
                     world.grenades.Add(bomb);
                     spawned=true;
                 }
                 else
                 {
-                    var origin=boss.Position+Vector2.up*(Anatomy.Movement(boss).height*.5f);
                     var shot=new AttackEvent {id=boss.id+":ordnance:"+(++serial),attacker=boss.id,level=boss.level,
                         sourceOwner=boss.owner,weapon=gun.id,originX=origin.x,originY=origin.y,endX=aimX,endY=aimY,
                         factoryEnemy=FactoryEnemyScaling.Capture(boss.factoryEnemy)};
