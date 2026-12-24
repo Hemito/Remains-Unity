@@ -88,7 +88,8 @@ namespace Remains.Domain
         {
             view.id=mine.id;view.level=mine.level;view.Position=mine.Position;
             view.mass=profile.mass;view.movable=true;view.hasPhysicalBody=true;
-            view.width=profile.width;view.height=profile.height;view.anchorHeight=profile.height*.5f;
+            // Mine coordinates are at the base. Sight must reach the hitbox centre above the floor.
+            view.width=profile.width;view.height=profile.height;view.anchorHeight=0;
             return view;
         }
         // Where a released mine (its bottom centre) comes to rest: straight down onto the first support within PlaceDrop.

@@ -315,6 +315,8 @@ namespace Remains.Domain
         internal ContainerState FindContainer(string id)=>containerSlots.Find(containers,id);
         internal PropState PerchSupport(string id,bool container)=>container?FindContainer(id):propSlots.Find(props,id);
         [NonSerialized] private readonly IdSlots<ActorState> actorSlots=new(a=>a.id);
+        [NonSerialized] private readonly IdSlots<MineState> mineSlots=new(m=>m.id);
+        internal MineState FindMine(string id)=>mineSlots.Find(mines,id);
         [NonSerialized] private readonly IdSlots<DoorState> doorSlots=new(d=>d.id);
         public ActorState Find(string id)=>actorSlots.Find(actors,id);
         internal int ActorIndex(string id)=>actorSlots.Index(actors,id);

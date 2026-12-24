@@ -87,6 +87,23 @@ namespace Remains.Runtime
             if(guest)session.Pause.SetManual(false);
             yield return Until(()=>!session.Pause.IsPaused("begin"));
             yield return FinishOpening();
+            var actor=session.LocalActor;
+            var lamp=TunnelFlashlight.For(session.World.campaign,actor);
+            Require(lamp is {collected:false} && actor.inventory.Count==0 && actor.weaponShortcuts.Count==0 &&
+                Mathf.Abs(lamp.x-actor.x-1.6f)<.03f,"Нет фонарика у старта или персонаж получил вещи заранее.");
+            Capture("opening-light");
+            actor.x=lamp.x;
+            actor.vx=actor.vy=0;
+            actor.revision++;
+            session.PublishActor(actor);
+            yield return Until(()=>hud.Opening.Page==3 && session.LocalActor.heldItemPoseValid);
+            actor=session.LocalActor;
+            var light=HeldItemSelection.Selected(actor);
+            Require(light?.definition==LightTestItems.Flashlight && light.count==1 && !actor.flashlightOff &&
+                ItemShortcuts.Get(actor,"5")==light && TunnelFlashlight.For(session.World.campaign,actor).collected,
+                "Фонарик не выбран или погашен после подбора.");
+            Capture("opening-picked");
+            Debug.Log("OpeningPair flashlight PASS "+actor.id);
             yield return sync("verified");
             if(guest)
             {

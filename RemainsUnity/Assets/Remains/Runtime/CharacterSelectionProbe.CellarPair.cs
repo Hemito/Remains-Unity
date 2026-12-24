@@ -32,15 +32,18 @@ namespace Remains.Runtime
             GiveChiefLoadout(buyer);
             // Skip the Ranger introduction and collection, but speak to the armourer and turn in the parts normally.
             world.campaign.objectives.Add("storyRanger",new(){1});
+            // Start after diagnosis. CampaignPatientChecks covers the visit and the injection.
+            world.campaign.objectives.Add(CampaignPatient.Id,new(){1});
+            world.campaign.conversations.AddRange(new[]{CampaignPatient.Intro,CampaignPatient.Diagnosis});
             InventoryStacks.Add(buyer,SharedInventory.Create(PowerArmorLoot.Part,20));
-            int experience=(int)CharacterProgression.ExperienceForNextLevel(17);
+            int experience=(int)CharacterProgression.ExperienceForNextLevel(21);
             buyer.progression.AwardExperience(experience);
             var host=world.Find(session.LocalActor.id);
             host.progression.AwardExperience(experience);
-            InventoryStacks.Add(host,SharedInventory.Create("item:money",16000));
+            InventoryStacks.Add(host,SharedInventory.Create("item:money",22500));
             host.revision++;
             WorldChanges.Mark(world,host);
-            InventoryStacks.Add(buyer,SharedInventory.Create("item:money",20000));
+            InventoryStacks.Add(buyer,SharedInventory.Create("item:money",27500));
             // The cache probe covers the seven safes. Here we exercise the shared order and payout.
             for(int i=1;i<=7;i++)InventoryStacks.Add(buyer,SharedInventory.Create("item:alc"+i,1));
             buyer.revision++;
@@ -57,6 +60,7 @@ namespace Remains.Runtime
             var shop=RoomLayout.Load("hub",session.World).stations.Single(p=>p.kind==CampDialogue.Armourer);
             PlacePairPlayer(new Vector2(shop.x,shop.y));
             yield return BuyPowerSuit(shop,16000,"SuitHost");
+            yield return HostCampShops();
             evidence.stage="cellar-host";
             yield return Until(()=>world.doors.Any(d=>d.campaignKey==CampaignKeys.Cellar && !d.switchLocked && !d.open && d.revision>=2));
             Require(InventoryJournal.Count(CellarBuyer(world),CampaignKeys.CellarItem)==1 &&
@@ -120,6 +124,7 @@ namespace Remains.Runtime
             yield return VisitBarShops(room);
             yield return Visit(session.Travel.Find(CampRooms.Lower+":return",CampRooms.Bar));
             yield return VisitArmourer();
+            yield return GuestCampShops();
             yield return Visit(session.Travel.Points("hub").Single(p=>p.kind==TravelPointKind.Map),"canter");
             yield return ShootEntranceSpeaker();
             yield return MoveTransmitterShelf();
@@ -301,6 +306,66 @@ namespace Remains.Runtime
                 "Неверные покупки в баре или награда за семь бутылок.");
         }
 
+        IEnumerator CastCampSpell(string spell,int count,int cost,int exertion)
+        {
+            evidence.stage="canter-"+spell;
+            var session=runtime.Session;
+            var item=session.LocalActor.inventory.Single(i=>i.definition==spell);
+            runtime.Hud.EquipWeaponItem(item.id);
+            yield return Until(()=>session.LocalActor.equippedWeaponItem==item.id);
+            var paid=session.LocalActor.telekineticThrowManaSpent;
+            float strength=ManaHealth.Current(session.LocalActor.progression);
+            var shots=new Dictionary<string,AttackEvent>();
+            var blasts=new List<string>();
+            var effect=WeaponCatalog.Get(spell).impactBlast;
+            string rejection=null;
+            void Reject(string id)=>rejection=id;
+            void Shot(AttackEvent attack)
+            {
+                if(attack.attacker!=session.LocalActor.id)return;
+                if(attack.weapon==spell)shots.TryAdd(attack.id,attack);
+                if(!string.IsNullOrEmpty(effect) && attack.weapon==effect)blasts.Add(attack.id);
+            }
+            var saved=runtime.CommandSource;
+            session.AttackReceived+=Shot;
+            session.Projectiles.Rejected+=Reject;
+            try
+            {
+                // Run normal recovery between casts. Aim away from the speaker needed for the rifle check.
+                float side=session.LocalActor.x<session.World.Find(cellarSpeaker).x?-1:1;
+                runtime.CommandSource=()=>new PlayerCommand {hasAim=true,aim=session.LocalActor.Position+new Vector2(side*4,8),
+                    fire=session.LocalActor.mana>=cost && shots.Count==0 && !session.HasPendingWeaponShots(item.id)};
+                yield return Until(()=>rejection!=null || shots.Count>=count && session.LocalActor.telekineticThrowManaSpent>paid);
+                Require(rejection==null,$"Хост отклонил {spell}, выстрел {rejection}, мана гостя {session.LocalActor.mana:R}.");
+                var first=shots.Values.Single(a=>string.IsNullOrEmpty(a.volley));
+                var debit=session.LocalActor.telekineticThrowManaSpent-paid;
+                float spent=strength-ManaHealth.Current(session.LocalActor.progression);
+                Require(shots.Count==count && shots.Values.All(a=>a==first || a.volley==first.id) &&
+                    debit==cost && Mathf.Abs(spent-exertion)<.01f,
+                    $"Залп {spell}, снарядов {shots.Count}, расход {debit} и {spent}.");
+                if(spell==CampBlades)
+                {
+                    var angles=shots.Values.Select(a=>Vector2.SignedAngle(first.End-first.Origin,a.End-a.Origin)).OrderBy(v=>v).ToArray();
+                    Require(shots.Values.All(a=>Mathf.Abs(a.speed-42)<.01f) &&
+                        angles.Select((angle,i)=>Mathf.Abs(angle-3*i)<.01f).All(ok=>ok),
+                        "Скорость или угол лезвий "+string.Join(",",angles));
+                }
+                if(!string.IsNullOrEmpty(effect))
+                {
+                    yield return Until(()=>blasts.Count>0);
+                    Require(blasts.Count==1 && blasts[0]=="impact:"+first.id,"Лишний или чужой взрыв "+spell);
+                    Debug.Log($"CellarFireball PASS {effect} {first.id}");
+                }
+                Debug.Log($"CellarSpell PASS {spell} {shots.Count} {debit} {spent}");
+            }
+            finally
+            {
+                runtime.CommandSource=saved;
+                session.AttackReceived-=Shot;
+                session.Projectiles.Rejected-=Reject;
+            }
+        }
+
         IEnumerator ShootEntranceSpeaker()
         {
             evidence.stage="canter-speaker";
@@ -354,6 +419,10 @@ namespace Remains.Runtime
                 if(File.Exists(runtime.Options.Report+".speaker-mix"))yield return MeasureSpeaker();
             }
             finally {effects.Emitted-=Wave;}
+            yield return CastCampSpell(CampBullet,1,15,4);
+            yield return CastCampSpell(CampVolley,5,40,40);
+            yield return CastCampSpell(CampBlades,5,33,20);
+            yield return CastCampSpell(CampFireball,1,50,40);
             evidence.stage="canter-fire";
             var rifle=session.LocalActor.inventory.Single(i=>i.definition==OriginalWeaponIds.Runtime("autor",0));
             runtime.Hud.EquipWeaponItem(rifle.id);
@@ -557,6 +626,7 @@ namespace Remains.Runtime
                     "После передачи восстановился передатчик или пропал разговор.");
                 CheckBarPurchase(world);
                 CheckPowerSuits(world);
+                CheckCampShops(world);
                 CheckMovedShelf(world,"преемник");
                 CellarSlimes(world);
                 CheckCellarWires(world);

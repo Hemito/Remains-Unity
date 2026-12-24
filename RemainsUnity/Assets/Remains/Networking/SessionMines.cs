@@ -60,7 +60,7 @@ namespace Remains.Networking
             var actor=session.LocalActor;if(actor==null || !NetworkClient.isConnected) return;
             sentPoses.TryGetValue(mine.id,out uint sequence);sentPoses[mine.id]=++sequence;
             var message=new MinePoseMessage {mine=mine.id,holder=actor.id,level=mine.level,sequence=sequence,x=position.x,y=position.y};
-            PoseHeard?.Invoke(message);   // the holder draws its own pose at once
+            ApplyClientPose(message);
             session.SendToServer(message,Channels.Unreliable);
         }
         private void ReceiveGrab(NetworkConnectionToClient connection,MineGrabRequest request)
@@ -84,7 +84,8 @@ namespace Remains.Networking
             string reason=mine.holder!=null?"Мину уже удерживает другой игрок.":
                 session.Pause.IsServerPaused(mine.level)?"Локация на паузе.":
                 !MineRules.Visible(mine,actor,profile)?"Мина не видна.":
-                session.Rules.Telekinesis.Rejection(actor,MineRules.TelekinesisBody(mine,profile),false);
+                TelekinesisGrab.Rejection(session.Rules.Telekinesis,actor,MineRules.TelekinesisBody(mine,profile),
+                    session.CurrentServerInteractionRoom);
             if(reason!=null) {connection.Send(new NoticeMessage {text=reason});return;}
             mine.holder=actor.id;heldClocks.Remove(mine.id);receivedPoses.Remove(mine.id);held.Add(mine);
             WorldChanges.Mark(world,mine);session.CommitWorld();
@@ -92,7 +93,7 @@ namespace Remains.Networking
         private void ReceivePose(NetworkConnectionToClient connection,MinePoseMessage message)
         {
             var world=session.ServerWorld;var actor=session.ConnectedActor(connection);
-            var mine=world?.mines.Find(m=>m.id==message.mine);
+            var mine=world?.FindMine(message.mine);
             if(actor==null || mine==null || mine.holder!=actor.id || message.holder!=actor.id || message.released) return;
             receivedPoses.TryGetValue(mine.id,out uint last);
             if(last!=0 && unchecked((int)(message.sequence-last))<=0) return;
@@ -128,6 +129,24 @@ namespace Remains.Networking
         }
         public event Action<MinePlaceRequest> PlaceHeard;
         public event Action<MinePoseMessage> PoseHeard;
+        // A guest's projectile and sight tests use the same moving mine as the renderer.
+        // The shared host already updates its copy after validating the grab and the pose.
+        readonly Dictionary<string,(string holder,uint sequence)> clientPoses=new(StringComparer.Ordinal);
+        internal void ApplyClientPose(MinePoseMessage message)
+        {
+            if(string.IsNullOrEmpty(message.mine) || !float.IsFinite(message.x) || !float.IsFinite(message.y))return;
+            if(message.released)clientPoses.Remove(message.mine);
+            if(!session.SharedHostWorld && !message.released)
+            {
+                var mine=session.World?.FindMine(message.mine);
+                if(mine==null || message.holder==null || mine.holder!=message.holder || mine.level!=message.level)return;
+                if(clientPoses.TryGetValue(message.mine,out var last) && last.holder==message.holder &&
+                    unchecked((int)(message.sequence-last.sequence))<=0)return;
+                clientPoses[message.mine]=(message.holder,message.sequence);
+                mine.x=message.x;mine.y=message.y;
+            }
+            PoseHeard?.Invoke(message);
+        }
         // Host-only: the level geometry a mine dropped by a lost holder falls through (set by the runtime).
         public Func<string,RoomLayout> Geometry {get;set;}
         private readonly Dictionary<string,float> heldClocks=new(StringComparer.Ordinal);
@@ -143,6 +162,7 @@ namespace Remains.Networking
         }
         public void RegisterClient()
         {
+            clientPoses.Clear();
             pending=null;
             NetworkClient.RegisterHandler<MineDisarmReply>(MessageTiming.Client<MineDisarmReply>(reply=>
             {
@@ -160,7 +180,7 @@ namespace Remains.Networking
             {
                 // The holder already drew its own pose; the host's relay of it is older.
                 if(!message.released && message.holder!=null && message.holder==session.LocalActor?.id) return;
-                PoseHeard?.Invoke(message);
+                ApplyClientPose(message);
             }));
         }
 

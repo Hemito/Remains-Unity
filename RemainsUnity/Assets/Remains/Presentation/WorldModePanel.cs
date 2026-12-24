@@ -19,13 +19,17 @@ namespace Remains.Presentation
         internal static string WithMode(string name,bool story)=>name+" · "+Label(story);
 
         private bool readyRoom;
-        public WorldModePanel(Transform parent,HudElements ui,Action<WorldMode,bool> start)
+        private readonly Func<bool> playedBefore;
+        private readonly Text recommendation;
+        private readonly RectTransform panel,cancelRect;
+        public WorldModePanel(Transform parent,HudElements ui,Action<WorldMode,bool> start,Func<bool> playedBefore)
         {
+            this.playedBefore=playedBefore;
             root=ui.Panel(parent,"Выбор режима",Vector2.zero,Vector2.zero);
             var shade=(RectTransform)root.transform;
             shade.anchorMin=Vector2.zero;shade.anchorMax=Vector2.one;shade.offsetMin=shade.offsetMax=Vector2.zero;
             root.GetComponent<Image>().color=new Color(0,0,0,.68f);
-            var panel=(RectTransform)ui.Panel(shade,"Режим мира",Vector2.zero,new Vector2(700,364)).transform;
+            panel=(RectTransform)ui.Panel(shade,"Режим мира",Vector2.zero,new Vector2(700,364)).transform;
             panel.anchorMin=panel.anchorMax=panel.pivot=Vector2.one*.5f;
             void Fit(Text text,int max)
             {
@@ -49,10 +53,24 @@ namespace Remains.Presentation
             Fit(SkipIntro.GetComponentInChildren<Text>(),17);
             var cancel=ui.Button(panel,()=>GameLocalization.Ui("source.LanguageSettingsPanel.a7a4033657e89fc9"),new Vector2(220,-290),new Vector2(260,48),Close);
             Fit(cancel.GetComponentInChildren<Text>(),18);
+            cancelRect=(RectTransform)cancel.transform;
+            recommendation=ui.Label(panel,()=>GameLocalization.Ui("ui.mode.newCharacterHint"),
+                new Vector2(24,-270),new Vector2(316,62));
+            Fit(recommendation,17);
+            recommendation.color=new Color(1,.82f,.42f);
             Close();
         }
         public void Open()=>Open(false);
-        public void Open(bool gather){readyRoom=gather;root.transform.SetAsLastSibling();root.SetActive(true);}
+        public void Open(bool gather)
+        {
+            bool show=playedBefore();
+            recommendation.gameObject.SetActive(show);
+            panel.sizeDelta=new Vector2(700,show?418:364);
+            cancelRect.anchoredPosition=new Vector2(220,show?-344:-290);
+            readyRoom=gather;
+            root.transform.SetAsLastSibling();
+            root.SetActive(true);
+        }
         public void Close()=>root.SetActive(false);
     }
 }

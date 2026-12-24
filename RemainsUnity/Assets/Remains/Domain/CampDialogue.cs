@@ -7,6 +7,9 @@ namespace Remains.Domain
     internal static class CampDialogue
     {
         internal const string Armourer="vendor_armor";
+        internal const string Mechanic="vendor_mech";
+        internal const string Gunsmith="vendor_weapon",Mage="vendor_mage";
+        internal const string Demolitions="vendor_expl";
         internal const string Doctor="vendor_medic";
         internal const string Clue="velvetDial3";
         internal const string ZebraIntro="dialCanter2",ZebraEnding="dialEnd_vendor_zebr";
@@ -19,12 +22,12 @@ namespace Remains.Domain
         static readonly Dictionary<string,(int level,string id)[]> Topics=new()
         {
             [Doctor]=new[]{(0,"vendor_medic_hi"),(9,"vendor_medic_new1")},
-            ["vendor_mech"]=new[]{(0,"vendor_mech_hi"),(0,"vendor_mech_autodoc_rep")},
-            ["vendor_mage"]=new[]{(0,"vendor_mage_hi"),(0,"dialEnd_vendor_mage")},
+            [Mechanic]=new[]{(0,"vendor_mech_hi"),(0,"vendor_mech_autodoc_rep")},
+            [Mage]=new[]{(0,"vendor_mage_hi"),(0,"dialEnd_vendor_mage")},
             [Armourer]=new[]{(0,"vendor_armor_hi"),(5,"vendor_armor_new1"),(5,"vendor_armor_chitin"),
                 (12,"vendor_armor_new2"),(10,"vendor_armor_expl"),(20,"vendor_armor_power"),(0,"dialEnd_vendor_armor")},
-            ["vendor_weapon"]=new[]{(0,"vendor_weap_hi"),(10,"vendor_weap_new1")},
-            ["vendor_expl"]=new[]{(0,"vendor_expl_hi"),(5,"vendor_expl_new1"),(8,"vendor_expl_new2"),(0,"vendor_expl_sapper")}
+            [Gunsmith]=new[]{(0,"vendor_weap_hi"),(10,"vendor_weap_new1")},
+            [Demolitions]=new[]{(0,"vendor_expl_hi"),(5,"vendor_expl_new1"),(8,"vendor_expl_new2"),(0,"vendor_expl_sapper")}
         };
         static readonly HashSet<string> OptionalTopics=CollectTopics();
         static HashSet<string> CollectTopics()

@@ -97,11 +97,12 @@ namespace Remains.Domain
         // Bullet.explGas: the blast's damage × 0.7–1.3, whole within half the radius, falling linearly to nothing at the
         // radius (user 2026-11-01: as the original's). The spread is a stable roll of the blast and the victim, so every
         // peer that applies it gets the same number. Personal autoExpl protection is applied by DamageReceiver.
-        public static float Damage(float damage,float radius,float distance,string blast,string victim)
+        public static float Damage(float damage,float radius,float distance,string blast,string victim,bool directed=false)
         {
             if(!(distance<radius) || radius<=0) return 0;
             float falloff=distance>radius*.5f?2-distance*2/radius:1;
-            return damage*(.7f+.6f*Roll(blast,victim))*falloff;
+            // Bullet.explBullet uses the same radial falloff, with no gas-style random roll.
+            return directed?damage*falloff:damage*(.7f+.6f*Roll(blast,victim))*falloff;
         }
         private static float Roll(string blast,string victim)
         {

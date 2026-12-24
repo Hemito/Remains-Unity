@@ -58,6 +58,15 @@ namespace Remains.Networking
             if(LevelTimeMigration.Prepare(session.ServerWorld,new[]{level})) BeginServer();
         }
         public double ReadServer(string level)=>authority?.Read(level)??throw new InvalidOperationException("Координатор часов мира не запущен.");
+        internal static bool AdvanceEffects(WorldState world,ActorState actor,double delta)
+        {
+            if(actor.progression?.stimulants is not {effects:{Count:>0}} state)return false;
+            bool changed=state.Advance(delta,actor,out bool clockChanged);
+            // A snapshot can fall between whole seconds. Keep its exact timer without
+            // advancing the gameplay revision on every simulation step.
+            if(clockChanged && !changed)WorldChanges.Mark(world,actor);
+            return changed;
+        }
         public void Step(double delta)
         {
             if(NetworkServer.active && session.ServerWorld!=null)
@@ -72,7 +81,7 @@ namespace Remains.Networking
                     if(!actor.connected || session.Pause.IsServerPaused(actor.level)) continue;
                     PhoenixCompanion.Advance(session.ServerWorld.campaign?.phoenix,actor,delta);
                     bool expired=RatForm.Dose(actor) is { } dose && dose.seconds<=delta;
-                    bool changed=actor.progression?.stimulants is {effects:{Count:>0}} state && state.Advance(delta,actor);
+                    bool changed=AdvanceEffects(session.ServerWorld,actor,delta);
                     if(expired)session.EndTransformation(actor);
                     changed|=Reanimation.Advance(actor,delta);
                     changed|=ManaHealth.Regenerate(actor,delta,ReadServer(actor.level));

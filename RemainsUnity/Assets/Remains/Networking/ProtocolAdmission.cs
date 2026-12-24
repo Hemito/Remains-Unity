@@ -11,7 +11,10 @@ namespace Remains.Networking
     public struct ProtocolReply : NetworkMessage {public int version;public bool accepted;public string reason;}
     public static class SessionProtocol
     {
-        public const int Version=217;  // 217: ранги противников из комнаты влияют на урон, защиту и движение.
+        public const int Version=222;  // 222: личный подбор фонарика в начале сюжета.
+        // 219: направление отхода от угрозы и срок по часам уровня.
+        // 218: событие реплики в памяти NPC.
+        // 217: ранги противников из комнаты влияют на урон, защиту и движение.
         // 216: отдельное обращение к Каламити перед вылетом с поверхности Стойла Пи.
         // 215: личный экран поражения пилотов при общем нокдауне.
         // 214: сложность обеих фаз Стойла Пи и состав штурма.

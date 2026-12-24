@@ -79,6 +79,13 @@ namespace Remains.Gameplay
                     if(Mathf.Abs(delta.x)>.05f)actor.facing=delta.x>0?1:-1;
                     var spell=state.alicorn??=new AlicornCombat();
                     var passage=spell.passage??=new AlicornPhase();
+                    if(!passage.crossing && target==null && !known.HasValue && GuardTelekinesis.Guard(actor) &&
+                        !(actor.perception?.exposureSeconds>0))
+                    {
+                        (state.patrol??=new AlicornPatrol()).Step(actor,type.motion,room,dt,random);
+                        return false;
+                    }
+                    state.patrol=null;
                     if(!passage.crossing && target!=null && known.HasValue && known.Value==target.Position && delta.sqrMagnitude<100 &&
                         RoomVisibility.Clear(room,Center(actor),target.BodyPosition+Vector2.up*type.perception.targetHeight))
                     {

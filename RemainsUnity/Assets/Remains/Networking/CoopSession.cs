@@ -644,7 +644,7 @@ namespace Remains.Networking
             NetworkClient.RegisterHandler<AttackMessage>(Remains.Networking.MessageTiming.Client<AttackMessage>(message =>
             {
                 var attack=message.Read();
-                if(pendingWeaponShots.Remove(attack.id) && World?.Find(attack.attacker) is { } shooter)
+                if(FinishWeaponShot(attack.id) && World?.Find(attack.attacker) is { } shooter)
                     Recoil.Commit(shooter,attack);
                 if(NpcNaturalAttack.IsNatural(attack) || WeaponCatalog.Get(attack.weapon).projectileSpeed<=0 || Projectiles.AcceptEcho(attack.id)) AttackReceived?.Invoke(attack);
             }));
@@ -752,7 +752,7 @@ namespace Remains.Networking
                 {
                     actor=new ActorState {character=message.character};
                     actor.hair=PonyPaletteAsset.Load().ForNewCharacter(world.actors);
-                    PlayerStarterInventory.Give(actor);
+                    PlayerStarterInventory.InitializeEmpty(actor);
                 }
                 actor.id="player:"+message.character;actor.character=message.character;actor.player=true;
                 actor=WeaponInventoryMigration.Prepare(actor);
@@ -1477,6 +1477,7 @@ namespace Remains.Networking
                 actor.motionSequence=unchecked(actor.motionSequence+1);
                 StampMotion(actor);
                 SendToServer(clientActors.Next(actor));
+                if(actor.id==LocalActorId)castBudget.Report(actor);
                 actor.curseHit=null;
             }
         }
@@ -1489,7 +1490,7 @@ namespace Remains.Networking
                 actor.throwEpoch!=message.throwEpoch ||
                 !serverPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
             if(!ActorMotionReplication.IsNewer(message.sequence,actor.motionSequence)) return;
-            if(!ValidDroneMotion(actor,message))return;
+            if(!ValidCreatureMotion(actor,message))return;
             ApplyPose(actor, message);
             ObserveStaminaThreat(actor);
             // The sample reaches every client in this message; ticks refresh the actor's text spread over a second.
@@ -1504,14 +1505,19 @@ namespace Remains.Networking
             if (actor == null || actor.owner == LocalOwner || actor.generation != message.generation || actor.lifecycleSequence!=message.lifecycleSequence) return;
             if (actor.throwEpoch!=message.throwEpoch || !clientPoses.Accept(message.actor,message.generation,message.lifecycleSequence,message.sequence)) return;
             if(!ActorMotionReplication.IsNewer(message.sequence,actor.motionSequence)) return;
-            if(!ValidDroneMotion(actor,message))return;
+            if(!ValidCreatureMotion(actor,message))return;
             ObservePoseCorrection("pose",actor,message.pose,message.poseTime);
             ApplyPose(actor, message,true);
             PoseReceived?.Invoke(actor);
         }
 
-        private static bool ValidDroneMotion(ActorState actor,PoseMessage message)
+        internal static bool ValidCreatureMotion(ActorState actor,PoseMessage message)
         {
+            if(message.patrol is {} patrol && !patrol.ValidFor(actor))
+            {
+                Debug.LogWarning($"Отклонена поза аликорна {actor.id} ({actor.actorType}), поколение {actor.generation}, номер {message.sequence}, таймер патруля {patrol.remaining}, остаток {patrol.remainder}, шаг {patrol.walking}, прыжок {patrol.jumping}.");
+                return false;
+            }
             if(message.drone is not {} d || d.ValidFor(actor))return true;
             Debug.LogWarning($"Отклонена поза дрона {actor.id} ({actor.actorType}), поколение {actor.generation}, номер {message.sequence}, такт {d.tick}, уклонение {d.evadeTicks}, отход {d.retreat}, ожидание {d.delay}, боезапас {d.ammo}, подготовка {d.preparation}, остаток {d.remainder}, квадрат дистанции {d.distanceSquared}.");
             return false;
@@ -1553,6 +1559,7 @@ namespace Remains.Networking
             }
             ApplyHoundTimers(actor,message.hound);
             message.drone?.Restore(actor);
+            if(message.patrol!=null || actor.creature?.patrol!=null)AlicornPatrol.Apply(actor,message.patrol);
             if(!actor.player && message.perception!=null) {actor.target=message.target;actor.perception=message.perception.Copy();}
             if(actor.attackId==message.attackId && actor.attackBusy==message.attackBusy)
             {
@@ -1590,7 +1597,7 @@ namespace Remains.Networking
             weaponSelectionRevision=actor.weaponSelectionRevision,weaponRecoil=actor.weaponRecoil.Copy(),heldItemPoseX=actor.heldItemPoseX,heldItemPoseY=actor.heldItemPoseY,heldItemPoseValid=actor.heldItemPoseValid,
             stamina=actor.stamina,staminaExhausted=actor.staminaExhausted,dashCooldown=actor.dashCooldown,
             attackId=actor.attackId,attackBusy=actor.attackBusy,attackRemaining=actor.attackRemaining,attackCooldown=actor.attackCooldown,
-            hound=HoundSample(actor),drone=DroneMotion.Capture(actor),
+            hound=HoundSample(actor),drone=DroneMotion.Capture(actor),patrol=AlicornPatrol.Capture(actor),
             target=actor.player?null:actor.target,perception=actor.player?null:actor.perception.Copy()
         };
             if(SharedHostWorld)
@@ -1642,11 +1649,18 @@ namespace Remains.Networking
         }
         public void FireVolley(System.Collections.Generic.List<AttackEvent> volley) {foreach(var shot in volley) FirePrepared(shot);}
         private OriginalWeaponWearCatalog weaponWear;
+        private readonly OwnerCastBudget castBudget=new();
         private readonly Dictionary<string,string> pendingWeaponShots=new();
         public bool HasPendingWeaponShots(string item)=>item!=null && pendingWeaponShots.ContainsValue(item);
         internal bool HasUnreservedShot(ActorState actor,WeaponDefinition definition)
-            => WeaponAmmunition.HasUnreservedShot(actor,definition,pendingWeaponShots);
-        internal void FinishWeaponShot(string id)=>pendingWeaponShots.Remove(id);
+            => WeaponAmmunition.HasUnreservedShot(actor,definition,pendingWeaponShots) &&
+                castBudget.CanReserve(actor,definition);
+        internal bool FinishWeaponShot(string id)
+        {
+            if(!pendingWeaponShots.Remove(id))return false;
+            castBudget.Finish(id);
+            return true;
+        }
         public WeaponWear? WearProfile(ActorState actor,WeaponDefinition definition)
             => definition is {projectileSpeed:>0}?OriginalWear(actor,definition):null;
         public bool HostSpendsShot(ActorState actor,WeaponDefinition definition)
@@ -1713,7 +1727,17 @@ namespace Remains.Networking
             if(HostSpendsShot(actor,definition))
             {
                 attack.weaponItem=WeaponInventory.Selected(actor)?.id;
-                if(attack.volley==null && attack.weaponItem!=null) pendingWeaponShots.Add(attack.id,attack.weaponItem);
+                if(attack.volley==null && attack.weaponItem!=null)
+                {
+                    if(definition.manaCost>0)
+                    {
+                        // The owner recovers mana between periodic reports. Send the normal reliable
+                        // actor delta ahead of this cast, so the host can validate and debit it once.
+                        if(!SharedHostWorld && castBudget.NeedsReport(actor,definition))PublishActor(actor);
+                        castBudget.Reserve(attack.id,actor,definition,HubTrainingContent.IsAtRange(actor,World));
+                    }
+                    pendingWeaponShots.Add(attack.id,attack.weaponItem);
+                }
                 SendToServer(AttackMessage.From(attack));
                 return;
             }
@@ -2332,6 +2356,7 @@ namespace Remains.Networking
             PhoenixSample=default;
             Projectiles.ResetClient();
             pendingWeaponShots.Clear();
+            castBudget.Clear();
             SaveLocalCharacter();
             FlushSaveWrites();joinSelection=null;
             World=null;LocalActorId=null;LocalOwner=null;

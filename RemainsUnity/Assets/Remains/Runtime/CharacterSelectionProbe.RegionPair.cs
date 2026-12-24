@@ -165,7 +165,18 @@ namespace Remains.Runtime
             if(host)
             {
                 var world=session.ServerWorld;
-                Require(world.seed==104 && !world.campaign.objectives.ContainsKey("storyStable"),"Ожидался новый мир с seed 104.");
+                int seed=CanterPlatformProbe?CanterPlatformSeed:104;
+                Require(world.seed==seed && !world.campaign.objectives.ContainsKey("storyStable"),"Ожидался новый мир с seed "+seed);
+                if(CanterPlatformProbe)
+                {
+                    Require(start=="canter","Платформа находится в Кантерлоте.");
+                    foreach(var player in world.actors.Where(p=>p.player && p.connected))
+                    {
+                        player.progression.skills["repair"]=2;
+                        player.revision++;
+                        WorldChanges.Mark(world,player);
+                    }
+                }
                 if(MtnPairProbe || MinistryPairProbe)
                 {
                     Require(start==(MtnPairProbe?"mane":"canter"),"Неверный участок перед сюжетным боем "+start);
@@ -209,6 +220,17 @@ namespace Remains.Runtime
                 string story=WorldFactories.StoryPassage(second);
                 string next=WorldFactories.NextRegion(second);
                 yield return ConfirmAdvice(fork,story);
+                if(CanterPlatformProbe)
+                {
+                    yield return Cross(next);
+                    yield return Cross(null);
+                    string drains=WorldFactories.NextRegion(next);
+                    yield return Cross(drains);
+                    yield return Until(()=>Together(drains));
+                    var route=CanterPlatformTogether(host,drains);
+                    yield return host?WithFortHealing(route):route;
+                    yield break;
+                }
                 if(MtnPairProbe || MinistryPairProbe || CommandPairProbe)
                 {
                     yield return Cross(story);

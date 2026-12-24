@@ -19,7 +19,7 @@ namespace Remains.Editor
                 var world=new WorldState {worldId="reveal-test"};
                 var player=new ActorState {id="player",owner="owner-a",level="factory",player=true,connected=true};
                 var prop=new PropState {id="crate",owner=player.owner,level=player.level};
-                var mine=new MineState {id="mine",level=player.level};
+                var mine=new MineState {id="mine",definition="hmine",level=player.level};
                 var grenade=new GrenadeState {id="grenade",level=player.level};
                 world.actors.Add(player);world.props.Add(prop);world.mines.Add(mine);world.grenades.Add(grenade);
                 typeof(CoopSession).GetProperty("World").SetValue(session,world);
@@ -55,6 +55,7 @@ namespace Remains.Editor
 
         public static void Run()
         {
+            CheckTransferOnSight();
             var root=new GameObject("Восприятие NPC с геометрией и передачей памяти");
             try
             {
@@ -119,6 +120,41 @@ namespace Remains.Editor
             finally {UnityEngine.Object.DestroyImmediate(root);}
             Debug.Log("NpcPerceptionIntegrationChecks PASS: контроллер, геометрия, сохранение, защита от отката и владелец по цели.");
         }
+        // A shared host can assign the NPC to the newly detected player inside PublishActor.
+        // The old owner must not advance even the weapon timer after that point.
+        private static void CheckTransferOnSight()
+        {
+            var root=new GameObject("Смена владельца NPC при обнаружении цели");
+            try
+            {
+                var session=root.AddComponent<CoopSession>();
+                var world=new WorldState();
+                var guest=new ActorState {id="guest",owner="owner-b",player=true,connected=true,x=5};
+                var npc=new ActorState {id="scout",owner="owner-a",actorType="raider",anatomy="raider",attackCooldown=100};
+                world.actors.Add(guest);world.actors.Add(npc);
+                typeof(CoopSession).GetProperty("World").SetValue(session,world);
+                typeof(CoopSession).GetProperty("LocalOwner").SetValue(session,npc.owner);
+                var room=new RoomLayout {left=-10,right=20,bottom=-.4f,top=5,ladders=Array.Empty<RoomLadder>(),
+                    platforms=new[]{new RoomSurface {x=-10,y=-.4f,width=30,height=.4f}}};
+                var geometry=new SimulationGeometry(_=>room);
+                geometry.Reconcile(world);
+                var controller=new NpcController(session,geometry) {LevelBrightness=(_,_)=>1};
+                var ownership=new OwnershipService();
+                float atTransfer=-1;
+                session.Changed+=()=>
+                {
+                    if(npc.target!=guest.id || npc.owner!=session.LocalOwner)return;
+                    ownership.Reassign(world,new[]{"owner-a","owner-b"});
+                    atTransfer=npc.attackCooldown;
+                };
+                for(int i=0;i<60 && atTransfer<0;i++)controller.Step(1f/60);
+                Require(npc.owner==guest.owner && atTransfer>0 && npc.attackCooldown==atTransfer,
+                    $"Смена владельца при обнаружении цели. Владелец {npc.owner}, задержка при передаче {atTransfer}, после шага {npc.attackCooldown}.");
+                Debug.Log("SightHandoff PASS, прежний владелец остановился при передаче цели.");
+            }
+            finally {UnityEngine.Object.DestroyImmediate(root);}
+        }
+
         private static void Require(bool value,string message) {if(!value) throw new InvalidOperationException(message);}
     }
 }

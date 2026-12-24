@@ -67,7 +67,7 @@ namespace Remains.Editor
             int gel=AutoDoc.Stock(actor);
             world.campaign=new CampaignState();
             hub=RoomLayout.Load("hub",world);
-            vendor=hub.stations.First(HubTrade.Available);
+            vendor=hub.stations.Single(s=>s.kind==CampDialogue.Doctor);
             point=hub.stations.Single(s=>s.kind=="himlab");
             Check(!Use(AutoDocRepair.Service,"wrong-site") && !world.campaign.objectives.ContainsKey(AutoDocRepair.Id),
                 "В кампании лаборатория не заменяет аппарат");

@@ -173,6 +173,11 @@ namespace Remains.Content
             WeaponRecoilProfile.ValidateForWeapon(weapon,$"источник={source}");
             if(weapon.throwableLight!=null && (weapon.throwableLight.Configured || weapon.throwableLight.width!=0 || weapon.throwableLight.contactProjectile))
                 weapon.throwableLight.Validate(weapon,source);
+            if(!float.IsFinite(weapon.blastKnockback) || weapon.blastKnockback<0 ||
+                !float.IsFinite(weapon.blastBurnDamage) || weapon.blastBurnDamage<0 ||
+                (weapon.directedBlast || weapon.blastKnockback>0 || weapon.blastBurnDamage>0) && !weapon.explosive ||
+                weapon.blastBurnDamage>0 && !(weapon.igniteChance>0 && weapon.igniteChance<=1 && weapon.damageType==Remains.Domain.DamageTypes.Fire))
+                throw new InvalidDataException($"Некорректный импульс или горение взрыва: источник={source}, weapon={weapon.id}.");
             // Burning droplets only on a grenade, complete, with a break band in order (FireSplash).
             if(weapon.fire!=null && (weapon.fire.droplets>0 || weapon.fire.pulses>0) && (!weapon.IsFire ||
                 !(weapon.fire.pulseDamage>=0 && weapon.fire.igniteDamage>=0 && weapon.fire.igniteSeconds>=0 && weapon.fire.spread>=0) ||

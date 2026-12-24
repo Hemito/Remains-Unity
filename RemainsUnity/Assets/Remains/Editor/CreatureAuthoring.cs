@@ -386,7 +386,7 @@ namespace Remains.Editor
         {
             var move=source.unit.Element("move");var un=source.unit.Element("un");
             float run=source.family==NpcCreatureBehaviours.Vortex?walk*3:move?.Attribute("run")!=null?Num(move,"run")*FramesPerSecond/PixelsPerMetre:walk*2;   // UnitBat/UnitBloat: runSpeed = 2 × speed
-            return new CreatureMotionSettings {jumpSpeed=source.family is NpcCreatureBehaviours.Fish or NpcCreatureBehaviours.Hellhound?Num(move,"jump")*FramesPerSecond/PixelsPerMetre:0,walkSpeed=walk,runSpeed=Mathf.Max(run,walk),acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre,
+            return new CreatureMotionSettings {jumpSpeed=(source.family is NpcCreatureBehaviours.Fish or NpcCreatureBehaviours.Hellhound || source.family==NpcCreatureBehaviours.Alicorn && source.id!="bossalicorn")?Num(move,"jump")*FramesPerSecond/PixelsPerMetre:0,walkSpeed=walk,runSpeed=Mathf.Max(run,walk),acceleration=Num(move,"accel",1)*FramesPerSecond*FramesPerSecond/PixelsPerMetre,
                 dashRange=Num(un,"attr",400)/PixelsPerMetre,dashChance=Num(un,"attch",.4f)};
         }
         private static XElement Inherit(XElement unit,XElement parent)
@@ -447,7 +447,8 @@ namespace Remains.Editor
             {
                 lyingFrame=false;
                 var flight=blits["fly"];
-                return new[]{Clip("idle",stay),Clip("walk",flight),Clip("run",flight),Clip("jump",flight),Clip("attack",flight),Clip("down",blits["die"],false)};
+                var stride=source.id=="bossalicorn"?flight:blits["walk"];
+                return new[]{Clip("idle",stay),Clip("walk",stride),Clip("run",stride),Clip("jump",flight),Clip("attack",flight),Clip("down",blits["die"],false)};
             }
             var clips=new List<AtlasActorClip> {Clip("idle",stay,false)};
             if(source.family==NpcCreatureBehaviours.Hellhound)

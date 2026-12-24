@@ -37,8 +37,86 @@ namespace Remains.Editor
             Require(shooter.pony!=null && Mathf.Approximately(shooter.pony.retreatHealth,.25f) && SapientPonies.Is(Raider()) &&
                 !SapientPonies.Is(new ActorState {id="t",actorType="tarakan"}),"у рейдера — характер разумного пони по умолчанию; таракан не разумный пони");
             Calm(shooter);Notice(shooter);Shooting(shooter);Melee(shooter);Retreat(shooter);Search(shooter);Revival(shooter);SelfHeal(shooter);Grenades(shooter);
-            LineOfFire();ShootingFromLadder();FiringStance();
+            LineOfFire();ShootingFromLadder();FiringStance();GrenadeEscape();
             Debug.Log("Мозг разумных пони: PASS — спокойствие, задержка реакции, стрельба с отскоком, ближний бой в зубах и телекинезом, отступление и бой в углу, поиск, без дёрганья, подъём союзника и самолечение аптечкой, гранаты с прицеливанием по безопасности.");
+        }
+
+        sealed class NoticeRandom : System.Random
+        {
+            public override double NextDouble()=>.1;
+            public override int Next(int min,int max)=>max-1;
+        }
+
+        static void GrenadeEscape()
+        {
+            var room=Room();
+            var warnings=new GrenadeWarnings();
+            var actor=Raider();
+            actor.actorType=actor.anatomy="raider5-p9mm";
+            actor.level=room.id;
+            var hull=Anatomy.Movement(actor);
+            var shot=new GrenadeState {remaining=1,level=room.id,x=3,y=hull.height*.5f};
+            var random=new NoticeRandom();
+            bool Saw(RoomLayout layout)=>warnings.Notice(actor,layout,hull,1,10,random);
+            var wall=new RoomLayout {id="wall",platforms=new[]{new RoomSurface {x=1,y=0,width=1,height=4}}};
+            warnings.Add(shot);
+            Require(!Saw(wall) && !warnings.Notice(actor,room,hull,1,10,new HoldPositionRandom()),"стена и шанс заметить гранату");
+            actor.actorType="raider9-hgren";
+            Require(!Saw(room),"подрывник не боится гранат");
+            actor.actorType="raider5-p9mm";
+            warnings.Clear();shot.x=8;warnings.Add(shot);
+            Require(!Saw(room),"граната на границе обзора 400 px");
+            warnings.Clear();shot.x=3;shot.level="elsewhere";warnings.Add(shot);
+            shot.level=room.id;shot.remaining=0;warnings.Add(shot);
+            Require(!Saw(room),"граната на другом уровне или после взрыва");
+            shot.remaining=1;
+            shot.x=-3;warnings.Add(shot);
+            Require(Saw(room) && actor.perception.escape.direction==1,"отход вправо");
+            warnings.Clear();shot.x=.5f;warnings.Add(shot);
+            Require(Saw(room) && actor.perception.escape.direction==1,"под копытами сохраняется направление");
+            warnings.Clear();shot.x=10;
+            for(int i=0;i<10;i++)warnings.Add(shot);
+            shot.x=2;warnings.Add(shot);
+            Require(!Saw(room),"поиск ограничен десятью гранатами на уровне");
+            warnings.Clear();
+            shot.x=3;warnings.Add(shot);
+            foreach(int rate in new[]{30,60,144})
+            {
+                var npc=Raider();
+                npc.actorType=npc.anatomy=actor.actorType;npc.level=room.id;
+                NpcWeaponTestItems.Equip(npc);
+                npc.perception.speech=new NpcSpeechState {cue=(byte)SpeechCue.Idle,at=7,delay=109};
+                var controller=new NpcRaiderController(MovementSettings.Load(),random) {Warnings=warnings};
+                var type=ActorTypes.Get(npc.actorType);
+                bool published=false;
+                for(int i=0;i<rate/10;i++)
+                    published|=controller.Step(npc,type,null,false,room,1f/rate,levelSeconds:10+i/(double)rate).changed;
+                var escape=npc.perception.escape;
+                Require(published && escape.direction==-1 && escape.until>=12.8-1e-6 && escape.until<12.9 &&
+                    npc.perception.speech.cue==(byte)SpeechCue.Grenade && npc.x<0,
+                    $"отход влево и предупреждение при {rate} Гц, x={npc.x}, срок {escape.until}, реплика {npc.perception.speech.cue}");
+                var writer=new Mirror.NetworkWriter();
+                writer.Write(new Networking.PoseMessage {perception=npc.perception});
+                var received=new Mirror.NetworkReader(writer.ToArraySegment()).Read<Networking.PoseMessage>().perception;
+                var next=StateJson.Copy(npc);
+                Require(next.perception.escape.until==escape.until && received.escape.until==escape.until &&
+                    received.escape.direction==-1 && received.speech.variation==npc.perception.speech.variation,
+                    "передача рывка и реплики в позе и сохранении");
+                next.perception=received;next.generation++;
+                var owner=new NpcRaiderController(MovementSettings.Load(),random);
+                for(int i=0;i<rate/2;i++)owner.Step(next,type,null,false,room,1f/rate,levelSeconds:11+i/(double)rate);
+                Require(next.x<npc.x && next.vx<-type.raider.RunSpeed && owner.Intent(next.id)==PonyIntentKind.Evade,
+                    $"преемник продолжает ускоренный отход {rate} Гц, x={next.x}, vx={next.vx}");
+                next.attackBusy=true;
+                float beforeShot=next.x;
+                Require(owner.RunDuringAttack(next,type,room,1f/30,11.6) && next.x<beforeShot &&
+                    next.vx<-type.raider.RunSpeed && !owner.RunDuringAttack(next,type,room,1f/30,escape.until),
+                    "подготовка выстрела не тормозит отход, по окончании действует штатная остановка");
+                next.attackBusy=false;
+                owner.Step(next,type,null,false,room,1f/30,levelSeconds:escape.until);
+                Require(owner.Intent(next.id)!=PonyIntentKind.Evade,"по окончании манёвра возвращается к выбору цели");
+            }
+            Debug.Log("GrenadeEscape PASS 30/60/144 visibility, warning, motion, pose, save, transfer");
         }
 
         private sealed class HoldPositionRandom : System.Random

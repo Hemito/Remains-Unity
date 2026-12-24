@@ -46,14 +46,25 @@ namespace Remains.Presentation
             showingTrade=trading;
         }
 
+        private static string ShopCondition(HubTrade.Quote offer)
+        {
+            if(offer.weaponCondition is double fraction)return System.Math.Round(100d*fraction)+"%";
+            if(offer.armorDurability is int hp && ArmorProtectionCatalog.Current.Get(offer.id) is {Indestructible:false} profile)
+                return System.Math.Round(100d*hp/profile.MaximumDurability)+"%";
+            return "";
+        }
+
         private void RefreshTrade(ActorState actor)
         {
             var previous=selectedRecipe==null?null:quotes.GetValueOrDefault(selectedRecipe);
             string previousId=previous?.quest??previous?.id;
             quotes.Clear();
             recipeIds.Clear();
+            bool showWear=false;
             foreach(var offer in HubTrade.Offers(actor,tradePage,session.World,station))
             {
+                showWear|=offer.weaponCondition.HasValue || offer.armorDurability.HasValue &&
+                    !ArmorProtectionCatalog.Current.Get(offer.id).Indestructible;
                 quotes.Add(offer.key,offer);
                 recipeIds.Add(offer.key);
                 if(previousId==(offer.quest??offer.id))selectedRecipe=offer.key;
@@ -62,6 +73,7 @@ namespace Remains.Presentation
             int count=PrepareCraftingList();
             bool orders=tradePage==TradePage.Orders;
             bool buying=tradePage==TradePage.Buy;
+            if(buying)Device.Headers[2].gameObject.SetActive(showWear);
             for(int i=0;i<rows.Length;i++)
             {
                 int index=firstVisibleRow+i;
@@ -77,8 +89,20 @@ namespace Remains.Presentation
                     SetRowLabel(i,"",CampaignText.Title(CampaignOrders.PaintPickup),"",row.id);
                     continue;
                 }
+                if(buying)
+                {
+                    if(!showWear)
+                    {
+                        var nameRect=rowLabels[i].rectTransform;
+                        nameRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
+                            Device.Ammo[i].rectTransform.anchoredPosition.x-nameRect.anchoredPosition.x-1);
+                    }
+                    Device.Keys[i].text=row.stock.ToString();
+                    Device.Condition[i].text=ShopCondition(row);
+                    Device.Ammo[i].text=row.caps.ToString();
+                }
                 string suffix=orders?$" · {row.delivered}/{row.required}":
-                    buying?$" · {row.caps}":$" × {row.amount} → {row.caps}";
+                    buying?"":$" × {row.amount} → {row.caps}";
                 SetRowLabel(i,"",row.quest!=null?CampaignText.Read($"txt:{row.quest}[0]/n[0]"):row.id==LostPistol.Pistol?CampaignText.Read("txt:retPistol[0]/n[0]"):itemName(row.id),suffix,row.id);
             }
             string caps=GameLocalization.Original("pip:caps[0]/n[0]");
@@ -94,16 +118,26 @@ namespace Remains.Presentation
                 return;
             }
 
-            string detail=itemName(choice.id)+"\n"+GameLocalization.Original("pip:iv4[0]/n[0]")+" · "+choice.held;
+            string detail=itemName(choice.id)+"\n"+GameLocalization.Original("pip:iv6[0]/n[0]")+" · "+choice.held;
             if(orders)detail+="\n"+StationLabel(tradePage)+$" · {choice.delivered}/{choice.required}";
             if(buying)
             {
-                if(choice.armorDurability is int hp && ArmorProtectionCatalog.Current.Get(choice.id) is {Indestructible:false} profile)
-                    detail+="\n"+System.Math.Round(100d*hp/profile.MaximumDurability)+"% · "+hp+" / "+profile.MaximumDurability;
-                if(choice.id==CampaignKeys.CellarItem)
-                    detail+="\n"+itemText.Description(choice.id,nameof(PersonalInventoryPanel),actor.progression,keys);
+                var condition=ShopCondition(choice);
+                if(condition.Length>0)
+                {
+                    detail+="\n"+GameLocalization.Original("pip:iv2[0]/n[0]")+" · "+condition;
+                    if(choice.armorDurability is int hp)
+                        detail+=" · "+hp+" / "+ArmorProtectionCatalog.Current.Get(choice.id).MaximumDurability;
+                }
                 detail+="\n"+StationLabel(tradePage)+" × 1 · "+choice.caps+" "+caps;
                 detail+="\n"+GameLocalization.Ui("trade.stock")+" · "+choice.stock;
+                if(choice.weaponCondition.HasValue)
+                    detail+="\n"+WeaponDescription(actor,choice.id,null);
+                else
+                {
+                    detail+="\n"+itemText.Description(choice.id,nameof(PersonalInventoryPanel),actor.progression,keys);
+                    if(choice.armorDurability.HasValue)detail+=ArmorProtectionDescription.For(choice.id,0);
+                }
             }
             else if(choice.allowed)
             {

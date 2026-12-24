@@ -55,8 +55,8 @@ namespace Remains.Editor
         static void Visit(WorldState world,string level,FactoryLevelRoot root,bool manual)
         {
             var catalog=CampaignCatalog.Load();
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
+            var hub=RoomLayout.Load("hub",world);
+            var point=hub.stations.Single(p=>p.kind==CampDialogue.Mechanic);
             var position=new Vector2(point.x,point.y);
             var actor=new ActorState{id="reader",owner="reader",player=true,connected=true,anatomy="pony",
                 health=100,level="hub",weaponInventoryVersion=1,progression=new CharacterProgression(),Position=position};

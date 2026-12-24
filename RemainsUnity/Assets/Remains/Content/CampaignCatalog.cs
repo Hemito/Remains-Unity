@@ -70,7 +70,7 @@ namespace Remains.Content
             public string key;
             public int count,grade;
             public bool worn;
-            public string Definition=>grade==0?key:key+":grade:"+grade;
+            public string Definition=>grade==0?OriginalWeaponIds.HandMadeItem(key)??key:key+":grade:"+grade;
         }
         public IEnumerable<string> MainQuests
         {

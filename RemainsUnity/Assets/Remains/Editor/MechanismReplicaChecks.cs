@@ -1,22 +1,9 @@
-using System;
-using Remains.Domain;
-using Remains.Networking;
-using Remains.Persistence;
-using Remains.Serialization;
 using UnityEngine;
 
 namespace Remains.Editor
 {
-    // One in-process receiver, using the same marked changes, chunking and recovery texts as a guest.
-    internal sealed class MechanismReplicaChecks
+    internal static class MechanismReplicaChecks
     {
-        readonly WorldState world;
-        readonly WorldTickComposer composer=new();
-        readonly WorldTickReceiver receiver=new();
-        internal WorldState Guest=>receiver.Canonical;
-        internal long Sequence=>receiver.Seq;
-        string Recovery=>receiver.Texts.Composition(WorldTickLists.Template(Guest)).Json;
-
         public static void Run()
         {
             PlatformToggleChecks.Run();
@@ -25,28 +12,5 @@ namespace Remains.Editor
             MechanismOperationsChecks.Run();
             Debug.Log("MechanismReplicaChecks PASS");
         }
-
-        internal MechanismReplicaChecks(WorldState host)
-        {
-            world=host;
-            WorldChanges.Track(world);
-            if(composer.Next(world,_=>true)!=null)throw new InvalidOperationException("Ожидалась начальная копия мира.");
-            receiver.Reset(StateJson.Copy(world),0);
-            WorldChanges.Clear(world);
-        }
-
-        internal void Send(string context)
-        {
-            var tick=composer.Next(world,p=>WorldChanges.IsMarked(world,p),false);
-            if(tick==null)throw new InvalidOperationException("Нет изменений механизма "+context);
-            var result=WorldTickReceiver.Result.Pending;
-            WorldTickSender.Send(WorldTickSender.Encode(tick),tick,1024,
-                message=>result=receiver.Receive(message,out _));
-            if(result!=WorldTickReceiver.Result.Applied || Recovery!=StateJson.ToJson(world))
-                throw new InvalidOperationException($"Копия гостя расходится с хостом, {context}, тик {tick.seq}, результат {result}.");
-            WorldChanges.Clear(world);
-        }
-
-        internal WorldState Restore()=>StateJson.FromJson<WorldState>(Recovery);
     }
 }

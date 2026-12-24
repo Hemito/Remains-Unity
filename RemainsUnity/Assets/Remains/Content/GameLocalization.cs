@@ -180,7 +180,8 @@ namespace Remains.Content
             if(CurrentLanguage==code)return;
             Apply(code);PlayerPrefs.SetString(Preference,code);PlayerPrefs.Save();
         }
-        private static void Apply(string code)
+        // Session-only selection for the two-language co-op probe. Select persists the player preference.
+        internal static void Apply(string code)
         {
             var locale=LocalizationSettings.AvailableLocales.GetLocale(code);
             if(locale==null)throw new InvalidOperationException("Не создан Locale Unity Localization: "+code);

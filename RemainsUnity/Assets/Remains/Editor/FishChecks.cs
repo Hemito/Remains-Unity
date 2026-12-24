@@ -65,8 +65,8 @@ namespace Remains.Editor
             world.actors.Add(player);
             const string id="collectFishfat";
             world.campaign.objectives.Add("storyStable",new(){1});
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
+            var hub=RoomLayout.Load("hub",world);
+            var point=hub.stations.Single(s=>s.kind==CampDialogue.Doctor);
             player.Position=new Vector2(point.x,point.y);
             HubTrade.Quote Request()=>HubTrade.Offers(player,TradePage.Orders,world,point).Single(q=>q.quest==id);
             bool Submit(string op)=>HubTrade.TryCommit(world,player,point,hub,Request().key,op);

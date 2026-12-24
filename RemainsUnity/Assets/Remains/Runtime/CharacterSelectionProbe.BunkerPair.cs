@@ -83,16 +83,6 @@ namespace Remains.Runtime
             }
         }
 
-        IEnumerator BunkerObserve(bool host,string step)
-        {
-            string report=runtime.Options.Report;
-            string other=Path.Combine(Path.GetDirectoryName(report),host?"guest.json":"host.json");
-            string tag=".bunker-"+step;
-            File.WriteAllText(report+tag,step);
-            yield return Until(()=>File.Exists(other+tag) || File.Exists(other));
-            Require(File.Exists(other+tag),"Второй участник завершил проверку раньше срока "+step);
-        }
-
         IEnumerator BunkerPlates(bool host,string level,bool dock)
         {
             evidence.stage=dock?"bunker-dock":"bunker-shaft";
@@ -121,7 +111,7 @@ namespace Remains.Runtime
                 "Взлом сработал как нажатие или неверно списан предмет "+id);
             // Wait for both observations. A local press can overtake the remote client's previous reply.
             string marker=dock?"dock-":"shaft-";
-            yield return BunkerObserve(host,marker+0);
+            yield return ObservePairStep(host,marker+0);
             // Alternate owners. The second open command must not bring back the shaft cover.
             for(int step=1;step<=(dock?3:2);step++)
             {
@@ -133,7 +123,7 @@ namespace Remains.Runtime
                 yield return Until(()=>Button().revision>=step);
                 Require(Button().revision==step && Button().pressed==(step%2==1) && Plates(!dock || step%2==0) &&
                     session.World.FindDoor(bunkerVault).Blocks,$"Плиты {id}, нажатие {step}, получена ревизия {Button().revision}.");
-                yield return BunkerObserve(host,marker+step);
+                yield return ObservePairStep(host,marker+step);
             }
             Debug.Log($"BunkerPlates PASS {id} difficulty={panel.Difficulty} plates={button.doors.Count} presses={Button().revision}");
         }
@@ -250,7 +240,7 @@ namespace Remains.Runtime
             yield return WalkBunker(clear);
             yield return Until(()=>session.World.actors.Count(p=>p.player && p.connected && p.level==room.Prepared.Level && p.x>=clear-.1f)==2);
             Require(bunkerFront.All(id=>session.World.FindDoor(id).open),"Шлюз закрылся до датчика.");
-            yield return BunkerObserve(host,"clear");
+            yield return ObservePairStep(host,"clear");
             if(!host)
             {
                 var sensor=session.World.mechanismButtons.Single(b=>b.level==room.Prepared.Level && b.IsArea && b.groupId=="air1");

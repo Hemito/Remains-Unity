@@ -61,7 +61,7 @@ namespace Remains.Runtime
                     SavePath.Absolute(value.Session.Saves.WorldDirectoryPath)==SavePath.Absolute(Path.Combine(root,"WorldLibrary")),
                     "Runtime не использует отдельную библиотеку Profiles/WorldLibrary.");
                 Require(!NetworkServer.active && !NetworkClient.active,"Проба должна начинаться в меню без сессии.");
-                var first=Profile(initial,0xA3A3A3,0x854609);
+                var first=Profile(initial,0xA3A3A3,0x854609,File.Exists(value.Options.Report+".opening"));
                 if(value.Options.Smoke=="characters-campaign" && (CheckChief || CheckButch || CheckSearch || CheckUltra || CheckDrone || CheckAlicorn || CheckMchavi))GiveChiefLoadout(first);
                 expected=Profile(Second,0x2382BA,0xF4EFE0);
                 // Valid saved metadata with an explicitly older pack version: normal consent is required.
@@ -142,11 +142,13 @@ namespace Remains.Runtime
         private static bool HasProfileFiles(string directory)=>Directory.Exists(directory) &&
             Directory.GetFiles(directory,"*",SearchOption.AllDirectories).Length>0;
 
-        private static ActorState Profile(string name,int fur,int hair)
+        private static ActorState Profile(string name,int fur,int hair,bool empty=false)
         {
             var actor=new ActorState {id="player:"+name,character=name,player=true,level="hub",controlStateVersion=1,
                 appearance=new CharacterAppearance {version=1,fur=fur,hair=hair}};
-            PlayerStarterInventory.Give(actor);actor.weaponContent=WeaponCatalog.ManifestCopy();return actor;
+            if(empty)PlayerStarterInventory.InitializeEmpty(actor);
+            else PlayerStarterInventory.Give(actor);
+            actor.weaponContent=WeaponCatalog.ManifestCopy();return actor;
         }
         private void HostRequested()=>evidence.hostCallbacks++;
         private void SessionStopped()
@@ -493,7 +495,7 @@ namespace Remains.Runtime
             if(Time.unscaledTime>deadline) Finish(false,$"Таймаут: stage={evidence.stage}, character={runtime.Session.CharacterId}, actor={runtime.Session.LocalActor?.id}, busy={preparation?.Busy}, lobby={runtime.Session.Lobby.ClientWaiting}/{runtime.Session.Lobby.ClientBusy}, error={runtime.Session.Lobby.ClientError}.");
         }
         private void OnDestroy()
-        {ReleaseQueue();if(runtime!=null) {runtime.Hud.HostRequested-=HostRequested;runtime.Session.SessionStopped-=SessionStopped;}}
+        {Mirror.NetworkDiagnostics.OutMessageEvent-=RestoredPhoenixShot;ReleaseQueue();if(runtime!=null) {runtime.Hud.HostRequested-=HostRequested;runtime.Session.SessionStopped-=SessionStopped;}}
         private void Finish(bool success,string detail)
         {
             if(finished) return;finished=true;ReleaseQueue();

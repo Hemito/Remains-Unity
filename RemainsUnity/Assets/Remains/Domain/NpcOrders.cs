@@ -4,7 +4,7 @@ namespace Remains.Domain
 {
     // Room-specific instructions follow the actor through ownership changes and revivals.
     [Flags]
-    public enum NpcOrders { None=0, Sniper=1, KeepWeapon=2, IgnoreFootsteps=4, PlayerFaction=8, PreplacedBody=16 }
+    public enum NpcOrders { None=0, Sniper=1, KeepWeapon=2, IgnoreFootsteps=4, PlayerFaction=8, PreplacedBody=16, Quiet=32 }
 
     internal static class NpcPost
     {

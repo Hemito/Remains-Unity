@@ -194,6 +194,16 @@ namespace Remains.Runtime
             Finish(true,"Третий игрок вернулся к назначенному хосту автоматически.");
         }
 
+        IEnumerator ObservePairStep(bool host,string step)
+        {
+            string report=runtime.Options.Report;
+            string other=Path.Combine(Path.GetDirectoryName(report),host?"guest.json":"host.json");
+            string tag=".step-"+step;
+            File.WriteAllText(report+tag,step);
+            yield return Until(()=>File.Exists(other+tag) || File.Exists(other));
+            Require(File.Exists(other+tag),"Второй участник завершил проверку раньше срока "+step);
+        }
+
         void PlacePairPlayer(Vector2 position)
         {
             var session=runtime.Session;
@@ -244,6 +254,8 @@ namespace Remains.Runtime
             if(GhoulPairProbe)yield return HostPull();
             if(HoundProbe)yield return HostHunt();
             if(FallsProbe)yield return HostFalls();
+            if(MinePairProbe)yield return HeldMineTogether(true);
+            if(PatrolPairProbe)yield return WithPatrolSimulation(PatrolTogether(true));
             if(TrapPairProbe)yield return HostTrapPair();
             if(LiftPairProbe)yield return HostLiftPair();
             if(BunkerPairProbe)yield return BunkerTogether(true);
@@ -365,6 +377,7 @@ namespace Remains.Runtime
         private IEnumerator CampaignGuest()
         {
             if(StartArenaProbe())yield return ProtectArenaVisitor(CampaignGuestSteps());
+            else if(CanterPlatformProbe)yield return WithFortHealing(CampaignGuestSteps());
             else yield return CampaignGuestSteps();
         }
 
@@ -428,6 +441,8 @@ namespace Remains.Runtime
                 if(attempt==1 && GhoulPairProbe)yield return GuestPull();
                 if(attempt==1 && HoundProbe)yield return GuestHunt();
                 if(attempt==1 && FallsProbe)yield return GuestFalls();
+                if(attempt==1 && MinePairProbe)yield return HeldMineTogether(false);
+                if(attempt==1 && PatrolPairProbe)yield return WithPatrolSimulation(PatrolTogether(false));
                 if(attempt==1 && TrapPairProbe)yield return GuestTrapPair();
                 if(attempt==1 && LiftPairProbe)yield return GuestLiftPair();
                 if(attempt==1 && BunkerPairProbe)yield return BunkerTogether(false);
@@ -530,6 +545,8 @@ namespace Remains.Runtime
                 Debug.Log($"HoundRestorePair PASS {houndDoorId}, один удар после смены хоста, X={x}, проём {bounds.xMin}–{bounds.xMax}");
             }
             if(FallsProbe)yield return VerifyRestoredFalls();
+            if(MinePairProbe)VerifyMineTransfer(restored);
+            if(PatrolPairProbe)yield return WithPatrolSimulation(PatrolAfterTransfer());
             if(TrapPairProbe)yield return VerifyRestoredTrapPair();
             if(LiftPairProbe)yield return VerifyRestoredLift();
             if(BunkerPairProbe)VerifyRestoredBunker();
@@ -542,7 +559,8 @@ namespace Remains.Runtime
             if(arenaLevel!=null)yield return ResumeArenaPair();
             if(CellarPairProbe)yield return ResumeCellarPair();
             if(PiPairProbe)ResumePi();
-            if(RegionPairProbe)VerifyRegionTransfer();
+            if(CanterPlatformProbe)yield return ResumeCanterPlatform();
+            else if(RegionPairProbe)VerifyRegionTransfer();
             if(RoadPairProbe)yield return ResumeVillage();
             if(ObserverPairProbe)yield return FinishObserver();
             if(CouncilPairProbe)yield return FinishTransferredCouncil();

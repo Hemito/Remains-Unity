@@ -122,7 +122,10 @@ namespace Remains.Domain
 
         static string Location(CampaignCatalog.Quest task)=>CraftingStation.VendorLevel(task.report)??"hub";
 
-        // Until all hub merchants are connected, only their unassigned contracts stay on the bench.
+        // PipPage.checkQuest accepts either map access or the land's difficulty as a character level.
+        internal static bool LandAvailable(CampaignState state,ActorState actor,CampaignCatalog.Quest task)=>
+            Unlocked(state,task.land) || (actor.progression?.Level??0)>=task.landLevel;
+
         internal static string Vendor(CampaignCatalog.Quest task)=>CraftingStation.VendorLevel(task.report)!=null?task.report:null;
 
         public static void List(CampaignState state,ActorState actor,Action<HubTrade.Quote> add,string vendor=null)
@@ -134,10 +137,14 @@ namespace Remains.Domain
             foreach(var (id,task) in CampaignCatalog.Load().quests)
             {
                 if(Vendor(task)!=vendor || !Prerequisite(state,task))continue;
+                if(id==LostPistol.Id)
+                {
+                    if(LostPistol.Order(state,actor) is {} gun)add(gun);
+                    continue;
+                }
                 if(id==AutoDocRepair.Id && !state.completed.Contains(id))add(AutoDocRepair.Quote(state));
                 if(!task.collection && task.hunt==null && id!=CryoTrial.Id || state.completed.Contains(id))continue;
-                // PipPage.checkQuest accepts either map access or the land's difficulty as a character level.
-                if(!Unlocked(state,task.land) && (actor.progression?.Level??0)<task.landLevel)continue;
+                if(!LandAvailable(state,actor,task))continue;
                 if(task.skill!=null && (actor.progression?.SkillPointsIn(task.skill)??0)<task.skillPoints)continue;
                 bool active=state.objectives.ContainsKey(id);
                 if(id==CryoTrial.Id)

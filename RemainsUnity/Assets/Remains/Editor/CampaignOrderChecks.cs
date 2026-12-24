@@ -96,21 +96,21 @@ namespace Remains.Editor
                     }
                 }
                 int rep=world.campaign.reputation;
-                var before=task.rewards.ToDictionary(r=>r.key,r=>Count(r.key));
+                var before=task.rewards.ToDictionary(r=>r.key,r=>Count(r.Definition));
                 string key=Row(id).key;
                 Check(Give(key,id+"-report") && !Give(key,id+"-duplicate"),id+" сдача");
                 Reload();
                 foreach(var step in task.steps.Where(s=>s.collect!=null))
                     Check(Count(CampaignOrders.Definition(step))==(step.consume?0:step.count),id+" списание "+step.collect);
                 foreach(var reward in task.rewards)
-                    Check(Count(reward.key)==before[reward.key]+reward.count,id+" награда "+reward.key);
+                    Check(Count(reward.Definition)==before[reward.key]+reward.count,id+" награда "+reward.key);
                 if(task.end!=null)
                     Check(CampaignProgress.Finish(world.campaign,"hub",task.end,catalog,out _) &&
                         !CampaignProgress.Finish(world.campaign,"hub",task.end,catalog,out _),id+" разговор");
                 Check(world.campaign.completed.Contains(id) && world.campaign.reputation==rep+task.reputation &&
                     task.steps.All(s=>world.campaign.Done(id,s.number)),id+" завершение");
             }
-            Check(Rows().Length==0 && HubTrade.Caps(player)==9500 && Count("item:grenade")==6 && Count("item:bcell")==70,
+            Check(Rows().Length==0 && HubTrade.Caps(player)==9500 && Count("grenade")==6 && WeaponCatalog.IsGrenade("grenade") && Count("item:bcell")==70,
                 "Общий итог выдачи");
             var recipes=CraftingCatalog.Load();
             Check(recipes.Find("item:s_spgren")!=null && recipes.Find("item:s_balemine")!=null,"Обе схемы подрывника на верстаке");

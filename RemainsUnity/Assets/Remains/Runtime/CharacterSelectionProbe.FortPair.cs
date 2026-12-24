@@ -70,7 +70,7 @@ namespace Remains.Runtime
             float restored=0;
             void Hit(DamageResult damage)
             {
-                if(damage.actor==session.LocalActor.id)restored+=RestoreTestShooter(session.LocalActor);
+                if(session.LocalActor is {} player && damage.actor==player.id)restored+=RestoreTestShooter(player);
             }
             combat.DamageApplied+=Hit;
             try{yield return route;}

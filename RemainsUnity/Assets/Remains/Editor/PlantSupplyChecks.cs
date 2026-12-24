@@ -36,8 +36,8 @@ namespace Remains.Editor
                     RoomContentInstaller.Apply(world,RoomContentBatch.Read(source,level));
                 }
                 var controls=FactoryContentSources.CreateTrialControls(world);
-                var hub=RoomLayout.Load("hub");
-                var point=hub.stations.First(HubTrade.Available);
+                var hub=RoomLayout.Load("hub",world);
+                var point=hub.stations.Single(p=>p.kind==CampDialogue.Mechanic);
                 ActorState Player(string id)
                 {
                     var actor=new ActorState{id=id,owner=id,level="hub",connected=true,player=true,health=100,
@@ -98,12 +98,13 @@ namespace Remains.Editor
                     Buy(Acid().key,"fresh") && Acid().stock==25,"Дублирование поставки, округление или устаревшая цена");
                 var other=new WorldState{worldId="second",campaign=new CampaignState{vendorRefills=12}};
                 var ledger=StateJson.Copy(buyer.progression.trade);
+                const string acid=CampDialogue.Mechanic+"/item:acid";
                 ledger.EnterWorld(other);
-                Check(ledger.Used("item:acid",1,30,true,other)==5,"Запасы чужого мира при входе");
+                Check(ledger.Used(acid,1,30,true,other)==5,"Запасы чужого мира при входе");
                 CampaignSupply.Refill(other.campaign);
                 ledger.EnterWorld(other);
-                Check(ledger.Used("item:acid",1,30,true,other)==0 &&
-                    ledger.Used("item:acid",2,30,true,new WorldState())==0,"Поставка при переподключении или свободная игра");
+                Check(ledger.Used(acid,1,30,true,other)==0 &&
+                    ledger.Used(acid,2,30,true,new WorldState())==0,"Поставка при переподключении или свободная игра");
                 Debug.Log($"PlantSupplyChecks PASS, два выхода, четыре зоны, побеждено в проверке {defeated}, кислота 18 → 26 → 25.");
             }
             finally

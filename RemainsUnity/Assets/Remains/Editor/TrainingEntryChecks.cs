@@ -17,6 +17,21 @@ namespace Remains.Editor
             {
                 if(!ok)throw new InvalidOperationException($"Вход в {level} у {origin}. {detail}");
             }
+            if(level=="begin")
+            {
+                foreach(string id in new[]{"introWakeLamp001","introJumpLamp001","introClimbLamp01","introExitLamp001"})
+                {
+                    var lamp=world.lamps.Find(l=>l.id=="begin:0,0:"+id);
+                    Check(lamp!=null && !lamp.broken,"Нет рабочей лампы "+id);
+                    if(id=="introWakeLamp001")
+                    {
+                        var head=origin+Vector2.up;
+                        Check(Vector2.Distance(head,lamp.Bounds.center)<5 &&
+                            RoomVisibility.Clear(floor,head,lamp.Bounds.center),"Лампа скрыта от точки пробуждения "+lamp.Bounds);
+                    }
+                }
+                Debug.Log("TunnelLighting PASS, четыре лампы и видимость от точки пробуждения.");
+            }
             ActorState Spawn(int index)
             {
                 var player=new ActorState {id="entry-"+index,player=true,connected=true,health=100};

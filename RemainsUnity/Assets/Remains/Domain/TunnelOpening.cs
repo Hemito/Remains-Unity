@@ -2,6 +2,41 @@ using System;
 
 namespace Remains.Domain
 {
+    [Serializable]
+    public sealed class TunnelFlashlight : Remains.Serialization.ExtensibleState
+    {
+        public float x,y;
+        public bool collected;
+        public double pickedAt;
+
+        internal static TunnelFlashlight For(CampaignState state,ActorState actor)=>
+            actor?.level=="begin" && state?.tunnelFlashlights!=null && state.tunnelFlashlights.TryGetValue(actor.id,out var lamp)?lamp:null;
+
+        internal static void Place(CampaignState state,ActorState actor)
+        {
+            if(actor.level!="begin" || state?.training!=true || For(state,actor)!=null ||
+                actor.inventory.Exists(i=>i.definition==LightTestItems.Flashlight))return;
+            (state.tunnelFlashlights??=new()).Add(actor.id,new TunnelFlashlight {x=actor.x+1.6f,y=actor.y});
+        }
+
+        internal bool TryCollect(CampaignState state,ActorState actor,double now)
+        {
+            if(collected || For(state,actor)!=this || TunnelOpening.Protected(state,actor) ||
+                (!TunnelOpening.Playing(state,actor) && !state.conversations.Contains(TunnelOpening.Dialogue)) ||
+                Math.Abs(actor.x-x)>.75f || Math.Abs(actor.y-y)>1.2f)return false;
+            var item=actor.inventory.Find(i=>i.definition==LightTestItems.Flashlight)
+                ??InventoryStacks.Add(actor,SharedInventory.Create(LightTestItems.Flashlight,1));
+            if(!HeldItemSelection.Select(actor,item.id,out var reason))
+                throw new InvalidOperationException($"Фонарик в тоннеле: {actor.id}, {item.id}, {reason}");
+            if(ItemShortcuts.Get(actor,"5")==null && !actor.weaponShortcuts.Exists(s=>s.item==item.id) &&
+                !ItemShortcuts.Assign(actor,"5",item.id,out reason))
+                throw new InvalidOperationException($"Быстрый слот фонарика: {actor.id}, {item.id}, {reason}");
+            collected=true;
+            pickedAt=now;
+            return true;
+        }
+    }
+
     // GameData.beginBeg. Команда без t занимает один шаг Script.step.
     internal static class TunnelOpening
     {

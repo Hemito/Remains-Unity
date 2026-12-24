@@ -51,7 +51,7 @@ namespace Remains.Domain
         // aiState 2 and 3: toward the point — a jump up when it is above, a turn toward it every 15th frame, ladders,
         // a hop over an edge, and at a wall a jump or, after a while, a turn. `cadence` counts frames (aiTCh).
         public static void Toward(RaiderMind m,RaiderSettings s,ActorState actor,RoomLayout room,MovementHull hull,bool stay,bool climbing,bool wallAhead,
-            int cadence,System.Random random,ref RaiderIntent intent,ref float jump)
+            int cadence,System.Random random,ref RaiderIntent intent,ref float jump,bool evading=false)
         {
             bool Chance(double p)=>random.NextDouble()<p;
             int Range(int n)=>(int)Math.Floor(random.NextDouble()*n);
@@ -61,13 +61,13 @@ namespace Remains.Domain
                 if(m.state==RaiderState.Search && m.vertical<0) jump=1;
             }
             else if(m.vertical<0 && m.jumpDelay<=0 && cadence%2==1 && CanJump(room,actor,m.facing)) jump=1;
-            if(cadence%15==1 && Chance(.5))
+            if(!evading && cadence%15==1 && Chance(.5))
             {
                 if(dx>100*Px) m.direction=m.wantedFacing=1;
                 if(dx<-100*Px) m.direction=m.wantedFacing=-1;
             }
             // Ladders (mostLaz): catch one toward the point, climb while it is that way, then let go.
-            if(s.climbsLadders)
+            if(s.climbsLadders && !evading)
             {
                 if(!climbing && m.vertical!=0 && m.ladderDelay<=0 && m.ladderTime<-30) {intent.climb=-m.vertical;m.ladderDelay=30;}
                 if(climbing)

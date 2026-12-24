@@ -170,53 +170,14 @@ float3 AtReceiver(float2 world,bool exact,bool sight)
     float2 delta=world-_Eye;
     return PolarTransmission(delta,length(delta)).xxx;
 }
-float3 SurfaceReceiver(int2 p,bool exact,bool sight)
-{
-    const int2 sides[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
-    float3 light=0;
-    [unroll]for(int side=0;side<4;side++)
-    {
-        int2 q=p+sides[side];
-        if(Inside(q) && _Scene[q]<.99)light=max(light,AtReceiver(WorldOf(q),exact,sight));
-    }
-    return light;
-}
+#include "SolidReceiver.hlsl"
 float3 Receiver(int2 p,bool exact)
 {
     if(_Scene[p]<.99)return Irradiance(WorldOf(p),exact);
-    return SurfaceReceiver(p,exact,false);
+    return SolidReceiver(p,(_SourceBounds.xy+_SourceBounds.zw)*.5,exact,false);
 }
 // Same polar prefix as light, sampled without emission, range weight or bounce.
 float4 _SightRect;
-Texture2D<float> _BaseScene;
-
-// Reveal a skin of the solid itself. Never change ray transmission to open space.
-// A solid laid over open air (a closed panel) can show its entire near-facing
-// artwork, but cannot extend into an adjacent wall or beyond the far edge.
-float SightSurface(int2 cell)
-{
-    bool panel=_BaseScene[cell]<.99;
-    int depth=panel ? max(3,(int)ceil(.8*_PPU)) : 3;
-    int2 toward=int2(sign(_Eye-WorldOf(cell)));
-    float visible=0;
-    [unroll]for(int axis=0;axis<2;axis++)
-    {
-        int2 stepDir=axis==0?int2(toward.x,0):int2(0,toward.y);
-        [loop]for(int i=1;i<=depth;i++)
-        {
-            int2 q=cell+stepDir*i;
-            if(!Inside(q))break;
-            if(_Scene[q]<.99)
-            {
-                visible=max(visible,AtReceiver(WorldOf(q),false,true).x);
-                break;
-            }
-            if(panel && _BaseScene[q]>=.99)break;
-        }
-    }
-    return visible;
-}
-
 [numthreads(8,8,1)]
 void Sight(uint3 id:SV_DispatchThreadID)
 {
@@ -226,7 +187,7 @@ void Sight(uint3 id:SV_DispatchThreadID)
     float visible=0;
     if(Inside(cell))
     {
-        [branch] if(_Scene[cell]>=.99)visible=SightSurface(cell);
+        [branch] if(_Scene[cell]>=.99)visible=SolidReceiver(cell,_Eye,false,true).x;
         else
         {
             // Integrate the projected mask footprint at the target, not at the far plane.

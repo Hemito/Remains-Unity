@@ -91,7 +91,7 @@ namespace Remains.Domain
             if(WeaponCatalog.IsExplosive(attack.weapon))
             {
                 amount=ExplosionRules.Damage(amount,ExplosionRules.Radius(attack),
-                    blastDistance??Anatomy.BlastDistance(actor,attack.End),attack.id,victim);
+                    blastDistance??Anatomy.BlastDistance(actor,attack.End),attack.id,victim,WeaponCatalog.Get(attack.weapon).directedBlast);
                 if(attack.sourcePlayer && actor?.player==true && actor.progression!=null)
                     amount*=ProgressionCatalog.Original.FriendlyExplosionDamageScale(actor.progression);
             }
@@ -118,6 +118,7 @@ namespace Remains.Domain
         public System.Func<string,bool> ReflectsDamage {get;set;}
         internal GuardReaction GuardReaction {get;set;}
         public System.Func<string,double> LevelSeconds {get;set;}
+        readonly NpcSpeechClock speech=new();
         private readonly IDamageRule rules;
         private readonly IKnockdownRule knockdown;
         private readonly IHitProtectionRule protection;
@@ -173,10 +174,16 @@ namespace Remains.Domain
                 DamageTypes.Of(attack) is (DamageTypes.Laser or DamageTypes.Plasma) &&
                 EquippedArmorProtection.Roll("disintegration-v1",attack.id,actor.id)<chance)
                 amount*=12f;
-            if(!actor.down && attack.weaponImpact is { } impact && amount>0f)
+            var blastPush=WeaponCatalog.IsExplosive(attack.weapon)?WeaponCatalog.Get(attack.weapon).blastKnockback:0f;
+            if(!actor.down && blastPush>0 && amount>0f)
+            {
+                var center=actor.Position+Vector2.up*(Anatomy.Movement(actor).height*.5f);
+                ApplyWeaponImpact(actor,attack,new WeaponImpactProfile {knockback=blastPush},amount,center-attack.End);
+            }
+            else if(!actor.down && attack.weaponImpact is { } impact && amount>0f)
             {
                 impact.knockback*=variant?.knock??1;
-                ApplyWeaponImpact(actor,attack,impact,amount);
+                ApplyWeaponImpact(actor,attack,impact,amount,attack.End-attack.Origin);
             }
             if(actor.player && attack.weapon is AlicornCombat.Psy or AlicornCombat.BloodPsy)
                 PsychicEffects.Contact(actor,attack.id);
@@ -198,7 +205,15 @@ namespace Remains.Domain
                     }
                     if(variant?.fire>0)FireRules.IgniteActor(actor,now,7,variant.fire);
                     else if(effect.igniteChance>0 && EquippedArmorProtection.Roll("ignite-v1",attack.id,actor.id)<effect.igniteChance)
-                        FireRules.IgniteActor(actor,now,7,effect.damage);
+                    {
+                        if(effect.blastBurnDamage>0)
+                        {
+                            if(actor.player || ActorTypes.Get(actor.actorType).DamageMultiplier(DamageTypes.Fire)*
+                                FactoryEnemyScaling.RankVulnerability(actor.factoryEnemy,DamageTypes.Fire)>.1f)
+                                FireRules.IgniteActor(actor,now,7,effect.blastBurnDamage);
+                        }
+                        else FireRules.IgniteActor(actor,now,7,effect.damage);
+                    }
                 }
             }
             string type=(actor.player || amount>=actor.health && ZombieRevival.Eligible(actor)) && amount>0?DamageTypes.Of(attack):null;
@@ -234,7 +249,7 @@ namespace Remains.Domain
             return true;
         }
 
-        private static void ApplyWeaponImpact(ActorState actor,AttackEvent attack,WeaponImpactProfile impact,float damage)
+        private static void ApplyWeaponImpact(ActorState actor,AttackEvent attack,WeaponImpactProfile impact,float damage,Vector2 direction)
         {
             var type=ActorTypes.Get(actor.actorType);
             if(impact.knockback>0f && type.bodyMassKg>0f && !NpcCreatureBehaviours.Immobile(type.behavior))
@@ -242,7 +257,7 @@ namespace Remains.Domain
                 BloatCombat.Release(actor);
                 float massFactor=Mathf.Min(3f,(.8f+.4f*(float)EquippedArmorProtection.Roll("weapon-impulse-v1",attack.id,actor.id))
                     *50f/type.bodyMassKg);
-                actor.Velocity+=(attack.End-attack.Origin).normalized*(impact.knockback*.6f*massFactor*CampaignSuit.Factor(actor,"knocked"));
+                actor.Velocity+=direction.normalized*(impact.knockback*.6f*massFactor*CampaignSuit.Factor(actor,"knocked"));
                 actor.climbing=false;
             }
             if(impact.stunSeconds<=0f || actor.down || damage>=actor.health ||
@@ -360,6 +375,7 @@ namespace Remains.Domain
                     if(actor.attackBusy) NpcAttackRules.Cancel(actor);
                 }
             }
+            if(lost>0 && !previouslyDown)speech.Damage(actor,LevelSeconds);
             if(lost>0) Applied?.Invoke(new DamageResult {attack=attackId,actor=actor.id,level=actor.level,
                 generation=actor.generation,actorType=actor.actorType,lifecycleSequence=actor.lifecycleSequence,
                 damageSequence=actor.damageSequence,

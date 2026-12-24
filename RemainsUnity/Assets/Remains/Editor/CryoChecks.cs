@@ -21,9 +21,9 @@ namespace Remains.Editor
             Anatomy.Load();WeaponCatalog.Load();ActorTypes.Load();PropImpactCatalog.Load();ArmorProtectionCatalog.Load();
             const string id=CryoTrial.Id;
             var catalog=CampaignCatalog.Load();
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
             var world=new WorldState{campaign=new CampaignState()};
+            var hub=RoomLayout.Load("hub",world);
+            var point=hub.stations.Single(p=>p.kind==CampDialogue.Demolitions);
             var actor=new ActorState{id="cryo",owner="cryo",player=true,connected=true,health=100,
                 level="hub",weaponInventoryVersion=1,progression=new CharacterProgression(),Position=new Vector2(point.x,point.y)};
             world.actors.Add(actor);

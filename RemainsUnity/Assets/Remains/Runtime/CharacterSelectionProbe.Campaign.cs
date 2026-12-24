@@ -117,6 +117,7 @@ namespace Remains.Runtime
             bool doorTrap=runtime.Options.Smoke=="characters-campaign" &&
                 System.Environment.GetEnvironmentVariable("REMAINS_TEST_DOOR_TRAP")=="1";
             if(workshop || doorTrap || CheckSearch || CheckUltra || CheckDrone || CheckAlicorn || CheckMchavi || TrapPairProbe || LiftPairProbe || UltraPairProbe || LegionPairProbe || WorkshopPairProbe || BunkerPairProbe || FortPairProbe || GaragePairProbe || CellarPairProbe || RegionPairProbe || RoadPairProbe || CouncilPairProbe || DeparturePairProbe)session.BatchWorldSeed=104;
+            if(CanterPlatformProbe)session.BatchWorldSeed=CanterPlatformSeed;
             if(FallsProbe || RescueProbe)session.BatchWorldSeed=FallsSeed;
             // Replay only the final admission on a copy of a completed smoke save.
             if(runtime.Options.Smoke=="characters-campaign" && !string.IsNullOrEmpty(evidence.worldId))

@@ -66,6 +66,13 @@ namespace Remains.Editor
                 catalog.Platform(platform.definition).CreateDefinition(),elapsed,button.revision,
                 catalog.Button(button.definition).CreateDefinition().interactionRadius,"mechanism:"+button.id);
             Check(use.Changed,"Пуск платформы "+button.id+" "+use.Reason);
+            SyncPlatforms();
+        }
+        internal double Elapsed=>elapsed;
+        internal void SyncPlatforms()
+        {
+            var catalog=MechanismCatalogAsset.Load();
+            if(platforms!=null){platforms.Reconcile();return;}
             platforms=new PlatformSimulation(geometry,()=>world,id=>id==Level,id=>elapsed,
                 id=>catalog.Platform(id).CreateDefinition());
         }

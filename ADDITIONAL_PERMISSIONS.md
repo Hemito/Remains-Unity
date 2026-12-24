@@ -6,6 +6,10 @@
 Основной текст PolyForm не изменён; его условия продолжают действовать, кроме
 ограничения коммерческих целей в явно разрешённых ниже случаях.
 
+## Remains launcher (Steam AppID 3908900)
+
+Within the scope of my rights in Remains: Unity, I, Hemito, authorize the Remains maintainers to build the project from source for review. I also authorize the Remains launcher distributed with Steam AppID 3908900 to download, copy and run builds of Remains: Unity that I publish on the Remains Steam Workshop. This permission does not grant rights to third-party materials or otherwise change the project license.
+
 ## Добровольные пожертвования
 
 Разрешается получать добровольные пожертвования в поддержку автора, разработки,

@@ -48,6 +48,9 @@ namespace Remains.Content
         // An explosion (grenade, mine): resolved as a persisted ExplosionState around its position within `range`;
         // it may hurt its own author, does not take the direct friendly-fire choice, damages no doors or lamps directly.
         public bool explosive;
+        [InspectorName("Направленная ударная волна без случайного разброса урона")] public bool directedBlast;
+        [Min(0),InspectorName("Отбрасывание от центра взрыва")] public float blastKnockback;
+        [Min(0),InspectorName("Урон горения от взрыва за секунду")] public float blastBurnDamage;
         public MineProfile mine;
         public float grenadeFuseSeconds,grenadeRestitution,grenadeGroundRetention,grenadeGravity;
         [InspectorName("Светящийся метательный предмет (без взрыва)")] public ThrowableLightProfile throwableLight;

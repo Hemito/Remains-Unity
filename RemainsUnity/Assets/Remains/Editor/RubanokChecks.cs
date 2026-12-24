@@ -31,15 +31,20 @@ namespace Remains.Editor
             var player=new ActorState {id="collector",owner="person",connected=true,player=true,health=100,
                 level="hub",weaponInventoryVersion=1,progression=new CharacterProgression()};
             world.actors.Add(player);
-            var hub=RoomLayout.Load("hub");
-            var station=hub.stations.First(HubTrade.Available);
-            player.Position=new Vector2(station.x,station.y);
             var story=world.campaign=new CampaignState();
+            var hub=RoomLayout.Load("hub",world);
+            var station=hub.stations.Single(p=>p.kind==CampDialogue.Gunsmith);
+            player.Position=new Vector2(station.x,station.y);
             var catalog=CampaignCatalog.Load();
             HubTrade.Quote Offer(CampaignState state)=>HubTrade.Offers(player,TradePage.Orders,new WorldState{campaign=state},station)
                 .SingleOrDefault(o=>o.id==LostPistol.Pistol);
             bool Give(string key,string id)=>HubTrade.TryCommit(world,player,station,hub,key,id);
             Check(Offer(null)==null && Offer(story)==null,"Доступ до Манехэттена или в свободной игре");
+            player.progression.experience=(int)CharacterProgression.ExperienceForNextLevel(14)-1;
+            Check(Offer(story)==null,"Доступ без карты на 14-м уровне");
+            player.progression.experience++;
+            Check(Offer(story) is {allowed:true},"Доступ без карты на 15-м уровне");
+            player.progression.experience=0;
             story.objectives.Add("storyMane",new(){1});
             var request=Offer(story);
             Check(request is {allowed:true,amount:0} && Give(request.key,"ask") && !Give(request.key,"ask2") &&

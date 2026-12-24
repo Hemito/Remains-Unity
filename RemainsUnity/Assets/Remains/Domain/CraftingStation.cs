@@ -12,7 +12,8 @@ namespace Remains.Domain
         public const string Zambezi="vendor_zebr",ZambeziLevel="covert";
         public static string VendorLevel(string vendor)=>vendor switch
         {
-            CampDialogue.Armourer=>"hub",
+            CampDialogue.Armourer or CampDialogue.Doctor or CampDialogue.Mechanic or CampDialogue.Demolitions or
+            CampDialogue.Gunsmith or CampDialogue.Mage=>"hub",
             RangerOrders.Vendor=>RangerOrders.Level,
             Zambezi=>ZambeziLevel,
             CampRooms.Maps or CampRooms.Cook or CampRooms.Bartender=>CampRooms.Bar,
@@ -24,6 +25,11 @@ namespace Remains.Domain
         public bool CampaignShop=>level!=null && VendorLevel(kind)==level;
         public string Title=>CampaignShop?kind switch
         {
+            CampDialogue.Gunsmith=>Content.GameLocalization.Original("unit:vendor_weapon[0]/n[0]"),
+            CampDialogue.Mage=>Content.GameLocalization.Original("unit:vendor_mage[0]/n[0]"),
+            CampDialogue.Demolitions=>Content.GameLocalization.Original("unit:vendor_expl[0]/n[0]"),
+            CampDialogue.Mechanic=>Content.GameLocalization.Original("unit:vendor_mech[0]/n[0]"),
+            CampDialogue.Doctor=>Content.GameLocalization.Original("unit:vendor_medic[0]/n[0]"),
             CampDialogue.Armourer=>Content.GameLocalization.Original("unit:vendor_armor[0]/n[0]"),
             CampRooms.Maps=>Content.GameLocalization.Original("unit:vendor_maps[0]/n[0]"),
             CampRooms.Cook=>Content.GameLocalization.Original("unit:vendor_cook[0]/n[0]"),

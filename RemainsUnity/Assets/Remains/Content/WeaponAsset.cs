@@ -14,6 +14,8 @@ namespace Remains.Content
         public WeaponShotClip ShotAnimation=>shotAnimation;
         // A spell has no physical weapon at rest. Its first casting frame identifies it in the inventory.
         public WeaponShotClip SpellIconSource=>definition.CastFromHorn?shotAnimation:null;
+        [SerializeField,HideInInspector] private Rect spellIconUv;
+        public Rect SpellIconUv=>spellIconUv;
         [SerializeField,Min(0),InspectorName("Множитель света дульной вспышки")] private float muzzleFlashGain=1;
         public float MuzzleFlashGain=>muzzleFlashGain;
         [SerializeField,InspectorName("Анимация перезарядки (необязательно)")] private WeaponReloadClip reloadAnimation;
@@ -25,7 +27,11 @@ namespace Remains.Content
         public SpriteRenderer GrenadeFlight=>grenadeFlight;
         public void SetGrenadeFlight(SpriteRenderer value)=>grenadeFlight=value;
         public string Id=>definition.id;
-        public void SetShotAnimation(WeaponShotClip value)=>shotAnimation=value;
+        public void SetShotAnimation(WeaponShotClip value,Rect iconUv=default)
+        {
+            shotAnimation=value;
+            spellIconUv=iconUv;
+        }
         public void SetReloadAnimation(WeaponReloadClip value)=>reloadAnimation=value;
         public void SetPresentation(Remains.Presentation.WeaponView value)=>presentation=value;
         public WeaponDefinition CreateDefinition()

@@ -92,7 +92,7 @@ namespace Remains.Editor
         private static readonly HashSet<string> ItemMelee=new(StringComparer.Ordinal) {"autoaxe","bsaw","ripper","elsword","kosa","lsword","mspear","a_melee"};
         private static readonly string[] ExtraGrenades={"gasgr","impgr","exc4"};
 
-        private static readonly HashSet<string> HornProjectiles=new(StringComparer.Ordinal) {"mbul","lightning","skybolt","mray","eclipse","a_magic"};
+        private static readonly HashSet<string> HornProjectiles=new(StringComparer.Ordinal) {"telebul","udar","blades","fireball","mbul","lightning","skybolt","mray","eclipse","a_magic"};
 
         public static void ImportMagicBatch()
         {
@@ -231,6 +231,7 @@ namespace Remains.Editor
             foreach(string effect in effects)
             {
                 string clip=effect switch {
+                    "impact-fireball-0" or "impact-fireball-1"=>AudioClipSource.ExportedPrefix+"sound:60",
                     "impact-zombiacid-0"=>AudioClipSource.ExportedPrefix+"sound:106",
                     "impact-zombivenom-0" or "impact-zombipink-0" or "impact-robogas-0"=>AudioClipSource.ExportedPrefix+"sound:56",
                     _=>"grenade-explosion"};
@@ -248,7 +249,7 @@ namespace Remains.Editor
         {
             XElement Merged(string name)=>FirearmAuthoring.Merged(root,name,grade);
             var character=Merged("char");var phis=Merged("phis");var vis=Merged("vis");var ammoNode=Merged("ammo");var snd=Merged("snd");
-            if(!ItemRanged.Contains(wid) && wid is not ("bfg" or "eclipse") && Num(character,"damexpl",0)>0) return "взрывающийся снаряд (damexpl)";
+            if(!ItemRanged.Contains(wid) && wid is not ("bfg" or "eclipse" or "fireball") && Num(character,"damexpl",0)>0) return "взрывающийся снаряд (damexpl)";
             if(!ItemRanged.Contains(wid) && phis.Attribute("grav")!=null) return "навесной снаряд (grav)";
             if(!ItemRanged.Contains(wid) && wid is not ("arson" or "flamer") && phis.Attribute("flame")!=null) return "огнемёт (flame)";
             if(!ItemRanged.Contains(wid) && wid is not ("bfg" or "mray") && character.Attribute("prep")!=null) return "раскрутка перед стрельбой (prep)";
@@ -259,7 +260,8 @@ namespace Remains.Editor
             if(!magic && !suitMagazine && !exported.TryItem("item:"+ammo,out _)) return "патрон "+ammo+" не импортирован";
             string Binding(JObject[] bindings,string role)=>bindings.FirstOrDefault(b=>(string)b["role"]==role)?["resource"]?.ToString();
             string appearance=Binding(graphics,"appearance-grade-"+grade),projectile=Binding(graphics,"projectile-grade-"+grade)??Binding(graphics,"projectile-grade-0");
-            if(appearance==null || Binding(graphics,"item-image-grade-"+grade)==null && wid!="wquest1") return "нет вида или изображения предмета этого грейда";
+            // Horn spells derive their inventory frame from the casting clip, including those with no loot drawing.
+            if(appearance==null || !magic && Binding(graphics,"item-image-grade-"+grade)==null && wid!="wquest1") return "нет вида или изображения предмета этого грейда";
             if(projectile==null) return "нет вида снаряда";
             if(!exported.TryItem(id,out _)) return "предмет не импортирован";
             string casingResource=vis.Attribute("shell")!=null?Binding(graphics,"casing-grade-"+grade)??Binding(graphics,"casing-grade-0"):null;
@@ -281,11 +283,13 @@ namespace Remains.Editor
                 manaCost=magic?Num(ammoNode,"magic")/10f:0,manaHealthCost=magic?Num(ammoNode,"mana"):0,
                 rechargeSeconds=Num(ammoNode,"recharg",0)/FramesPerSecond,
                 magazineSize=magic?0:(int)Num(ammoNode,"holder"),ammoPerShot=magic?0:(int)Num(ammoNode,"rashod",1),reloadSeconds=magic?0:Mathf.Max(1,Num(ammoNode,"reload"))/FramesPerSecond,   // reload 0 (buckshot): one frame, the shortest the rules allow
-                projectileSpeed=speed,projectileSpeedVariation=SpeedVariation,projectileLifetime=lifetime,range=speed*lifetime,
+                projectileSpeed=speed,projectileSpeedVariation=phis.Attribute("volna")!=null?0:SpeedVariation,projectileLifetime=lifetime,range=speed*lifetime,
                 shotSpreadHalfAngleDegrees=Mathf.Min(90,Num(phis,"deviation",0)*.5f),
                 recoil=recoil>0?Scaled(WeaponRecoilProfile.PistolCalibration(),recoil):WeaponRecoilProfile.Disabled(),
                 holdingArea=new HoldingArea(),stopAtFirstActor=true,stopAtTerrain=true,pellets=(int)Num(character,"kol",1)
             };
+            // Bullet hits a tile directly only when it has no explosion radius.
+            if(magic && Num(character,"expl",0)==0)definition.wallBlockDamage=Num(character,"destroy");
             if(wid is "arson" or "flamer" or "cflamer" or "incin") definition.igniteChance=Num(Merged("dop"),"ch");
             definition.preparationSeconds=Num(character,"prep",0)/FramesPerSecond;
             definition.continuousPreparation=wid is "minigun" or "mray";
@@ -294,7 +298,12 @@ namespace Remains.Editor
             if(Num(character,"damexpl",0)>0)
             {
                 definition.impactBlast=wid=="bfg"?"bfg-blast":"impact-"+Safe(wid)+"-"+grade;
+                var extra=Merged("dop");
+                bool burns=magic && (string)extra.Attribute("effect")=="igni";
                 MineContentAuthoring.Store(new WeaponDefinition {id=definition.impactBlast,explosive=true,
+                    directedBlast=magic && Num(character,"expltip",1)==1,
+                    blastKnockback=magic?Num(character,"knock",0):0,
+                    igniteChance=burns?Num(extra,"ch"):0,blastBurnDamage=burns?Num(extra,"damage"):0,
                     damageType=definition.damageType,damage=Num(character,"damexpl"),range=Num(character,"expl")/PixelsPerMetre,
                     wallBlockDamage=Num(character,"destroy"),
                     cooldown=1,holdingArea=new HoldingArea()},list);
@@ -317,12 +326,14 @@ namespace Remains.Editor
                 return frames.Skip(first-1).Take(next-first).ToArray();
             }
             WeaponShotClip shotClip=null;WeaponReloadClip reloadClip=null;
+            Rect iconUv=default;
             if(Range("shoot") is {Length:>0} shotFrames)
             {
                 string path=PrefabFolder+"/"+file+"-shot.asset";assets.Add(path);
                 shotClip=AssetDatabase.LoadAssetAtPath<WeaponShotClip>(path);bool created=shotClip==null;
                 if(created) shotClip=ScriptableObject.CreateInstance<WeaponShotClip>();
                 shotClip.ConfigureDeferred(FramesPerSecond,FramePaths(exported,appearance,shotFrames,frames),rest.pixelsPerUnit);
+                if(definition.CastFromHorn)iconUv=SpellIconUv(shotFrames[0]);
                 if(created) AssetDatabase.CreateAsset(shotClip,path);else EditorUtility.SetDirty(shotClip);
             }
             if(!magic && definition.rechargeSeconds<=0 && Range("reload") is {Length:>0} reloadFrames)
@@ -354,7 +365,7 @@ namespace Remains.Editor
             string assetPath=WeaponFolder+"/"+file+".asset";assets.Add(assetPath);
             var asset=AssetDatabase.LoadAssetAtPath<WeaponAsset>(assetPath);bool fresh=asset==null;
             if(fresh) asset=ScriptableObject.CreateInstance<WeaponAsset>();
-            asset.SetDefinition(definition);asset.SetPresentation(view);asset.SetShotAnimation(shotClip);asset.SetReloadAnimation(reloadClip);asset.SetCasingProfile(casing);
+            asset.SetDefinition(definition);asset.SetPresentation(view);asset.SetShotAnimation(shotClip,iconUv);asset.SetReloadAnimation(reloadClip);asset.SetCasingProfile(casing);
             if(fresh) AssetDatabase.CreateAsset(asset,assetPath);else EditorUtility.SetDirty(asset);
             shotClip?.ValidateAgainst(rest);reloadClip?.ValidateAgainst(rest);
             bool listed=false;
@@ -556,6 +567,17 @@ namespace Remains.Editor
             if(sprites.Length==0 || sprites.Any(s=>s==null)) throw new InvalidDataException($"Нет импортированных кадров символа {resource}.");
             return sprites;
         }
+        // The runtime vector renderer rasterizes the same canvas at the player's zoom.
+        internal static Rect SpellIconUv(Sprite frame)
+        {
+            var bounds=SpriteOpaqueBoundsBaker.Read(frame);
+            var min=frame.pivot+bounds.min*frame.pixelsPerUnit;
+            var max=frame.pivot+bounds.max*frame.pixelsPerUnit;
+            var size=frame.rect.size;
+            return Rect.MinMaxRect(Mathf.Round(min.x)/size.x,Mathf.Round(min.y)/size.y,
+                Mathf.Round(max.x)/size.x,Mathf.Round(max.y)/size.y);
+        }
+
         // The Resources paths of a symbol's frames (the deferred clips name them, not reference them).
         private static string[] FramePaths(ExportedContentCatalog exported,string resource,Sprite[] wanted,Sprite[] all)
         {

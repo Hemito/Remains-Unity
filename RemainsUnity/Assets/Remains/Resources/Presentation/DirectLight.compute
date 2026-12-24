@@ -61,6 +61,8 @@ float3 Irradiance(float2 target)
     }
     return light;
 }
+float3 AtReceiver(float2 world,bool exact,bool sight) {return Irradiance(world);}
+#include "SolidReceiver.hlsl"
 [numthreads(8,8,1)]
 void Direct(uint3 id:SV_DispatchThreadID)
 {
@@ -68,16 +70,7 @@ void Direct(uint3 id:SV_DispatchThreadID)
     int2 p=_FieldOrigin+int2(id.xy);
     float3 light=0;
     if(_Scene[p]<0.99) light=Irradiance(WorldOf(p));
-    else
-    {
-        // An opaque texel takes the light of its brightest open neighbour (the lit rim of a wall or a closed door).
-        const int2 sides[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
-        [unroll] for(int s=0;s<4;s++)
-        {
-            int2 q=p+sides[s];
-            if(Inside(q) && _Scene[q]<0.99) light=max(light,Irradiance(WorldOf(q)));
-        }
-    }
+    else light=SolidReceiver(p,(_SourceBounds.xy+_SourceBounds.zw)*.5,true,false);
     _Field[id.xy]=float4(light,1);
 }
 [numthreads(8,8,1)]

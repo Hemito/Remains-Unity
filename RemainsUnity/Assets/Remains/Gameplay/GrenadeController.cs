@@ -12,6 +12,7 @@ namespace Remains.Gameplay
         public GrenadeState state;
         public GrenadeMessage message;
         public bool requested;
+        internal bool explosive;
         public Func<Vector2,Vector2,bool> lightContact;
         public readonly ReplicationCadence progressCadence=new(.1);
         public Vector2 position=>state.Position;
@@ -19,6 +20,7 @@ namespace Remains.Gameplay
     public sealed class GrenadeController
     {
         public IReadOnlyList<GrenadeFlight> Flights=>flights;
+        internal GrenadeWarnings Warnings {get;}=new();
         public GrenadeFlight Find(string id)=>flights.Find(flight=>flight.state.id==id);
         public event Action<GrenadeFlight> Created;
         public event Action<GrenadeState,float> Impact;
@@ -59,7 +61,7 @@ namespace Remains.Gameplay
                 localActorId=local?.id;localGeneration=local?.generation??0;localLifecycle=local?.lifecycleSequence??0;
                 throwCooldown.Restart(0);
             }
-            if(session.World==null) {flights.Clear();observedExplosions.Clear();return;}
+            if(session.World==null) {Warnings.Clear();flights.Clear();observedExplosions.Clear();return;}
             foreach(var state in session.World.grenades) Accept(state);
             flights.RemoveAll(f=>!session.World.grenades.Any(g=>g.id==f.state.id));
         }
@@ -68,7 +70,7 @@ namespace Remains.Gameplay
             var flight=flights.Find(f=>f.state.id==state.id);
             if(flight==null)
             {
-                flight=new GrenadeFlight {state=state.Copy(),
+                flight=new GrenadeFlight {state=state.Copy(),explosive=Remains.Content.WeaponCatalog.Get(state.weapon).explosive,
                     message=new GrenadeMessage {id=state.id,attacker=state.attacker,level=state.level}};
                 if(LightTestItems.IsContactProjectile(state.weapon))
                 {
@@ -85,6 +87,7 @@ namespace Remains.Gameplay
         private readonly ConnectedPlayers connected=new();
         public void Step(float dt,ConnectedPlayers framePlayers=null)
         {
+            Warnings.Clear();
             if(session.World==null) return;
             if(session.LocalActor is { } local && !session.Pause.IsPaused(local.level)) throwCooldown.Advance(dt);
             if(flights.Count==0) return;
@@ -100,6 +103,7 @@ namespace Remains.Gameplay
                         state.owner==session.LocalOwner?flight.lightContact:null);
                     if(speed>0 && state.owner==session.LocalOwner) Impact?.Invoke(state,speed);
                 }
+                if(flight.explosive)Warnings.Add(state);
                 if(state.remaining<=0)
                 {
                     bool light=Remains.Content.WeaponCatalog.Get(state.weapon).IsThrowableLight;

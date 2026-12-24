@@ -18,6 +18,14 @@ foreach ($directory in 'Mods','LocalizationMods') {
 Set-Content -LiteralPath "$streaming/Mods/load-order.json" -Value '{"mods":["missing"]}' -Encoding utf8NoBOM
 Set-Content -LiteralPath "$streaming/LocalizationMods/load-order.json" -Encoding utf8NoBOM -Value '{"schema":1,"mods":[{"id":"test:missing","path":"missing","enabled":true}]}'
 
+function Get-InstallSnapshot {
+    foreach ($file in Get-ChildItem -LiteralPath $player -Recurse -File -Force | Sort-Object FullName) {
+        $relative = [IO.Path]::GetRelativePath($player,$file.FullName)
+        "$relative $($file.Length) $((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)"
+    }
+}
+$before = @(Get-InstallSnapshot)
+
 function Invoke-ReviewProbe([string]$Name,[string[]]$Options) {
     $log = Join-Path $root "$Name.log"
     $arguments = @('-batchmode','-screen-fullscreen','0','-screen-width','1920','-screen-height','1080',
@@ -27,6 +35,9 @@ function Invoke-ReviewProbe([string]$Name,[string[]]$Options) {
     if ($process.ExitCode -ne 0 -or (Select-String -LiteralPath $log -Pattern 'Exception:|^Error:' -Quiet)) {
         throw "Failed: $Name exit $($process.ExitCode), log $log"
     }
+    $changes = Compare-Object $before @(Get-InstallSnapshot) -CaseSensitive
+    if ($changes) { throw "Install changed after $Name in $player : $($changes.InputObject -join ', ')" }
+    Write-Output "PASS: $Name left $($before.Count) install files unchanged."
 }
 Invoke-ReviewProbe 'locales' @('--localization-check')
 if (!(Select-String -LiteralPath "$root/locales.log" -SimpleMatch 'LOCALIZATION PLAYER PASS' -Quiet)) {

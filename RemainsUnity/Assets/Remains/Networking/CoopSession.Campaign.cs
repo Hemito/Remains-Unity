@@ -47,6 +47,12 @@ namespace Remains.Networking
                 changed|=FactoryContentSources.EnterCampaignArea(ServerWorld,actor,Mechanisms.Trials,
                     actor.level==EnclavePostState.Level || CampaignMeeting.Dialogue(actor.level)!=null?LevelTime.ReadServer(actor.level):null,
                     campaignInteractionRoom??=CurrentServerInteractionRoom);
+                if(actor.level=="begin" && TunnelFlashlight.For(ServerWorld.campaign,actor) is {collected:false} lamp &&
+                    lamp.TryCollect(ServerWorld.campaign,actor,LevelTime.ReadServer("begin")))
+                {
+                    Remains.Gameplay.HeldItemPose.Aim(actor,actor.Position+new UnityEngine.Vector2(3,1),CurrentServerInteractionRoom("begin"));
+                    changed=true;
+                }
                 // Advance awards the entry checkpoint to the whole party before individual observation.
                 if(actor.revision==revision && !(boarded && actor.level==ThunderBoarding.Level))continue;
                 progressionRecoveryPending=true;

@@ -18,7 +18,11 @@ namespace Remains.Domain
                 source.level==destination.level && source.generation==destination.generation && source.lifecycleSequence==destination.lifecycleSequence)
             {
                 if(!destination.player && source.actorType==destination.actorType)
+                {
                     DroneMotion.Capture(source)?.Restore(destination);
+                    if(source.creature?.patrol!=null || destination.creature?.patrol!=null)
+                        AlicornPatrol.Apply(destination,source.creature?.patrol);
+                }
                 destination.crouchPressSeconds=source.crouchPressSeconds;
                 destination.crouchPressConsumed=source.crouchPressConsumed;
             }

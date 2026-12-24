@@ -919,7 +919,9 @@ namespace Remains.Content
         }
 
         public bool UsesOriginalMagicSkill(string weaponId)
-            => TryWeaponSkill(weaponId,out var skill) && skill.id=="magic";
+            // WMagic applies spell costs and modifiers to both magic and telekinesis projectiles.
+            // Their skill point bonus still comes from their individual weapon group.
+            => TryWeaponRequirements(weaponId,out var source) && source.group is 6 or 7;
 
         private bool TryWeaponSkill(string weaponId,out (string id,float delta) skill)
         {
@@ -983,8 +985,10 @@ namespace Remains.Content
 
         public WeaponImpactProfile? WeaponImpact(CharacterProgression progress,string weaponId)
         {
-            if(progress==null || !TryWeaponRequirements(weaponId,out var source) ||
-                source.perk is not ("stunning" or "shot") ||
+            if(progress==null || !TryWeaponRequirements(weaponId,out var source))return null;
+            // Each spell projectile carries the impulse defined by Weapon.setBullet, without a weapon perk.
+            if(source.group is 6 or 7 && source.knockback>0f)return new WeaponImpactProfile {knockback=source.knockback};
+            if(source.perk is not ("stunning" or "shot") ||
                 !progress.perks.TryGetValue(source.perk,out int rank) || rank<=0) return null;
             bool stunning=source.perk=="stunning";
             return new WeaponImpactProfile
@@ -1093,7 +1097,8 @@ namespace Remains.Content
         }
 
         public float ActorWeaponMultiplier(ActorState actor,string weaponId)
-            => CampaignSuit.Factor(actor,"allDamMult")*WeaponAttackMultiplier(actor.progression,weaponId,EquippedArmorProtection.Profile(actor));
+            => CampaignSuit.Factor(actor,"allDamMult")*ArmorWeaponDamageScale(EquippedArmorProtection.Amulet(actor),weaponId)*
+                WeaponAttackMultiplier(actor.progression,weaponId,EquippedArmorProtection.Profile(actor));
 
         public float WeaponAttackMultiplier(CharacterProgression progress,string weaponId,ArmorProtectionProfile armor=null)
             => ArmorWeaponDamageScale(armor,weaponId)*(progress==null?1f:(1f + damagePerAttackRank * RequirementRank(progress,"attack")) *
@@ -1105,12 +1110,12 @@ namespace Remains.Content
         {
             if(armor==null || !TryWeaponRequirements(weaponId,out var weapon)) return 1f;
             return weapon.group switch {1=>armor.MeleeMultiplier,2 or 3 or 4=>armor.GunsMultiplier,
-                6=>armor.MagicMultiplier,_=>1f};
+                6 or 7=>armor.MagicMultiplier,_=>1f};
         }
 
         private float SpellDamageScale(CharacterProgression progress,string weaponId)
         {
-            if(!TryWeaponSkill(weaponId,out var skill) || skill.id!="magic") return 1f;
+            if(!UsesOriginalMagicSkill(weaponId)) return 1f;
             int rank=progress.perks.TryGetValue("potion_elements",out int level)
                 ?Mathf.Clamp(level,0,perks["potion_elements"].MaxRank):0;
             return (1f+rank*elementalPotionDamagePerRank+ItemModifiers.Add(progress,"spellsDamMult"))*Stimulants.Scale(progress,"spellDamageScale")*ManaTraumaScales(progress).spellDamage;

@@ -1,9 +1,19 @@
 using Remains.Content;
 namespace Remains.Domain
 {
-    // Current starting equipment, shared by explicit creation and first network admission.
     public static class PlayerStarterInventory
     {
+        public static void InitializeEmpty(ActorState actor)
+        {
+            if(actor.inventory.Count!=0 || actor.weaponShortcuts.Count!=0 || actor.weaponInventoryVersion!=0 || HeldItemSelection.HasSelection(actor))
+                throw new System.InvalidOperationException("Ожидался новый персонаж без вещей: "+actor.character);
+            actor.weapon=null;
+            actor.equippedWeaponItem=null;
+            actor.loadoutVersion=actor.weaponInventoryVersion=1;
+            actor.weaponSelectionRevision=1;
+        }
+
+        // Комплект только для изолированных проверок оружия и предметов.
         public static void Give(ActorState actor)
         {
             if(actor.inventory.Count!=0 || actor.weaponInventoryVersion!=0)

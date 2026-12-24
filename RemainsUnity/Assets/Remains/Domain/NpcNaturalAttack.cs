@@ -56,7 +56,8 @@ namespace Remains.Domain
         public static bool InRange(ActorState actor,ActorState target)
         {
             if(target==null || !ActorPresence.IsPresent(target) || target.level!=actor.level) return false;
-            if(actor.actorType==DroneCombat.Boss || SentinelAttack.Model(actor.actorType))return FlyingRam.Overlap(actor,target);
+            if(actor.actorType==DroneCombat.Boss || SentinelAttack.Model(actor.actorType) ||
+                PhoenixTarget.IsBird(target) && ActorTypes.Get(actor.actorType).raider!=null)return FlyingRam.Overlap(actor,target);
             var data=Definition(actor.actorType);
             return Math.Abs(target.x-actor.x)<=data.beginDistance && Math.Abs(target.y-actor.y)<=data.verticalDistance;
         }

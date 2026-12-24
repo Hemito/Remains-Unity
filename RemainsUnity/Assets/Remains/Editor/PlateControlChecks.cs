@@ -82,7 +82,7 @@ namespace Remains.Editor
                 actorType="pony",progression=new CharacterProgression(),Position=new Vector2(button.x,button.y)};
             world.actors.Add(actor);
             var operations=new MechanismOperations(world);
-            var replica=new MechanismReplicaChecks(world);
+            var replica=new WorldReplicaCheck(world);
             void Send(int step)
             {
                 replica.Send(id);

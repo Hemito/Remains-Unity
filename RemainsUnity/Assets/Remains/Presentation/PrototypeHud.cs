@@ -226,7 +226,17 @@ namespace Remains.Presentation
             quickActions=sessionHud.gameObject;
             feedback=HudFeedbackView.Create(transform);message=feedback.Notice;revival=feedback.Revival;
             reloadBar=ActiveReloadBarView.Create(transform,worldCamera);
-            modePanel=new WorldModePanel(transform,elements,StartNewWorld);
+            bool PlayedBefore()
+            {
+                if(characterLibrary==null || string.IsNullOrWhiteSpace(character.text))return false;
+                try {return CharacterTimeRecord.Read(characterLibrary.ProfilePath(character.text))?.seconds>0;}
+                catch(Exception error)
+                {
+                    Debug.LogWarning($"Не удалось проверить время игры персонажа {character.text} для подсказки сюжета: {error.Message}",this);
+                    return false;
+                }
+            }
+            modePanel=new WorldModePanel(transform,elements,StartNewWorld,PlayedBefore);
             mainMenu=new MainMenuPanel(transform,
                 ()=>HostSelected(false),
                 ()=>{if(SelectCharacter?.Invoke(character.text)==true) PrepareConnection(_=>JoinRequested?.Invoke(address.text));},
@@ -235,6 +245,10 @@ namespace Remains.Presentation
                     if(SelectCharacter?.Invoke(character.text)!=true) return;
                     PrepareConnection(_=>{session.ConfigureHostStartup(SessionStartupIntent.ChooseCopies());HostRequested?.Invoke();});
                 },controls:ControlSettings.Open,language:LanguageSettings.Open,graphics:GraphicsSettings.Open,lobby:()=>HostSelected(true));
+            var credit=elements.Label(mainMenu.Root.transform,()=>GameLocalization.Ui("ui.menu.unityCredit"),
+                new Vector2(34,-207),new Vector2(400,28));
+            credit.fontSize=17;
+            credit.color=new Color32(255,215,42,255);
             lobby=mainMenu.Controls;selectedWorld=mainMenu.World;worldPickerButton=mainMenu.Worlds;hostButton=mainMenu.Host;
             selectedWorldPanel=mainMenu.Root.AddComponent<SelectedWorldPanel>();selectedWorldPanel.Initialize(selectedWorld,hostButton,()=>!newGameOperation.Busy && !session.CharacterSelectionLocked);
             newGameOperation=mainMenu.Root.AddComponent<BackgroundSaveOperation>();

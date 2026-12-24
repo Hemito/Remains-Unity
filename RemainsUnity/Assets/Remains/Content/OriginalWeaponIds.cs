@@ -7,6 +7,8 @@ namespace Remains.Content
     public static class OriginalWeaponIds
     {
         public static string HandMade(string id,int grade)=>grade==0?id switch {"p10mm"=>"pistol","lasp"=>"energy","spear"=>"spear","grenade"=>"grenade",_=>null}:null;
+        // The source also exposes this handheld weapon as a stackable item.
+        public static string HandMadeItem(string key)=>key=="item:grenade"?"grenade":null;
         public static string Runtime(string id,int grade)=>HandMade(id,grade)??$"weapon:{id}:grade:{grade}";
 
         public static string SourceId(string runtimeId)

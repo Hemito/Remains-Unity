@@ -31,18 +31,27 @@ namespace Remains.Presentation
                 int index=i;
                 LocalizedUiText.Bind(Device.Meters[i],()=>Pip(codes[index],names[index]));
             }
-            string[] headers={"кл","название","прочность","боеприпасы"};
-            for(int i=0;i<headers.Length;i++)
+            for(int i=0;i<Device.Headers.Length;i++)
             {
                 int index=i;
-                LocalizedUiText.Bind(Device.Headers[i],()=>Pip("ii"+(index+1),headers[index]));
+                LocalizedUiText.Bind(Device.Headers[i],()=>ColumnHeader(index));
             }
             LocalizedUiText.Bind(Device.Section,SectionName);
             foreach(var list in new[]{Device.Values,Device.Keys,Device.Condition,Device.Ammo})
                 foreach(var label in list)LocalizedUiText.Bind(label,()=>label.text);
         }
-        private string SectionName()=>station!=null?"":status.Active?Pip("main1","Статус"):
-            Information.Active?Pip("main3","Информация"):Pip("main2","Инвентарь");
+        private string ColumnHeader(int index)=>index switch
+        {
+            0=>shopColumns?GameLocalization.Original("pip:iv4[0]/n[0]"):GameLocalization.Original("pip:ii1[0]/n[0]"),
+            1=>shopColumns?GameLocalization.Original("pip:iv1[0]/n[0]"):GameLocalization.Original("pip:ii2[0]/n[0]"),
+            2=>shopColumns?GameLocalization.Original("pip:iv2[0]/n[0]"):GameLocalization.Original("pip:ii3[0]/n[0]"),
+            3=>shopColumns?GameLocalization.Original("pip:iv3[0]/n[0]"):GameLocalization.Original("pip:ii4[0]/n[0]"),
+            _=>throw new ArgumentOutOfRangeException(nameof(index))
+        };
+        private bool shopColumns;
+        private string SectionName()=>station!=null?(station.CampaignShop?station.Title:""):
+            status.Active?GameLocalization.Original("pip:main1[0]/n[0]"):
+            Information.Active?GameLocalization.Original("pip:main3[0]/n[0]"):GameLocalization.Original("pip:main2[0]/n[0]");
 
         private void MoveSelection(int delta)
         {
@@ -108,11 +117,19 @@ namespace Remains.Presentation
 
         private void SetColumns(bool crafting)
         {
-            foreach(var h in Device.Headers)h.gameObject.SetActive(!crafting);
+            bool buying=crafting && HubTrade.Available(station) && tradePage==TradePage.Buy;
+            bool changed=buying!=shopColumns;
+            shopColumns=buying;
+            if(changed)Device.Headers[1].alignment=buying?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
+            foreach(var h in Device.Headers)
+            {
+                if(!buying || h!=Device.Headers[2])h.gameObject.SetActive(!crafting || buying);
+                if(changed)h.SetVerticesDirty();
+            }
             for(int i=0;i<rows.Length;i++)
             {
                 var rect=rowLabels[i].rectTransform;
-                rect.sizeDelta=new Vector2(crafting?368:199,rect.sizeDelta.y);
+                rect.sizeDelta=new Vector2(crafting && !buying?368:199,rect.sizeDelta.y);
                 if(crafting)
                     Device.Keys[i].text=Device.Condition[i].text=Device.Ammo[i].text="";
             }

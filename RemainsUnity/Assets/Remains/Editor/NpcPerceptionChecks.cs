@@ -76,6 +76,13 @@ namespace Remains.Editor
             policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f);
             Require(observer.target==null && Mathf.Approximately(memory.exposureSeconds,.248f),
                 "Надетый разведывательный комплект должен снизить скорость распознавания на 20%.");
+            subject.inventory.Add(new ItemStack {id="lens",definition="armor.amul_sniper",count=1});
+            Require(CosmeticEquipment.TryEquip(subject,"lens",false,out reason),reason);
+            observer.target=null;memory=new NpcPerceptionMemory();
+            policy.Step(observer,memory,new[]{subject},(_,_)=>true,.31f);
+            Require(observer.target==null && Mathf.Approximately(memory.exposureSeconds,.31f*.8f*.8f) &&
+                Mathf.Approximately(EquippedArmorProtection.Visibility(subject)*200f,128f),
+                "Амулет снайпера и разведывательная броня должны перемножать коэффициенты заметности.");
             Debug.Log("Проверка скрытности стоя пройдена.");
         }
 

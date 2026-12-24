@@ -31,6 +31,7 @@ namespace Remains.Networking
         public const string Snap="snap",Rearm="rearm",Disarm="disarm",Bite="bite",Break="break",Ring="ring";
         private readonly List<HazardState> rings=new(),signals=new(),spent=new();
         private readonly CoopSession session;
+        internal event Action<MineState,AttackEvent> MineDamaged;
         private readonly Dictionary<string,float> senseClocks=new(StringComparer.Ordinal);   // host-local, not saved
         private readonly List<(HazardState trap,ActorState victim)> bites=new();
         private readonly ActiveLevelSchedule<HazardState> schedule=new(item=>item.level);
@@ -466,6 +467,7 @@ namespace Remains.Networking
             float amount=(session.Rules.Damage.Calculate(attack.weapon,attack.speed)+(canonical?.progressionFlatDamage??0f))*
                 FactoryEnemyScaling.AttackFactor(attack)*(canonical?.progressionDamageMultiplier??1f);
             if(!MineRules.ApplyDamage(mine,profile,weapon.damageType,amount)) return;
+            MineDamaged?.Invoke(mine,attack);
             if(weapon.meleeMotion!=null) session.ApplyMeleeMineWear(attack,mine);
             WorldChanges.Mark(world,mine);
             session.CommitWorldAtFrameEnd();

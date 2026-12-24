@@ -8,6 +8,7 @@ namespace Remains.Editor
     {
         public static void Run()
         {
+            RobotProgress();
             CheckWindupMovement();
             CheckKnockdownDuringAttack();
             var world=new WorldState();
@@ -32,6 +33,46 @@ namespace Remains.Editor
             Debug.Log("NpcAttackChecks PASS: цель, передача после завершения, пауза, сериализация и отмена при обрыве.");
         }
         private static void Require(bool valid,string reason) {if(!valid) throw new InvalidOperationException("NpcAttackChecks: "+reason);}
+        public static void RobotProgress()
+        {
+            foreach(string kind in new[]{"gutsy-roboplasma","gutsy-roboplasma2",GutsyAttack.Defender,
+                "sentinel-robominigun","sentinel-robogatl"})
+            {
+                var local=new ActorState {id="robot",actorType=kind,level="hub",owner="guest",health=100,
+                    creature=new NpcCreatureState(),attackId="first"};
+                bool burner=GutsyAttack.Model(kind);
+                if(burner)local.creature.flameSpent=89;
+                var stale=local.Copy();
+                // Main gun and built-in weapons have independent sequence numbers and timings.
+                local.attackId="second";
+                if(burner)GutsyAttack.Consume(local,90,1.5f);
+                else {local.creature.sentinelLaunchAt=15;local.creature.ramTimer=11;local.revision++;}
+                bool Preserved(ActorState actor)=>burner?
+                    actor.creature is {flameSpent:0,flameReload:1.5f}:
+                    actor.creature is {sentinelLaunchAt:15,ramTimer:11};
+                var incoming=stale.Copy();
+                incoming.health=80;
+                incoming.creature.mode="host";
+                NpcAttackRules.CopyProgress(local,incoming);
+                Require(Preserved(incoming) && incoming.health==80 && incoming.creature.mode=="host" &&
+                    incoming.attackId=="first" && !ReferenceEquals(local.creature,incoming.creature),
+                    kind+" откат дополнительного оружия или потеря данных хоста");
+                foreach(Action<ActorState> change in new Action<ActorState>[] {a=>a.owner="other",a=>a.generation++,
+                    a=>a.lifecycleSequence++,a=>a.level="elsewhere",a=>a.id="other",a=>a.actorType="other"})
+                {
+                    var next=stale.Copy();change(next);
+                    NpcAttackRules.CopyProgress(local,next);
+                    Require(!Preserved(next),kind+" чужое состояние оружия после смены экземпляра");
+                }
+                if(!burner)continue;
+                GutsyAttack.AdvanceReload(local,1.5f);
+                GutsyAttack.Consume(local,90,1.5f);
+                NpcAttackRules.CopyProgress(local,incoming);
+                Require(incoming.creature is {flameSpent:1,flameReload:0},kind+" возврат к перезарядке");
+            }
+            Debug.Log("RobotProgress PASS — три огнемёта, два Стража, отложенная копия и смена владельца.");
+        }
+
         private static void CheckKnockdownDuringAttack()
         {
             var world=new WorldState();

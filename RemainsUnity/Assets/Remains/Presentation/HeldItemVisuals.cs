@@ -31,8 +31,38 @@ namespace Remains.Presentation
             session.Changed+=Refresh;session.Deposits.Reconciled+=Refresh;
             Refresh();
         }
+        private SpriteRenderer floorLight;
+        private void RefreshFloorLight()
+        {
+            var state=session.World?.campaign;
+            var actor=session.LocalActor;
+            if(TunnelFlashlight.For(state,actor) is not {collected:false} lamp || TunnelOpening.Protected(state,actor))
+            {
+                if(floorLight)floorLight.enabled=false;
+                return;
+            }
+            if(!floorLight)
+            {
+                if(!artwork.TryGet(LightTestItems.Flashlight,out var sprite))
+                {
+                    if(missing.Add(LightTestItems.Flashlight))
+                        Debug.LogWarning($"Нет изображения {LightTestItems.Flashlight} на полу тоннеля для {actor.id}.",this);
+                    return;
+                }
+                floorLight=Instantiate(prefab);
+                floorLight.name=nameof(TunnelFlashlight);
+                SpriteArtworkMaterial.Apply(floorLight,sprite);
+                float scale=.6f/sprite.bounds.size.x;
+                floorLight.transform.localScale=new Vector3(scale,scale,1);
+            }
+            var bounds=floorLight.sprite.bounds;
+            float size=floorLight.transform.localScale.x;
+            floorLight.transform.position=new Vector3(lamp.x-bounds.center.x*size,lamp.y+.02f-bounds.min.y*size,0);
+            floorLight.enabled=true;
+        }
         private void Refresh()
         {
+            RefreshFloorLight();
             retained.Clear();
             if(session.World!=null)
             foreach(var actor in session.World.actors)
@@ -84,6 +114,7 @@ namespace Remains.Presentation
         }
         private void OnDestroy()
         {
+            if(floorLight)Destroy(floorLight.gameObject);
             if(session==null) return;
             session.Changed-=Refresh;session.Deposits.Reconciled-=Refresh;
         }

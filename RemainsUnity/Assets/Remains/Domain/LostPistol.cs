@@ -9,8 +9,8 @@ namespace Remains.Domain
         public const string TextId="weapon:wquest1",Pistol=TextId+":grade:0";
         public static void Validate(CampaignCatalog catalog)
         {
-            if(!catalog.quests.TryGetValue(Id,out var task) || !task.side || task.report!="vendor_weapon" ||
-                task.end!=Report || !catalog.conversations.ContainsKey(Offer) || task.steps.Length!=2 ||
+            if(!catalog.quests.TryGetValue(Id,out var task) || !task.side || task.report!=CampDialogue.Gunsmith ||
+                task.land!="random_mane" || task.landLevel!=15 || task.end!=Report || !catalog.conversations.ContainsKey(Offer) || task.steps.Length!=2 ||
                 task.steps[0] is not {number:1,count:1,consume:true,collect:"wquest1"} || task.steps[1].number!=2 ||
                 task.rewards.Length!=2 || task.rewards[0] is not {key:"weapon:psc",count:1,grade:1} ||
                 task.rewards[1] is not {key:"item:p50mg",count:50} || task.xp!=0)
@@ -19,7 +19,8 @@ namespace Remains.Domain
 
         public static HubTrade.Quote Order(CampaignState state,ActorState player)
         {
-            if(state==null || !state.Done("storyMane",1) || state.completed.Contains(Id) || state.pending.ContainsKey("hub"))
+            if(state==null || state.completed.Contains(Id) || state.pending.ContainsKey("hub") ||
+                !CampaignOrders.LandAvailable(state,player,CampaignCatalog.Load().quests[Id]))
                 return null;
             bool start=!state.conversations.Contains(Offer);
             return new HubTrade.Quote {id=Pistol,amount=start?0:1,required=1,allowed=start || Find(player)!=null};

@@ -51,6 +51,18 @@ namespace Remains.Presentation
             until=tick+120;
         }
 
+        internal Text CloneCaption(Transform parent)
+        {
+            // Clone only the world canvas. A combat line never enters exploration memory.
+            var anchor=Instantiate(caption.transform.parent,parent,false);
+            var label=anchor.GetComponentInChildren<Text>(true);
+            if(!label || label.supportRichText || !anchor.GetComponent<Canvas>())
+                throw new InvalidOperationException("Неверный шаблон реплики "+Resource);
+            anchor.gameObject.layer=label.gameObject.layer=0;
+            label.gameObject.SetActive(false);
+            return label;
+        }
+
         internal void Validate()
         {
             if(!caption || !caption.font || caption.supportRichText || !body || body.sharedMaterial==null || frames?.Length!=StableResidents.Frames)

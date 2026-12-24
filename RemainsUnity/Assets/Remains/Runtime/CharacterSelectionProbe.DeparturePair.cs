@@ -56,7 +56,11 @@ namespace Remains.Runtime
                 switch(line)
                 {
                     case CampaignRoute.MilitaryDeparture:
-                        if(DronePairProbe)PrepareFlyingPair(world);
+                        if(DronePairProbe)
+                        {
+                            PrepareFlyingPair(world);
+                            InventoryStacks.Add(session.ServerWorld.Find(session.LocalActor.id),SharedInventory.Create("grenade",12));
+                        }
                         state.objectives.Add("storyRanger",new(){1,8});
                         state.conversations.AddRange(new[]{"dialCanter5","dialRanger1","vendor_armor_quest3"});
                         break;

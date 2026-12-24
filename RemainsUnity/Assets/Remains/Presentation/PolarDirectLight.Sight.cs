@@ -67,7 +67,6 @@ namespace Remains.Presentation
             compute.SetVector("_SightRect",new Vector4(bounds.x,bounds.y,bounds.width,bounds.height));
             compute.SetInts("_FieldSize",width,height);
             compute.SetTexture(sightKernel,"_Scene",scene.Texture);
-            compute.SetTexture(sightKernel,"_BaseScene",scene.BaseTexture);
             compute.SetTexture(sightKernel,"_Map",sightMap);
             compute.SetBuffer(sightKernel,"_MarchDistances",sightDistances);
             compute.SetTexture(sightKernel,"_Field",sightMask);

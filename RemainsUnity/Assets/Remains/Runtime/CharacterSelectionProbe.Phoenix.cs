@@ -77,6 +77,7 @@ namespace Remains.Runtime
                 yield return Until(()=>session.World.campaign.phoenix.health is {fraction:1,meals:1} &&
                     InventoryJournal.Count(session.LocalActor,PhoenixFriendship.Cookie)==before-1);
                 Debug.Log($"PhoenixCare PASS: двойная команда, потрачено одно печенье из {before}.");
+                yield return GuestPhoenixContact();
             }
             Debug.Log($"PhoenixPair PASS: вход {attempt}, команда {attempt+1}, видно {VisibleBirds()}.");
         }
@@ -137,20 +138,149 @@ namespace Remains.Runtime
             yield return Until(()=>session.ServerWorld.campaign.phoenix.health is {meals:1,fraction:1} &&
                 InventoryJournal.Count(session.ServerWorld.Find(guest.id),PhoenixFriendship.Cookie)==cookies-1);
             Debug.Log("PhoenixHurt PASS: снаряд гостя, 12 урона, полное лечение.");
+
+            evidence.stage="phoenix-retaliation";
+            deadline=Time.unscaledTime+60;
+            string kind=File.ReadAllText(runtime.Options.Report+".phoenix").Trim();
+            if(kind.Length==0)kind="zombie0";
+            Require(kind=="zombie0" || GutsyAttack.Model(kind) || SentinelAttack.Model(kind),"Неизвестный противник феникса "+kind);
+            guest=world.Find(guest.id);
+            var spawn=CreatureCatalog.Load().Require(kind).spawn;
+            var opponent=spawn.Create(
+                new TrainingPlacement {id=PhoenixOpponent,type=kind,facing=session.PhoenixSample.position.x<foe.x?-1:1},guest.level);
+            opponent.Position=foe.Position;
+            if(kind=="zombie0")opponent.health=100;
+            else
+            {
+                // Keep the robot's real armour. A level-one bird must ignore an impenetrable target.
+                float protection=TypeHitProtectionRule.BaseProtection(opponent);
+                Require(PhoenixCombat.Damage(guest)<protection+1-5,"Ожидалась непробиваемая броня "+kind);
+                // One point above the target threshold. The bird gains 0.2 per level without Empathy.
+                int levels=Mathf.CeilToInt((protection-5)*5);
+                guest.progression.AwardExperience(checked((int)CharacterProgression.ExperienceForNextLevel(levels))-guest.progression.experience);
+                // One charge left. Observe the actual outgoing flame before testing body contact during reload.
+                if(GutsyAttack.Model(kind))
+                    opponent.creature=new NpcCreatureState {flameSpent=WeaponCatalog.Get(GutsyAttack.Flame).magazineSize-1};
+                guest.revision++;
+                WorldChanges.Mark(world,guest);
+                Debug.Log($"PhoenixRobot kind={kind} level={guest.progression.Level} armour={protection} flame={PhoenixCombat.Damage(guest)}");
+            }
+            float initial=opponent.health;
+            var layout=new NpcLayout {patch=opponent.id+":fixture",level=guest.level,actors=new[]{opponent}};
+            if(spawn.ReadInventory() is {} loot)layout.loot=new[]{new NpcLootBinding {actor=opponent.id,table=loot}};
+            Require(NpcContentInstaller.Apply(world,layout),"Повторная установка "+opponent.id);
+            opponent=world.Find(opponent.id);
+            opponent.owner=guest.owner;
+            WorldChanges.Mark(world,opponent);
+            session.CommitWorld();
+            yield return Until(()=>session.ServerWorld.campaign.phoenix.health.contactRemaining>0);
+            var active=session.ServerWorld.Find(opponent.id);
+            float amount=(1-session.ServerWorld.campaign.phoenix.health.fraction)*PhoenixHealth.Maximum(session.ServerWorld.Find(guest.id));
+            if(GutsyAttack.Model(kind))
+            {
+                var flame=session.ServerWorld.projectiles.Single(p=>p.launch.attacker==active.id && p.launch.weapon==GutsyAttack.Flame);
+                float fireDamage=flame.phoenixHit?WeaponCatalog.Get(GutsyAttack.Flame).damage*GutsyAttack.DamageFactor(active)*.5f:0;
+                amount-=fireDamage;
+                Debug.Log($"PhoenixBurner PASS kind={kind} shot={flame.launch.id} hit={flame.phoenixHit} fireDamage={fireDamage}");
+            }
+            float damage=NpcNaturalAttack.Definition(kind).damage;
+            Require(active.owner==guest.owner && active.health<initial && session.PhoenixSample.Targets(active.target) &&
+                amount>=damage*.8f-.001f && amount<=damage*1.2f+.001f,$"Неверный ответ {kind} на огонь феникса, урон {amount}");
+            Debug.Log($"PhoenixRetaliation PASS kind={kind} victim={active.id} owner={active.owner} hp={active.health} damage={amount}");
+        }
+
+        const string PhoenixOpponent="phoenix-contact";
+        string phoenixTouch;
+        float phoenixAfterContact;
+        IEnumerator GuestPhoenixContact()
+        {
+            evidence.stage="phoenix-aggro";
+            deadline=Time.unscaledTime+60;
+            var session=runtime.Session;
+            string id=session.LocalActor.level+":"+PhoenixOpponent;
+            ActorState Enemy()=>session.World.Find(id);
+            yield return Until(()=>Enemy()!=null);
+            string kind=Enemy().actorType;
+            float initial=kind=="zombie0"?100:CreatureCatalog.Load().Require(kind).spawn.InitialHealth;
+            yield return Until(()=>Enemy() is {health:>0} enemy && enemy.health<initial && enemy.owner==session.LocalOwner &&
+                session.PhoenixSample.Targets(enemy.target));
+            if(GutsyAttack.Model(kind))
+            {
+                evidence.stage="phoenix-burner";
+                var previous=runtime.CommandSource;
+                runtime.CommandSource=()=>default;
+                try{yield return Until(()=>Enemy().creature is {flameSpent:0,flameReload:>0});}
+                finally{runtime.CommandSource=previous;}
+                Require(session.PhoenixSample.Targets(Enemy().target),"Робот стрелял по другой цели.");
+            }
+            evidence.stage="phoenix-contact";
+            var actor=Enemy();
+            var bird=session.PhoenixSample.position;
+            // Put the retaliating enemy within reach just once. Target acquisition, attack,
+            // transmission and damage go through the ordinary controller and host.
+            var room=runtime.Geometry.Get(actor.level);
+            var hull=Anatomy.Movement(actor);
+            bool placed=false;
+            foreach(float y in new[]{kind=="zombie0"?-.45f:.65f-hull.height,-.45f,-.2f,0f,-.7f})
+            foreach(float x in new[]{-.28f,.28f,0f})
+            {
+                var point=bird+new Vector2(x,y);
+                if(placed || !ActorTerrainMotion.IsClear(room,hull,point))continue;
+                actor.Position=point;actor.facing=x>0?-1:1;actor.Velocity=Vector2.zero;
+                actor.revision++;session.PublishActor(actor);placed=true;
+            }
+            Require(placed,"Нет пространства для контакта с фениксом в "+bird);
+            void Observe(Mirror.NetworkDiagnostics.MessageInfo info)
+            {
+                if(info.message is not Remains.Networking.AttackMessage {phoenixSample:>0} message)return;
+                var attack=message.Read();
+                if(attack.attacker==id && session.PhoenixSample.Targets(attack.naturalAttackTarget))
+                    phoenixTouch=attack.id;
+            }
+            var saved=runtime.CommandSource;
+            Mirror.NetworkDiagnostics.OutMessageEvent+=Observe;
+            runtime.CommandSource=()=>default;
+            try{yield return Until(()=>phoenixTouch!=null);}
+            finally{runtime.CommandSource=saved;Mirror.NetworkDiagnostics.OutMessageEvent-=Observe;}
+            evidence.stage="phoenix-confirmation";
+            Debug.Log($"PhoenixSent attack={phoenixTouch} level={actor.level} layout={room.id} target={actor.target}");
+            yield return Until(()=>session.World.campaign.phoenix.health is {fraction:<1,contactRemaining:>0});
+            phoenixAfterContact=session.World.campaign.phoenix.health.fraction;
+            Mirror.NetworkDiagnostics.OutMessageEvent+=RestoredPhoenixShot;
+            Debug.Log($"PhoenixTouch PASS attack={phoenixTouch} fraction={phoenixAfterContact}");
+        }
+
+        readonly System.Collections.Generic.HashSet<string> restoredPhoenixShots=new();
+        void RestoredPhoenixShot(Mirror.NetworkDiagnostics.MessageInfo info)
+        {
+            if(!Mirror.NetworkServer.active || info.message is not Remains.Networking.AttackMessage message)return;
+            var shot=message.Read();
+            if(shot.weapon==PhoenixFlame.Weapon)restoredPhoenixShots.Add(shot.id);
         }
 
         IEnumerator VerifyRestoredPhoenix()
         {
             var session=runtime.Session;
             yield return Until(()=>VisibleBirds()==1);
-            Require(session.ServerWorld.campaign.phoenix is {recalled:false,whistleRevision:2} pet &&
+            var pet=session.ServerWorld.campaign.phoenix;
+            Require(pet is {recalled:false,whistleRevision:2} &&
                 pet.friend==session.LocalActor.id && InventoryJournal.Count(session.LocalActor,PhoenixFriendship.Whistle)==1,
                 "После смены хозяина изменился спутник или пропал свисток.");
-            Require(session.ServerWorld.campaign.phoenix.health is {meals:1,fraction:1},
-                "После смены хозяина пропало лечение.");
-            var combat=session.ServerWorld.campaign.phoenix.combat;
-            Require(combat!=null && (combat.fired>0 || combat.reloadUntil>0),
-                "После смены хозяина пропало состояние оружия жар-феникса.");
+            Require(session.ServerWorld.campaign.phoenix.health is {meals:1,fraction:>0 and <1} hp &&
+                Mathf.Abs(hp.fraction-phoenixAfterContact)<.00001f &&
+                session.ServerWorld.completedTransactions.Contains("phoenix-touch:"+phoenixTouch),
+                "После смены хозяина пропало лечение или подтверждение удара по фениксу.");
+            Mirror.NetworkDiagnostics.OutMessageEvent-=RestoredPhoenixShot;
+            // A full magazine is valid immediately after a reload. Compare against the actual
+            // selected snapshot, including any shots the new host fired before the view appeared.
+            var saved=session.Lobby.Startup.Selected.CreateLiveWorld().campaign.phoenix.combat;
+            var combat=pet.combat;
+            Require(saved!=null && combat!=null && combat.level==saved.level,"Потеряно оружие жар-феникса.");
+            saved.Validate(pet.friend);
+            combat.Validate(pet.friend);
+            int expected=(saved.fired+restoredPhoenixShots.Count)%WeaponCatalog.Get(PhoenixFlame.Weapon).magazineSize;
+            Require(combat.fired==expected,$"Расход зарядов жар-феникса после смены хозяина {combat.fired}, ожидалось {expected}.");
+            Debug.Log($"PhoenixMagazine PASS saved={saved.fired} new={restoredPhoenixShots.Count} current={combat.fired}");
             Debug.Log("PhoenixPair PASS: прежний владелец, спутник виден, один свисток после смены хозяина.");
         }
     }

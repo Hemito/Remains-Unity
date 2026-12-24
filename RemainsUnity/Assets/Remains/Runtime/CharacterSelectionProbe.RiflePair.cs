@@ -114,6 +114,10 @@ namespace Remains.Runtime
             bool ministry=id==CampaignProgress.Mchavi;
             bool drone=session.World.Find(id).actorType==DroneCombat.Boss;
             bool commander=id==CampaignProgress.ColdSight;
+            var savedLanguage=GameLocalization.CurrentLanguage;
+            string testLanguage=host?"ru":"en";
+            bool captionSeen=false,evaded=false;
+            float resume=0,nextThrow=0;
             bool bunker=WorldFactories.BaseRegion(root.Prepared.Level)=="bunker";
             bool flying=mtn || ministry || drone || commander || bunker;
             string tag=bunker?"Bunker":drone?"Drone":commander?"ColdSight":ministry?"Ministry":mtn?"Mtn":legion?"Legion":ultra?"Ultra":"Rescue";
@@ -163,6 +167,7 @@ namespace Remains.Runtime
             combat.DamageApplied+=Hit;
             try
             {
+                if(commander)GameLocalization.Apply(testLanguage);
                 // Two rifles can kill Butch before Release. Let him complete a cycle first.
                 bool waitReload=ultra && System.IO.File.Exists(runtime.Options.Report+".ultra-reload");
                 bool placed=false,ready=flying || ultra && !waitReload;
@@ -170,6 +175,13 @@ namespace Remains.Runtime
                 runtime.CommandSource=()=>
                 {
                     if(!placed || !ready || session.World.Find(id) is not {down:false} boss || combat.Reload.Active)return default;
+                    if(commander && (!captionSeen || Time.unscaledTime<resume))return default;
+                    if(commander && !evaded)
+                    {
+                        if(!host || Time.unscaledTime<nextThrow)return default;
+                        nextThrow=Time.unscaledTime+2.5f;
+                        return new PlayerCommand {hasAim=true,aim=boss.Position+Vector2.up*.6f,grenade=true,sprint=true};
+                    }
                     var actor=session.LocalActor;
                     var magazine=WeaponAmmunition.Magazine(actor,weapon);
                     bool reload=magazine.rounds==0 || magazine.jammed;
@@ -184,6 +196,28 @@ namespace Remains.Runtime
                 while(true)
                 {
                     var target=session.World.Find(id);
+                    if(commander && !captionSeen && target.perception.speech.cue==(byte)SpeechCue.Attack &&
+                        runtime.Captions.Shown(id) is string text)
+                    {
+                        var stamp=target.perception.speech;
+                        string key=stamp.Key("ranger",testLanguage);
+                        Require(GameLocalization.CurrentLanguage==testLanguage && key!=null &&
+                            text==OpponentSpeech.Format(GameLocalization.Original(key),"ranger3",session.LocalActor.character),
+                            "Не совпала боевая реплика Колдсайта у "+session.LocalActor.id);
+                        Debug.Log($"ColdSpeech PASS key={key} token={stamp.variation} at={stamp.at:R} player={session.LocalActor.id} language={testLanguage} text={text}");
+                        captionSeen=true;
+                        resume=Time.unscaledTime+1f;
+                    }
+                    if(commander && captionSeen && !evaded)
+                    {
+                        var escape=target.perception.escape;
+                        if(escape.Active(session.LevelTime.ReadLocal(target.level)))
+                        {
+                            Debug.Log($"ColdEscape PASS player={session.LocalActor.id} direction={escape.direction} until={escape.until:R} owner={target.owner}");
+                            evaded=true;
+                        }
+                        else Require(Time.unscaledTime<resume+31,"Колдсайт не отреагировал на гранаты.");
+                    }
                     // A guest may predict a lethal hit just as the host moves
                     // ownership. Keep shooting if the new owner is still alive.
                     if(target.down && (!ultra || host || target.owner!=session.LocalOwner || confirmedDown))break;
@@ -265,6 +299,7 @@ namespace Remains.Runtime
                     }
                     yield return null;
                 }
+                if(commander)Require(captionSeen && evaded,"Нет реплики или реакции Колдсайта на гранату.");
                 Require(own>0 && !session.LocalActor.down,"Стрелок выбыл или не стрелял "+session.LocalActor.id);
                 if(ministry)Require(recovering && secondPhase && returnedFire,"Пропущено возрождение или ответный огонь Мчави.");
                 if(mtn)Require(secondPhase && returnedFire,"Пропущена фаза или ответное заклинание аликорна.");
@@ -282,6 +317,7 @@ namespace Remains.Runtime
                 runtime.CommandSource=saved;
                 combat.DamageApplied-=Hit;
                 session.AttackReceived-=Shot;
+                if(commander)GameLocalization.Apply(savedLanguage);
                 if(ultra)
                 {
                     session.UltraStateConfirmed-=Confirm;

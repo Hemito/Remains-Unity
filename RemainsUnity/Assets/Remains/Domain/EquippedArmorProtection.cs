@@ -8,16 +8,23 @@ namespace Remains.Domain
         public const string Slot="armor.body";
         public const string AmuletSlot="armor.amulet";
 
+        // Pers.armorParameters applies the visibility multiplier once for each worn slot.
+        internal static float Visibility(ActorState actor)=>
+            (1f-(Profile(actor)?.Sneak??0f))*(1f-(Amulet(actor)?.Sneak??0f));
+
         public static float AmuletMultiplier(ActorState actor,string type)
+            =>1-(Amulet(actor)?.Resistance(type)??0f);
+
+        internal static ArmorProtectionProfile Amulet(ActorState actor)
         {
-            if(actor.cosmeticEquipment is not {version:CosmeticEquipment.Version} gear || CampaignSuit.Active(actor))return 1;
+            if(actor.cosmeticEquipment is not {version:CosmeticEquipment.Version} gear || CampaignSuit.Active(actor))return null;
             foreach(var selection in gear.entries)
             {
                 if(selection.slot!=AmuletSlot || selection.item==null)continue;
-                if(!CosmeticEquipment.TryResolve(actor,selection,out var definition,out _))return 1;
-                return 1-ArmorProtectionCatalog.Current.Get(definition.Id).Resistance(type);
+                if(!CosmeticEquipment.TryResolve(actor,selection,out var definition,out _))return null;
+                return ArmorProtectionCatalog.Current.Get(definition.Id);
             }
-            return 1;
+            return null;
         }
         public static float ConditionProtection(float condition)
         {

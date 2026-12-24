@@ -137,8 +137,11 @@ namespace Remains.Content
             {
                 string role=InventoryRole(entry,grade);bool declared=false;
                 foreach(var binding in entry.graphics??Array.Empty<ExportedBinding>())if(binding.role==role)declared=true;
-                if(!declared)throw new InvalidOperationException($"Нет объявленного грейда: item={key}, grade={grade}.");
-                if(role!="item-image")id+=":grade:"+grade;
+                // A playable grade may have shared loot artwork or only a spell animation.
+                var graded=OriginalWeaponIds.Runtime(entry.sourceId,grade);
+                if(Remains.Domain.ExportedWeaponItems.Working(graded))id=graded;
+                else if(!declared)throw new InvalidOperationException($"Нет объявленного грейда: item={key}, grade={grade}.");
+                else if(role!="item-image")id+=":grade:"+grade;
             }
             else if(grade!=0)throw new InvalidOperationException("Грейд задаётся отдельным исходным ID предмета: "+key);
             // A qualified ID cannot accidentally activate a legacy action (e.g. grenade/heal).

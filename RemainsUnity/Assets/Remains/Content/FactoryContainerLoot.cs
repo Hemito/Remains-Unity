@@ -361,8 +361,7 @@ namespace Remains.Content
                     if(used>=cap||source.Attribute("maxlim")!=null&&used>=Number(source,"maxlim",0))return false;
                     limits[limit]=used+1;usage[limit]=(int?)usage[limit]+1??1;
                 }
-                string runtime=weapon?OriginalWeaponIds.HandMade(id,grade):null;
-                if(!weapon&&id=="grenade")runtime="grenade";
+                string runtime=weapon?OriginalWeaponIds.HandMade(id,grade):OriginalWeaponIds.HandMadeItem(key);
                 bool workingAmmo=!weapon && RuntimeAmmo(source,id)!=null;
                 ItemStack item;
                 if(runtime!=null)

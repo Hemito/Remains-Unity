@@ -326,7 +326,7 @@ namespace Remains.Content
                         (root.Prepared.Physics.observationOffsets??=new Dictionary<string,float>(StringComparer.Ordinal)).Add(placement.Id,offset);
                     }
                     bool stationary=parameters.TryGetValue("ai",out var ai) && (ai is "quiet" or "stay") &&
-                        (NpcCreatureBehaviours.UsesRaiderBrain(creature.family) || creature.family==NpcCreatureBehaviours.Necros);
+                        (NpcCreatureBehaviours.UsesRaiderBrain(creature.family) || creature.family==NpcCreatureBehaviours.Necros || id=="alicorn");
                     if(creature.family==NpcCreatureBehaviours.Raider)
                     {
                         if(ai=="sniper")orders|=NpcOrders.Sniper;
@@ -335,6 +335,7 @@ namespace Remains.Content
                     bool workshopGuard=WorkshopSignals.Guard(placement);
                     if((workshopGuard || creature.family==NpcCreatureBehaviours.Raider) &&
                         parameters.TryGetValue("ear",out var ear) && ear=="0")orders|=NpcOrders.IgnoreFootsteps;
+                    if(stationary && ai=="quiet")orders|=NpcOrders.Quiet;
                     if(stationary)
                         (root.Prepared.Physics.stationaryWhenCalm??=new HashSet<string>(StringComparer.Ordinal)).Add(placement.Id);
                     // Unit.as checks presence of the attribute, independently of the patrol mode.

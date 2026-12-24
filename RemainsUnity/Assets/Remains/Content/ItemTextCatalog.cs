@@ -53,7 +53,14 @@ namespace Remains.Content
             var source=new ItemTextCatalog(json,warning);
             foreach(var entry in source.entries.Values)if(!Contains(entry.id))Register(entry);
         }
-        public bool Contains(string id)=>id!=null && entries.ContainsKey(Remains.Domain.ModelParts.IsPart(id)?Remains.Domain.ModelParts.Model(id):id);
+        // Both single-tier spells have their own ungraded localization entries in the original tables.
+        private string InventoryTextKey(string id)=>id switch
+        {
+            "weapon:telebul:grade:0" or "weapon:udar:grade:0" when localized && !entries.ContainsKey(id)
+                => "weapon:"+OriginalWeaponIds.SourceId(id),
+            _=>id
+        };
+        public bool Contains(string id)=>id!=null && entries.ContainsKey(InventoryTextKey(Remains.Domain.ModelParts.IsPart(id)?Remains.Domain.ModelParts.Model(id):id));
         // Code mods register after Load; replacement is explicit and validated before mutation.
         public void Register(ItemTextDefinition entry,bool replace=false)
         {
@@ -70,7 +77,7 @@ namespace Remains.Content
             // Original orders also accept short IDs. Some of these have an old generic
             // description of their own. Never remap unrelated homonyms such as energy.
             if(missionAliases.TryGetValue(id,out var full))return full;
-            if(Contains(id))return id;
+            if(Contains(id))return InventoryTextKey(id);
             if(id==Remains.Domain.LostPistol.Pistol)return Remains.Domain.LostPistol.TextId;
             if(Remains.Domain.AmmoVariants.Find(id) is {} variant)return variant.id;
             if(PaintPalette.Find(id) is {} paint)return paint.Id;

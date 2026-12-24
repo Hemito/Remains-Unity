@@ -283,7 +283,7 @@ namespace Remains.Editor
                         actor.Position=source.Objects.Single(x=>x.Source.Code=="VN08VNx96n9XqL3S").Position;
                         xp+=TunnelLessonChecks.Exit(world,actor);
                         Complete("storyDial1","beginStory");
-                        Check(world.containers.Any(c=>c.level==level && c.items.Any(i=>i.definition=="weapon:telebul")),"Учебное заклинание");
+                        CheckFirstSpell(StateJson.Copy(world));
                     }
                     else
                     {
@@ -300,6 +300,26 @@ namespace Remains.Editor
             }
             finally{FactoryContentSources.Clear();}
         }
+        static void CheckFirstSpell(WorldState world)
+        {
+            string key=OriginalWeaponIds.Runtime("telebul",0);
+            var box=world.containers.Single(c=>c.level=="begin" && c.items.Any(i=>i.definition==key));
+            var book=box.items.Single(i=>i.definition==key);
+            Check(book is {count:1,weaponState:{rounds:0}},"Состояние заклинания в тоннелях");
+            var reader=new ActorState {id="reader",owner="guest",level=box.level,player=true,connected=true,
+                health=100,mana=100,weaponInventoryVersion=1,progression=new CharacterProgression(),Position=box.Position};
+            world.actors.Add(reader);
+            var inventory=new SharedInventory(world);
+            Check(inventory.PrepareClaim("learn",box.id,book.id,reader,out var reason),"Подбор заклинания "+reason);
+            inventory.CommitGrant(world.pendingGrants.Single(g=>g.transaction=="learn"));
+            Check(!inventory.PrepareClaim("duplicate",box.id,book.id,reader),"Повторная выдача книги");
+            var copy=StateJson.Copy(world).Find(reader.id);
+            Check(WeaponInventory.Select(copy,book.id,out reason) && copy.weapon==key,"Выбор после загрузки "+reason);
+            Check(WeaponAmmunition.SpendHostShot(copy,WeaponCatalog.Get(key),out reason) &&
+                copy.mana==85 && ManaHealth.Current(copy.progression)==396,"Первый выстрел "+reason);
+            Debug.Log("TunnelSpell PASS "+box.id+" "+book.id);
+        }
+
         static void CheckGarages(WorldState world,RoomContentBatch batch,RoomLayout room)
         {
             const string level="garages";

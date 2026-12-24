@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Xml.Linq;
+using System.Linq;
 using Remains.Domain;
 using UnityEngine;
 
@@ -11,11 +12,12 @@ namespace Remains.Content
     {
         internal sealed class Product
         {
-            public string id,vendor;
+            public string id,vendor,weaponSource;
+            public int grade;
             public string StockKey=>vendor==null?id:vendor+"/"+id;
             public int level,barter;
             public decimal price,sell,stock;
-            public bool unique,fixedPrice,equipment,worn;
+            public bool unique,fixedPrice,equipment,worn,excludeOwned;
             public int maxDurability;
         }
 
@@ -68,12 +70,42 @@ namespace Remains.Content
             foreach(var buy in vendor.Elements("buy"))
             {
                 string seller=(string)vendor.Attribute("id");
-                if(seller==CampDialogue.Armourer)
+                bool arms=seller is CampDialogue.Gunsmith or CampDialogue.Mage;
+                if((arms || seller is CampDialogue.Mechanic or CampDialogue.Demolitions) && buy.Attribute("armorPrice")==null)
+                {
+                    string key=(string)buy.Attribute("id");
+                    // PipPageVend: bag1 and potion_consc only exist with hardInv enabled.
+                    if(arms && (string)buy.Attribute("hardinv")=="1" && key is "bag1" or "potion_consc")continue;
+                    bool cryo=seller==CampDialogue.Demolitions && CryoTrial.Supply("item:"+key);
+                    if((string)buy.Attribute("trigger")!=(cryo?"test_cryo":null) || buy.Attribute("hardinv")!=null)
+                        throw new InvalidOperationException("Неизвестное условие продажи у "+seller+" "+buy);
+                    // Сова и её схема отложены вместе с системой спутника.
+                    if(seller==CampDialogue.Mechanic && key is "s_owl" or "c_owl")continue;
+                    if(seller==CampDialogue.Mage && PendingSpell(key))continue;
+                    if(!content.TryItem("item:"+key,out var material))
+                    {
+                        Stock(seller,ReadWeapon(content,seller,key,buy));
+                        continue;
+                    }
+                    var supply=Read(material,buy);
+                    // Mine stacks use the same definition as workshop outputs and disarmed charges.
+                    if(material.ItemType=="e")
+                        supply.id=WeaponCatalog.IsMine(key)?OriginalWeaponIds.Runtime(key,0):
+                            OriginalWeaponIds.HandMadeItem(material.key)??material.key;
+                    if(material.ItemType is "art" or "scheme")supply.excludeOwned=true;
+                    supply.vendor=seller;
+                    Stock(seller,supply);
+                    // В свободной игре сохраняем прежний отбор товаров для верстака.
+                    if((cryo || HasConsumer(material,material.key,recipes)) && registered.Add(material.key))
+                        products.Add(!cryo && supply.id!=material.key?Read(material,buy):supply);
+                    continue;
+                }
+                if(arms || seller==CampDialogue.Armourer || seller==CampDialogue.Mechanic)
                 {
                     string key=(string)buy.Attribute("id");
                     string trigger=key switch{"power"=>"power_armor","sapper"=>"pro_armor",_=>null};
                     if((string)buy.Attribute("trigger")!=trigger)
-                        throw new InvalidOperationException("Неизвестное условие продажи брони "+buy);
+                        throw new InvalidOperationException("Неизвестное условие продажи брони у "+seller+" "+buy);
                     Product offer;
                     if(buy.Attribute("armorPrice") is {} price)
                     {
@@ -96,28 +128,20 @@ namespace Remains.Content
                     }
                     offer.vendor=seller;
                     Stock(seller,offer);
-                    if(!registered.Add(offer.id))throw new InvalidOperationException("Повтор товара бронника "+offer.id);
+                    if(!registered.Add(offer.id))throw new InvalidOperationException("Повтор товара у "+seller+" "+offer.id);
                     // Preserve the existing workshop list in free play.
                     if(!offer.equipment && (recipes.IsIngredient(offer.id) || recipes.Find(offer.id)!=null))
                         products.Add(offer);
                     continue;
                 }
-                if((string)vendor.Attribute("id")=="vendor_medic" && (string)buy.Attribute("id")=="vaccine")
+                if(seller==CampDialogue.Doctor && (string)buy.Attribute("id")=="vaccine")
                 {
                     var vaccine=Read(content.Require(CampaignPatient.Vaccine),buy);
                     if((string)buy.Attribute("trigger")!="patient_tr1" || !vaccine.fixedPrice || !vaccine.unique || vaccine.stock!=1)
                         throw new InvalidOperationException("Проверьте продажу вакцины от пыльной лихорадки "+buy);
+                    vaccine.vendor=seller;
+                    Stock(seller,vaccine);
                     products.Add(vaccine);
-                    continue;
-                }
-                if((string)buy.Attribute("trigger")=="test_cryo")
-                {
-                    var supply=Read(content.Require("item:"+(string)buy.Attribute("id")),buy);
-                    // The price comes from the item, but the deployed mine needs the same ID as the workbench output.
-                    if(supply.id=="item:cryomine")supply.id=recipes.Find("item:s_cryomine")?.output;
-                    if(!CryoTrial.Supply(supply.id) || (string)vendor.Attribute("id")!="vendor_expl" || !registered.Add(supply.id))
-                        throw new InvalidOperationException("Проверьте продажу криооружия "+buy);
-                    products.Add(supply);
                     continue;
                 }
                 if(buy.Attribute("trigger")!=null || buy.Attribute("hardinv")!=null)continue;
@@ -137,13 +161,10 @@ namespace Remains.Content
                 bool zebra=(string)vendor.Attribute("id")==CraftingStation.Zambezi;
                 if(!zebra && registered.Contains(id))continue;
                 // Only supplies with a consumer. Equipment needs separate instance authoring.
-                if(!(entry.ItemType=="scheme"?recipes.Find(id)!=null:
-                    recipes.IsIngredient(id) || ProgressionCatalog.IsProgressionPotion(id) || ItemRadiationCures.Amount(id)>0 ||
-                    CarriedItemCatalog.Original.Find(id)!=null || CraftingStation.PortableKind(id)!=null ||
-                    ProgressionCatalog.IsSkillSphere(id) || LockTools.Kind(id)!=0 || ReturnRune.IsRune(id) ||
-                    id is "item:pin" or "item:rep" or "item:stealth"))continue;
+                if(!HasConsumer(entry,id,recipes))continue;
                 var product=Read(entry,buy);
-                if(seller is CampRooms.Bartender or CampRooms.Cook)product.vendor=seller;
+                if(seller is CampRooms.Bartender or CampRooms.Cook or CampDialogue.Doctor)product.vendor=seller;
+                product.excludeOwned=entry.ItemType is "impl" or "art";
                 if(zebra || product.vendor!=null)Stock(seller,product);
                 if(registered.Add(id))products.Add(product);
             }
@@ -152,6 +173,42 @@ namespace Remains.Content
                 throw new InvalidOperationException("Проверьте единственный невозобновляемый key_rar у vendor_maps.");
             if(Supplies(RangerOrders.Vendor).Count!=2 || recipes.Find(HubTrade.PulseScheme)?.output!=HubTrade.PulseBomb)
                 throw new InvalidOperationException("Проверьте импульсную бомбу и её схему у Амаранты.");
+        }
+
+        // These spells still lack their own combat action. Never sell an inert inventory entry.
+        static bool PendingSpell(string key)=>key is "ice" or "ice^1" or "dragon" or "dragon^1" or
+            "defwave" or "defwave^1" or "dray" or
+            "sp_slow" or "sp_mwall" or "sp_blast" or "sp_cryst" or "sp_kdash" or "sp_mshit" or "sp_gwall" or "sp_invulner";
+
+        static bool HasConsumer(ExportedItemEntry entry,string id,CraftingCatalog recipes)=>
+            entry.ItemType=="scheme"?recipes.Find(id)!=null:
+            recipes.IsIngredient(id) || ProgressionCatalog.IsProgressionPotion(id) || ItemRadiationCures.Amount(id)>0 ||
+            CarriedItemCatalog.Original.Find(id)!=null || CraftingStation.PortableKind(id)!=null ||
+            ProgressionCatalog.IsSkillSphere(id) || LockTools.Kind(id)!=0 || ReturnRune.IsRune(id) ||
+            id is "item:pin" or "item:rep" or "item:stealth";
+
+        static Product ReadWeapon(ExportedContentCatalog content,string seller,string key,XElement buy)
+        {
+            var parts=key.Split('^');
+            if(parts.Length>2 || parts.Length==2 && parts[1]!="1")
+                throw new InvalidOperationException("Неизвестный вариант оружия "+key+" у "+seller);
+            string source=parts[0];
+            int grade=parts.Length-1;
+            var id=OriginalWeaponIds.Runtime(source,grade);
+            if(!WeaponCatalog.Contains(id))throw new InvalidOperationException("Нет оружия "+id+" у "+seller);
+            // Item.getPrice: второй com переопределяет цену варианта. Иначе он стоит втрое дороже.
+            var prices=XElement.Parse(content.Require("weapon:"+source).rawXml).Elements("com").ToArray();
+            if(prices.Length==0)throw new InvalidOperationException("Нет цены "+key+" у "+seller);
+            decimal price=(decimal)prices[0].Attribute("price");
+            if(grade==1)price=prices.Length>1?(decimal)prices[1].Attribute("price"):price*3;
+            var offer=ReadOffer(id,buy,price,0,true,true);
+            if(offer.stock is not (1 or 2))throw new InvalidOperationException("Неизвестное состояние оружия "+buy);
+            offer.worn=offer.stock==1;
+            offer.stock=1;
+            offer.vendor=seller;
+            offer.weaponSource=source;
+            offer.grade=grade;
+            return offer;
         }
 
         private static Product Read(ExportedItemEntry entry,XElement buy)

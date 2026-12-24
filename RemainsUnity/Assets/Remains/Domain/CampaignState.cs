@@ -14,6 +14,8 @@ namespace Remains.Domain
         public bool training;
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public Dictionary<string,CampaignCheckpoints> checkpoints;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Dictionary<string,TunnelFlashlight> tunnelFlashlights;
         // Null preserves the personal hand-in for worlds created before the shared tutorial quest.
         [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)]
         public int? tutorialGears;

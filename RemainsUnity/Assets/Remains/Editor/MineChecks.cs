@@ -308,6 +308,8 @@ namespace Remains.Editor
             Require(MineRules.CanTriggerHeld(mine) && MineRules.DisarmRejection(mine,player,profile)!=null &&
                 MineRules.Visible(mine,new ActorState {level="l",x=profile.visibility+5},profile),"удерживаемая мина: риск срабатывания, видна, не обезвреживается");
             var body=MineRules.TelekinesisBody(mine,profile);
+            Require(body.Position==mine.Position && body.Center==MineRules.HitBounds(mine,profile).center,
+                "луч захвата должен идти в центр мины над опорой");
             Require(body.mass>0 && body.movable && body.hasPhysicalBody && body.id==mine.id && Mathf.Approximately(body.mass,profile.mass),"мина для правил телекинеза");
             // A new session turns a saved hold into a lost one (dropped by the host), never a mine hanging in the air.
             var session=new WorldState {worldId="mines-session"};session.mines.Add(mine);

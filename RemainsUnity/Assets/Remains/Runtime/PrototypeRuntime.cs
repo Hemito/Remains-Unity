@@ -101,6 +101,7 @@ namespace Remains.Runtime
         private FreePropSimulation freeProps;
         private readonly Dictionary<string,ActorVisual> visuals = new();
         private readonly Dictionary<string,ActorVisual> activeVisuals=new();
+        internal OpponentCaptions Captions {get;private set;}
         private readonly HashSet<string> visibleActors=new();
         private readonly List<string> sleepingVisuals=new(),posesToPublish=new();
         private readonly ActorFrameIndex actorFrames=new();
@@ -298,7 +299,7 @@ namespace Remains.Runtime
             HeldItems=CreateOwnedObject("Удерживаемые вещи").AddComponent<HeldItemVisuals>();HeldItems.Initialize(Session,visualLayers);HeldItems.PresentationActor=PresentActor;
             var room=RoomLayout.Load(shownLevel);
             movement=CreateMovement(room);
-            npcs=new NpcController(Session,Geometry,Combat) {Quakes=quakes};
+            npcs=new NpcController(Session,Geometry,Combat) {Quakes=quakes,GrenadeWarnings=Grenades.Warnings};
             Session.Hazards.EventHeard+=HearChime;
             Session.ZombieFlareReceived+=ReceiveFlare;
             Session.ZombieQuakeReceived+=ReceiveQuake;
@@ -398,6 +399,7 @@ namespace Remains.Runtime
             if (!Application.isBatchMode || Options.Smoke=="characters-delete" || Options.Smoke?.StartsWith("lighting-preparation")==true || (Options.Smoke is "performance-audit" or "seed104-baseline") || Options.Smoke?.StartsWith("characters")==true || Options.Smoke?.StartsWith("prop-body")==true || Options.Smoke?.StartsWith("travel-points")==true || Options.Smoke?.StartsWith("door")==true || Options.Smoke?.Contains("-frames-")==true || Options.Smoke?.Contains("-mismatch-")==true || (Options.Smoke?.StartsWith("pause")==true || Options.Smoke?.StartsWith("body")==true) || Options.Smoke?.Contains("-ffui-")==true || Options.Smoke?.StartsWith("journey")==true || Options.Smoke?.StartsWith("session")==true || Options.Smoke?.StartsWith("container")==true || Options.Smoke=="history" || Options.Smoke=="world-management" || Options.Smoke=="world-library-volume" || Options.Smoke?.StartsWith("lobby")==true || Options.Smoke?.StartsWith("duplicate")==true)
             {
                 hud=CreateOwnedObject("Интерфейс").AddComponent<PrototypeHud>(); hud.Initialize(Session,AudioPreferences,cameraView,InputPreferences,Zoom,actorFrames,Music);
+                Captions=new OpponentCaptions(CreateOwnedObject(nameof(OpponentCaptions)).transform,ViewerEye);
                 DeathAudio.DeathObserved+=death=>
                 {
                     if(NamedOpponent.Victory(Session.World,Session.LocalActor,Session.World?.Find(death.actor)) is {} text)
@@ -607,6 +609,7 @@ namespace Remains.Runtime
                 ActiveLevelLighting?.Release();
                 foreach(var visual in visuals.Values) {visual.SetVisible(false);Destroy(visual.gameObject);}
                 guardArrivals.Clear();
+                Captions?.Clear();
                 actorVisualWorld=actorVisualLevel=null;
                 visuals.Clear();activeVisuals.Clear();visualLayers.Synchronize(Session.World,Session.LocalActor?.level);travelPointVisuals.Clear();return;
             }
@@ -680,7 +683,7 @@ namespace Remains.Runtime
         }
         private void RefreshActorVisuals(WorldState world,string visibleLevel,IReadOnlyCollection<string> changedParts,bool forceFull,HeldPropColorSource colors)
         {
-            if(actorVisualWorld!=world.worldId || actorVisualLevel!=visibleLevel)guardArrivals.Clear();
+            if(actorVisualWorld!=world.worldId || actorVisualLevel!=visibleLevel){guardArrivals.Clear();Captions?.Clear();}
             bool sparse=actorVisualWorld==world.worldId && actorVisualLevel==visibleLevel &&
                 !forceFull && changedParts!=null;
             string visible=visibleLevel;
@@ -824,10 +827,15 @@ namespace Remains.Runtime
         private void UpdateActorPresentation(string level)
         {
             visibleActors.Clear();sleepingVisuals.Clear();
+            Captions?.Begin();
+            double now=Captions!=null && LevelPresentationReady && Session.LevelTime.HasLocal(level)
+                ?Session.LevelTime.ReadLocal(level):double.NaN;
             for(int i=0;i<actorFrames.Frame.Count;i++)
                 if(actorFrames.CurrentAt(i) is {} actor && actor.level==level && visuals.TryGetValue(actor.id,out var view))
                 {
                     visibleActors.Add(actor.id);
+                    if(!actor.player && actor.perception!=null && actor.perception.speech.Active(now) && actorActivity.InVisibleArea(actor))
+                        Captions.Show(actor,Session.LocalActor,Geometry.Get(level));
                     if(!activeVisuals.ContainsKey(actor.id))
                     {
                         view.ApplyHeldAppearance(heldAppearance.Colors);view.SetVisible(true);activeVisuals.Add(actor.id,view);
@@ -839,6 +847,7 @@ namespace Remains.Runtime
                     pair.Value.SetVisible(false);interactionVisuals.HideActorWeapon(pair.Key);sleepingVisuals.Add(pair.Key);
                 }
             foreach(string id in sleepingVisuals) activeVisuals.Remove(id);
+            Captions?.End();
         }
         private void BindEntryPresentation(IRoomLighting lighting,RoomLayout room,bool pending)
         {
@@ -1332,6 +1341,7 @@ namespace Remains.Runtime
         {
             if(disposed) return;
             phoenixFollower.Clear();
+            Captions?.Dispose();Captions=null;
             Application.lowMemory-=LowMemory;
             automaticStartCancelled=true;enabled=false;StopAllCoroutines();
             roomPresentation?.Dispose();

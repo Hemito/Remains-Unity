@@ -145,8 +145,11 @@ namespace Remains.Domain
             actor.health=Math.Min(PlayerRadiation.HealthLimit(actor),actor.health+amount);
         }
 
-        public bool Advance(double seconds,ActorState actor=null)
+        public bool Advance(double seconds,ActorState actor=null)=>Advance(seconds,actor,out _);
+
+        internal bool Advance(double seconds,ActorState actor,out bool clockChanged)
         {
+            clockChanged=false;
             if(seconds<=0) return false;
             bool changed=false;
             for(int i=effects.Count-1;i>=0;i--)
@@ -155,6 +158,7 @@ namespace Remains.Domain
                 if(active.persistent) continue;
                 double before=active.seconds;
                 active.seconds-=seconds;
+                clockChanged|=active.seconds!=before;
                 changed|=Math.Ceiling(before)!=Math.Ceiling(active.seconds);
                 if(active.id=="drunk")
                 {

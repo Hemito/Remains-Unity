@@ -10,6 +10,12 @@ namespace Remains.Editor
     {
         private sealed class ForbiddenWeapon : IDamageRule {public float Calculate(string weapon,float speed)=>throw new InvalidOperationException("Естественная атака попала в оружейное правило.");}
         private sealed class OverrideDamage : INaturalAttackDamageRule {public float Calculate(string type)=>7;}
+        public static void RunBatch()
+        {
+            ActorTypes.Load();Anatomy.Load();WeaponCatalog.Load();
+            Run();
+        }
+
         public static void Run()
         {
             ControllerCompletion();
@@ -125,6 +131,25 @@ namespace Remains.Editor
                 Require(sentCount==2 && phoenixSample==pose.sequence && pose.Targets(sent.naturalAttackTarget),
                     "Контроллер потерял номер позы жар-феникса.");
                 PhoenixContactChecks.Run(world,source,pose,sent,room);
+
+                // A ghoul's touch is generated in parallel with its brain, outside Begin/Complete.
+                var ghoul=new ActorState {id="ghoul",actorType="zombie0",anatomy="zombie0",level=room.id,
+                    owner=source.owner,health=100,facing=1,attackId="previous-action"};
+                source.down=true;source.health=0;
+                world.actors.Add(ghoul);
+                typeof(Remains.Networking.CoopSession).GetMethod("RaiseChanged",instance)
+                    .Invoke(session,new object[]{WorldChangeKind.All,null});
+                typeof(Remains.Gameplay.NpcController).GetMethod("Alarm",instance)
+                    .Invoke(controller,new object[]{ghoul,new AttackEvent {sourcePlayer=true,attacker=target.id,weapon=PhoenixFlame.Weapon}});
+                Require(pose.Targets(ghoul.target),"Гуль проигнорировал попавшего по нему феникса.");
+                controller.Step(1f/30);
+                Require(sentCount==3 && sent.attacker==ghoul.id && sent.id!=ghoul.attackId &&
+                    phoenixSample==pose.sequence && pose.Targets(sent.naturalAttackTarget),
+                    "Контакт гуля не передан отдельным действием с позой феникса.");
+                PhoenixContactChecks.BodyHits(world,ghoul,pose,sent,room);
+                typeof(Remains.Gameplay.NpcController).GetMethod("Alarm",instance)
+                    .Invoke(controller,new object[]{ghoul,new AttackEvent {sourcePlayer=true,attacker=target.id,weapon="npc-shot"}});
+                Require(!pose.Targets(ghoul.target),"Гуль не сменил цель после попадания игрока.");
             }
             finally
             {

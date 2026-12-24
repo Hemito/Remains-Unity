@@ -367,7 +367,7 @@ namespace Remains.Presentation
             if(weaponSelected)
             {
                 artwork.Set(weaponPreview,chosen.definition);
-                weaponInfo=WeaponDescription(actor,chosen);
+                weaponInfo=WeaponDescription(actor,chosen.definition,chosen);
                 weaponDetail.text=itemName(chosen.definition)+"\n"+weaponInfo;
             }
             var availability=chosen==null?default:Actions().GetAvailability(chosen.id,toggleEquipped:true);
@@ -450,44 +450,52 @@ namespace Remains.Presentation
         }
         private ItemShortcutActions Actions()=>itemActions?.Invoke()??throw new InvalidOperationException(
             $"Личный инвентарь: не подключён общий обработчик действий, actor={session.LocalActor?.id}, item={selected}. Настройте PrototypeHud.ConfigureItemActions.");
-        private string WeaponDescription(ActorState actor,ItemStack item)
+        private string WeaponDescription(ActorState actor,string weaponId,ItemStack owned)
         {
-            var definition=WeaponCatalog.Get(item.definition);
-            string resource=WeaponCatalog.IsGrenade(item.definition)
-                ?GameLocalization.Ui("source.PersonalInventoryPanel.9bee75cb92184bc9",item.count)
+            var definition=WeaponCatalog.Get(weaponId);
+            string resource=WeaponCatalog.IsGrenade(weaponId)
+                ?GameLocalization.Ui("source.PersonalInventoryPanel.9bee75cb92184bc9",owned?.count??1)
                 :definition.magazineSize>0
-                    ?GameLocalization.Ui("source.PersonalInventoryPanel.87c26a8603a3dc99",item.weaponState.rounds,definition.magazineSize)
+                    ?GameLocalization.Ui("source.PersonalInventoryPanel.87c26a8603a3dc99",owned==null?0:owned.weaponState.rounds,definition.magazineSize)
                     :definition.meleeMotion is {Length:>0}?GameLocalization.Ui("source.PersonalInventoryPanel.e0d367842b23fd7e"):"";
-            var variant=AmmoVariants.Find(item.weaponState?.SelectedVariant);
-            float damage=session.Rules.Damage.Calculate(item.definition,0);
+            var variant=AmmoVariants.Find(owned?.weaponState?.SelectedVariant);
+            float damage=session.Rules.Damage.Calculate(weaponId,0);
             float blast=string.IsNullOrEmpty(definition.impactBlast)?0:session.Rules.Damage.Calculate(definition.impactBlast,0);
             var catalog=ProgressionCatalog.Original;
             if(!definition.IsGrenade || definition.explosive)
             {
-                if(definition.projectileSpeed>0 && (damage>0 || blast==0)) damage+=catalog.WeaponFlatDamageBonus(actor.progression,item.definition)??0f;
-                float scale=catalog.ActorWeaponMultiplier(actor,item.definition)*(variant?.damage??1);
+                if(definition.projectileSpeed>0 && (damage>0 || blast==0)) damage+=catalog.WeaponFlatDamageBonus(actor.progression,weaponId)??0f;
+                float scale=catalog.ActorWeaponMultiplier(actor,weaponId)*(variant?.damage??1);
+                // Launchers with no direct hit damage deal their damage through the blast alone.
+                if(damage==0 && blast>0)
+                {
+                    damage=blast;
+                    blast=0;
+                }
                 damage*=scale;
                 if(blast>0)resource+=DamageTypes.Name(DamageTypes.Explosion)+" · "+(blast*scale).ToString("0.##")+"\n";
                 if(variant!=null)resource+=itemName(variant.id)+"\n";
             }
             if(!float.IsFinite(damage) || damage<0)
-                throw new InvalidOperationException($"Некорректный урон в описании оружия {item.definition}: {damage}.");
+                throw new InvalidOperationException($"Некорректный урон в описании оружия {weaponId}: {damage}.");
             var requirements=new System.Text.StringBuilder();
-            foreach(var requirement in catalog.WeaponRankRequirements(actor.progression,item.definition))
+            foreach(var requirement in catalog.WeaponRankRequirements(actor.progression,weaponId))
             {
                 string label=requirement.id=="level"
                     ?GameLocalization.Original("pip:level[0]/n[0]")
                     :ProgressionSkillName(requirement.id);
                 requirements.Append(label).Append(" · ").Append(requirement.current).Append('/').Append(requirement.required).Append('\n');
             }
-            string rejection=catalog.WeaponRequirementRejection(actor.progression,item.definition,nameof(PersonalInventoryPanel));
+            string rejection=catalog.WeaponRequirementRejection(actor.progression,weaponId,nameof(PersonalInventoryPanel));
             if(rejection!=null) requirements.AppendLine(rejection);
-            string choice=!HeldItemSelection.HasSelection(actor) && actor.equippedWeaponItem==item.id
+            string stats=GameLocalization.Ui("source.PersonalInventoryPanel.e1e4a78334833074",
+                damage,DamageTypes.Name(variant?.type??definition.damageType),definition.cooldown)+
+                resource+requirements.ToString();
+            if(owned==null)return stats;
+            string choice=!HeldItemSelection.HasSelection(actor) && actor.equippedWeaponItem==owned.id
                 ?GameLocalization.Ui("source.PersonalInventoryPanel.11d62cb340edf8ca")
                 :GameLocalization.Ui("source.PersonalInventoryPanel.085a6c05c8f4afda");
-            return GameLocalization.Ui("source.PersonalInventoryPanel.e1e4a78334833074",
-                damage,DamageTypes.Name(variant?.type??definition.damageType),definition.cooldown)+
-                resource+requirements.ToString()+GameLocalization.Ui("source.PersonalInventoryPanel.25780ed7a4264f96",choice);
+            return stats+GameLocalization.Ui("source.PersonalInventoryPanel.25780ed7a4264f96",choice);
         }
 
     }

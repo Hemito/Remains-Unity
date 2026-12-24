@@ -35,6 +35,7 @@ namespace Remains.Editor
                 var controls=root.Objects.Where(p=>p.Room==source.Room &&
                     p.Source.Code is "r0R5zesNfZXl8KHF" or "rCNEGWllFCzR7X4t").OrderBy(p=>p.Position.x).ToArray();
                 Check(controls.Length==2,"Нет двух исходных кнопок.");
+                CanterPlatformWalkChecks.Cross(world,source,controls);
                 Verify(world,batch,source,controls);
             }
             finally{FactoryContentSources.Discard(world,level);}
@@ -57,7 +58,7 @@ namespace Remains.Editor
             var motion=new MovingPlatformMotion(MechanismCatalogAsset.Load().Platform(platform.definition).CreateDefinition());
             var others=world.movingPlatforms.Where(p=>p.id!=source.Id).ToDictionary(p=>p.id,p=>p.revision);
             var ops=new MechanismOperations(world);
-            var replica=new MechanismReplicaChecks(world);
+            var replica=new WorldReplicaCheck(world);
             void Repair(int n)
             {
                 var button=buttons[n];

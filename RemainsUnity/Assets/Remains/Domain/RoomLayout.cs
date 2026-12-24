@@ -21,6 +21,10 @@ namespace Remains.Domain
         // Adapters replace whole arrays. Shared geometry stays read-only until CreateLayout makes a deep copy.
         internal RoomLayout ForContentInstallation()=>(RoomLayout)MemberwiseClone();
         public string id,lightingProfile,movementSound;
+        // A loaded instance has a world address distinct from its authored layout ID.
+        // Standalone layouts (no world binding) are addressed by their own ID.
+        [NonSerialized] string loadedLevel;
+        internal string LevelId=>loadedLevel??id;
         [InspectorName("Запрет пространственной магии")] public bool spatialMagicDisabled;
         [InspectorName("Запрет спутников")] public bool companionsDisabled;
         public bool CompanionsDisabledAt(Vector2 position)=>templateOptionAt?.Invoke(position,"petoff")??companionsDisabled;
@@ -90,6 +94,7 @@ namespace Remains.Domain
         {
             var source=Remains.Content.RoomAuthoring.Load(level,world);
             var result=source.CreateLayout(campaign:world?.campaign!=null);
+            result.loadedLevel=level;
             result.travelPoints=source.TravelPoints(level,world);
             if(result.platforms==null || result.ladders==null || result.left>=result.right)
                 throw new InvalidOperationException($"Некорректная геометрия комнаты: {result.id}.");

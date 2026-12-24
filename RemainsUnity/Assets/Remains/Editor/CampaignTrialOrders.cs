@@ -143,8 +143,8 @@ namespace Remains.Editor
         // GameData.vendor_mech stocks 30 acid. Four successful restocks refill the entire lot.
         static void BuyAcid(WorldState world,ActorState player)
         {
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
+            var hub=RoomLayout.Load("hub",world);
+            var point=hub.stations.Single(p=>p.kind==CampDialogue.Mechanic);
             player.level="hub";
             player.Position=new Vector2(point.x,point.y);
             InventoryStacks.Add(player,SharedInventory.Create("item:money",1000));

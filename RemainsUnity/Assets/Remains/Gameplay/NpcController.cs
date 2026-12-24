@@ -26,6 +26,7 @@ namespace Remains.Gameplay
         private readonly List<(string level,string type)> retiredMovement=new();
         private readonly NpcCreatureController creatures=new();
         private readonly NpcRaiderController raiders;
+        internal GrenadeWarnings GrenadeWarnings {set=>raiders.Warnings=value;}
         private readonly Action<ActorState,Vector2,Vector2> terrainContact;
         private readonly Dictionary<string,List<ActorState>> downed=new(StringComparer.Ordinal);
         // A raider revives a downed ally of its kind within this distance on its level.
@@ -43,6 +44,7 @@ namespace Remains.Gameplay
             movementSettings=Remains.Content.MovementSettings.Load();
             raiders=new NpcRaiderController(movementSettings);
             senses=new NpcSenses(session,geometry);
+            raiders.HeldObjects=senses.Levitated;
             if(combat!=null)
             {
                 combat.NpcDamaged+=Alarm;
@@ -184,7 +186,7 @@ namespace Remains.Gameplay
             actor.attackCooldown=Mathf.Max(0,actor.attackCooldown-dt);
         }
 
-        void AdvanceAttack(ActorState actor,ActorState target,RoomLayout room,float dt,bool raider,bool drone)
+        void AdvanceAttack(ActorState actor,ActorState target,RoomLayout room,float dt,bool raider,bool drone,MineState mine=null)
         {
             actor.attackRemaining-=dt;
             if(actor.attackRemaining<=0)
@@ -194,7 +196,7 @@ namespace Remains.Gameplay
                 var attack=NpcAttackRules.Complete(actor,target,room,session.Rules.NpcWeaponTiming,
                     shot=>(volley=session.PrepareVolley(shot))!=null &&
                         (!raider || !SapientPonies.Is(actor) ||
-                            NpcLineOfFire.SafeVolley(session.World.actors,volley,room,session.World.friendlyFire)));
+                            NpcLineOfFire.SafeVolley(session.World.actors,volley,room,session.World.friendlyFire)),mine);
                 if(attack!=null)
                 {
                     if(NpcNaturalAttack.IsNatural(attack))
@@ -285,6 +287,13 @@ namespace Remains.Gameplay
                 if(ActorHoldRules.Active(actor) && !NpcCreatureBehaviours.Fixed(type.behavior))
                 {
                     BloatCombat.Release(actor);
+                    if(type.combatAi && NpcCreatureBehaviours.UsesRaiderBrain(type.behavior) &&
+                        !session.Pause.IsPaused(actor.level) && session.LevelTime.HasLocal(actor.level) &&
+                        raiders.Speech.Try(actor,NpcSpeechClock.Source(actor.actorType),SpeechCue.Held,session.LevelTime.ReadLocal(actor.level)))
+                    {
+                        actor.revision++;
+                        if(!PublishAndRetain(actor))continue;
+                    }
                     if(type.combatAi && type.behavior==NpcCreatureBehaviours.Raider &&
                         type.raider is {heldShotChance:>0,robot:false,zombie:false} &&
                         !session.Pause.IsPaused(actor.level))
@@ -370,12 +379,17 @@ namespace Remains.Gameplay
                 if(actor.level=="surf" && SurfaceIntroduction.Wait(session.World.campaign,actor))continue;
                 if(actor.level==CampaignCaptives.Level && FallsSprings.Wait(session.World.campaign,actor))continue;
                 bool absoluteSight=NpcCreatureBehaviours.AbsoluteSight(actor);
-                if(!absoluteSight)senses.Step(actor,dt,framePlayers.Players,index,bird);
+                if(!absoluteSight && senses.Step(actor,dt,framePlayers.Players,index,bird))
+                {
+                    actor.revision++;
+                    if(!PublishAndRetain(actor))continue;
+                }
                 if(RaiderAlarm.HoldColdSight(session.World.campaign,actor))continue;
                 if(actor.level==CampaignCaptives.Level && FallsSprings.Wait(session.World.campaign,actor))continue;
                 if(actor.level=="surf" && SurfaceIntroduction.Wait(session.World.campaign,actor))continue;
+                bool aimingAtMine=NpcAttackRules.AimingAtMine(actor);
                 string targetId=actor.attackBusy?actor.attackTarget:actor.target;
-                var target=bird!=null && targetId==bird.id?bird:index!=null?index.Find(targetId):session.World.Find(targetId);
+                var target=aimingAtMine?null:bird!=null && targetId==bird.id?bird:index!=null?index.Find(targetId):session.World.Find(targetId);
                 bool wing=type.behavior==NpcCreatureBehaviours.Enclave;
                 bool ultra=type.behavior==NpcCreatureBehaviours.Ultra;
                 if(!actor.attackBusy && ultra)
@@ -460,8 +474,11 @@ namespace Remains.Gameplay
                 if(ultra)
                 {
                     var mind=(actor.creature??=new NpcCreatureState()).ultra??=new UltraCombat();
+                    var previousPhase=mind.phase;
                     if(mind.Track(actor,type.motion,controller.Room,visible?target:null,dt,turretRandom))
                     {
+                        if(previousPhase!=mind.phase && mind.phase==UltraCombat.Phase.Burst && session.LevelTime.HasLocal(actor.level))
+                            raiders.Speech.Try(actor,"bossultra",SpeechCue.Attack,session.LevelTime.ReadLocal(actor.level));
                         actor.revision++;
                         if(!PublishAndRetain(actor))continue;
                     }
@@ -488,15 +505,23 @@ namespace Remains.Gameplay
                 }
                 if(actor.attackBusy)
                 {
+                    Vector2 minePoint=default;
+                    var mine=aimingAtMine && session.LevelTime.HasLocal(actor.level)?
+                        senses.Levitated.VisibleMine(actor,session.LevelTime.ReadLocal(actor.level),controller.Room,out minePoint):null;
+                    if(aimingAtMine && mine==null)actor.perception.levitation=default;
                     if(!wing && !drone && !ultra && family && NpcCreatureBehaviours.Flies(type.behavior)) creatures.Coast(actor,type,controller.Room,dt);
                     else if(!ceilingStep && !wing && !drone && !ultra && !NpcCreatureBehaviours.Immobile(type.behavior) &&
                         !(raider && GriffonFlight.Move(actor,type.raider,controller.Room,
-                            visible?target.Position+Vector2.up*type.perception.targetHeight:null,dt))) controller.Step(actor,Vector2.zero,false,dt,lookAtX:!natural && visible?target.x:(float?)null);
+                            visible?target.Position+Vector2.up*type.perception.targetHeight:null,dt)) &&
+                        !(raider && actor.perception.escape.direction!=0 && session.LevelTime.HasLocal(actor.level) &&
+                            raiders.RunDuringAttack(actor,type,controller.Room,dt,session.LevelTime.ReadLocal(actor.level))))
+                        controller.Step(actor,Vector2.zero,false,dt,lookAtX:!natural && visible?target.x:(float?)null);
                     if(NpcCreatureBehaviours.Fixed(type.behavior)) NpcTurret.Follow(actor,type,target,visible,controller.Room,dt);
                     // A raider's swing is swept by its owner over the action; the weapon is not re-aimed meanwhile.
                     else if(raider && actor.npcWeaponAction?.kind==NpcWeaponActions.Swing) raiders.Swing(actor,type,controller.Room,dt,session.Fire);
-                    else if(!natural) NpcWeaponAim.Apply(actor,visible?target.BodyPosition+Vector2.up*.55f:null,controller.Room);
-                    AdvanceAttack(actor,target,controller.Room,dt,raider,drone);
+                    else if(!natural) NpcWeaponAim.Apply(actor,mine!=null?minePoint:
+                        visible?target.BodyPosition+Vector2.up*PhoenixTarget.AimHeight(target,.55f):null,controller.Room);
+                    AdvanceAttack(actor,target,controller.Room,dt,raider,drone,mine);
                     continue;
                 }
                 Vector2? destination=visible?target.Position:
@@ -513,6 +538,7 @@ namespace Remains.Gameplay
                 {
                     bool alicorn=type.behavior==NpcCreatureBehaviours.Alicorn;
                     bool crossing=alicorn && actor.creature?.alicorn?.passage?.crossing==true;
+                    bool cloaked=alicorn && actor.creature?.alicorn?.cloak>0;
                     bool boss=alicorn && actor.actorType=="bossalicorn";
                     bool wants=wing?wingFire:ultra?actor.creature.ultra.GunActive:
                         boss || drone || ceilingStep || creatures.Step(actor,type,target,destination,controller.Room,controller,dt);
@@ -520,7 +546,7 @@ namespace Remains.Gameplay
                     {
                         var magic=(actor.creature??=new NpcCreatureState()).alicorn??=new AlicornCombat();
                         int previous=magic.emitted,alertBefore=magic.alertTicks;
-                        bool pulling=magic.Grabbing,cloaked=magic.cloak>0,protectedBefore=magic.shield>0;
+                        bool pulling=magic.Grabbing,protectedBefore=magic.shield>0;
                         if(pulling && boss && AlicornFight.At(actor.level)?.CurrentGrip(session.World) is {miss:true} grip && grip.serial==magic.grabs)
                             magic.ticks=Mathf.Min(magic.ticks,15);
                         if(magic.passage?.crossing==true)visible=false;
@@ -581,8 +607,15 @@ namespace Remains.Gameplay
                 }
                 if(raider)
                 {
-                    var wants=raiders.Step(actor,type,target,visible && target.level==actor.level,controller.Room,dt,NearestDowned(actor),session.World.actors);
+                    var wants=raiders.Step(actor,type,target,visible && target.level==actor.level,controller.Room,dt,NearestDowned(actor),session.World.actors,
+                        session.LevelTime.HasLocal(actor.level)?session.LevelTime.ReadLocal(actor.level):double.NaN);
                     if(wants.changed && !PublishAndRetain(actor))continue;
+                    if(wants.mine!=null)
+                    {
+                        if(wants.weapon && !raiders.Striking(actor) && NpcAttackRules.TryBeginMine(actor,wants.mine,session.Rules.NpcWeaponTiming))
+                            session.PublishActor(actor);
+                        continue;
+                    }
                     if(actor.actorType=="zombie5" && ZombieQuake.Force(actor,controller.ImpactVelocity.y)>0)
                         NpcTerrainImpact.Report(actor,controller.ImpactCorner,controller.ImpactVelocity,terrainContact);
                     if(wants.revive!=null) session.RequestNpcRevive(actor,wants.revive);

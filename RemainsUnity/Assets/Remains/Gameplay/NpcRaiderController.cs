@@ -19,8 +19,9 @@ namespace Remains.Gameplay
         public readonly bool heal;
         // grenade: the throw the raider lets go now (GrenadeAim) — the owner asks the host (CoopSession.RequestNpcThrow).
         public readonly GrenadeThrow grenade;
-        public RaiderActions(bool weapon,float bodyHit,bool changed=false,ActorState revive=null,bool heal=false,GrenadeThrow grenade=default,string spit=null)
-        {this.weapon=weapon;this.bodyHit=bodyHit;this.changed=changed;this.revive=revive;this.heal=heal;this.grenade=grenade;this.spit=spit;}
+        internal readonly MineState mine;
+        public RaiderActions(bool weapon,float bodyHit,bool changed=false,ActorState revive=null,bool heal=false,GrenadeThrow grenade=default,string spit=null,MineState mine=null)
+        {this.weapon=weapon;this.bodyHit=bodyHit;this.changed=changed;this.revive=revive;this.heal=heal;this.grenade=grenade;this.spit=spit;this.mine=mine;}
     }
 
     // Raiders this peer owns: PonyBrain (sapient raiders), RaiderBrain (the robobrain) or ZombieBrain decides at the
@@ -43,6 +44,8 @@ namespace Remains.Gameplay
             public int generation;public float clock;public int seen;
             public int firingStanceFrames;
             public int heldShock;
+            public string speechSource;
+            public int initialSilence;
             public string holdToken;
             public RaiderIntent intent;
             public string swingAttack;public MeleeSweep swing;
@@ -53,6 +56,9 @@ namespace Remains.Gameplay
         private readonly PonyStrikes strikes=new();
         private readonly MovementSettings baseSettings;
         private readonly System.Random random;
+        internal readonly NpcSpeechClock Speech=new();
+        internal GrenadeWarnings Warnings {get;set;}
+        internal LevitatedObjects HeldObjects {get;set;}
         private int frame;private float time;
         // random: a seeded source for checks; the game's decisions are not reproduced across peers (owner-local).
         public NpcRaiderController(MovementSettings baseSettings,System.Random random=null)
@@ -72,6 +78,17 @@ namespace Remains.Gameplay
             int frames=Mathf.Min(MaxFramesPerStep,Mathf.FloorToInt(entry.clock/RaiderBrain.FrameSeconds));
             entry.clock=frames==MaxFramesPerStep?0:entry.clock-frames*RaiderBrain.FrameSeconds;
             return frames;
+        }
+
+        // A pending shot must not brake a ground escape between AI decisions.
+        internal bool RunDuringAttack(ActorState actor,ActorTypeDefinition type,RoomLayout room,float dt,double now)
+        {
+            var escape=actor.perception.escape;
+            if(!escape.Active(now) || type.raider.hoverDistance>0 || ActorPose.IsTacticallyProne(actor))return false;
+            var entry=Get(actor,type,room);
+            entry.settings.runSpeed=type.raider.RunSpeed*1.5f;
+            entry.movement.Step(actor,Vector2.right*escape.direction,false,dt,sprint:true,lookAtX:actor.x+escape.direction);
+            return true;
         }
 
         // Movement, doors, melee and grenades remain under the hold restriction.
@@ -95,18 +112,18 @@ namespace Remains.Gameplay
         }
 
         // One frame of a raider that is awake and not attacking. `ally`: the nearest downed sapient ally the caller found.
-        public RaiderActions Step(ActorState actor,ActorTypeDefinition type,ActorState target,bool visible,RoomLayout room,float dt,ActorState ally=null,IReadOnlyList<ActorState> actors=null)
+        public RaiderActions Step(ActorState actor,ActorTypeDefinition type,ActorState target,bool visible,RoomLayout room,float dt,ActorState ally=null,IReadOnlyList<ActorState> actors=null,double levelSeconds=double.NaN)
         {
             var entry=Get(actor,type,room);var settings=type.raider;
             int quakeBefore=actor.creature?.quakeSerial??0;
             int frames=AdvanceClock(entry,dt);
             bool sees=visible && NpcAttackRules.ActiveTarget(target);
             var memory=actor.perception;
-            var senses=new RaiderSenses(sees,sees?target.Position+Vector2.up*type.perception.targetHeight:default,
+            var senses=new RaiderSenses(sees,sees?target.Position+Vector2.up*PhoenixTarget.AimHeight(target,type.perception.targetHeight):default,
                 memory.hasKnownPosition,memory.KnownPosition+Vector2.up*type.perception.targetHeight);
             // A shooter with nothing left to shoot or reload with fights with its body (the port's rule, user 2026-10-29).
             var attacker=settings.attacker==RaiderAttacker.Ranged && settings.Touches && NpcWeaponActions.Spent(actor)?RaiderAttacker.Teeth:settings.attacker;
-            bool weapon=false;float bodyHit=0;string spit=null;
+            bool weapon=false;float bodyHit=0;string spit=null;bool perceptionChanged=false;
             ChiefCombat chief=null;
             if(ChiefCombat.IsChief(actor.actorType))
             {
@@ -130,20 +147,68 @@ namespace Remains.Gameplay
                     attacker==RaiderAttacker.Ranged?WeaponPose.RangedAnchor(actor):actor.BodyPosition+Vector2.up*.55f,
                     target.BodyPosition+Vector2.up*.55f,attacker==RaiderAttacker.Ranged);
             }
+            Vector2? minePoint=null;
+            MineState mineTarget=null;
+            if(sapient && frames==0 && memory.levitation.mine!=null &&
+                HeldObjects?.VisibleMine(actor,levelSeconds,room,out var currentPoint)!=null)minePoint=currentPoint;
             for(int i=0;i<frames;i++)
             {
                 var hull=Anatomy.Movement(actor);
+                int evade=0;
+                if(sapient && double.IsFinite(levelSeconds))
+                {
+                    if(entry.pony.clock%10==0 && Warnings!=null &&
+                        Warnings.Notice(actor,room,hull,entry.mind.direction,levelSeconds,random))
+                    {
+                        perceptionChanged=true;
+                        if(entry.speechSource!=null && entry.initialSilence<=0)
+                            Speech.Try(actor,entry.speechSource,SpeechCue.Grenade,levelSeconds);
+                    }
+                    if(entry.pony.clock%30==0 && !memory.escape.Active(levelSeconds) && HeldObjects!=null &&
+                        HeldObjects.Observe(actor,room,hull,entry.mind,entry.pony,type.perception.sightDistance,attacker,levelSeconds,random))
+                    {
+                        perceptionChanged=true;
+                        if(entry.speechSource!=null && entry.initialSilence<=0)
+                            Speech.Try(actor,entry.speechSource,SpeechCue.LevitatedObject,levelSeconds);
+                    }
+                    if(memory.escape.Active(levelSeconds))
+                        evade=entry.mind.direction=memory.escape.direction;
+                    minePoint=null;
+                    mineTarget=null;
+                    if(memory.levitation.mine!=null)
+                    {
+                        if(HeldObjects?.VisibleMine(actor,levelSeconds,room,out var point) is {} mine)
+                        {
+                            minePoint=point;
+                            if(attacker==RaiderAttacker.Ranged)mineTarget=mine;
+                            entry.pony.blocked=actors!=null && NpcLineOfFire.Blocked(actors,actor,null,WeaponPose.RangedAnchor(actor),point,true);
+                        }
+                        else
+                        {
+                            memory.levitation=default;
+                            perceptionChanged=true;
+                        }
+                    }
+                }
                 // A wall ahead (turnX): the body one probe further along its way, above the step height, does not fit.
                 bool wall=!ActorTerrainMotion.IsClear(room,hull,actor.Position+new Vector2(entry.mind.direction*.05f,entry.settings.stepHeight+.02f));
+                int previousAlert=entry.mind.alert;
                 var intent=chief!=null?chief.Decide(actor,settings,senses,target?.vx??0,wall,
                     RaiderLegs.Standing(room,actor),random,attacker!=RaiderAttacker.Ranged):
                     settings.zombie?ZombieBrain.Tick(entry.mind,settings,actor,room,senses,wall,random,target?.id):
-                    sapient?PonyBrain.Tick(entry.pony,entry.mind,settings,actor,room,senses,wall,random,attacker,friend):
+                    sapient?PonyBrain.Tick(entry.pony,entry.mind,settings,actor,room,senses,wall,random,attacker,friend,evade,minePoint,
+                        memory.levitation.mine==null && memory.levitation.Active(levelSeconds)):
                     RaiderBrain.Tick(entry.mind,settings,actor,room,senses,wall,random,attacker);
                 if(chief!=null)
                 {
                     entry.mind.direction=entry.mind.facing=chief.direction;
                     entry.mind.alert=sees?RaiderBrain.MaxAlert:0;
+                }
+                if(entry.speechSource!=null && double.IsFinite(levelSeconds))
+                {
+                    if(entry.initialSilence>0)entry.initialSilence--;
+                    else if(evade==0 && !memory.levitation.Active(levelSeconds) && Speech.Observe(actor,entry.speechSource,entry.mind,previousAlert,sees,
+                        sapient?entry.pony.clock:entry.mind.timer,settings.robot,levelSeconds))perceptionChanged=true;
                 }
                 spit??=intent.spit;
                 weapon|=intent.shoot || intent.swing;bodyHit=Mathf.Max(bodyHit,intent.bodyHit);
@@ -160,11 +225,12 @@ namespace Remains.Gameplay
             }
             var decided=entry.intent;
             bool changed=sapient && settings.hoverDistance<=0 && UpdateFiringStance(entry,actor,target,sees,attacker,room,actors,frames);
+            if(perceptionChanged){actor.revision++;changed=true;}
             if(sapient && settings.stickyBombs>0)
             {
                 var flight=(actor.creature??=new NpcCreatureState()).griffon??=new GriffonFlight();
                 bool holding=entry.pony.intent==PonyIntentKind.Shoot;
-                bool attacking=holding || entry.pony.intent is PonyIntentKind.Approach or PonyIntentKind.Melee;
+                bool attacking=holding || entry.pony.intent is PonyIntentKind.Approach or PonyIntentKind.Melee or PonyIntentKind.Evade;
                 if(flight.attacking!=attacking || flight.holding!=holding || flight.visibleTarget!=sees)
                 {
                     flight.attacking=attacking;
@@ -191,9 +257,9 @@ namespace Remains.Gameplay
             {
                 actor.vx=0;
                 entry.movement.Step(actor,Vector2.zero,false,dt);
-                NpcWeaponAim.Apply(actor,sees?target.BodyPosition+Vector2.up*.55f:null,room);
+                NpcWeaponAim.Apply(actor,sees?target.BodyPosition+Vector2.up*PhoenixTarget.AimHeight(target,.55f):null,room);
                 entry.intent=default;
-                return new RaiderActions(weapon,0,changed);
+                return new RaiderActions(weapon,0,changed,mine:mineTarget);
             }
             if(settings.zombie)
             {
@@ -232,10 +298,10 @@ namespace Remains.Gameplay
             if(!airborne && launch && decided.jumpPush!=0 && actor.vy>0) actor.vx+=decided.jumpPush;
             entry.intent.jump=0;entry.intent.jumpPush=0;entry.intent.pushX=0;
             if(Levitated(actor)) WeaponPose.HoldAt(actor,WeaponPose.Origin(actor)+Vector2.right*(entry.mind.facing*HoldAhead));
-            else NpcWeaponAim.Apply(actor,sees?target.BodyPosition+Vector2.up*.55f:memory.hasKnownPosition?memory.KnownPosition+Vector2.up*.55f:null,room);
+            else NpcWeaponAim.Apply(actor,minePoint??(sees?target.BodyPosition+Vector2.up*PhoenixTarget.AimHeight(target,.55f):memory.hasKnownPosition?memory.KnownPosition+Vector2.up*.55f:(Vector2?)null),room);
             return new RaiderActions(weapon,bodyHit,changed,Revive(entry,actor,ally,decided.revive,dt,room),Heal(entry,actor,decided.heal),
                 decided.grenade && sees && GrenadeItems.Next(actor) is { } grenade?
-                    GrenadeAim.Plan(room,actor.BodyPosition+Vector2.up*ThrowLift,actor.BodyPosition,target.BodyPosition,decided.grenadeError,random,grenade.definition):default,spit);
+                    GrenadeAim.Plan(room,actor.BodyPosition+Vector2.up*ThrowLift,actor.BodyPosition,target.BodyPosition,decided.grenadeError,random,grenade.definition):default,spit,mineTarget);
         }
 
         private bool UpdateFiringStance(Entry entry,ActorState actor,ActorState target,bool sees,RaiderAttacker attacker,
@@ -381,6 +447,12 @@ namespace Remains.Gameplay
             {
                 var settings=Movement(baseSettings,type);
                 entry=new Entry {movement=new MovementController(room,settings),settings=settings,generation=actor.generation};
+                string source=NpcSpeechClock.Source(actor.actorType);
+                if(NpcSpeechClock.Voice(actor,source)!=null)
+                {
+                    entry.speechSource=source;
+                    if(actor.perception.speech.cue==0)entry.initialSilence=Speech.InitialDelay();
+                }
                 entry.mind.direction=entry.mind.wantedFacing=entry.mind.facing=actor.facing<0?-1:1;
                 // A new owner keeps a buried or digging zombie so; a flare in progress ends (pursuit).
                 if(actor.creature?.mode==ZombieBrain.BuriedMode) entry.mind.state=RaiderState.Buried;

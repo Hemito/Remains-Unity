@@ -12,7 +12,9 @@ foreach ($file in 'Remains.exe','UnityPlayer.dll','Remains_Data/Managed/Assembly
     if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing $file" }
 }
 foreach ($file in Get-ChildItem -LiteralPath $root -Force -Recurse -File) {
-    if ($file.Name -in 'steam_appid.txt','load-order.json' -or $file.Extension -in '.lua','.ps1','.bat','.cmd') {
+    if ($file.Name -in 'steam_appid.txt','steam_api.dll','steam_api64.dll','load-order.json' -or
+        $file.Name -match '^(Facepunch[.]Steamworks|Steamworks[.]NET|Unity[.]VisualScripting|Telepathy[.]dll|SimpleWebTransport[.]dll|Edgegap[.]dll)' -or
+        $file.Extension -in '.lua','.ps1','.bat','.cmd') {
         $issues.Add("Unexpected file: $($file.FullName)")
     }
 }
@@ -47,7 +49,7 @@ foreach ($dll in Get-ChildItem -LiteralPath "$data/Managed" -Filter '*.dll' |
             if ($member.Parent.Kind -ne 'TypeReference') { continue }
             $owner = $md.GetTypeReference([System.Reflection.Metadata.TypeReferenceHandle]::op_Explicit($member.Parent))
             $call = $md.GetString($owner.Name) + '.' + $md.GetString($member.Name)
-            if ($call -match '^(Assembly[.]Load|AppDomain[.]Load|AssetBundle[.]LoadFrom|Addressables[.](DownloadDependencies|LoadContentCatalog|UpdateCatalogs)|UnityWebRequest[.]Send|Web(Client|Request)[.]|HttpClient[.])') {
+            if ($call -match '^(Assembly[.]Load|AppDomain[.]Load|AssemblyLoadContext[.]Load|Process[.]Start|Application[.]OpenURL|SteamAPI[.]|AssetBundle[.]LoadFrom|Addressables[.](DownloadDependencies|LoadContentCatalog|UpdateCatalogs)|UnityWebRequest[.]Send|Web(Client|Request)[.]|HttpClient[.])') {
                 $issues.Add("$($dll.Name) references $call")
             }
         }

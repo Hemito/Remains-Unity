@@ -16,8 +16,9 @@ namespace Remains.Gameplay
         private readonly Dictionary<string,float> elapsed=new(StringComparer.Ordinal);
         private readonly Dictionary<string,(string level,int lifecycle,double expires)> reveals=new(StringComparer.Ordinal);
         private IReadOnlyCollection<PropState> heldProps;
-        private readonly HashSet<(string level,string owner)> propHolders=new();
-        private readonly HashSet<(string level,string actor)> throwableHolders=new();
+        private readonly Dictionary<(string level,string owner),PropState> propHolders=new();
+        private readonly Dictionary<(string level,string actor),(MineState mine,GrenadeState grenade,float halfHeight)> throwableHolders=new();
+        internal readonly LevitatedObjects Levitated=new();
         private const float RevealDecayPerSecond=150f; // Unit: five points per source tick at 30 Hz.
         private readonly HashSet<string> noLightWarned=new(StringComparer.Ordinal);
         private readonly Func<ActorState,float> brightness;
@@ -68,30 +69,40 @@ namespace Remains.Gameplay
             throwableHolders.Clear();
             if(world==null) return;
             foreach(var mine in world.mines)
-                if(mine.holder!=null) throwableHolders.Add((mine.level,mine.holder));
+                if(mine.holder!=null) throwableHolders[(mine.level,mine.holder)]=(mine,null,MineRules.Profile(mine).height*.5f);
             foreach(var grenade in world.grenades)
-                if(grenade.holder!=null) throwableHolders.Add((grenade.level,grenade.holder));
+                if(grenade.holder!=null) throwableHolders[(grenade.level,grenade.holder)]=(null,grenade,0);
         }
 
         public void UpdatePlayerReveal(IReadOnlyList<ActorState> players)
         {
-            propHolders.Clear();
+            Levitated.Clear();propHolders.Clear();
             foreach(var prop in heldProps)
                 if(prop.held && prop.movable && prop.hasPhysicalBody && prop.owner!=null)
-                    propHolders.Add((prop.level,prop.owner));
+                    propHolders[(prop.level,prop.owner)]=prop;
             foreach(var player in players)
             {
                 float reveal=MovementReveal(player.vx,player.vy);
-                if(reveal>0f && EquippedArmorProtection.Profile(player) is { } armor)
-                    reveal=MovementReveal(player.vx,player.vy,armor.Sneak);
-                if(HasObjectHold(player)) reveal=Mathf.Max(reveal,200f);
+                if(reveal>0f)reveal*=EquippedArmorProtection.Visibility(player);
+                if(HasObjectHold(player))
+                {
+                    reveal=Mathf.Max(reveal,200f);
+                    if(propHolders.TryGetValue((player.level,player.owner),out var prop))Levitated.Add(player,prop.Center);
+                    if(throwableHolders.TryGetValue((player.level,player.id),out var item))
+                    {
+                        if(item.mine is {triggered:false} mine && mine.holder==player.id && mine.damageHealth!=0)
+                            Levitated.Add(player,mine.Position+Vector2.up*item.halfHeight,mine);
+                        if(item.grenade is {shattered:false} grenade && grenade.holder==player.id)
+                            Levitated.Add(player,grenade.Position);
+                    }
+                }
                 if(reveal>0f) RaiseReveal(player,reveal);
             }
         }
 
         private bool HasObjectHold(ActorState player)
-            =>player.connected && !player.down && (propHolders.Contains((player.level,player.owner)) ||
-                throwableHolders.Contains((player.level,player.id)));
+            =>player.connected && !player.down && (propHolders.ContainsKey((player.level,player.owner)) ||
+                throwableHolders.ContainsKey((player.level,player.id)));
 
         public static float MovementReveal(float vx,float vy,float armorSneak=0f)
         {
@@ -102,7 +113,11 @@ namespace Remains.Gameplay
         public void UpdateBodyHoldReveal(ActorState body)
         {
             var holder=BodyRevealSource(session.World,body);
-            if(holder!=null) RaiseReveal(holder,200f);
+            if(holder!=null)
+            {
+                RaiseReveal(holder,200f);
+                Levitated.Add(holder,body.BodyPosition+Vector2.up*(Anatomy.Movement(body).height*.5f));
+            }
         }
 
         public static ActorState BodyRevealSource(WorldState world,ActorState body)
@@ -141,19 +156,20 @@ namespace Remains.Gameplay
             policy.TrackPhoenix(actor,bird,(from,to)=>RoomVisibility.Clear(room,from,to),
                 NpcCreatureBehaviours.Mechanical(ActorTypes.Get(actor.actorType).behavior)?null:brightness,
                 room.TurretSightScale(actor));
-        public void Step(ActorState actor,float dt,IReadOnlyList<ActorState> players=null,ActorFrameIndex index=null,ActorState bird=null)
+        // The controller publishes a change before continuing under the same ownership.
+        public bool Step(ActorState actor,float dt,IReadOnlyList<ActorState> players=null,ActorFrameIndex index=null,ActorState bird=null)
         {
             elapsed.TryGetValue(actor.id,out float seconds);seconds+=dt;
-            if(seconds<.1f) {elapsed[actor.id]=seconds;return;}
+            if(seconds<.1f) {elapsed[actor.id]=seconds;return false;}
             elapsed[actor.id]=0;
             if(!policies.TryGetValue(actor.actorType,out var perception))
                 throw new InvalidOperationException($"Нет политики восприятия: actor={actor.id}, type={actor.actorType}.");
             string previous=actor.target;
             bool knewPosition=actor.perception.hasKnownPosition;
             var room=geometry.Get(actor.level);
-            if(bird!=null && actor.target==bird.id && TrackPhoenix(actor,bird,perception,room))return;
+            if(bird!=null && actor.target==bird.id && TrackPhoenix(actor,bird,perception,room))return false;
             if(previous!=null && ZombiePull.Enabled(ActorTypes.Get(actor.actorType).raider?.zombieSuper??0) &&
-                perception.TrackPullAttacker(actor,index!=null?index.Find(previous):session.World.Find(previous),room,brightness))return;
+                perception.TrackPullAttacker(actor,index!=null?index.Find(previous):session.World.Find(previous),room,brightness))return false;
             if(actor.turretControl==TurretControl.Allied)
             {
                 if(index==null) throw new InvalidOperationException("Нет индекса целей турели "+actor.id);
@@ -177,8 +193,7 @@ namespace Remains.Gameplay
                         ActorTerrainMotion.Supported(room,Anatomy.Movement(subject),subject.Position)?radius:0f;
                 },CurrentReveal,room.TurretSightScale(actor),room.ObservationOffset(actor.id));
             Guards.Relay(actor,perception,room);
-            if(previous!=actor.target || knewPosition!=actor.perception.hasKnownPosition)
-            {actor.revision++;session.PublishActor(actor);}
+            return previous!=actor.target || knewPosition!=actor.perception.hasKnownPosition;
         }
         // The owner of an NPC plays near it, so its computer has that light. Without it the NPC sees as in full light.
         private float Brightness(ActorState subject)

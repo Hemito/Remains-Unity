@@ -98,7 +98,7 @@ namespace Remains.Presentation
                 CharacterName.ValidateNew(view.Name.text);
                 actor=new ActorState {id="player:"+view.Name.text,character=view.Name.text,player=true,level="hub",appearance=Remains.Serialization.StateJson.Copy(preview.appearance),controlStateVersion=1};
                 actor.progression=new CharacterProgression();
-                PlayerStarterInventory.Give(actor);actor.weaponContent=WeaponCatalog.ManifestCopy();
+                PlayerStarterInventory.InitializeEmpty(actor);actor.weaponContent=WeaponCatalog.ManifestCopy();
             }
             catch(Exception error) {view.Status.text=error.Message;return;}
             SetBusy(true);view.Status.text=Remains.Content.GameLocalization.UiText("source.CharacterEditorPanel.3d3aa64ef43c08f9", "Создание персонажа…", "RemainsUnity/Assets/Remains/Presentation/CharacterEditorPanel.cs");

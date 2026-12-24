@@ -48,6 +48,18 @@ namespace Remains.Presentation
         internal void Refresh(CoopSession session,bool visible)
         {
             var actor=session.LocalActor;
+            if(visible && TunnelFlashlight.For(session.World?.campaign,actor) is {collected:true} lamp &&
+                session.LevelTime.HasLocal("begin") && session.LevelTime.ReadSceneTime("begin")-lamp.pickedAt is >=0 and <2.5)
+            {
+                if(previous==3)return;
+                previous=3;
+                black.color=Color.clear;
+                black.gameObject.SetActive(true);
+                title.gameObject.SetActive(false);
+                strip.gameObject.SetActive(true);
+                Redraw();
+                return;
+            }
             bool show=visible && TunnelOpening.Playing(session.World?.campaign,actor);
             if(!show)
             {
@@ -71,7 +83,8 @@ namespace Remains.Presentation
         internal void Redraw()
         {
             if(previous==-1)title.text=CampaignText.Read("txt:beginMess[0]/n[0]");
-            if(previous>=0)line.text=CampaignText.Line(TunnelOpening.Dialogue,previous,character);
+            if(previous==3)line.text=Remains.Content.GameLocalization.Ui("ui.intro.flashlight");
+            else if(previous>=0)line.text=CampaignText.Line(TunnelOpening.Dialogue,previous,character);
         }
     }
 }

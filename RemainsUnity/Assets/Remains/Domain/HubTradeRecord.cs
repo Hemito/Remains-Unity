@@ -48,15 +48,27 @@ namespace Remains.Domain
             }
         }
 
-        // Vendor.refill: the group advances the clock. Each character keeps their own purchases.
-        internal int Used(string id,int level,int limit,bool renewable,WorldState world)
+        // Item(n:int) truncates the first delivery. Vendor.refill adds a quarter of the
+        // barter-adjusted ceiling each time, including for goods nobody has bought yet.
+        private static long Shipment(int limit)=>(limit+3L)/4;
+        internal static int Capacity(int initial,int limit,int deliveries)=>
+            (int)Math.Min(limit,initial+Shipment(limit)*deliveries);
+
+        // The group advances the clock. Each character keeps their own purchases.
+        internal int Used(string id,int level,int limit,bool renewable,WorldState world,int? initial=null)
         {
             if(!bought.TryGetValue(id,out var purchase))return 0;
             if(!renewable)return purchase.count;
             int events=world?.campaign is {} campaign
                 ?purchase.supplyWorld==world.worldId?campaign.vendorRefills-purchase.supplyNumber:0
                 :level-purchase.level;
-            long fill=(long)Math.Max(0,events)*((limit+3)/4);
+            if(events<=0)return purchase.count;
+            long fill=events*Shipment(limit);
+            if(initial is int start)
+            {
+                // Growing the stock and replacing purchases share one shipment.
+                fill-=Capacity(start,limit,world.campaign.vendorRefills)-Capacity(start,limit,purchase.supplyNumber);
+            }
             return (int)Math.Max(0,purchase.count-fill);
         }
     }

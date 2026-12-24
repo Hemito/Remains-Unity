@@ -10,6 +10,7 @@ namespace Remains.Domain
         {
             TravelRules.Apply(actor,level,room);
             Separate(world,actor,room,world.actors,3,preferLeft:false,preview:true);
+            TunnelFlashlight.Place(world.campaign,actor);
         }
 
         // Only on entry. Keep the original marker if available and never move existing bodies.

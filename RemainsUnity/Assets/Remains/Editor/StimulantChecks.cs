@@ -33,7 +33,12 @@ namespace Remains.Editor
             Check(actor.progression.stimulants.effects.Single().id=="pmint","замена");
             Use("dash");
             Check(Mathf.Approximately(catalog.RunSpeedMultiplier(actor.progression),1.3f),"скорость");
-            actor.progression.stimulants.Advance(179);
+            WorldChanges.Clear(world);
+            var revision=actor.revision;
+            Check(!SessionLevelTime.AdvanceEffects(world,actor,.25) && WorldChanges.IsMarked(world,actor) &&
+                actor.revision==revision && actor.progression.stimulants.effects.Single(e=>e.id=="dash").seconds==179.75,
+                "дробная часть времени эффекта должна попасть в снимок без новой ревизии");
+            Check(SessionLevelTime.AdvanceEffects(world,actor,178.75),"переход через целую секунду");
             world=StateJson.Copy(world);
             actor=world.actors.Single();
             var entered=PlayerWorldEntry.Reconcile(new WorldState(),new ActorState {id="return",player=true,connected=false,
@@ -58,6 +63,9 @@ namespace Remains.Editor
             state.Advance(360);
             state.Advance(1000);
             Check(state.effects.Single().persistent && state.effects.Single().rank==3,"зависимость");
+            WorldChanges.Clear(world);
+            Check(!SessionLevelTime.AdvanceEffects(world,actor,.25) && !WorldChanges.IsMarked(world,actor),
+                "бессрочный эффект не меняет снимок");
             Use("rage");Use("medx");Use("stampede");
             Check(!actor.progression.stimulants.effects.Any(e=>e.id is "rage" or "medx") &&
                 catalog.DamageProtection(actor.progression).multiplier==.7f,"несовместимость");

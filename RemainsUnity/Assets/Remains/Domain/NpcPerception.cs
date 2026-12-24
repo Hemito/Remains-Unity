@@ -35,6 +35,9 @@ namespace Remains.Domain
         public float exposureSeconds;
         public bool hasKnownPosition;
         public bool securityAlert;
+        public NpcSpeechState speech;
+        public NpcEscape escape;
+        public LevitatedFocus levitation;
         public float knownX,knownY,remainingSeconds;
         public Vector2 KnownPosition=>new(knownX,knownY);
         public NpcPerceptionMemory Copy()=>(NpcPerceptionMemory)MemberwiseClone();
@@ -161,8 +164,7 @@ namespace Remains.Domain
             if(nearest!=null)
             {
                 float exposure=seconds;
-                if(nearest.player && EquippedArmorProtection.Profile(nearest) is { } armor)
-                    exposure*=1f-armor.Sneak;
+                if(nearest.player)exposure*=EquippedArmorProtection.Visibility(nearest);
                 if(nearest.progression!=null)
                 {
                     var catalog=Remains.Content.ProgressionCatalog.Original;

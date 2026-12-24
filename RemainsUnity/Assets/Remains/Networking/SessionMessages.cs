@@ -93,6 +93,7 @@ namespace Remains.Networking
         public Remains.Domain.NpcPerceptionMemory perception;
         public Remains.Domain.HellhoundTimers hound;
         public Remains.Domain.DroneMotion drone;
+        public Remains.Domain.AlicornPatrol patrol;
     }
     // Every sender and receiver goes through From/Read (StateJson). UnityEngine.JsonUtility writes an absent string as ""
     // and an absent object as a default one: a re-sent grenade explosion arrived as a natural attack of type "".

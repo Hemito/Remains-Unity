@@ -65,6 +65,10 @@ namespace Remains.Domain
             return available>0;
         }
 
+        internal static bool CanPayMana(ActorState actor,WeaponDefinition definition,float available)
+            =>available>=ShotManaCost(actor,definition) || actor.player && available>=NearFullMana &&
+                ProgressionCatalog.Original.UsesOriginalMagicSkill(definition.id);
+
         public static bool CanSpendShot(ActorState actor,WeaponDefinition definition,out string reason)
         {
             reason=null;
@@ -75,16 +79,13 @@ namespace Remains.Domain
                 reason=ProgressionCatalog.Original.WeaponRequirementRejection(actor.progression,definition.id,nameof(WeaponAmmunition));
                 if(reason!=null) return false;
             }
-            if(definition.CastFromHorn && (!actor.player || actor.progression==null ||
-                ManaHealth.Current(actor.progression)<ShotMagicCost(actor,definition)))
+            if((definition.CastFromHorn && (!actor.player || actor.progression==null ||
+                ManaHealth.Current(actor.progression)<ShotMagicCost(actor,definition))) ||
+                !CanPayMana(actor,definition,actor.mana))
             {
-                reason=GameLocalization.Text("info:noMana[0]/n[0]","Недостаточно магической энергии",nameof(WeaponAmmunition));
+                reason=GameLocalization.Original("info:noMana[0]/n[0]");
                 return false;
             }
-            if(actor.mana<ShotManaCost(actor,definition) &&
-                !(actor.player && actor.mana>=NearFullMana &&
-                    ProgressionCatalog.Original.UsesOriginalMagicSkill(definition.id)))
-            {reason=GameLocalization.Text("info:noMana[0]/n[0]","Недостаточно магической энергии",nameof(WeaponAmmunition));return false;}
             if(definition.UsesMagazine)
             {
                 var magazine=Magazine(actor,definition.id);
@@ -124,7 +125,10 @@ namespace Remains.Domain
         }
 
         public static float ManaAfterHostDebits(ActorState local,double authoritativeSpent)
-            =>Math.Max(0,local.mana-(float)Math.Max(0,authoritativeSpent-local.telekineticThrowManaSpent));
+            =>ManaAfterHostDebits(local.mana,local.telekineticThrowManaSpent,authoritativeSpent);
+
+        internal static float ManaAfterHostDebits(float mana,double acknowledged,double authoritativeSpent)
+            =>Math.Max(0,mana-(float)Math.Max(0,authoritativeSpent-acknowledged));
 
         private static bool RecyclesEnergyAmmo(ActorState actor,string ammo)
         {

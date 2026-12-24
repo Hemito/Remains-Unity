@@ -74,6 +74,14 @@ namespace Remains.Domain
             if(--alertTicks==0)alertTicks=-1;
         }
 
+        internal void HideWhileIdle(System.Random random)
+        {
+            cloak=300;
+            ability=AbilityDelay("alicorn1",random);
+        }
+        static int AbilityDelay(string type,System.Random random)=>
+            -(int)Math.Ceiling((type=="alicorn2"?250:500)*(.8+random.NextDouble()*.4));
+
         internal void Initialize(ActorState actor,System.Random random)
         {
             bool boss=actor.actorType=="bossalicorn";
@@ -168,8 +176,7 @@ namespace Remains.Domain
                         case "alicorn2":moved|=AlicornBlink.TryMove(actor,target,room,random);break;
                         case "alicorn3":shot=Psy;break;
                     }
-                    int interval=actor.actorType=="alicorn2"?250:500;
-                    ability=-(int)Math.Ceiling(interval*(.8+random.NextDouble()*.4));
+                    ability=AbilityDelay(actor.actorType,random);
                 }
                 if(shieldDelay<900 && charge==0 && cooldown<=0 && ticks%5==1 && random.NextDouble()<.25)
                     charge=12;

@@ -50,6 +50,10 @@ namespace Remains.Runtime
             {
                 // In campaign probes the command source also enables the owned NPC simulation.
                 runtime.CommandSource=()=>default;
+                // The preceding volley can drain the bar. Recover normally before reaching for the chest.
+                evidence.stage="canter-recover";
+                yield return Until(()=>session.LocalActor.mana>=ActorState.MaxMana || session.LocalActor.down);
+                Require(!session.LocalActor.down,"Персонаж выбыл во время восстановления маны перед захватом сундука.");
                 evidence.stage="canter-shelf";
                 PlacePairPlayer(origin+Vector2.right*1.9f);
                 yield return WaitFor(()=>Device().owner==session.LocalOwner && Device().vy==0 &&

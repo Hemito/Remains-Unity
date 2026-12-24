@@ -38,10 +38,14 @@ namespace Remains.Editor
                 var id=CampaignProgress.Pending(world.campaign,"hub");
                 Check(id!=null && id.EndsWith("_hi") && CampaignProgress.Finish(world.campaign,"hub",id,data,out int xp) &&
                     xp==0 && !p.Available(world,actor,room),"Знакомство "+p.Dialogue);
-                if(p.Dialogue==CampDialogue.Armourer)
-                    Check(Hover().station is {kind:CampDialogue.Armourer} shop && shop.id==p.id &&
-                        shop.Bounds==p.area,"У бронника не появилась торговля после знакомства");
+                if(CraftingStation.VendorLevel(p.Dialogue)=="hub")
+                    Check(Hover().station is {} shop && shop.kind==p.Dialogue && shop.id==p.id &&
+                        shop.Bounds==p.area,"После знакомства нет торговли у "+p.Dialogue);
             }
+            CampArsenalChecks.Verify(StateJson.Copy(world),room,actor.Copy());
+            DemolitionTradeChecks.Verify(StateJson.Copy(world),room,actor.Copy());
+            MechanicTradeChecks.Verify(StateJson.Copy(world),room,actor.Copy());
+            ClinicChecks.CheckDoctor(StateJson.Copy(world),room,actor.Copy());
             CheckArmourer(StateJson.Copy(world),room,actor.Copy());
             var doctor=people.Panels.Single(p=>p.Dialogue==CampDialogue.Doctor);
             world.campaign.conversations.Add("velvetDial2");

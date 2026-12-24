@@ -64,11 +64,16 @@ namespace Remains.Editor
                     HubTrade.Caps(player)-before==amount+bonus,$"{id} расчёт {amount}+{bonus}, предложение {quote.caps}, получено {HubTrade.Caps(player)-before}");
                 Reload();
             }
+            var mechanic=hub.stations.Single(s=>s.kind==CampDialogue.Mechanic);
+            var mage=hub.stations.Single(s=>s.kind==CampDialogue.Mage);
+            Visit(hub,mechanic);
             const string fat="collectMolefat";
             Accept(fat);
             const string books="collectBooks";
+            Visit(hub,mage);
             Accept(books);
             world=CampaignSupplyChecks.Gather(world,First(),Second());
+            Visit(hub,mechanic);
             string stale=Order(fat,Second()).key;
             Submit(fat,First(),"fat-a",900);
             Check(!Give(Second(),stale,"fat-old") && Order(fat,Second()).delivered==9 &&
@@ -77,6 +82,7 @@ namespace Remains.Editor
             Check(InventoryJournal.Count(First(),"item:molefat")==0 && InventoryJournal.Count(Second(),"item:molefat")==3 &&
                 world.campaign.completed.Contains(fat),"излишек");
 
+            Visit(hub,mage);
             Submit(books,First(),"books-a",8500);
             Check(world.campaign.Done(books,1) && !world.campaign.Done(books,2) && !world.campaign.pending.ContainsKey("hub"),books);
             Submit(books,Second(),"books-b",1500);
@@ -98,6 +104,7 @@ namespace Remains.Editor
                     InventoryStacks.Add(recipient,StateJson.Copy(stack));
             }
             const string tools="collectTools";
+            Visit(hub,mechanic);
             Accept(tools);
             FromTrial(First(),"tool_calipers",1);
             Submit(tools,First(),"tools-a",750);
@@ -132,11 +139,12 @@ namespace Remains.Editor
             Check(!InventoryJournal.Merge(First(),replica,out _,out _) &&
                 First().inventory.Single(i=>i.definition=="armor.socks").armorDurability==5000,
                 "Изменение неразрушаемой награды на клиенте");
-            Visit(hub,hub.stations.First(HubTrade.Available));
+            Visit(hub,hub.stations.Single(s=>s.kind==CampDialogue.Demolitions));
             const string smoke="collectSmoke";
             Accept(smoke);
             foreach(string item in new[]{"rollup","tabak","bong","tpipe","cigars"})FromTrial(First(),item,1);
             Submit(smoke,First(),"smoke",3000);
+            Visit(hub,mage);
             const string gems="collectGems";
             Check(!HubTrade.Offers(First(),TradePage.Orders,world,point).Any(q=>q.quest==gems),"Камни до Стойла");
             world.campaign.objectives.Add("storyStable",new(){1,2});
@@ -159,6 +167,7 @@ namespace Remains.Editor
                 foreach(var stack in collector.inventory.Where(i=>i.definition==id))
                     InventoryStacks.Add(recipient,StateJson.Copy(stack));
             }
+            Visit(hub,mechanic);
             Accept("collectFans");
             Deliver(First(),"item:fan");Deliver(First(),"item:lamp");
             Submit("collectFans",First(),"fan-lamp",500);

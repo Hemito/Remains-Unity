@@ -66,6 +66,19 @@ namespace Remains.Content
             return result;
         }
         private static Dictionary<string,DroppedItemShape> loaded;
+        // Keep temporary artwork for items without a visualItem frame consistent in UI and world.
+        internal static string TemporaryArtwork(string id)=>id switch
+        {
+            "item:titansd"=>"item:screwdriver",
+            "item:mworkbench"=>"item:rep",
+            "item:mworkexpl"=>"item:detonat",
+            "item:mworklab"=>"item:tmed",
+            "item:tal_star"=>"item:stardust",
+            "item:tal_moon"=>"item:moonstone",
+            "item:tal_sun"=>"item:super_ruby",
+            "item:tal_ether"=>"item:super_sapphire",
+            _=>null
+        };
         public static void Reset()=>loaded=null;
         public static DroppedItemShape Require(string id)=>TryGet(id,out var shape)?shape:
             throw new InvalidOperationException("Нет подготовленной формы брошенного предмета: definition="+id);
@@ -81,6 +94,12 @@ namespace Remains.Content
             }
             if(loaded.TryGetValue(id,out shape)) return true;
             if(id=="item:tlevit" && loaded.TryGetValue("tlevit",out shape))return true;
+            if(TemporaryArtwork(id) is {} artwork && loaded.TryGetValue(artwork,out shape))
+            {
+                Debug.LogWarning($"Нет собственной формы {id}, используется форма значка категории {artwork}.");
+                loaded.Add(id,shape);
+                return true;
+            }
             if(id==Remains.Domain.HubTrade.PulseBomb && loaded.TryGetValue(Remains.Domain.HubTrade.PulseArtwork,out shape))
             {
                 Debug.LogWarning($"Нет собственной формы {id}, используется форма {Remains.Domain.HubTrade.PulseArtwork}.");

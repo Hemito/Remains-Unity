@@ -76,7 +76,10 @@ namespace Remains.Editor
             }
             if(trial=="bloat_breeding")
             {
-                Check(Give(Row(CampaignHunts.Ants).key,"manual") &&
+                var employer=hub.stations.Single(p=>p.kind==CampDialogue.Demolitions);
+                player.Position=new Vector2(employer.x,employer.y);
+                var ants=HubTrade.Offers(player,TradePage.Orders,world,employer).Single(q=>q.quest==CampaignHunts.Ants);
+                Check(HubTrade.TryCommit(world,player,employer,hub,ants.key,"manual") &&
                     CampaignProgress.Finish(world.campaign,"hub",CampaignHunts.AntOffer,catalog,out _) &&
                     Count(player,"item:dinamit")==10,"Разговор и аванс");
             }

@@ -40,8 +40,9 @@ namespace Remains.Editor
         static void CheckRoute(WorldState world,FactoryLevelRoot root)
         {
             var catalog=CampaignCatalog.Load();
-            var hub=RoomLayout.Load("hub");
-            var point=hub.stations.First(HubTrade.Available);
+            var hub=RoomLayout.Load("hub",world);
+            var point=hub.stations.Single(s=>s.kind==CampDialogue.Doctor);
+            var bench=hub.stations.First(s=>s.kind=="work");
             var panels=FactoryContentSources.Security(world,Level).Panels;
             var patient=panels.Single(p=>p.Dialogue==CampaignPatient.Contact);
             var velvet=panels.Single(p=>p.Dialogue==CampaignPatient.Report);
@@ -106,23 +107,31 @@ namespace Remains.Editor
             Talk(CampaignPatient.Diagnosis);
             Talk(CampaignPatient.Missing);
             actor.level="hub";
-            actor.Position=new Vector2(point.x,point.y);
+            actor.Position=new Vector2(bench.x,bench.y);
             Check(CampaignProgress.Pending(state,"hub")==null,"Удалённый разговор с врачом после диагноза");
             var doctor=CampResidents.Load(world).Panels.Single(p=>p.Dialogue==CampDialogue.Doctor);
             actor.Position=new Vector2(doctor.area.center.x,doctor.area.yMin);
             Check(doctor.BeginConversation(world,actor,hub) &&
                 CampaignProgress.Pending(state,"hub")==CampaignPatient.Doctor,"Продавец после диагноза");
-            actor.Position=new Vector2(point.x,point.y);
+            Finish(CampaignPatient.Doctor);
             InventoryStacks.Add(actor,SharedInventory.Create("item:money",5000));
             var offer=Vaccine(state);
-            Check(Vaccine(null)==null && offer is {caps:5000,stock:1},"Цена и условия продажи");
+            Check(Vaccine(null)==null && !HubTrade.Offers(actor,TradePage.Buy,world,bench).Any(q=>q.id==CampaignPatient.Vaccine) &&
+                offer is {caps:5000,stock:1},"Цена и условия продажи");
             var other=StateJson.Copy(actor);
             other.id=other.owner="friend";
             world.actors.Add(other);
+            var replica=new WorldReplicaCheck(world);
             Check(HubTrade.TryCommit(world,actor,point,hub,offer.key,"buy"),"Покупка");
             Check(!HubTrade.TryCommit(world,other,point,hub,offer.key,"race"),"Вторая доза на группу");
-            Finish(CampaignPatient.Doctor);
-            Reload();
+            replica.SendProgression(actor,"Покупка вакцины");
+            world=replica.Restore();
+            state=world.campaign;
+            state.Validate();
+            actor=world.Find("medic");
+            other=world.Find("friend");
+            Check(!HubTrade.TryCommit(world,other,point,hub,offer.key,"after-handoff") &&
+                HubTrade.Caps(other)==5000 && InventoryJournal.Count(other,CampaignPatient.Vaccine)==0,"Доза после передачи мира");
             Check(Vaccine(state)==null && !HubTrade.TryCommit(world,actor,point,hub,offer.key,"again") &&
                 !actor.inventory.Any(i=>i.definition=="item:money" && i.count>0),"Повторная продажа или расход крышек");
             var dose=actor.inventory.Single(i=>i.definition==CampaignPatient.Vaccine);

@@ -47,12 +47,13 @@ namespace Remains.Editor
                         LockSkillRules.Electronic=>"item:reboot",
                         _=>throw new InvalidOperationException("Неизвестный тип замка "+box.id)
                     };
-                    var hub=RoomLayout.Load("hub");
-                    var shop=hub.stations.First(HubTrade.Available);
+                    var hub=RoomLayout.Load("hub",world);
+                    var shop=hub.stations.Single(s=>s.kind==CampDialogue.Mechanic);
                     visitor.level="hub";
                     visitor.Position=new Vector2(shop.x,shop.y);
                     InventoryStacks.Add(visitor,SharedInventory.Create("item:money",10000));
-                    var quote=HubTrade.Offers(visitor,TradePage.Buy,world,shop).Single(q=>q.id==tool);
+                    var quote=HubTrade.Offers(visitor,TradePage.Buy,world,shop).SingleOrDefault(q=>q.id==tool)
+                        ?? throw new InvalidOperationException($"Нет {tool} у {shop.kind} для сейфа {box.id}.");
                     if(!HubTrade.TryCommit(world,visitor,shop,hub,quote.key,"cache-buy-"+box.id))
                         throw new InvalidOperationException("Покупка для сейфа "+box.id);
                     visitor.level=box.level;

@@ -36,7 +36,7 @@ namespace Remains.Domain
         }
     }
 
-    public enum PonyIntentKind { Calm, Notice, Search, Approach, Shoot, Melee, Retreat, Revive, Heal, Grenade }
+    public enum PonyIntentKind { Calm, Notice, Search, Approach, Shoot, Melee, Retreat, Revive, Heal, Grenade, Evade }
 
     // The nearest downed ally the owner found for this pony, and whether the pony has a medkit to revive it with.
     public readonly struct PonyAlly
@@ -90,7 +90,7 @@ namespace Remains.Domain
         public static float ThrowError(PonyProfile w,int aim)=>w.throwError*Mathf.Pow(.5f,aim/(float)AimHalfFrames);
 
         public static RaiderIntent Tick(PonyMind p,RaiderMind m,RaiderSettings s,ActorState actor,RoomLayout room,RaiderSenses senses,bool wallAhead,
-            System.Random random,RaiderAttacker attacker,PonyAlly ally=default)
+            System.Random random,RaiderAttacker attacker,PonyAlly ally=default,int evade=0,Vector2? minePoint=null,bool suspicious=false)
         {
             var hull=Anatomy.Movement(actor);
             bool stay=RaiderLegs.Standing(room,actor),climbing=actor.climbing;
@@ -101,11 +101,27 @@ namespace Remains.Domain
             p.danger=Mathf.Max(0,p.danger-DangerFade);
             if(p.grenadeRest>0) p.grenadeRest--;
             RaiderLegs.Prelude(m,stay);
-            Perceive(p,m,s,senses,attacker,random);
             bool sniper=NpcPost.Sniper(actor);
-            if(sniper)
-                Choose(p,p.reaction>0?PonyIntentKind.Notice:senses.sees?PonyIntentKind.Shoot:PonyIntentKind.Calm);
-            else if(p.clock%DecisionFrames==0) Decide(p,m,s,actor,senses,attacker,ally);
+            if(evade!=0)
+            {
+                p.reaction=0;
+                m.alert=MaxAlert+10;
+                m.point=senses.sees?senses.target:actor.Position+new Vector2(evade*hull.width*2,hull.height);
+                Choose(p,PonyIntentKind.Evade);
+            }
+            else if(minePoint.HasValue)
+            {
+                m.point=minePoint.Value;
+                m.alert=MaxAlert+10;
+                Choose(p,attacker==RaiderAttacker.Ranged?PonyIntentKind.Shoot:PonyIntentKind.Approach);
+            }
+            else
+            {
+                Perceive(p,m,s,senses,attacker,random);
+                if(suspicious && !senses.sees && m.alert<8)m.alert=8;
+                if(sniper) Choose(p,p.reaction>0?PonyIntentKind.Notice:senses.sees?PonyIntentKind.Shoot:PonyIntentKind.Calm);
+                else if(p.intent==PonyIntentKind.Evade || p.clock%DecisionFrames==0) Decide(p,m,s,actor,senses,attacker,ally);
+            }
             p.held++;
             if(p.stepBack>0) p.stepBack--;
 
@@ -115,7 +131,7 @@ namespace Remains.Domain
             if(p.intent==PonyIntentKind.Revive && ally.known) m.point=ally.position;
             else if(m.alert==0 && p.intent!=PonyIntentKind.Notice) m.point=new Vector2(actor.x+hull.width*m.facing*2,actor.y+hull.height);
             float dx=m.point.x-actor.x,jump=0;
-            bool sees=senses.sees && p.reaction<=0;
+            bool sees=minePoint.HasValue?attacker==RaiderAttacker.Ranged:senses.sees && p.reaction<=0;
             void Face() {m.direction=m.wantedFacing=dx>0?1:-1;}
             void Toward()
             {
@@ -180,6 +196,11 @@ namespace Remains.Domain
                     if(m.alert>0) Face();
                     intent.heal=stay && !climbing;
                     break;
+                case PonyIntentKind.Evade:
+                    m.direction=m.wantedFacing=evade;
+                    intent.run=intent.charge=true;
+                    RaiderLegs.Toward(m,s,actor,room,hull,stay,climbing,wallAhead,p.clock,random,ref intent,ref jump,evading:true);
+                    break;
                 case PonyIntentKind.Retreat:
                 {
                     // Away from the threat at a run; blocked by a wall or an edge it is cornered and stops.
@@ -195,7 +216,7 @@ namespace Remains.Domain
                 }
             }
             RaiderLegs.Jump(m,s,stay,climbing,jump,random,ref intent);
-            if(sees && !p.blocked && p.intent is PonyIntentKind.Approach or PonyIntentKind.Shoot or PonyIntentKind.Melee)
+            if(sees && !p.blocked && p.intent is PonyIntentKind.Approach or PonyIntentKind.Shoot or PonyIntentKind.Melee or PonyIntentKind.Evade)
                 RaiderLegs.Attack(m,s,attacker,actor,climbing,random,ref intent);
             return intent;
         }

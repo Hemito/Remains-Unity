@@ -78,7 +78,7 @@ namespace Remains.Editor
             var resourceMap = Rows(source["resources"]).ToDictionary(row => Required(row, "id"), StringComparer.Ordinal);
             var selected = new HashSet<string>(StringComparer.Ordinal);
             foreach (var definition in definitions) CollectBindings(definition, selected);
-            foreach(var name in new[]{"gas_e","acid_e"})
+            foreach(var name in new[]{"gas_e","acid_e","fire_e"})
                 selected.Add((string)resourceMap.Values.Single(r=>(string)r["kind"]=="sound" && Strings(r["names"]).Contains(name))["id"]);
             if(!appendUnits) foreach (var resource in resourceMap.Values)
                 if ((string)resource["kind"] == "sound" && Strings(resource["names"]).Any(name => CreatureSources.Sounds.Contains(name) || PlayerSounds.Contains(name))) selected.Add((string)resource["id"]);

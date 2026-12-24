@@ -94,9 +94,13 @@ namespace Remains.Editor
                 return offer.caps;
             }
             int income=Trade(TradePage.Sell,"item:bit","workshop-sell");
+            vendor=hub.stations.Single(p=>p.kind==CampDialogue.Mage);
+            actor.Position=new Vector2(vendor.x,vendor.y);
             int price=Trade(TradePage.Buy,Flight,"workshop-buy");
             Check(price>0 && HubTrade.Caps(actor)==income-price && InventoryJournal.Count(actor,Flight)==1,
                 "Оплата зелья полёта");
+            vendor=hub.stations.Single(p=>p.kind==CampDialogue.Mechanic);
+            actor.Position=new Vector2(vendor.x,vendor.y);
             const string rune="item:runa";
             int toolPrice=Trade(TradePage.Buy,rune,"workshop-rune");
             const string weaponCase="canter:7,2:Hz3v2AKMaFAdftlu";

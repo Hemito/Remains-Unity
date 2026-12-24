@@ -26,14 +26,14 @@ namespace Remains.Editor
             var manifest=ToolStandIconAuthoring.ReadManifest();var catalog=ItemTextCatalog.Load();
             Require(manifest.items.Length==60 && manifest.items.All(entry=>catalog.Contains(entry.id)),"Не согласованы явные ID текстов и иконок стенда.");
             Require(OfficeValuableIconAuthoring.ReadManifest().items.Length==1 && catalog.Contains("lbook"),"Не согласованы текст и исходная иконка довоенной книги.");
-            Debug.Log("Тексты и иконки предметов: PASS — 103 текста, включая 21 визуальный комплект и семь амулетов, 60 связей иконок стенда и довоенную книгу, явная регистрация модов, стопки/назначения/бросок/восстановление.");
+            Debug.Log("Тексты и иконки предметов: PASS — 108 текстов, включая 21 визуальный комплект и 12 амулетов, 60 связей иконок стенда и довоенную книгу, явная регистрация модов, стопки/назначения/бросок/восстановление.");
         }
         // Pure checks: also executable without running Unity or importing assets.
         public static void CheckText(string json)
         {
             var warnings=new List<string>();var catalog=new ItemTextCatalog(json,warnings.Add);
-            Require(catalog.Count==103,"Изменён заявленный набор предметов, включая четыре световых инструмента, пропуск, компоненты, довоенную книгу, 21 визуальный комплект и семь амулетов.");
-            foreach(string id in new[]{"pip","kombu","chitin","skin","metal","battle","assault","magus","antirad","antihim","intel","astealth","moon","sapper","socks","power","polic","spec","encl","ali","tre","amul_expl","amul_fire","amul_bul","amul_phis","amul_dark","amul_energ","amul_fang","amul_war"})
+            Require(catalog.Count==108,"Изменён заявленный набор предметов, включая четыре световых инструмента, пропуск, компоненты, довоенную книгу, 21 визуальный комплект и 12 амулетов.");
+            foreach(string id in new[]{"pip","kombu","chitin","skin","metal","battle","assault","magus","antirad","antihim","intel","astealth","moon","sapper","socks","power","polic","spec","encl","ali","tre","amul_expl","amul_fire","amul_bul","amul_phis","amul_dark","amul_energ","amul_fang","amul_war","amul_berserk","amul_sniper","amul_spark","amul_mage"})
                 Require(catalog.Contains("armor."+id),"Нет текста исходного комплекта "+id);
             var expected=new Dictionary<string,string> {{"spear","Копьё"},{"crowbar","Лом"},{"pistol","10-мм пистолет"},{"energy","Лазерный пистолет"},
                 {"caps","Крышки"},{"heal","Аптечка"},{"grenade","Граната"},{"p10","10-мм патроны"},{"batt","Энергобатареи"},
