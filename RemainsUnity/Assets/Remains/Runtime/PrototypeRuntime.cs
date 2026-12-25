@@ -446,7 +446,8 @@ namespace Remains.Runtime
                     return true;
                 };
                 hud.ConfigureCharacters(characterLibrary,Options.Smoke==null && Options.Role==null);
-                hud.HostRequested+=()=>Session.StartHost();
+                if(Options.Smoke!=null && Options.Role==null)Session.Access.Select(AccessMode.Lan);
+                hud.HostRequested+=Session.Access.StartFromMenu;
                 hud.JoinRequested+=address=> { Session.networkAddress=address; Session.StartClient(); };
             }
             if(Options.Smoke?.Contains("-attacker-")==true) Session.ServerReady+=()=>Session.SetFriendlyFireDecision(FriendlyFireDecision.Attacker);

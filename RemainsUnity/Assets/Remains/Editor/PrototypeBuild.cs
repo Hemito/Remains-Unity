@@ -11,6 +11,9 @@ namespace Remains.Editor
 {
     public static class PrototypeBuild
     {
+        internal static BuildOptions PlayerOptions(BuildTarget target,bool development)=>
+            development?BuildOptions.Development:target==BuildTarget.StandaloneWindows64?
+                BuildOptions.CompressWithLz4HC:BuildOptions.None;
         public static void Build()
             =>BuildTo("Builds/Windows/Remains.exe");
         // A player without the Development flag (no dev console or profiler hooks): the build that is packaged for other machines.
@@ -90,7 +93,7 @@ namespace Remains.Editor
                 Path.GetFileName(absoluteOutput)!="Remains.exe")
                 throw new InvalidOperationException("Путь сборки должен находиться внутри проекта и завершаться Remains.exe: "+outputPath);
             var options=new BuildPlayerOptions { scenes=new[]{path}, locationPathName=absoluteOutput,
-                target=BuildTarget.StandaloneWindows64, options=development?BuildOptions.Development:BuildOptions.None };
+                target=BuildTarget.StandaloneWindows64, options=PlayerOptions(BuildTarget.StandaloneWindows64,development) };
             var report=BuildPipeline.BuildPlayer(options);
             if(report.summary.result!=BuildResult.Succeeded) throw new InvalidOperationException($"Сборка не завершена: {report.summary.result}, ошибок: {report.summary.totalErrors}.");
             Debug.Log($"Сборка проверена: {report.summary.outputPath}, размер={report.summary.totalSize}, Development={development}.");

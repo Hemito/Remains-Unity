@@ -143,7 +143,10 @@ namespace Remains.Editor
             var data=Path.Combine(Path.GetDirectoryName(report.summary.outputPath),"Remains_Data");
             long total=Directory.GetFiles(data,"*",SearchOption.AllDirectories).Sum(f=>new FileInfo(f).Length);
             var missing=expectedRasterPaths.Where(p=>!shipped.Contains(p)).ToArray();
-            File.WriteAllText(Path.Combine(output,"build-size.txt"),$"Remains_Data={total}\nresources.assets={new FileInfo(Path.Combine(data,"resources.assets")).Length}\nresources.assets.resS={new FileInfo(Path.Combine(data,"resources.assets.resS")).Length}\ncoveredAssetsInBuild={found.Count}\nmissingRasterAssetsInBuild={missing.Length}\nremainingRasterPackedBytes={rasterBytes}\nremainingRasterBC7BlockEstimate={bc7Bytes}\nRGBA32ToBC7PotentialSaving={rgbaSaving}\nformats={string.Join(", ",formats.Select(p=>p.Key+":"+p.Value))}\nBC7 estimate excludes headers/alignment and assumes current sizes, no mipmaps.\n");
+            var bundle=new FileInfo(Path.Combine(data,"data.unity3d"));
+            string assets=bundle.Exists?$"data.unity3d={bundle.Length}":
+                $"resources.assets={new FileInfo(Path.Combine(data,"resources.assets")).Length}\nresources.assets.resS={new FileInfo(Path.Combine(data,"resources.assets.resS")).Length}";
+            File.WriteAllText(Path.Combine(output,"build-size.txt"),$"Remains_Data={total}\n{assets}\ncoveredAssetsInBuild={found.Count}\nmissingRasterAssetsInBuild={missing.Length}\nremainingRasterPackedBytes={rasterBytes}\nremainingRasterBC7BlockEstimate={bc7Bytes}\nRGBA32ToBC7PotentialSaving={rgbaSaving}\nformats={string.Join(", ",formats.Select(p=>p.Key+":"+p.Value))}\nBC7 estimate excludes headers/alignment and assumes current sizes, no mipmaps.\n");
             if(details.Count==0) throw new BuildFailedException("BuildReport не содержит данных о растровых ассетах: отсутствие покрытых PNG не доказано.");
             if(found.Count>0) throw new BuildFailedException("Покрытые PNG/спрайты попали в сборку: "+string.Join(", ",found.Take(10)));
             if(missing.Length>0) throw new BuildFailedException("Не все растровые PNG/спрайты попали в сборку: "+string.Join(", ",missing.Take(10)));

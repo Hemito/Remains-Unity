@@ -25,6 +25,7 @@ namespace Remains.Presentation
         private Text message;
         private GameObject lobby;
         private MainMenuPanel mainMenu;
+        private WorldAccessPanel mainAccess,pauseAccess;
         private GameObject inventory;
         private ContainerWindowView containerWindow;
         private FloatingContainerPanel containerPanel;
@@ -242,6 +243,7 @@ namespace Remains.Presentation
                 ()=>{if(SelectCharacter?.Invoke(character.text)==true) PrepareConnection(_=>JoinRequested?.Invoke(address.text));},
                 ()=>ShowWorldPicker(0),()=>AudioSettings.Open(),modePanel.Open,ShowCharacterLibrary,()=>
                 {
+                    if(!NetworkSelected())return;
                     if(SelectCharacter?.Invoke(character.text)!=true) return;
                     PrepareConnection(_=>{session.ConfigureHostStartup(SessionStartupIntent.ChooseCopies());HostRequested?.Invoke();});
                 },controls:ControlSettings.Open,language:LanguageSettings.Open,graphics:GraphicsSettings.Open,lobby:()=>HostSelected(true));
@@ -252,6 +254,7 @@ namespace Remains.Presentation
             lobby=mainMenu.Controls;selectedWorld=mainMenu.World;worldPickerButton=mainMenu.Worlds;hostButton=mainMenu.Host;
             selectedWorldPanel=mainMenu.Root.AddComponent<SelectedWorldPanel>();selectedWorldPanel.Initialize(selectedWorld,hostButton,()=>!newGameOperation.Busy && !session.CharacterSelectionLocked);
             newGameOperation=mainMenu.Root.AddComponent<BackgroundSaveOperation>();
+            mainAccess=new WorldAccessPanel(elements,mainMenu.Root.transform,session,false);
             character=mainMenu.Character;address=mainMenu.Address;character.text=session.CharacterId??"pony-one";
             var inventoryView=InventoryWindowView.Create(transform);inventory=inventoryView.gameObject;
             containerWindow=ContainerWindowView.Create(transform);
@@ -279,6 +282,7 @@ namespace Remains.Presentation
             combatHud.Observed+=personalItems.Information.Observe;
             QuickSelection=new QuickSelectionView(transform,elements,itemText);
             var pauseView=PauseMenuView.Create(transform);
+            pauseAccess=new WorldAccessPanel(elements,pauseView.Panel.transform,session,true);
             pauseMenuLayer=pauseView.transform;
             friendlyFire=pauseView.FriendlyFire;friendlyFire.onClick.AddListener(()=>
             {
@@ -364,8 +368,15 @@ namespace Remains.Presentation
         private WorldModePanel modePanel;
         private CampaignDialoguePanel storyDialogue;
         internal MainMenuPanel Menu=>mainMenu;
+        private bool NetworkSelected()
+        {
+            if(session.Access.Selected!=AccessMode.Solo)return true;
+            ShowMessage(GameLocalization.Ui("ui.access.choose"));
+            return false;
+        }
         private void HostSelected(bool gather)
         {
+            if(gather && !NetworkSelected())return;
             if(SelectCharacter?.Invoke(character.text)!=true) return;
             PrepareConnection(copy=>
             {
@@ -685,6 +696,7 @@ namespace Remains.Presentation
         {
             if(disposed) return;
             disposed=true;enabled=false;
+            mainAccess?.Dispose();pauseAccess?.Dispose();
             NetworkLobby?.Dispose();
             LanguageSettings?.Dispose();GameLocalization.Changed-=RefreshLanguage;
             foreach(var label in GetComponentsInChildren<LocalizedUiText>(true))label.Release();

@@ -28,7 +28,7 @@ namespace Remains.Editor
                 var scenes=EditorBuildSettings.scenes.Where(scene=>scene.enabled).Select(scene=>scene.path).ToArray();
                 if(scenes.Length!=1) throw new InvalidOperationException("Expected one saved startup scene.");
                 string output=Path.GetFullPath(Path.Combine(Application.dataPath,"../Builds",folder,executable));
-                var build=BuildPipeline.BuildPlayer(new BuildPlayerOptions {scenes=scenes,locationPathName=output,target=target,options=development?BuildOptions.Development:BuildOptions.None});
+                var build=BuildPipeline.BuildPlayer(new BuildPlayerOptions {scenes=scenes,locationPathName=output,target=target,options=PrototypeBuild.PlayerOptions(target,development)});
                 if(build.summary.result!=BuildResult.Succeeded) throw new InvalidOperationException("Player build failed: "+build.summary.result);
                 Debug.Log("CLOUD_GOAL_PLAYER_BUILD_PASS target="+target+" development="+development+" output="+output+" bytes="+build.summary.totalSize);
                 EditorApplication.Exit(0);

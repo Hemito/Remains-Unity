@@ -84,8 +84,11 @@ namespace Remains.Content
                 await Complete(LocalizationSettings.InitializationOperation,synchronous);
                 Debug.Log("Unity Localization: Settings готовы, загрузка русских таблиц.");
                 var russian=await TablesForAsync("ru",synchronous);
-                string selected=NormalizeCode(PlayerPrefs.GetString(Preference,"ru"));
-                if(!languages.ContainsKey(selected)){Debug.LogWarning("Неизвестный сохранённый язык: "+selected+". Используется исходный ru.");selected="ru";}
+                string saved=PlayerPrefs.GetString(Preference,"");
+                var system=Application.systemLanguage;
+                string culture=System.Globalization.CultureInfo.CurrentUICulture.Name;
+                string selected=StartupLanguage(saved,system,culture,languages.Keys,out bool fallback);
+                if(fallback)Debug.LogWarning($"Unity Localization: недоступен запрошенный язык. {Preference}='{saved}', система={system}, культура='{culture}'. Используется {selected}.");
                 var selectedTables=selected=="ru"?russian:await TablesForAsync(selected,synchronous);
                 var locale=LocalizationSettings.AvailableLocales.GetLocale(selected);
                 if(locale==null)throw new InvalidOperationException("Не создан Locale Unity Localization: "+selected);
@@ -136,6 +139,33 @@ namespace Remains.Content
         }
 #endif
         public static string NormalizeCode(string code)=>code switch {"ua"=>"uk","jp"=>"ja","zh"=>"zh-Hans","tw"=>"zh-Hant",_=>code};
+        internal static string StartupLanguage(string saved,SystemLanguage system,string culture,
+            IReadOnlyCollection<string> available,out bool fallback)
+        {
+            fallback=false;
+            if(!string.IsNullOrEmpty(saved))
+            {
+                string code=NormalizeCode(saved);
+                if(available.Contains(code))return code;
+                fallback=true;
+            }
+
+            string tag=system==SystemLanguage.Unknown ? culture : new LocaleIdentifier(system).Code;
+            // Older Unity platforms may report Chinese without distinguishing the script.
+            if(system==SystemLanguage.Chinese && culture.StartsWith("zh",StringComparison.OrdinalIgnoreCase))tag=culture;
+            var parts=tag.ToLowerInvariant().Split('-','_');
+            string language=parts[0];
+            if(language=="zh")
+            {
+                bool traditional=parts.Contains("hant") || (!parts.Contains("hans") &&
+                    (parts.Contains("tw") || parts.Contains("hk") || parts.Contains("mo")));
+                language=traditional?"zh-Hant":"zh-Hans";
+            }
+            if(available.Contains(language))return language;
+            if(!available.Contains("en"))throw new InvalidOperationException("В индексе Unity Localization нет резервного языка en.");
+            fallback=true;
+            return "en";
+        }
         private static void OnLocaleChanged(Locale locale)
         {
             if(manifest==null || locale==null)return;
@@ -177,8 +207,9 @@ namespace Remains.Content
         public static void Select(string code)
         {
             Initialize();code=NormalizeCode(code);if(!languages.ContainsKey(code))throw new ArgumentException("Неизвестный язык: "+code);
-            if(CurrentLanguage==code)return;
-            Apply(code);PlayerPrefs.SetString(Preference,code);PlayerPrefs.Save();
+            if(CurrentLanguage!=code)Apply(code);
+            if(PlayerPrefs.GetString(Preference,"")==code)return;
+            PlayerPrefs.SetString(Preference,code);PlayerPrefs.Save();
         }
         // Session-only selection for the two-language co-op probe. Select persists the player preference.
         internal static void Apply(string code)

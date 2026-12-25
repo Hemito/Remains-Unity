@@ -68,6 +68,9 @@ namespace Remains.Networking
             if(recoil==null) recoil=new SessionWeaponRecoil(this);else recoil.Configure();
             ownership=new OwnershipService(rules.ProximityOwnership);
         }
+        private WorldAccess access;
+        internal WorldAccess Access=>access??=new WorldAccess(this);
+        public override void OnStartHost()=>Access.HostStarted();
         private PlannedHandoff handoff;
         internal PlannedHandoff Handoff=>handoff??=new PlannedHandoff(this);
         internal bool EligibleSuccessor(int peer)=>ServerWorld!=null && tickReady.Contains(peer) &&
@@ -2332,6 +2335,7 @@ namespace Remains.Networking
         }
         public override void OnStopServer()
         {
+            access?.Stopped();
             reservations.Clear();
             serverInteractionGeometry?.Dispose();serverInteractionGeometry=null;
             FlushSaveWrites();

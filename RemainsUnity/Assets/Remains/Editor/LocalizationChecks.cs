@@ -56,6 +56,34 @@ namespace Remains.Editor
             Debug.Log($"Прогрессия Unity Localization: {ids.Length} навыков и перков, 9 языков, подписи и параметры проверены.");
         }
 
+        public static void CheckStartupLanguage()
+        {
+            string[] codes={"de","en","es","ja","pl","ru","uk","zh-Hans","zh-Hant"};
+            void Expect(string saved,SystemLanguage system,string culture,string expected,bool warn=false)
+            {
+                string actual=GameLocalization.StartupLanguage(saved,system,culture,codes,out bool fallback);
+                Require(actual==expected && fallback==warn,
+                    $"Язык при запуске: настройка '{saved}', система {system}, культура '{culture}', ожидался {expected}, получен {actual}, подстановка={fallback}.");
+            }
+            Expect("",SystemLanguage.German,"de-DE","de");
+            Expect("",SystemLanguage.English,"en-GB","en");
+            Expect("",SystemLanguage.Spanish,"es-MX","es");
+            Expect("",SystemLanguage.Japanese,"ja-JP","ja");
+            Expect("",SystemLanguage.Polish,"pl-PL","pl");
+            Expect("",SystemLanguage.Russian,"ru-RU","ru");
+            Expect("",SystemLanguage.Ukrainian,"uk-UA","uk");
+            Expect("",SystemLanguage.ChineseSimplified,"zh-TW","zh-Hans");
+            Expect("",SystemLanguage.ChineseTraditional,"zh-CN","zh-Hant");
+            Expect("",SystemLanguage.Chinese,"zh-HK","zh-Hant");
+            Expect("",SystemLanguage.Chinese,"zh-Hans-TW","zh-Hans");
+            Expect("",SystemLanguage.Unknown,"es-ES","es");
+            Expect("",SystemLanguage.Unknown,"","en",true);
+            Expect("",SystemLanguage.French,"fr-FR","en",true);
+            Expect("ru",SystemLanguage.English,"en-US","ru");
+            Expect("tw",SystemLanguage.German,"de-DE","zh-Hant");
+            Expect("invalid",SystemLanguage.Polish,"pl-PL","pl",true);
+        }
+
         public static async void RunBatch()
         {try{Run();await RenderSnapshots();EditorApplication.Exit(0);}catch(Exception failure){Debug.LogException(failure);EditorApplication.Exit(1);}}
         public static void BuildBatch()
@@ -63,6 +91,7 @@ namespace Remains.Editor
         [MenuItem("Remains/Локализация/Проверить пакет")]
         public static void Run()
         {
+            CheckStartupLanguage();
             CheckProgressionTables();
             var pack=GameLocalization.Parse(File.ReadAllText(LocalizationAuthoring.AssetPath));
             Require(pack.languages.Length==9,"Не импортированы все девять исходных языков.");
